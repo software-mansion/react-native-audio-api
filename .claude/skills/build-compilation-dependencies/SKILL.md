@@ -61,3 +61,8 @@ those exclusions. The extension ABI is described in
   test double. An undefined `jsi` symbol means a missing runtime source, never a stub.
 - Coverage: Homebrew clang with `xcrun llvm-profdata` mismatches the raw profile version; use
   `/usr/bin/clang` and delete `build-coverage`.
+
+## clang-tidy
+
+- Fix "files that do not compile" first: clang-tidy keeps analysing the half-built AST, so such a
+  file also reports check errors that a complete compile database does not.
