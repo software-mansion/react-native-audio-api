@@ -39,6 +39,7 @@ class AndroidRecorderInput final : public IRecorderInput,
   void pause() override;
   Result<NoneType, std::string> resume() override;
   void close() override;
+  void onSessionEnded() override;
 
   [[nodiscard]] Result<StreamFormat, std::string> getCurrentFormat() const override;
   [[nodiscard]] bool isRunning() const override;
@@ -62,6 +63,9 @@ class AndroidRecorderInput final : public IRecorderInput,
 
   /// Held from open() to close(). Control thread.
   RouteLease route_;
+  /// Published through NativeRecorderControl, 0 when none. A reroute keeps it published until the
+  /// next stream replaces it, so an interruption it spans is not reset. Control thread.
+  int32_t captureSessionId_ = 0;
   /// The open stream's format. Control thread.
   StreamFormat format_{};
 

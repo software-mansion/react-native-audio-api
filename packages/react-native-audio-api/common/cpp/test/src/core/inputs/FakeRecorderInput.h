@@ -43,6 +43,8 @@ class FakeRecorderInput final : public IRecorderInput {
   std::atomic<int> routesAcquired{0};
   std::atomic<int> routesReleased{0};
   std::atomic<int> closeCount{0};
+  std::atomic<int> sessionsEnded{0};
+  bool wasOpenWhenSessionEnded = false;
   std::vector<InputOpenPurpose> openPurposes;
   /// The device of the route each open() received.
   std::vector<std::optional<int32_t>> openedDeviceIds;
@@ -99,6 +101,11 @@ class FakeRecorderInput final : public IRecorderInput {
     }
     running.store(true);
     return Result<NoneType, std::string>::Ok(None);
+  }
+
+  void onSessionEnded() override {
+    sessionsEnded.fetch_add(1);
+    wasOpenWhenSessionEnded = isOpen;
   }
 
   void close() override {
