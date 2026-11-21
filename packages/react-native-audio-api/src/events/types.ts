@@ -84,6 +84,7 @@ interface AudioAPIEvents {
   bufferingStateChanged: EventTypeWithBool;
   stateChange: { state: ContextState };
   contextError: EventEmptyType;
+  recorderMaxDurationReached: EventEmptyType;
 }
 
 type AudioEvents = SystemEvents & AudioAPIEvents & NotificationEvents;
