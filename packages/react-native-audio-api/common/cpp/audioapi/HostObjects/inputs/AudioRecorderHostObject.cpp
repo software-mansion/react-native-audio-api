@@ -88,12 +88,6 @@ PromiseResolver resolveWithUndefined() {
   };
 }
 
-PromiseResolver rejectWith(std::string message) {
-  return [message = std::move(message)](jsi::Runtime &) -> std::variant<jsi::Value, std::string> {
-    return message;
-  };
-}
-
 std::shared_ptr<AudioConsumer> audioConsumerFrom(jsi::Runtime &runtime, const jsi::Value &value) {
   auto hostObject = value.isObject()
       ? value.getObject(runtime).getHostObject<AudioConsumerHostObject>(runtime)
