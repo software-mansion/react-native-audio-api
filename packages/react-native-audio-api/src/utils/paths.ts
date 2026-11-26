@@ -11,12 +11,17 @@ export function resolveLocalFilePath(stringSource: string): string {
     return stringSource;
   }
 
-  const encodedPath = stringSource.slice('file://'.length);
-  try {
-    return decodeURIComponent(encodedPath);
-  } catch {
-    return encodedPath;
-  }
+  // Each run of %XX escapes is decoded on its own, so a stray '%' (as in "100%.wav") or an
+  // invalid sequence stays as written instead of leaving the whole path encoded.
+  return stringSource
+    .slice('file://'.length)
+    .replace(/(?:%[0-9A-Fa-f]{2})+/g, (escapes) => {
+      try {
+        return decodeURIComponent(escapes);
+      } catch {
+        return escapes;
+      }
+    });
 }
 
 export function isBase64Source(data: string): boolean {
