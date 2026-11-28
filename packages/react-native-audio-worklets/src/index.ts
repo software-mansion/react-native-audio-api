@@ -1,4 +1,5 @@
 export type {
+  RecorderWorkletCallback,
   WorkletNodeCallback,
   WorkletNodeDomain,
   WorkletNodeOptions,

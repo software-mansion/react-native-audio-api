@@ -1,10 +1,10 @@
-import { AudioEventEmitter, AudioEventSubscription } from '../events';
-import { NotSupportedError } from '../errors';
+import { AudioEventEmitter, AudioEventSubscription } from '../../events';
+import { NotSupportedError } from '../../errors';
 import {
   OnAudioReadyEventType,
   OnRecorderErrorEventType,
-} from '../events/types';
-import { IAudioRecorder, IRecorderAdapterNode } from '../jsi-interfaces';
+} from '../../events/types';
+import { IAudioRecorder, IRecorderAdapterNode } from '../../jsi-interfaces';
 import {
   AudioRecorderCallbackOptions,
   AudioRecorderFileOptions,
@@ -14,15 +14,15 @@ import {
   FileInfo,
   RecordingClock,
   Result,
-} from '../types';
+} from '../../types';
 // Imported for {@link concatAudioFiles} in enableFileOutput docs.
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- JSDoc link target
-import { concatAudioFiles } from './AudioFileUtils';
-import FilePreset from '../utils/filePresets';
-import AudioBuffer from './AudioBuffer';
+import { concatAudioFiles } from '../AudioFileUtils';
+import FilePreset from '../../utils/filePresets';
 import AudioConsumer from './AudioConsumer';
-import type AudioNode from './AudioNode';
-import type BaseAudioContext from './BaseAudioContext';
+import OnAudioReadyConsumer from './OnAudioReadyConsumer';
+import type AudioNode from '../AudioNode';
+import type BaseAudioContext from '../BaseAudioContext';
 
 // Enforces default file output options, making sure that all properties are
 // defined for the contract with native code.
@@ -46,14 +46,8 @@ export default class AudioRecorder {
   protected onErrorSubscription: AudioEventSubscription | null = null;
   protected readonly recorder: IAudioRecorder;
   protected options_: AudioRecorderFileOptions | null = null;
-  /**
-   * While `onAudioReady` is set: the consumer added for it and the event
-   * subscription it delivers to.
-   */
-  private audioReady: {
-    consumer: AudioConsumer;
-    subscription: AudioEventSubscription;
-  } | null = null;
+  /** While `onAudioReady` is set: the consumer added for it. */
+  private audioReady: OnAudioReadyConsumer | null = null;
 
   /**
    * While connected: the adapter node, kept alive here, and the consumer added
@@ -221,30 +215,16 @@ export default class AudioRecorder {
   ): Result<void> {
     this.clearOnAudioReady();
 
-    const subscription = this.audioEventEmitter.addAudioEventListener(
-      'audioReady',
-      (event) => {
-        const audioBuffer = new AudioBuffer(event.buffer);
-        callback({
-          ...event,
-          buffer: audioBuffer,
-        });
-      }
+    const consumer = new OnAudioReadyConsumer(
+      this.audioEventEmitter,
+      options,
+      callback
     );
-    const consumer = new AudioConsumer(
-      globalThis.createAudioReadyConsumer({
-        sampleRate: options.sampleRate,
-        bufferLength: options.bufferLength,
-        channelCount: options.channelCount,
-        callbackId: subscription.subscriptionId,
-      })
-    );
-
     const result = this.addConsumer(consumer);
     if (result.status === 'success') {
-      this.audioReady = { consumer, subscription };
+      this.audioReady = consumer;
     } else {
-      subscription.remove();
+      consumer.release();
     }
     return result;
   }
@@ -261,8 +241,8 @@ export default class AudioRecorder {
       return;
     }
 
-    this.removeConsumer(this.audioReady.consumer);
-    this.audioReady.subscription.remove();
+    this.removeConsumer(this.audioReady);
+    this.audioReady.release();
     this.audioReady = null;
   }
 

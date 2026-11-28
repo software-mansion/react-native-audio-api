@@ -2,7 +2,7 @@ import './AudioAPIModule';
 
 export { default as AnalyserNode } from './core/AnalyserNode';
 export { default as AudioBuffer } from './core/AudioBuffer';
-export { default as AudioConsumer } from './core/AudioConsumer';
+export { default as AudioConsumer } from './core/inputs/AudioConsumer';
 export { default as AudioBufferQueueSourceNode } from './core/AudioBufferQueueSourceNode';
 export { default as AudioBufferSourceNode } from './core/AudioBufferSourceNode';
 export { default as AudioContext } from './core/AudioContext';
@@ -12,7 +12,7 @@ export { default as AudioDestinationNode } from './core/AudioDestinationNode';
 export { default as AudioListener } from './core/AudioListener';
 export { default as AudioNode } from './core/AudioNode';
 export { default as AudioParam } from './core/AudioParam';
-export { default as AudioRecorder } from './core/AudioRecorder';
+export { default as AudioRecorder } from './core/inputs/AudioRecorder';
 export { default as AudioScheduledSourceNode } from './core/AudioScheduledSourceNode';
 export { default as BaseAudioContext } from './core/BaseAudioContext';
 export { default as BiquadFilterNode } from './core/BiquadFilterNode';

@@ -16,7 +16,6 @@ import type {
   FileInfo,
 } from '../types';
 
-/* eslint-disable no-var */
 declare global {
   var createAudioContext: (
     sampleRate: number,
@@ -31,7 +30,6 @@ declare global {
 
   var createAudioRecorder: (options: AudioRecorderOptions) => IAudioRecorder;
 
-  /** The consumer behind `AudioRecorder.onAudioReady`. */
   var createAudioReadyConsumer: (
     options: IAudioRecorderCallbackOptions
   ) => IAudioConsumer;
@@ -52,4 +50,3 @@ declare global {
 
   var AudioEventEmitter: IAudioEventEmitter;
 }
-/* eslint-disable no-var */

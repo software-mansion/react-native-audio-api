@@ -5,8 +5,8 @@
  * recorder, report the native result, and keep an added consumer referenced while it is added.
  */
 
-import AudioRecorder from '../src/core/AudioRecorder';
-import AudioConsumer from '../src/core/AudioConsumer';
+import AudioRecorder from '../src/core/inputs/AudioRecorder';
+import AudioConsumer from '../src/core/inputs/AudioConsumer';
 import type { IAudioConsumer } from '../src/jsi-interfaces';
 
 function createNativeRecorder(addResult: { status: string; message?: string }) {

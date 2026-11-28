@@ -1,7 +1,7 @@
 import { AudioConsumer, NotSupportedError } from 'react-native-audio-api';
 
 import AudioWorkletsModule from './AudioWorkletsModule';
-import type { WorkletNodeCallback, WorkletNodeOptions } from './types';
+import type { RecorderWorkletCallback, WorkletNodeOptions } from './types';
 import {
   resolveWorkletNodeOptions,
   validateWorkletSmoothingTimeConstant,
@@ -25,7 +25,7 @@ export default class RecorderWorklet extends AudioConsumer {
   private readonly native: IRecorderWorklet;
 
   constructor(
-    callback: WorkletNodeCallback,
+    callback: RecorderWorkletCallback,
     options?: number | WorkletNodeOptions
   ) {
     const resolved = resolveWorkletNodeOptions(options);
@@ -33,13 +33,13 @@ export default class RecorderWorklet extends AudioConsumer {
     const workletsModule = AudioWorkletsModule.workletsModule;
     const shareableWorklet = workletsModule.createSerializable(callback);
 
-    if (globalThis.__createRecorderWorklet == null) {
+    if (globalThis.createRecorderWorklet == null) {
       throw new NotSupportedError(
         'react-native-audio-worklets: worklet extensions are not installed.'
       );
     }
 
-    const native = globalThis.__createRecorderWorklet(
+    const native = globalThis.createRecorderWorklet(
       shareableWorklet,
       resolved.domain,
       resolved.bufferLength,

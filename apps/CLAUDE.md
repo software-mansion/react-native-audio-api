@@ -370,10 +370,10 @@ Liquid glass (`LiquidGlassView` from `@callstack/liquid-glass`) stops rendering 
 
 ## Type Checking
 
-`common-app` resolves `react-native-audio-api` types from the library's built `lib/typescript`, not from `src`. After switching branches, rebuild before checking the app, or `tsc` checks against another branch's API:
+`common-app` resolves `react-native-audio-api` and `react-native-audio-worklets` types from their built `lib/typescript`, not from `src`. After switching branches, rebuild both before checking the app, or `tsc` (and the editor, and type-aware oxlint) checks against another branch's API: a stale build shows up as missing exports such as `RecorderWorklet` or `AudioRecorder.addConsumer`, plus implicit-`any` errors in the callbacks that use them:
 
 ```bash
-pnpm --filter react-native-audio-api build
+pnpm --filter react-native-audio-api --filter react-native-audio-worklets build
 pnpm exec tsc --noEmit -p apps/common-app
 ```
 

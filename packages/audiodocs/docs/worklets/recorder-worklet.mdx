@@ -7,10 +7,10 @@ import { ReadOnly } from '@site/src/components/Badges';
 # RecorderWorklet
 
 :::warning
-Requires [`react-native-audio-worklets`](https://www.npmjs.com/package/react-native-audio-worklets), [`react-native-worklets`](https://www.npmjs.com/package/react-native-worklets) **>= 0.10.0**, and [`react-native-audio-api`](https://www.npmjs.com/package/react-native-audio-api) **>= 1.1.0**, which adds [`AudioRecorder.addConsumer`](../inputs/audio-recorder.mdx#custom-consumers). See the [Worklets introduction](./introduction.mdx) for installation.
+Requires [`react-native-audio-worklets`](https://www.npmjs.com/package/react-native-audio-worklets), [`react-native-worklets`](https://www.npmjs.com/package/react-native-worklets) **>= 0.10.0**, and [`react-native-audio-api`](https://www.npmjs.com/package/react-native-audio-api) **>= 1.1.0**. See the [Worklets introduction](./introduction.mdx) for installation.
 :::
 
-`RecorderWorklet` hands snapshots of what an [`AudioRecorder`](../inputs/audio-recorder.mdx) captures to your worklet on the **UI runtime**, with no `AudioContext`. Use it to animate a level meter or a spectrum while recording. It builds snapshots the same way as [`WorkletNode`](./worklet-node.mdx), from the recorder's input instead of an audio graph.
+`RecorderWorklet` hands snapshots of what an `AudioRecorder` captures to your worklet on the **UI runtime**, with no `AudioContext`. Use it to animate a level meter or a spectrum while recording. It builds snapshots the same way as [`WorkletNode`](./worklet-node.mdx), from the recorder's input instead of an audio graph.
 
 Two things differ from `WorkletNode`:
 
@@ -38,10 +38,21 @@ recorder.addConsumer(meter);
 
 | Parameter | Type | Description |
 | :---: | :---: | :---- |
-| `callback` | [`WorkletNodeCallback`](./worklet-node.mdx#workletnodecallback) | Worklet invoked on the UI runtime when a snapshot is ready. Must include the `'worklet'` directive. |
+| `callback` | [`RecorderWorkletCallback`](#recorderworkletcallback) | Worklet invoked on the UI runtime when a snapshot is ready. Must include the `'worklet'` directive. |
 | `options` | `number \| WorkletNodeOptions` | Optional. The same options as [`WorkletNode`](./worklet-node.mdx#workletnodeoptions). Defaults: `time-domain`, `bufferLength: 1024`. |
 
 As with `WorkletNode`, compute what you need inside the callback or copy `audioData`: its memory is refilled for the next snapshot.
+
+### `RecorderWorkletCallback`
+
+```tsx
+type RecorderWorkletCallback = (audioData: Float32Array, sampleRate: number) => void;
+```
+
+| Argument | Description |
+| :--- | :---- |
+| `audioData` | The snapshot, as in [`WorkletNodeCallback`](./worklet-node.mdx#workletnodecallback). **Time-domain:** mono PCM (`bufferLength` samples). **Frequency-domain:** linear magnitude spectrum (`bufferLength` bins; FFT size `bufferLength * 2`). |
+| `sampleRate` | The input's sample rate for this snapshot, in Hz. It changes when the input route does, so read it on every call: a snapshot spans `bufferLength / sampleRate` seconds, and bin `i` covers `i * sampleRate / (bufferLength * 2)` Hz. |
 
 ### Errors
 
@@ -53,11 +64,18 @@ As with `WorkletNode`, compute what you need inside the callback or copy `audioD
 
 ## How buffering works
 
-The recorder hands every captured buffer to its consumers on a worker thread, never on the audio thread. For each buffer:
+The recorder hands each captured buffer to the worklet, whatever the buffer's size. For each buffer:
 
-1. The buffer is mixed down to mono and kept in a window of the newest frames (`bufferLength` frames in time domain, `bufferLength * 2` in frequency domain).
-2. Every `bufferLength` frames a snapshot is due, and the callback is scheduled on the UI runtime with the newest window: raw samples in time domain, or `bufferLength` bins after window, FFT and magnitude smoothing in frequency domain. Frequency-domain windows overlap by half.
-3. Only one callback runs at a time. A snapshot that falls due while the callback is still running is sent once it returns, with the newest frames, so slow callbacks see fewer snapshots but never stale ones. The recording itself is not affected.
+1. **Mix down.** The buffer is mixed down to mono and added to a window that always holds the newest frames: `bufferLength` frames in time domain, `bufferLength * 2` in frequency domain.
+2. **Snapshot.** A snapshot is due every `bufferLength` frames. Time-domain snapshots are back to back: each one holds the `bufferLength` samples since the previous one. Frequency-domain snapshots overlap by half: each is the spectrum (window, FFT, magnitude smoothing) of the newest `bufferLength * 2` frames, reduced to `bufferLength` bins.
+3. **Deliver.** The callback is scheduled on the UI runtime with the snapshot. Only one callback runs at a time. While it runs, snapshots that fall due are skipped rather than queued, and the next one is sent with the first buffer captured after the callback returns, holding the newest frames. A slow callback sees fewer snapshots, never stale ones, and the recording is not affected.
+
+What this means for your callback:
+
+- **Rate.** At most `sampleRate / bufferLength` callbacks a second: about 47 for `bufferLength: 1024` at 48 kHz, or about 23 for `2048`. Only one snapshot is sent per captured buffer, so when the input delivers buffers longer than `bufferLength` (common on Android), the rate drops to one per buffer. For a display refreshed every frame, a `bufferLength` that gives one snapshot per frame or less is enough.
+- **Window length.** A time-domain snapshot covers `bufferLength / sampleRate` seconds; a frequency-domain one covers twice that and refreshes twice per window.
+- **First snapshot.** It arrives once a full window has been captured: `bufferLength` frames in time domain, `bufferLength * 2` in frequency domain. The same applies after the input changes format mid-recording (a new route, a different sample rate).
+- **Not every sample.** Snapshots are for display. Under load, buffers can be dropped before they reach the worklet, so don't use a `RecorderWorklet` to capture or save the audio itself.
 
 ## Example
 

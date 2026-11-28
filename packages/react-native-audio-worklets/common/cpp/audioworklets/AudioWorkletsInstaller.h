@@ -22,37 +22,37 @@ class AudioWorkletsInstaller {
   static void inject(jsi::Runtime &runtime) {
     runtime.global().setProperty(
         runtime,
-        "__createWorkletNode",
+        "createWorkletNode",
         jsi::Function::createFromHostFunction(
             runtime,
-            jsi::PropNameID::forAscii(runtime, "__createWorkletNode"),
+            jsi::PropNameID::forAscii(runtime, "createWorkletNode"),
             7,
             createWorkletNode));
 
     runtime.global().setProperty(
         runtime,
-        "__createRecorderWorklet",
+        "createRecorderWorklet",
         jsi::Function::createFromHostFunction(
             runtime,
-            jsi::PropNameID::forAscii(runtime, "__createRecorderWorklet"),
+            jsi::PropNameID::forAscii(runtime, "createRecorderWorklet"),
             6,
             createRecorderWorklet));
 
     runtime.global().setProperty(
         runtime,
-        "__createWorkletSourceNode",
+        "createWorkletSourceNode",
         jsi::Function::createFromHostFunction(
             runtime,
-            jsi::PropNameID::forAscii(runtime, "__createWorkletSourceNode"),
+            jsi::PropNameID::forAscii(runtime, "createWorkletSourceNode"),
             3,
             createWorkletSourceNode));
 
     runtime.global().setProperty(
         runtime,
-        "__createWorkletProcessingNode",
+        "createWorkletProcessingNode",
         jsi::Function::createFromHostFunction(
             runtime,
-            jsi::PropNameID::forAscii(runtime, "__createWorkletProcessingNode"),
+            jsi::PropNameID::forAscii(runtime, "createWorkletProcessingNode"),
             3,
             createWorkletProcessingNode));
   }
@@ -85,7 +85,7 @@ class AudioWorkletsInstaller {
       size_t count) {
     if (count < 7) {
       throw jsi::JSError(
-          runtime, "[react-native-audio-worklets] __createWorkletNode expects 7 arguments");
+          runtime, "[react-native-audio-worklets] createWorkletNode expects 7 arguments");
     }
     const auto &context = getContextOrThrow(runtime, args[0]);
     const auto parsed = jsiutils::parseUIWorkletArgs(runtime, args + 1);
@@ -111,7 +111,7 @@ class AudioWorkletsInstaller {
       size_t count) {
     if (count < 6) {
       throw jsi::JSError(
-          runtime, "[react-native-audio-worklets] __createRecorderWorklet expects 6 arguments");
+          runtime, "[react-native-audio-worklets] createRecorderWorklet expects 6 arguments");
     }
     const auto parsed = jsiutils::parseUIWorkletArgs(runtime, args);
 
@@ -128,7 +128,7 @@ class AudioWorkletsInstaller {
       size_t count) {
     if (count < 3) {
       throw jsi::JSError(
-          runtime, "[react-native-audio-worklets] __createWorkletSourceNode expects 3 arguments");
+          runtime, "[react-native-audio-worklets] createWorkletSourceNode expects 3 arguments");
     }
 
     const auto &context = getContextOrThrow(runtime, args[0]);
@@ -148,8 +148,7 @@ class AudioWorkletsInstaller {
       size_t count) {
     if (count < 3) {
       throw jsi::JSError(
-          runtime,
-          "[react-native-audio-worklets] __createWorkletProcessingNode expects 3 arguments");
+          runtime, "[react-native-audio-worklets] createWorkletProcessingNode expects 3 arguments");
     }
 
     const auto &context = getContextOrThrow(runtime, args[0]);

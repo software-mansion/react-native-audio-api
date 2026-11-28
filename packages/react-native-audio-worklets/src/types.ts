@@ -25,12 +25,18 @@ export interface WorkletNodeOptions {
  *   - **Frequency-domain:** linear magnitude spectrum of length `bufferLength`
  *     (internal FFT size is `bufferLength * 2`; same window + FFT path as
  *     `AnalyserNode`, with `smoothingTimeConstant` applied at runtime).
- *
- * @param sampleRate - Rate of the frames the snapshot was taken from: the
- *   context's for a `WorkletNode`, the recorder input's for a `RecorderWorklet`
- *   (it changes when the input route does).
  */
-export type WorkletNodeCallback = (
+export type WorkletNodeCallback = (audioData: Float32Array) => void;
+
+/**
+ * Invoked on the UI worklet runtime once a snapshot of the recorder's input is
+ * ready, like {@link WorkletNodeCallback}, with the same `audioData`.
+ *
+ * @param sampleRate - The input's sample rate for this snapshot. It depends on
+ *   the device and the input route, and changes when the route does, so read it
+ *   here rather than assuming one.
+ */
+export type RecorderWorkletCallback = (
   audioData: Float32Array,
   sampleRate: number
 ) => void;
