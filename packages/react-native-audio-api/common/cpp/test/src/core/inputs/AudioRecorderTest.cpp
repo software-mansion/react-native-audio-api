@@ -63,7 +63,7 @@ class AudioRecorderTest : public ::testing::Test {
   /// A second recorder reporting to the same registry, without outputs.
   std::shared_ptr<AudioRecorder> makeOtherRecorder() {
     return std::make_shared<AudioRecorder>(
-        nullptr, std::make_shared<FakeRecorderInput>(), sessions_, &backend_);
+        nullptr, std::make_shared<FakeRecorderInput>(), sessions_, backend_);
   }
 
   /// False while a session of another recorder holds the session manager's claim.
@@ -196,7 +196,7 @@ TEST_F(AudioRecorderTest, AStartWaitingForItsRouteHoldsTheSessionAndReadsAsRecor
 // refused, even though the first one is not recording yet.
 TEST_F(AudioRecorderTest, AStartRacingAStartThatWaitsForItsRouteIsRefusedBeforeItsRouteIsAcquired) {
   auto otherInput = std::make_shared<FakeRecorderInput>();
-  auto other = std::make_shared<AudioRecorder>(nullptr, otherInput, sessions_, &backend_);
+  auto other = std::make_shared<AudioRecorder>(nullptr, otherInput, sessions_, backend_);
   input_->duringAcquireRoute = [&other] {
     auto result = other->start();
     ASSERT_TRUE(result.is_err());
