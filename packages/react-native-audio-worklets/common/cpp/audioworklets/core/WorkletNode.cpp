@@ -37,7 +37,7 @@ void WorkletNode::processInputs(
     int numFrames) {
   if (inputs.empty()) {
     getInputBuffer()->zero(0, static_cast<size_t>(numFrames));
-    snapshots_.reset();
+    snapshots_.resetWindow();
     return;
   }
 

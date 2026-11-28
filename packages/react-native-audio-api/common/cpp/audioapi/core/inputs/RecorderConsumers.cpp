@@ -20,8 +20,6 @@ RecorderConsumers::RecorderConsumers(
     const std::shared_ptr<const PlatformFileBackend> &fileBackend)
     : errorEvent_(std::move(errorEvent)), fileBackend_(fileBackend) {}
 
-RecorderConsumers::~RecorderConsumers() = default;
-
 void RecorderConsumers::write(const float *const *channels, int numFrames) {
   worker_.push(channels, static_cast<size_t>(numFrames));
 }
@@ -67,11 +65,9 @@ Result<NoneType, std::string> RecorderConsumers::reprepare(const StreamFormat &f
     if (file_.isPrepared) {
       auto fileResult = file_.consumer->reprepare(format);
       file_.isPrepared = fileResult.is_ok();
-      if (fileResult.is_err()) {
-        noteFailure(
-            Err("Failed to continue the recording in the new input format: " +
-                fileResult.unwrap_err()));
-      }
+      noteFailure(std::move(fileResult).map_err([](const std::string &error) {
+        return "Failed to continue the recording in the new input format: " + error;
+      }));
     }
 
     for (auto &listed : consumers_) {
@@ -101,15 +97,15 @@ RecorderConsumers::Detached RecorderConsumers::detach() {
       listed.isPrepared = false;
     }
   }
-  return Detached{.fileWriter = std::exchange(file_, {}).consumer};
+  return std::exchange(file_, {}).consumer;
 }
 
 Result<FileInfo, std::string> RecorderConsumers::finalize(Detached detached) {
-  if (detached.fileWriter == nullptr) {
+  if (detached == nullptr) {
     return Ok(FileInfo{});
   }
 
-  auto closeResult = detached.fileWriter->close();
+  auto closeResult = detached->close();
   if (closeResult.is_err()) {
     return Err("Failed to close file: " + closeResult.unwrap_err());
   }
@@ -151,7 +147,7 @@ Result<NoneType, std::string> RecorderConsumers::enableFile(
 RecorderConsumers::Detached RecorderConsumers::disableFile() {
   std::scoped_lock lock(consumersMutex_);
   fileProperties_ = nullptr;
-  return Detached{.fileWriter = std::exchange(file_, {}).consumer};
+  return std::exchange(file_, {}).consumer;
 }
 
 Result<NoneType, std::string> RecorderConsumers::add(

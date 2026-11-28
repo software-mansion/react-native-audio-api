@@ -14,11 +14,14 @@ namespace audioapi {
 /// Called on a worker thread, never on the real-time thread and never concurrently, except
 /// invalidate(), which comes from the JS thread.
 ///
-/// @tparam Closed What close() hands back once the stream ends: nothing for the consumers a
+/// @tparam ClosedType What close() hands back once the stream ends: nothing for the consumers a
 /// recorder lists (AudioConsumer), the files written for AudioFileWriter.
-template <typename Closed>
+template <typename ClosedType>
 class BasicAudioConsumer {
  public:
+  /// What close() hands back.
+  using Closed = ClosedType;
+
   BasicAudioConsumer() = default;
   virtual ~BasicAudioConsumer() = default;
   DELETE_COPY_AND_MOVE(BasicAudioConsumer);

@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 
 namespace audioworklets {
@@ -32,10 +33,10 @@ class UIWorkletSnapshots {
   ~UIWorkletSnapshots();
   DELETE_COPY_AND_MOVE(UIWorkletSnapshots);
 
-  /// @note Producer thread only, never concurrently with reset().
+  /// @note Producer thread only, never concurrently with resetWindow().
   void push(const float *mono, size_t numFrames);
   /// Waits for a full window of new frames before the next snapshot. @note Producer thread only.
-  void reset();
+  void resetWindow();
   /// The rate of the frames pushed from now on, handed to the worklet with each snapshot.
   /// @note Producer thread only, or before it starts pushing.
   void setSampleRate(float sampleRate) {
@@ -78,7 +79,7 @@ class UIWorkletSnapshots {
   std::unique_ptr<audioapi::DSPAudioArray> fftInput_;
   std::unique_ptr<audioapi::dsp::SpectrumAnalyser> spectrumAnalyser_;
   /// Frames left until the next snapshot is due; negative while it is overdue, by that many.
-  std::ptrdiff_t framesUntilSnapshot_;
+  std::int64_t framesUntilSnapshot_;
 
   /// True while a UI-thread worklet invocation is pending; the snapshot memory is not written
   /// until it completes.

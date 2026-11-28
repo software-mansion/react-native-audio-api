@@ -2,12 +2,14 @@
 
 #include <audioapi/core/AudioConsumer.h>
 #include <audioapi/core/inputs/FileInfo.h>
+#include <audioapi/core/utils/AudioFileWriter.h>
 #include <audioapi/encoding/StreamFormat.h>
 #include <audioapi/events/AudioEvent.h>
 #include <audioapi/utils/AudioBufferOffloader.hpp>
 #include <audioapi/utils/Macros.h>
 #include <audioapi/utils/Result.hpp>
 
+#include <concepts>
 #include <cstddef>
 #include <memory>
 #include <mutex>
@@ -18,7 +20,6 @@
 
 namespace audioapi {
 
-class AudioFileWriter;
 class AudioFileProperties;
 struct PlatformFileBackend;
 template <AudioEvent Event>
@@ -35,10 +36,9 @@ class EventCaller;
 /// write() runs on the audio thread alongside the rest and never blocks.
 class RecorderConsumers final {
  public:
-  /// Closing the file can block, so finalize() runs with no mutex held.
-  struct Detached {
-    std::shared_ptr<AudioFileWriter> fileWriter;
-  };
+  /// The session's writer, taken out under the lock; finalize() closes it with no mutex held.
+  /// since closing the file can block.
+  using Detached = std::shared_ptr<AudioFileWriter>;
 
   /// Writes files through @p fileBackend. The file writer's errors and every failed consume() of a
   /// listed consumer are reported through @p errorEvent.
@@ -46,7 +46,6 @@ class RecorderConsumers final {
       std::shared_ptr<EventCaller<AudioEvent::RECORDER_ERROR>> errorEvent,
       const std::shared_ptr<const PlatformFileBackend> &fileBackend);
   DELETE_COPY_AND_MOVE(RecorderConsumers);
-  ~RecorderConsumers();
 
   /// Audio thread. @p channels holds one pointer per channel of the prepared format, each to
   /// @p numFrames float32 samples, valid only for the call. A buffer that finds no free pool slot
@@ -90,6 +89,7 @@ class RecorderConsumers final {
 
  private:
   template <typename Consumer>
+    requires std::derived_from<Consumer, BasicAudioConsumer<typename Consumer::Closed>>
   struct PreparedConsumer {
     std::shared_ptr<Consumer> consumer;
     bool isPrepared = false;
