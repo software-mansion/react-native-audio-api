@@ -44,7 +44,9 @@ class StalledAudioConsumer final : public AudioConsumer {
     return Ok(None);
   }
 
-  void close() override {}
+  Result<NoneType, std::string> close() override {
+    return Ok(None);
+  }
 
   void waitUntilStalled() {
     entered_.get_future().wait();

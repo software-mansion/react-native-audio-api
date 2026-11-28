@@ -54,7 +54,7 @@ Result<NoneType, std::string> RecorderAdapterConsumer::prepare(const StreamForma
   return Ok(None);
 }
 
-void RecorderAdapterConsumer::close() {
+Result<NoneType, std::string> RecorderAdapterConsumer::close() {
   isInitialized_.store(false, std::memory_order_release);
   waitForProcessQuiescence();
 
@@ -62,6 +62,7 @@ void RecorderAdapterConsumer::close() {
   buff_.clear();
   resampler_.reset();
   overflowSize_ = 0;
+  return Ok(None);
 }
 
 Result<NoneType, std::string> RecorderAdapterConsumer::consume(

@@ -21,16 +21,13 @@ namespace audioapi {
 
 class AudioFileProperties;
 
-using OpenFileResult = Result<std::string, std::string>;
-
+/// What a session wrote, as close() leaves it.
 struct ClosedSession {
   /// Every file the session produced, in open order.
   std::vector<std::string> filePaths;
   double sizeMB = 0.0;
   double durationSec = 0.0;
 };
-
-using CloseFileResult = Result<ClosedSession, std::string>;
 
 struct PlatformFileBackend {
   /// Maps the requested file format to the container, codec and file extension this platform
@@ -52,28 +49,27 @@ struct PlatformFileBackend {
 [[nodiscard]] const std::shared_ptr<const PlatformFileBackend> &osFileBackend();
 
 /// Writes a recording session to one file, or to a series of them when the properties rotate
-/// files. An AudioConsumer, so the recorder feeds and repoints it like any other, but closed
-/// through closeFile(), which reports the session's files.
-class AudioFileWriter final : public AudioConsumer {
+/// files. Fed and repointed like any other consumer, but its close() reports the session's
+/// files.
+class AudioFileWriter final : public BasicAudioConsumer<ClosedSession> {
  public:
   /// Reports its errors through @p errorEvent, the recorder's.
   AudioFileWriter(
       std::shared_ptr<EventCaller<AudioEvent::RECORDER_ERROR>> errorEvent,
       const std::shared_ptr<AudioFileProperties> &fileProperties,
       const std::shared_ptr<const PlatformFileBackend> &backend = osFileBackend());
-  ~AudioFileWriter();
+  ~AudioFileWriter() override;
   DELETE_COPY_AND_MOVE(AudioFileWriter);
 
   /// Opens the session's first file. @p streamFormat's maxFramesPerBuffer bounds a single
-  /// consume(). Fails while a session is open, until closeFile() ends it.
+  /// consume(). Fails while a session is open, until close() ends it.
   Result<NoneType, std::string> prepare(const StreamFormat &streamFormat) override;
 
-  /// Sizes and durations are summed over every file of the session. A session whose current file
-  /// a failed format change or rotation already finished is still reported, with the files it got
-  /// to; fails only when no session is open.
-  CloseFileResult closeFile();
-  /// Ends the session without reporting it; closeFile() is what hands its files on.
-  void close() override;
+  /// Ends the session and reports its files, with sizes and durations summed over them. A
+  /// session whose current file a failed format change or rotation already finished is still
+  /// reported, with the files it got to. Fails when no session is open, or when the current file
+  /// cannot be finished, leaving the session open to close again.
+  Result<ClosedSession, std::string> close() override;
 
   /// Keeps the open file and re-points its encoder at @p streamFormat. Drains the worker first,
   /// so the caller must already have stopped feeding it in the old format. On failure the file is
@@ -100,7 +96,7 @@ class AudioFileWriter final : public AudioConsumer {
   [[nodiscard]] bool rotatesFiles() const;
 
   /// With no worker running: also sizes the buffer pool and starts the worker.
-  OpenFileResult startNextFile(const StreamFormat &streamFormat);
+  Result<std::string, std::string> startNextFile(const StreamFormat &streamFormat);
   /// JS thread. Joins the worker, then closes the current file into the session totals. Ok,
   /// adding nothing, when no file is left to close.
   CloseEncoderResult finishCurrentFile();
@@ -116,9 +112,9 @@ class AudioFileWriter final : public AudioConsumer {
   [[nodiscard]] Result<std::string, std::string>
   firstUnusedPath(const std::string &stem, const std::string &extension, std::string path) const;
   /// The caller must hold fileMutex_.
-  OpenFileResult openNextFile();
+  Result<std::string, std::string> openNextFile();
   /// The caller must hold fileMutex_.
-  OpenFileResult changeCurrentFileInputFormat();
+  Result<std::string, std::string> changeCurrentFileInputFormat();
   /// The caller must hold fileMutex_.
   CloseEncoderResult closeCurrentFile();
   /// The caller must hold fileMutex_.
@@ -147,7 +143,7 @@ class AudioFileWriter final : public AudioConsumer {
   mutable std::mutex fileMutex_;
   /// Open on the current file; nullptr between files, and after a rotation fails.
   std::unique_ptr<AudioEncoder> currentEncoder_;
-  /// From a successful prepare() until closeFile(): there is a session to report, even after a
+  /// From a successful prepare() until close(): there is a session to report, even after a
   /// failed format change or rotation finished its current file.
   bool isSessionOpen_{false};
   std::string sessionStem_;

@@ -97,7 +97,7 @@ RecorderConsumers::Detached RecorderConsumers::detach() {
   std::scoped_lock lock(consumersMutex_);
   for (auto &listed : consumers_) {
     if (listed.isPrepared) {
-      listed.consumer->close();
+      reportFailure(listed.consumer->close());
       listed.isPrepared = false;
     }
   }
@@ -109,12 +109,12 @@ Result<FileInfo, std::string> RecorderConsumers::finalize(Detached detached) {
     return Ok(FileInfo{});
   }
 
-  auto fileResult = detached.fileWriter->closeFile();
-  if (fileResult.is_err()) {
-    return Err("Failed to close file: " + fileResult.unwrap_err());
+  auto closeResult = detached.fileWriter->close();
+  if (closeResult.is_err()) {
+    return Err("Failed to close file: " + closeResult.unwrap_err());
   }
 
-  const auto &session = fileResult.unwrap();
+  const auto &session = closeResult.unwrap();
   std::vector<std::string> fileUris;
   fileUris.reserve(session.filePaths.size());
   for (const auto &filePath : session.filePaths) {
@@ -197,7 +197,7 @@ void RecorderConsumers::remove(const std::shared_ptr<AudioConsumer> &consumer) {
 
   // Unlisted, so the worker no longer reaches it.
   if (wasPrepared) {
-    consumer->close();
+    reportFailure(consumer->close());
   }
 }
 
@@ -213,11 +213,8 @@ void RecorderConsumers::deliver(PendingFrames pending) {
     return;
   }
 
-  const auto feed = [this, &pending](AudioConsumer &consumer) {
-    auto consumed = consumer.consume(*pending.buffer, pending.numFrames);
-    if (consumed.is_err() && errorEvent_ != nullptr) {
-      errorEvent_->dispatch(StringPayload{.name = "message", .reason = consumed.unwrap_err()});
-    }
+  const auto feed = [this, &pending](auto &consumer) {
+    reportFailure(consumer.consume(*pending.buffer, pending.numFrames));
   };
 
   std::scoped_lock lock(consumersMutex_);
@@ -228,6 +225,12 @@ void RecorderConsumers::deliver(PendingFrames pending) {
     if (listed.isPrepared) {
       feed(*listed.consumer);
     }
+  }
+}
+
+void RecorderConsumers::reportFailure(const Result<NoneType, std::string> &result) const {
+  if (result.is_err() && errorEvent_ != nullptr) {
+    errorEvent_->dispatch(StringPayload{.name = "message", .reason = result.unwrap_err()});
   }
 }
 

@@ -21,8 +21,13 @@ per-session data there, and anything that changes with the phase or the pause in
 happens to recorded frames lives in `RecorderConsumers` (`core/inputs/RecorderConsumers.h`, the
 recorder's `consumers_`): a list of `AudioConsumer`s (`core/AudioConsumer.h`:
 `prepare` / `consume(const AudioBuffer &, numFrames) -> Result` / `reprepare` / `close`) and this
-session's `AudioFileWriter`, itself an `AudioConsumer` but kept apart and typed in `file_` (a new
-writer per session, closed by `finalize` through `closeFile()`, which returns its files). All of
+session's `AudioFileWriter`, kept apart and typed in `file_` (a new writer per session, closed by
+`finalize`). The base is `BasicAudioConsumer<Closed>` (`close() -> Result<Closed, std::string>`),
+named after the standard library's `basic_string` / `string`: listed consumers derive from
+`AudioConsumer` (`= BasicAudioConsumer<NoneType>`), and the writer from
+`BasicAudioConsumer<ClosedSession>`, so its one `close()` returns the session's files. The two
+bases differ, so code that feeds both takes `auto &` (`deliver()`'s `feed`). A listed consumer's
+failed `close()` is reported as the recorder's error event, like a failed `consume()`. All of
 them are fed by one effects worker (an `AudioBufferOffloader` sized per format; `worker_.stop()`
 is the drain); the writer queues into its own `AudioBufferOffloader`, so encoding and rotation
 never stall the other consumers. `prepare` at start, `reprepare` on a format change (drain, then
@@ -72,4 +77,4 @@ changing anything the audio thread reads), and reports what it did not cause thr
 opening has ended. Add shared recorder behavior to `AudioRecorder`, not to one input. State a
 consumer already owns stays with the consumer: the adapter's ring layout
 (`RecorderAdapterConsumer::prepare`) and the session's file paths (returned by
-`AudioFileWriter::closeFile()`) are not mirrored in the recorder.
+`AudioFileWriter::close()`) are not mirrored in the recorder.

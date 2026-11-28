@@ -23,7 +23,6 @@ namespace audioapi {
 class AudioFileProperties;
 class IAudioEventHandlerRegistry;
 class RecorderInputGate;
-class AudioConsumer;
 struct PlatformFileBackend;
 template <AudioEvent Event>
 class EventCaller;

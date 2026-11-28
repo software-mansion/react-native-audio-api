@@ -36,7 +36,7 @@ class RecorderAdapterConsumer final : public AudioConsumer {
   Result<NoneType, std::string> consume(const AudioBuffer &frames, size_t numFrames) override;
   /// Waits for a render quantum in flight, then frees what prepare() sized; the node
   /// renders silence until prepared again.
-  void close() override;
+  Result<NoneType, std::string> close() override;
 
   /// Audio thread: sums the next @p framesToProcess frames into @p output, or zeroes it while not
   /// prepared.

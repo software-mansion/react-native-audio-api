@@ -46,8 +46,9 @@ class FakeAudioConsumer final : public AudioConsumer {
     return Ok(None);
   }
 
-  void close() override {
+  Result<NoneType, std::string> close() override {
     log(Call::Close, 0, 0);
+    return Ok(None);
   }
 
   [[nodiscard]] std::vector<Call> calls() const {

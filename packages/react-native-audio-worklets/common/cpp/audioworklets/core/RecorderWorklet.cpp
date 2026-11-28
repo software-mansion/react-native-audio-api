@@ -29,9 +29,10 @@ audioapi::Result<audioapi::NoneType, std::string> RecorderWorklet::consume(
   return audioapi::Ok(audioapi::None);
 }
 
-void RecorderWorklet::close() {
+audioapi::Result<audioapi::NoneType, std::string> RecorderWorklet::close() {
   snapshots_.reset();
   mono_.reset();
+  return audioapi::Ok(audioapi::None);
 }
 
 void RecorderWorklet::invalidate() {

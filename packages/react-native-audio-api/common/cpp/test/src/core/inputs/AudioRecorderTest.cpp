@@ -398,12 +398,13 @@ class HeldClosingConsumer : public AudioConsumer {
   Result<NoneType, std::string> consume(const AudioBuffer &, size_t) override {
     return Ok(None);
   }
-  void close() override {
+  Result<NoneType, std::string> close() override {
     ++closes;
     isClosing = true;
     while (holdClose.load()) {
       std::this_thread::yield();
     }
+    return Ok(None);
   }
 
   std::atomic<bool> holdClose{false};

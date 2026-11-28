@@ -99,12 +99,13 @@ void AudioRecorderCallback::invalidate() {
   audioReadyEvent_.unregisterCallback();
 }
 
-void AudioRecorderCallback::close() {
+Result<NoneType, std::string> AudioRecorderCallback::close() {
   if (!circularBuffer_.empty() && circularBuffer_[0]->getNumberOfAvailableFrames() > 0) {
     emitAudioData(true);
   }
 
   releaseProcessingResources();
+  return Ok(None);
 }
 
 Result<NoneType, std::string>

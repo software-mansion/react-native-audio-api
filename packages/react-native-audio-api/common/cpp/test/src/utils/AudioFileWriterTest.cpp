@@ -155,7 +155,7 @@ TEST_F(AudioFileWriterTest, OpenFailsWhileAFinishedSessionIsNotClosed) {
 
   EXPECT_TRUE(open().is_err());
 
-  ASSERT_TRUE(writer_->closeFile().is_ok());
+  ASSERT_TRUE(writer_->close().is_ok());
   EXPECT_TRUE(open().is_ok());
 }
 
@@ -164,17 +164,17 @@ TEST_F(AudioFileWriterTest, ACloseThatFailsLeavesTheSessionToReportLater) {
   ASSERT_TRUE(open().is_ok());
   log_.failNextClose.store(true);
 
-  EXPECT_TRUE(writer_->closeFile().is_err());
+  EXPECT_TRUE(writer_->close().is_err());
 
-  auto retry = writer_->closeFile();
+  auto retry = writer_->close();
   ASSERT_TRUE(retry.is_ok());
   EXPECT_EQ(retry.unwrap().filePaths.size(), 1U);
-  EXPECT_TRUE(writer_->closeFile().is_err());
+  EXPECT_TRUE(writer_->close().is_err());
 }
 
 TEST_F(AudioFileWriterTest, CloseWithoutOpenFails) {
   createWriter(/*rotates=*/false);
-  EXPECT_TRUE(writer_->closeFile().is_err());
+  EXPECT_TRUE(writer_->close().is_err());
 }
 
 TEST_F(AudioFileWriterTest, QueuedBuffersAreEncodedBeforeTheFileCloses) {
@@ -182,7 +182,7 @@ TEST_F(AudioFileWriterTest, QueuedBuffersAreEncodedBeforeTheFileCloses) {
   ASSERT_TRUE(open().is_ok());
 
   writeBuffers(5);
-  ASSERT_TRUE(writer_->closeFile().is_ok());
+  ASSERT_TRUE(writer_->close().is_ok());
 
   EXPECT_EQ(log_.encodedBuffers.load(), 5);
 }
@@ -224,7 +224,7 @@ TEST_F(AudioFileWriterTest, BuffersQueuedBeforeAFormatChangeAreEncodedInTheOldFo
 
   // The reprepare joins the worker, so every earlier buffer has been encoded by now.
   EXPECT_EQ(log_.encodedBuffers.load(), 5);
-  ASSERT_TRUE(writer_->closeFile().is_ok());
+  ASSERT_TRUE(writer_->close().is_ok());
 }
 
 TEST_F(AudioFileWriterTest, DurationCarriesAcrossAFormatChange) {
@@ -236,7 +236,7 @@ TEST_F(AudioFileWriterTest, DurationCarriesAcrossAFormatChange) {
 
   const double secondsBeforeTheChange = 3.0 * kFramesPerBuffer / 48000.0;
   EXPECT_DOUBLE_EQ(writer_->getCurrentDuration(), secondsBeforeTheChange);
-  ASSERT_TRUE(writer_->closeFile().is_ok());
+  ASSERT_TRUE(writer_->close().is_ok());
 }
 
 TEST_F(AudioFileWriterTest, RotatedSessionKeepsItsSegmentAcrossAFormatChange) {
@@ -257,7 +257,7 @@ TEST_F(AudioFileWriterTest, ReprepareLeavesOneFileInTheTotals) {
   ASSERT_TRUE(open().is_ok());
   ASSERT_TRUE(writer_->reprepare({44100.0F, 1, 256}).is_ok());
 
-  auto closeResult = writer_->closeFile();
+  auto closeResult = writer_->close();
   ASSERT_TRUE(closeResult.is_ok());
 
   const auto &totals = closeResult.unwrap();
@@ -276,7 +276,7 @@ TEST_F(AudioFileWriterTest, ReprepareRejectsAnInvalidFormat) {
 
   EXPECT_TRUE(writer_->reprepare({0.0F, 1, 256}).is_err());
   EXPECT_EQ(writer_->getFilePath(), "session.wav");
-  ASSERT_TRUE(writer_->closeFile().is_ok());
+  ASSERT_TRUE(writer_->close().is_ok());
 }
 
 TEST_F(AudioFileWriterTest, AFailedFormatChangeFinishesTheFile) {
@@ -289,7 +289,7 @@ TEST_F(AudioFileWriterTest, AFailedFormatChangeFinishesTheFile) {
   EXPECT_EQ(log_.closedFiles.load(), 1);
 
   // Closing still reports the file, without closing it a second time.
-  auto closeResult = writer_->closeFile();
+  auto closeResult = writer_->close();
   ASSERT_TRUE(closeResult.is_ok());
   EXPECT_EQ(closeResult.unwrap().filePaths.size(), 1U);
   EXPECT_DOUBLE_EQ(closeResult.unwrap().durationSec, log_.fileDurationSec);
@@ -316,7 +316,7 @@ TEST_F(AudioFileWriterTest, EveryTakenSuffixIsSkipped) {
   createWriter(/*rotates=*/false, /*fileName=*/"");
   log_.occupyFirstResolvedPath.store(true);
   ASSERT_TRUE(open().is_ok());
-  ASSERT_TRUE(writer_->closeFile().is_ok());
+  ASSERT_TRUE(writer_->close().is_ok());
 
   // The first session took `<stem>_1`; occupy that too, so the next one has to go past it.
   const auto firstSessionNames = openedFileNames();
@@ -362,10 +362,10 @@ TEST_F(AudioFileWriterTest, SessionTotalsStartOverWithEachOpen) {
   createWriter(/*rotates=*/false);
   ASSERT_TRUE(open().is_ok());
   ASSERT_TRUE(writer_->reprepare({44100.0F, 1, 256}).is_ok());
-  ASSERT_TRUE(writer_->closeFile().is_ok());
+  ASSERT_TRUE(writer_->close().is_ok());
 
   ASSERT_TRUE(open().is_ok());
-  auto closeResult = writer_->closeFile();
+  auto closeResult = writer_->close();
   ASSERT_TRUE(closeResult.is_ok());
 
   const auto &totals = closeResult.unwrap();
@@ -379,7 +379,7 @@ TEST_F(AudioFileWriterTest, RotatesOnceTheFileOutgrowsTheCap) {
   log_.fileSizeBytes.store(kRotateIntervalBytes + 1);
 
   writeBuffers(kBuffersBetweenSizeChecks);
-  auto closeResult = writer_->closeFile();
+  auto closeResult = writer_->close();
   ASSERT_TRUE(closeResult.is_ok());
 
   const std::vector<std::string> expectedNames{"session_001.wav", "session_002.wav"};
@@ -393,7 +393,7 @@ TEST_F(AudioFileWriterTest, FileSizeIsMeasuredOnlyEveryNthBuffer) {
   log_.fileSizeBytes.store(kRotateIntervalBytes + 1);
 
   writeBuffers(kBuffersBetweenSizeChecks - 1);
-  ASSERT_TRUE(writer_->closeFile().is_ok());
+  ASSERT_TRUE(writer_->close().is_ok());
 
   EXPECT_EQ(openedFileNames().size(), 1U);
 }
@@ -404,7 +404,7 @@ TEST_F(AudioFileWriterTest, FileUnderTheCapIsLeftAlone) {
   log_.fileSizeBytes.store(kRotateIntervalBytes);
 
   writeBuffers(kBuffersBetweenSizeChecks * 3);
-  ASSERT_TRUE(writer_->closeFile().is_ok());
+  ASSERT_TRUE(writer_->close().is_ok());
 
   EXPECT_EQ(openedFileNames().size(), 1U);
 }
@@ -415,7 +415,7 @@ TEST_F(AudioFileWriterTest, SessionWithoutRotationNeverRotates) {
   log_.fileSizeBytes.store(kRotateIntervalBytes * 4);
 
   writeBuffers(kBuffersBetweenSizeChecks * 3);
-  ASSERT_TRUE(writer_->closeFile().is_ok());
+  ASSERT_TRUE(writer_->close().is_ok());
 
   EXPECT_EQ(openedFileNames().size(), 1U);
 }
@@ -427,7 +427,7 @@ TEST_F(AudioFileWriterTest, RotationFoldsFinishedFilesIntoTheTotals) {
 
   writeBuffers(kBuffersBetweenSizeChecks);
 
-  auto closeResult = writer_->closeFile();
+  auto closeResult = writer_->close();
   ASSERT_TRUE(closeResult.is_ok());
   ASSERT_EQ(openedFileNames().size(), 2U);
 
@@ -446,7 +446,7 @@ TEST_F(AudioFileWriterTest, AFailedRotationStopsTheWriter) {
   writeBuffers(kBuffersBetweenSizeChecks);
 
   // Closing reports the segment that was finished before the next one failed to open.
-  auto closeResult = writer_->closeFile();
+  auto closeResult = writer_->close();
   ASSERT_TRUE(closeResult.is_ok());
   const std::vector<std::string> expectedPaths{"session_001.wav"};
   EXPECT_EQ(closeResult.unwrap().filePaths, expectedPaths);

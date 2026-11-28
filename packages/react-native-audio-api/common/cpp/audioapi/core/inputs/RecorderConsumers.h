@@ -1,5 +1,6 @@
 #pragma once
 
+#include <audioapi/core/AudioConsumer.h>
 #include <audioapi/core/inputs/FileInfo.h>
 #include <audioapi/encoding/StreamFormat.h>
 #include <audioapi/events/AudioEvent.h>
@@ -19,16 +20,15 @@ namespace audioapi {
 
 class AudioFileWriter;
 class AudioFileProperties;
-class AudioConsumer;
 struct PlatformFileBackend;
 template <AudioEvent Event>
 class EventCaller;
 
 /// @brief What a recorder writes its frames to: this session's file writer and the AudioConsumer
 /// list. Each is prepared for the stream format a session delivers and fed by one effects worker,
-/// so the audio thread only copies a buffer into a pool slot and hands it on. The writer is an
-/// AudioConsumer too but kept apart and typed: a new one is made for every session, and it
-/// leaves with detach() for finalize() to close, which reports its files.
+/// so the audio thread only copies a buffer into a pool slot and hands it on. The writer is a
+/// consumer too, but one whose close() reports its files, so it is kept apart and typed: a new one
+/// is made for every session, and it leaves with detach() for finalize() to close.
 ///
 /// Control calls are not synchronized with each other: the owner serializes them, and disarms its
 /// input before prepare(), reprepare() and detach(), the only calls that start or stop the worker.
@@ -99,6 +99,8 @@ class RecorderConsumers final {
   Result<NoneType, std::string> startWorker(const StreamFormat &format);
   /// Worker thread.
   void deliver(PendingFrames pending);
+  /// Reports a consumer's failed consume() or close() as the recorder's error event.
+  void reportFailure(const Result<NoneType, std::string> &result) const;
 
   /// Guards the members below between control calls and the worker; never taken on the audio
   /// thread.

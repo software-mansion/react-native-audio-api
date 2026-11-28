@@ -32,7 +32,7 @@ class RecorderWorklet final : public audioapi::AudioConsumer {
   audioapi::Result<audioapi::NoneType, std::string> consume(
       const audioapi::AudioBuffer &frames,
       size_t numFrames) override;
-  void close() override;
+  audioapi::Result<audioapi::NoneType, std::string> close() override;
   /// Stops scheduling UI work, so no further snapshot reaches the UI runtime.
   void invalidate() override;
 

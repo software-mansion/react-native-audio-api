@@ -13,11 +13,15 @@ namespace audioapi {
 /// Receives a stream of audio frames: a file writer, a JS callback, a bridge into a graph.
 /// Called on a worker thread, never on the real-time thread and never concurrently, except
 /// invalidate(), which comes from the JS thread.
-class AudioConsumer {
+///
+/// @tparam Closed What close() hands back once the stream ends: nothing for the consumers a
+/// recorder lists (AudioConsumer), the files written for AudioFileWriter.
+template <typename Closed>
+class BasicAudioConsumer {
  public:
-  AudioConsumer() = default;
-  virtual ~AudioConsumer() = default;
-  DELETE_COPY_AND_MOVE(AudioConsumer);
+  BasicAudioConsumer() = default;
+  virtual ~BasicAudioConsumer() = default;
+  DELETE_COPY_AND_MOVE(BasicAudioConsumer);
 
   /// A stream in @p format starts, or the consumer joins a running one.
   virtual Result<NoneType, std::string> prepare(const StreamFormat &format) = 0;
@@ -28,15 +32,21 @@ class AudioConsumer {
 
   /// The stream continues in @p format. Closes and prepares again by default.
   virtual Result<NoneType, std::string> reprepare(const StreamFormat &format) {
-    close();
+    if (auto closed = close(); closed.is_err()) {
+      return Err(closed.unwrap_err());
+    }
     return prepare(format);
   }
 
-  /// The stream ended or the consumer was removed; it may be prepared again later.
-  virtual void close() = 0;
+  /// The stream ended or the consumer was removed; it may be prepared again later. Fails when
+  /// what the consumer produced could not be finished.
+  virtual Result<Closed, std::string> close() = 0;
 
   /// Drops every JS reference it holds. The consumer may still be fed afterwards.
   virtual void invalidate() {}
 };
+
+/// The consumers a recorder lists, whose close() hands nothing back.
+using AudioConsumer = BasicAudioConsumer<NoneType>;
 
 } // namespace audioapi

@@ -37,7 +37,7 @@ class AudioRecorderCallback final : public AudioConsumer {
   /// when the ring has no room for them; what fit is still emitted.
   Result<NoneType, std::string> consume(const AudioBuffer &frames, size_t numFrames) override;
   /// Emits what is left, even short of a full callback buffer.
-  void close() override;
+  Result<NoneType, std::string> close() override;
 
   /// Unregisters the onAudioReady handler; later frames reach no JS.
   void invalidate() override;
