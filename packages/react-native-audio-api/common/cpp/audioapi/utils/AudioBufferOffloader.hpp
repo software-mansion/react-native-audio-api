@@ -17,13 +17,10 @@
 namespace audioapi {
 
 /// A filled pool buffer and how many of its frames count: the only thing that crosses from the
-/// audio thread to the worker. The default-constructed value (no buffer) is the offloader's
-/// shutdown message, which is what operator== exists for.
+/// audio thread to the worker.
 struct PendingFrames {
   AudioBufferLease buffer;
   size_t numFrames = 0;
-
-  bool operator==(const PendingFrames &) const = default;
 };
 
 /// @brief Carries audio-thread buffers to a worker thread: the audio thread copies each one into a
@@ -86,7 +83,7 @@ class AudioBufferOffloader final {
       return;
     }
     slot->copy(source, 0, 0, numFrames);
-    worker_->getSender()->send(PendingFrames{.buffer = std::move(slot), .numFrames = numFrames});
+    worker_->send(PendingFrames{.buffer = std::move(slot), .numFrames = numFrames});
   }
 
  private:
