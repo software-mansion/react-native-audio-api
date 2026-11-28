@@ -25,8 +25,8 @@ using namespace audioapi::test_support;
 class AudioRecorderTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    backend_ = makeFakeBackend(log_);
-    recorder_ = std::make_shared<AudioRecorder>(registry_, input_, &backend_);
+    recorder_ = std::make_shared<AudioRecorder>(
+        registry_, input_, std::make_shared<const PlatformFileBackend>(makeFakeBackend(log_)));
   }
 
   void TearDown() override {
@@ -70,7 +70,6 @@ class AudioRecorderTest : public ::testing::Test {
   std::shared_ptr<utils::graph::NodeHandle> adapterHandle_;
 
   FakeEncoderLog log_;
-  PlatformFileBackend backend_;
   std::shared_ptr<FakeRecorderInput> input_ = std::make_shared<FakeRecorderInput>();
   std::shared_ptr<AudioRecorder> recorder_;
 };

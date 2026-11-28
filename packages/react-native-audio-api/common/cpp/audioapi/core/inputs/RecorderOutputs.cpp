@@ -16,7 +16,7 @@ namespace audioapi {
 
 RecorderOutputs::RecorderOutputs(
     const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
-    const PlatformFileBackend &fileBackend)
+    const std::shared_ptr<const PlatformFileBackend> &fileBackend)
     : audioEventHandlerRegistry_(audioEventHandlerRegistry), fileBackend_(fileBackend) {}
 
 void RecorderOutputs::write(const float *const *channels, int numFrames) {
@@ -165,7 +165,7 @@ Result<NoneType, std::string> RecorderOutputs::enableFile(
   if (validationResult.is_err()) {
     return validationResult;
   }
-  auto outputSpecResult = fileBackend_.resolveOutputSpec(properties->encoding.format);
+  auto outputSpecResult = fileBackend_->resolveOutputSpec(properties->encoding.format);
   if (outputSpecResult.is_err()) {
     return Err(outputSpecResult.unwrap_err());
   }

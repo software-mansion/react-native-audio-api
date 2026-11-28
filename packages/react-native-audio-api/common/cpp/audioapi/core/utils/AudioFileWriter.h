@@ -57,19 +57,14 @@ struct PlatformFileBackend {
 };
 
 /// The iOS and Android backend, built once and shared by every writer.
-[[nodiscard]] const PlatformFileBackend &osFileBackend();
+[[nodiscard]] const std::shared_ptr<const PlatformFileBackend> &osFileBackend();
 
 class AudioFileWriter final {
  public:
   AudioFileWriter(
       const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
       const std::shared_ptr<AudioFileProperties> &fileProperties,
-      const PlatformFileBackend &backend = osFileBackend());
-  /// The writer borrows @p backend, so a temporary would dangle.
-  AudioFileWriter(
-      const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
-      const std::shared_ptr<AudioFileProperties> &fileProperties,
-      PlatformFileBackend &&backend) = delete;
+      const std::shared_ptr<const PlatformFileBackend> &backend = osFileBackend());
   ~AudioFileWriter();
   DELETE_COPY_AND_MOVE(AudioFileWriter);
 
@@ -159,8 +154,7 @@ class AudioFileWriter final {
 
   std::shared_ptr<AudioFileProperties> fileProperties_;
   /// Declared before offloader_, so the worker thread that calls into it is joined first.
-  /// Borrowed; must outlive the writer.
-  const PlatformFileBackend &backend_;
+  std::shared_ptr<const PlatformFileBackend> backend_;
   EventCaller<AudioEvent::RECORDER_ERROR> errorEvent_;
 
   std::atomic<bool> isFileOpen_{false};

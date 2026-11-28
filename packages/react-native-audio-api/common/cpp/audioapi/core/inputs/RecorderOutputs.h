@@ -39,10 +39,9 @@ class RecorderOutputs final {
     std::shared_ptr<utils::graph::NodeHandle> adapterNodeHandle;
   };
 
-  /// Writes files through @p fileBackend, which must outlive the outputs.
   RecorderOutputs(
       const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
-      const PlatformFileBackend &fileBackend);
+      const std::shared_ptr<const PlatformFileBackend> &fileBackend);
   DELETE_COPY_AND_MOVE(RecorderOutputs);
   ~RecorderOutputs() = default;
 
@@ -149,7 +148,7 @@ class RecorderOutputs final {
   std::atomic<uint64_t> errorCallbackId_{0};
 
   std::shared_ptr<IAudioEventHandlerRegistry> audioEventHandlerRegistry_;
-  const PlatformFileBackend &fileBackend_;
+  std::shared_ptr<const PlatformFileBackend> fileBackend_;
 };
 
 } // namespace audioapi

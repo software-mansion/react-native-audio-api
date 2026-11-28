@@ -39,9 +39,10 @@ std::shared_ptr<AudioRecorder> makeRecorder(
     PlatformFileBackend backend = makeFakeBackend(log);
   };
   auto fileOutput = std::make_shared<FileOutput>();
-  auto recorder = std::shared_ptr<AudioRecorder>(
-      new AudioRecorder(nullptr, std::move(input), &fileOutput->backend),
-      [fileOutput](AudioRecorder *recorder) { delete recorder; });
+  auto recorder = std::make_shared<AudioRecorder>(
+      nullptr,
+      std::move(input),
+      std::shared_ptr<const PlatformFileBackend>(fileOutput, &fileOutput->backend));
   if (writesFile) {
     EXPECT_TRUE(recorder->enableFileOutput(wavFileProperties()).is_ok());
   }

@@ -105,8 +105,8 @@ class AudioFileWriterTest : public ::testing::Test {
   std::shared_ptr<MockAudioEventHandlerRegistry> eventRegistry_;
   std::shared_ptr<AudioFileProperties> properties_;
   FakeEncoderLog log_;
-  /// Declared before writer_, which borrows it.
-  PlatformFileBackend backend_ = makeFakeBackend(log_);
+  std::shared_ptr<const PlatformFileBackend> backend_ =
+      std::make_shared<const PlatformFileBackend>(makeFakeBackend(log_));
   std::unique_ptr<AudioFileWriter> writer_;
   std::vector<float> frames_;
   std::filesystem::path scratchDir_;

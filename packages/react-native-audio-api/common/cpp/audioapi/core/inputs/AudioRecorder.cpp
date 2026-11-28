@@ -17,14 +17,14 @@ namespace audioapi {
 AudioRecorder::AudioRecorder(
     const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
     std::shared_ptr<IRecorderInput> input,
-    const PlatformFileBackend *fileBackend)
+    const std::shared_ptr<const PlatformFileBackend> &fileBackend)
     : input_(std::move(input)),
       inputGate_(
           std::make_shared<RecorderInputGate>(
               [this](const float *const *channels, int channelCount, int numFrames) {
                 onInputFrames(channels, channelCount, numFrames);
               })),
-      outputs_(audioEventHandlerRegistry, fileBackend != nullptr ? *fileBackend : osFileBackend()),
+      outputs_(audioEventHandlerRegistry, fileBackend != nullptr ? fileBackend : osFileBackend()),
       audioEventHandlerRegistry_(audioEventHandlerRegistry) {}
 
 /// The platform input can outlive the recorder and keeps calling the gate, whose sink holds a raw

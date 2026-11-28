@@ -29,12 +29,11 @@ struct PlatformFileBackend;
 /// platform's part is the capture stream behind IRecorderInput.
 class AudioRecorder final : public std::enable_shared_from_this<AudioRecorder> {
  public:
-  /// Writes files through @p fileBackend, which must outlive the recorder; nullptr selects the
-  /// platform's (osFileBackend()).
+  /// Writes files through @p fileBackend; nullptr selects the platform's (osFileBackend()).
   AudioRecorder(
       const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
       std::shared_ptr<IRecorderInput> input,
-      const PlatformFileBackend *fileBackend = nullptr);
+      const std::shared_ptr<const PlatformFileBackend> &fileBackend = nullptr);
 
   DELETE_COPY_AND_MOVE(AudioRecorder);
   ~AudioRecorder();

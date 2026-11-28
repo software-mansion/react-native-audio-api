@@ -47,8 +47,9 @@ class RecorderOutputsTest : public ::testing::Test {
   std::shared_ptr<testing::NiceMock<MockAudioEventHandlerRegistry>> registry_ =
       std::make_shared<testing::NiceMock<MockAudioEventHandlerRegistry>>();
   FakeEncoderLog log_;
-  PlatformFileBackend backend_ = makeFakeBackend(log_);
-  RecorderOutputs outputs_{registry_, backend_};
+  RecorderOutputs outputs_{
+      registry_,
+      std::make_shared<const PlatformFileBackend>(makeFakeBackend(log_))};
 };
 
 TEST_F(RecorderOutputsTest, InvalidFilePropertiesAreRejectedAndNoFileIsWritten) {
