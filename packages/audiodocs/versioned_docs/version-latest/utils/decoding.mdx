@@ -135,12 +135,13 @@ Decodes base64-encoded PCM audio data.
 #### Returns `Promise<AudioBuffer>`
 
 <details>
-<summary>Example decoding with data in base64 format </summary>
+<summary>Example decoding base64 PCM</summary>
 
 ```tsx
-const data = ... // data encoded in base64 string
-// data is interleaved (Channel1, Channel2, Channel1, Channel2, ...)
-const buffer = await decodeAudioData(data, 4800, 2, true);
+import { decodePCMInBase64 } from 'react-native-audio-api';
+
+// Stereo PCM at 48 kHz, interleaved (left, right, left, right, ...)
+const buffer = await decodePCMInBase64(message.audio, 48000, 2, true);
 ```
 
 </details>

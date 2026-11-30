@@ -220,12 +220,19 @@ Decodes base64-encoded PCM audio data.
 **Returns:** `Promise<AudioBuffer>`
 
 <details>
-<summary>Example decoding with data in base64 format </summary>
+<summary>Example decoding base64 PCM</summary>
 
 ```tsx
-const data = ... // data encoded in base64 string
-// data is not interleaved (Channel1, Channel1, ..., Channel2, Channel2, ...)
-const buffer = await this.audioContext.decodeAudioData(data, 4800, 2, false);
+import { AudioContext } from 'react-native-audio-api';
+
+const audioContext = new AudioContext();
+// Stereo PCM at 48 kHz, planar (all left samples, then all right samples)
+const buffer = await audioContext.decodePCMInBase64(
+  message.audio,
+  48000,
+  2,
+  false
+);
 ```
 
 </details>
