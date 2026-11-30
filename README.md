@@ -68,7 +68,7 @@ check out the [Getting Started](https://docs.swmansion.com/react-native-audio-ap
 - **Audio file concatenation ✂️**<br />
   Join several audio files into one.
 
-### < href="https://github.com/software-mansion/react-native-audio-api/releases/tag/0.12.0"><img src="https://img.shields.io/badge/Released_in-0.12.0-green" /></a>
+### <a href="https://github.com/software-mansion/react-native-audio-api/releases/tag/0.12.0"><img src="https://img.shields.io/badge/Released_in-0.12.0-green" /></a>
 
 - **Audio tag 🏷️**<br />
   Simple ability to play and buffer audio, with all of the most commonly used functions, same as on the web, without the need to create and manipulate an audio graph.
