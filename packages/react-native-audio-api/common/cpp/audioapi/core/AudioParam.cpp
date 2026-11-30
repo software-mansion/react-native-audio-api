@@ -84,7 +84,7 @@ std::shared_ptr<DSPAudioBuffer> AudioParam::processARateParam(int framesToProces
 
   for (int i = 0; i < framesToProcess; i++) {
     double frameTime = dsp::sampleFrameToTime(quantumStartFrame + i, sampleRate);
-    outputData[i] = inputData[i] + getValueAtTimeUnmodulated(frameTime);
+    outputData[i] = replaceNaNWithDefault(inputData[i] + getValueAtTimeUnmodulated(frameTime));
   }
 
   inputBuffer_->zero();
@@ -100,7 +100,7 @@ float AudioParam::processKRateParam(double time) {
 
   // Return block-rate parameter value plus first sample of input modulation
   float modulation = inputBuffer_->getChannel(0)->span()[0];
-  float raw = modulation + getValueAtTimeUnmodulated(time);
+  float raw = replaceNaNWithDefault(modulation + getValueAtTimeUnmodulated(time));
 
   inputBuffer_->zero();
 

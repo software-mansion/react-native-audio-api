@@ -255,13 +255,13 @@ with nothing to wait for, `Gain` finds Osc's output ready, and `Dest` finds Gain
 
 ### Compaction
 
-Compaction removes nodes the audio thread is done with. A node is removed when it is `orphaned`, has no inputs left, and the node itself
+Compaction removes nodes the audio thread is done with. A node is removed when it is `orphaned`, every input of it is removed too, and the node itself
 agrees it can be destroyed (a source that is still playing says no). It is two passes over the array:
 
-1. **Mark, then scrub.** Marking runs left to right in topological order and only reads: a node is marked when it is orphaned, every
-   input of it is already marked, and it agrees. Because inputs come before consumers, an orphaned chain collapses in one pass: the source
-   is marked, its consumer sees only marked inputs, and so on. Scrubbing runs afterwards, once every mark is final, and drops every input
-   and link entry that points at a marked node in one loop; direction no longer matters, so links need no special treatment here.
+1. **Mark, then scrub.** Marking only reads. Every orphaned node starts as a candidate; a candidate with an input that is not a candidate,
+   or one that refuses to be destroyed, is withdrawn, and the sweep repeats until nothing changes. Assuming the whole orphaned set goes first
+   is what removes a feedback loop, whose nodes only wait on each other and could never be marked one at a time. Scrubbing runs afterwards,
+   once every mark is final: each survivor drops the input entries that point at a marked node.
 2. **Assign, remap and shift.** Survivors get consecutive `target_place` values in array order; deleted nodes keep −1 and hand their pool
    slots back right away. Every stored index is rewritten through `target_place` (the same helper the sort uses), then survivors are moved left
    with a single read cursor and write cursor. Slots past the write cursor have their `handle` set to null, which is the `2 → 1` decrement the
@@ -290,17 +290,16 @@ flowchart LR
   style b1 stroke-dasharray: 5 5
 ```
 
-The mark pass walks left to right:
+Candidate selection starts from the orphaned nodes and withdraws until stable:
 
-| node | scrub inputs pointing at marked nodes | orphaned | inputs empty | can be destroyed | marked  |
-| ---- | ------------------------------------- | -------- | ------------ | ---------------- | ------- |
-| Osc  | `[]` → `[]`                           | yes      | yes          | yes              | **yes** |
-| Gain | `[0 = Osc]` → `[]` (Osc is marked)    | yes      | yes, now     | yes              | **yes** |
-| Dest | `[1 = Gain]` → `[]` (Gain is marked)  | no       |              |                  | no      |
+| node | orphaned | candidate inputs only      | can be destroyed | marked  |
+| ---- | -------- | -------------------------- | ---------------- | ------- |
+| Osc  | yes      | yes (no inputs)            | yes              | **yes** |
+| Gain | yes      | yes (`Osc` is a candidate) | yes              | **yes** |
+| Dest | no       |                            |                  | no      |
 
-`Gain` was only removable because `Osc` goes too. The pass starts by assuming every orphaned node goes and withdraws the ones that have a
-surviving input or refuse, repeating until nothing changes. On a sorted chain one sweep settles it; the repeat is what lets a feedback loop,
-whose nodes only wait on each other, be removed as a whole. Then the survivors get their targets
+`Gain` was only removable because `Osc` goes too. On a chain one sweep settles it; nothing is withdrawn. Scrubbing then visits the survivors
+only: `Dest` drops `[1 = Gain]` → `[]`. Then the survivors get their targets
 (`Dest → 0`), the deleted nodes free their (already empty) lists, the remap finds nothing left to rewrite, and the shift moves `Dest` to position 0. Positions 1 and 2 get their handles nulled and the vector is resized to 1.
 
 ```mermaid

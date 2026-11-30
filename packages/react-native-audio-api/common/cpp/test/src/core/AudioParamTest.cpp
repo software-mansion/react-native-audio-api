@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
 #include <algorithm>
+#include <limits>
 #include <memory>
 
 using namespace audioapi;
@@ -728,6 +729,21 @@ TEST_F(AudioParamTest, ProcessARateIsIdempotent) {
 
   auto out2 = param.processARateParam(4, 0.0)->getChannel(0)->span();
   EXPECT_FLOAT_EQ(out2[0], 0.6f); // cache hit, not 0.5
+}
+
+TEST_F(AudioParamTest, NaNModulationIsReplacedByDefaultValue) {
+  auto param = TestableAudioParam(0.5, 0.0, 1.0, context);
+  param.setValue(0.2f);
+
+  auto modulation = param.getInputBuffer()->getChannel(0)->span();
+  modulation[0] = std::numeric_limits<float>::quiet_NaN();
+  modulation[1] = 0.1f;
+  auto aRate = param.processARateParam(2, 0.0)->getChannel(0)->span();
+  EXPECT_FLOAT_EQ(aRate[0], 0.5f);
+  EXPECT_FLOAT_EQ(aRate[1], 0.3f);
+
+  param.getInputBuffer()->getChannel(0)->span()[0] = std::numeric_limits<float>::quiet_NaN();
+  EXPECT_FLOAT_EQ(param.process(1.0), 0.5f);
 }
 
 // NOLINTEND

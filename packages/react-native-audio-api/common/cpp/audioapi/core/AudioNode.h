@@ -312,9 +312,8 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
   [[nodiscard]] virtual bool isInputSilent(const std::vector<const DSPAudioBuffer *> &inputs) const;
 
   /// @brief Requests that this node stop participating in graph processing.
-  /// Sets `alwaysNotProcessable_` so settle will not re-activate it;
-  /// the current quantum's output remains available for downstream mixing,
-  /// and the next settle zeros the idle buffer.
+  /// The current quantum's output is still mixed downstream; the next
+  /// `processInputs` zeroes it and excludes the node from the processable pull.
   /// @note Audio Thread only. Source nodes call this when playback finishes.
   virtual void disable();
 

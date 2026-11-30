@@ -9,6 +9,7 @@
 
 #include <audioapi/utils/CrossThreadEventScheduler.hpp>
 #include <atomic>
+#include <cmath>
 #include <cstddef>
 #include <memory>
 #include <utility>
@@ -119,6 +120,11 @@ class AudioParam : public GeneralizedAudioParam {
   /// sample; BridgeNode modulation is applied only by @c processKRateParam /
   /// @c processARateParam.
   float getValueAtTimeUnmodulated(double time);
+
+  /// @brief The spec replaces a NaN computed value with @c defaultValue_ before clamping.
+  [[nodiscard]] float replaceNaNWithDefault(float computedValue) const noexcept {
+    return std::isnan(computedValue) ? defaultValue_ : computedValue;
+  }
 };
 
 } // namespace audioapi
