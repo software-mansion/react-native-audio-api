@@ -75,36 +75,26 @@ harness, which lets us measure spec conformance with the same assertions a
 browser is held to. Each test file contains many individual assertions; the
 numbers below count assertions, not files.
 
-The table below shows two runs of the suite: one for the latest stable release
-of `react-native-audio-api` published on npm, and one for the current `main`
-branch. It only lists the interfaces that are currently available in the
-library and is refreshed manually by maintainers, so treat it as an approximate
-conformance indicator rather than a live status.
+The table below shows a run of the suite against the latest stable release of
+`react-native-audio-api` published on npm, the version these docs describe. It
+only lists the interfaces that are currently available in the library and is
+refreshed manually by maintainers, so treat it as an approximate conformance
+indicator rather than a live status.
 
 {/* wpt-summary:start */}
 
-_Last updated: 2026-11-05._
+_Last updated: 2026-11-30._
 
 <table>
   <thead>
     <tr>
       <th>Interface</th>
-      <th style={{ textAlign: 'right' }}>v1.0.0 (latest)</th>
-      <th style={{ textAlign: 'right' }}>v1.1.0-nightly-1df11c0-20261105</th>
+      <th style={{ textAlign: 'right' }}>v1.0.2</th>
     </tr>
   </thead>
   <tbody>
     <tr>
       <td>AnalyserNode</td>
-      <td
-        style={{
-          backgroundColor: 'hsl(119, 85%, 72%)',
-          color: '#1c1e21',
-          textAlign: 'right',
-        }}
-      >
-        138/139 (99.3%)
-      </td>
       <td
         style={{
           backgroundColor: 'hsl(119, 85%, 72%)',
@@ -126,48 +116,21 @@ _Last updated: 2026-11-05._
       >
         142/142 (100.0%)
       </td>
-      <td
-        style={{
-          backgroundColor: 'hsl(120, 85%, 72%)',
-          color: '#1c1e21',
-          textAlign: 'right',
-        }}
-      >
-        142/142 (100.0%)
-      </td>
     </tr>
     <tr>
       <td>AudioBufferSourceNode</td>
       <td
         style={{
-          backgroundColor: 'hsl(102, 85%, 72%)',
+          backgroundColor: 'hsl(106, 85%, 72%)',
           color: '#1c1e21',
           textAlign: 'right',
         }}
       >
-        221/259 (85.3%)
-      </td>
-      <td
-        style={{
-          backgroundColor: 'hsl(102, 85%, 72%)',
-          color: '#1c1e21',
-          textAlign: 'right',
-        }}
-      >
-        221/259 (85.3%)
+        229/259 (88.4%)
       </td>
     </tr>
     <tr>
       <td>AudioContext</td>
-      <td
-        style={{
-          backgroundColor: 'hsl(62, 85%, 72%)',
-          color: '#1c1e21',
-          textAlign: 'right',
-        }}
-      >
-        58/113 (51.3%)
-      </td>
       <td
         style={{
           backgroundColor: 'hsl(62, 85%, 72%)',
@@ -189,27 +152,9 @@ _Last updated: 2026-11-05._
       >
         0/1 (0.0%)
       </td>
-      <td
-        style={{
-          backgroundColor: 'hsl(0, 85%, 72%)',
-          color: '#1c1e21',
-          textAlign: 'right',
-        }}
-      >
-        0/1 (0.0%)
-      </td>
     </tr>
     <tr>
       <td>AudioNode</td>
-      <td
-        style={{
-          backgroundColor: 'hsl(119, 85%, 72%)',
-          color: '#1c1e21',
-          textAlign: 'right',
-        }}
-      >
-        261/264 (98.9%)
-      </td>
       <td
         style={{
           backgroundColor: 'hsl(119, 85%, 72%)',
@@ -231,27 +176,9 @@ _Last updated: 2026-11-05._
       >
         680/863 (78.8%)
       </td>
-      <td
-        style={{
-          backgroundColor: 'hsl(95, 85%, 72%)',
-          color: '#1c1e21',
-          textAlign: 'right',
-        }}
-      >
-        680/863 (78.8%)
-      </td>
     </tr>
     <tr>
       <td>BiquadFilterNode</td>
-      <td
-        style={{
-          backgroundColor: 'hsl(115, 85%, 72%)',
-          color: '#1c1e21',
-          textAlign: 'right',
-        }}
-      >
-        275/288 (95.5%)
-      </td>
       <td
         style={{
           backgroundColor: 'hsl(115, 85%, 72%)',
@@ -273,27 +200,9 @@ _Last updated: 2026-11-05._
       >
         30/30 (100.0%)
       </td>
-      <td
-        style={{
-          backgroundColor: 'hsl(120, 85%, 72%)',
-          color: '#1c1e21',
-          textAlign: 'right',
-        }}
-      >
-        30/30 (100.0%)
-      </td>
     </tr>
     <tr>
       <td>ChannelSplitterNode</td>
-      <td
-        style={{
-          backgroundColor: 'hsl(120, 85%, 72%)',
-          color: '#1c1e21',
-          textAlign: 'right',
-        }}
-      >
-        7/7 (100.0%)
-      </td>
       <td
         style={{
           backgroundColor: 'hsl(120, 85%, 72%)',
@@ -315,27 +224,9 @@ _Last updated: 2026-11-05._
       >
         64/66 (97.0%)
       </td>
-      <td
-        style={{
-          backgroundColor: 'hsl(116, 85%, 72%)',
-          color: '#1c1e21',
-          textAlign: 'right',
-        }}
-      >
-        64/66 (97.0%)
-      </td>
     </tr>
     <tr>
       <td>ConvolverNode</td>
-      <td
-        style={{
-          backgroundColor: 'hsl(86, 85%, 72%)',
-          color: '#1c1e21',
-          textAlign: 'right',
-        }}
-      >
-        182/255 (71.4%)
-      </td>
       <td
         style={{
           backgroundColor: 'hsl(86, 85%, 72%)',
@@ -357,27 +248,9 @@ _Last updated: 2026-11-05._
       >
         127/132 (96.2%)
       </td>
-      <td
-        style={{
-          backgroundColor: 'hsl(115, 85%, 72%)',
-          color: '#1c1e21',
-          textAlign: 'right',
-        }}
-      >
-        127/132 (96.2%)
-      </td>
     </tr>
     <tr>
       <td>GainNode</td>
-      <td
-        style={{
-          backgroundColor: 'hsl(120, 85%, 72%)',
-          color: '#1c1e21',
-          textAlign: 'right',
-        }}
-      >
-        15/15 (100.0%)
-      </td>
       <td
         style={{
           backgroundColor: 'hsl(120, 85%, 72%)',
@@ -399,27 +272,9 @@ _Last updated: 2026-11-05._
       >
         87/116 (75.0%)
       </td>
-      <td
-        style={{
-          backgroundColor: 'hsl(90, 85%, 72%)',
-          color: '#1c1e21',
-          textAlign: 'right',
-        }}
-      >
-        87/116 (75.0%)
-      </td>
     </tr>
     <tr>
       <td>MediaElementAudioSourceNode</td>
-      <td
-        style={{
-          backgroundColor: 'hsl(0, 85%, 72%)',
-          color: '#1c1e21',
-          textAlign: 'right',
-        }}
-      >
-        0/7 (0.0%)
-      </td>
       <td
         style={{
           backgroundColor: 'hsl(0, 85%, 72%)',
@@ -441,27 +296,9 @@ _Last updated: 2026-11-05._
       >
         35/69 (50.7%)
       </td>
-      <td
-        style={{
-          backgroundColor: 'hsl(61, 85%, 72%)',
-          color: '#1c1e21',
-          textAlign: 'right',
-        }}
-      >
-        35/69 (50.7%)
-      </td>
     </tr>
     <tr>
       <td>OscillatorNode</td>
-      <td
-        style={{
-          backgroundColor: 'hsl(120, 85%, 72%)',
-          color: '#1c1e21',
-          textAlign: 'right',
-        }}
-      >
-        104/104 (100.0%)
-      </td>
       <td
         style={{
           backgroundColor: 'hsl(120, 85%, 72%)',
@@ -483,27 +320,9 @@ _Last updated: 2026-11-05._
       >
         33/33 (100.0%)
       </td>
-      <td
-        style={{
-          backgroundColor: 'hsl(120, 85%, 72%)',
-          color: '#1c1e21',
-          textAlign: 'right',
-        }}
-      >
-        33/33 (100.0%)
-      </td>
     </tr>
     <tr>
       <td>StereoPannerNode</td>
-      <td
-        style={{
-          backgroundColor: 'hsl(101, 85%, 72%)',
-          color: '#1c1e21',
-          textAlign: 'right',
-        }}
-      >
-        102/121 (84.3%)
-      </td>
       <td
         style={{
           backgroundColor: 'hsl(101, 85%, 72%)',
@@ -525,15 +344,6 @@ _Last updated: 2026-11-05._
       >
         82/85 (96.5%)
       </td>
-      <td
-        style={{
-          backgroundColor: 'hsl(116, 85%, 72%)',
-          color: '#1c1e21',
-          textAlign: 'right',
-        }}
-      >
-        82/85 (96.5%)
-      </td>
     </tr>
     <tr>
       <td>
@@ -546,16 +356,7 @@ _Last updated: 2026-11-05._
           textAlign: 'right',
         }}
       >
-        <strong>2643/3109 (85.0%)</strong>
-      </td>
-      <td
-        style={{
-          backgroundColor: 'hsl(102, 85%, 72%)',
-          color: '#1c1e21',
-          textAlign: 'right',
-        }}
-      >
-        <strong>2643/3109 (85.0%)</strong>
+        <strong>2651/3109 (85.3%)</strong>
       </td>
     </tr>
   </tbody>
