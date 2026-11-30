@@ -12,6 +12,7 @@ std::shared_ptr<AudioPlayer> audioapi::createPlatformAudioPlayer(
     const std::function<void(DSPAudioBuffer *, int)> &,
     float,
     int,
+    int,
     std::atomic<uint32_t> &,
     std::weak_ptr<AudioContext>,
     std::mutex *,
@@ -27,7 +28,8 @@ TEST(AudioContextTest, DestroyedBeforeInitializeDoesNotTouchPlayer) {
       44100,
       AndroidOutputProfile::Media,
       std::make_shared<MockAudioEventHandlerRegistry>(),
-      AudioContextLatencyHint::INTERACTIVE);
+      AudioContextLatencyHint::INTERACTIVE,
+      RENDER_QUANTUM_SIZE);
 
   EXPECT_EQ(context->getState(), ContextState::SUSPENDED);
   context.reset();
