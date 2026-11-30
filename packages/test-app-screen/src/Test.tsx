@@ -56,7 +56,7 @@ import {
   audioTagLoopTest,
   audioTagFormatsTest,
 } from './AudioTagTest';
-import { encoderChannelsTest } from './EncoderTest';
+import { encoderTest as runEncoderTest } from './EncoderTest';
 import {
   startTestRun,
   interruptTestRun,
@@ -219,7 +219,7 @@ const Test: FC = () => {
 
   const encoderTest = () =>
     runTest(async (ctx) => {
-      await encoderChannelsTest(ctx, setTestingInfo);
+      await runEncoderTest(ctx, setTestingInfo);
     });
 
   const audioTagTest = () =>
@@ -273,8 +273,8 @@ const Test: FC = () => {
         />
         <Button title="audio tag" onPress={audioTagTest} disabled={isTesting} />
         <Button
-          title="encoder channels"
-          testID="encoder-channels"
+          title="encoder"
+          testID="encoder"
           onPress={encoderTest}
           disabled={isTesting}
         />
