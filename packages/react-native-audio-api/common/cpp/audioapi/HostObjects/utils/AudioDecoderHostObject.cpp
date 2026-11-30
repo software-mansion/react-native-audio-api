@@ -6,6 +6,7 @@
 #include <audioapi/decoding/DecoderSource.h>
 #include <audioapi/jsi/JsiPromise.h>
 #include <audioapi/jsi/JsiUtils.h>
+#include <audioapi/utils/Path.h>
 
 #include <jsi/jsi.h>
 #include <memory>
@@ -73,7 +74,7 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, decodeWithMemoryBlock) {
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, decodeWithFilePath) {
-  auto sourcePath = args[0].getString(runtime).utf8(runtime);
+  auto sourcePath = path::fromFileUrl(args[0].getString(runtime).utf8(runtime));
   auto sampleRate = static_cast<float>(args[1].getNumber());
 
   auto promise = promiseVendor_->createAsyncPromise([sourcePath, sampleRate]() -> PromiseResolver {
@@ -109,7 +110,7 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, openStreamWithMemoryBlock) {
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, openStreamWithFilePath) {
-  auto sourcePath = args[0].getString(runtime).utf8(runtime);
+  auto sourcePath = path::fromFileUrl(args[0].getString(runtime).utf8(runtime));
   auto sampleRate = static_cast<float>(args[1].getNumber());
 
   return promiseVendor_->createAsyncPromise(

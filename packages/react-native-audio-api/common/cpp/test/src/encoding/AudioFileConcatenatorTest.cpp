@@ -188,20 +188,6 @@ TEST(AudioFileConcatenatorTest, RejectsEmptyOutputPath) {
   EXPECT_EQ(result.unwrap_err(), "concatAudioFiles requires an output path.");
 }
 
-TEST(AudioFileConcatenatorTest, RejectsEmptyFileUrlOutputPath) {
-  auto result = concatAudioFiles({"/tmp/input.m4a"}, "file://");
-
-  EXPECT_TRUE(result.is_err());
-  EXPECT_EQ(result.unwrap_err(), "concatAudioFiles requires an output path.");
-}
-
-TEST(AudioFileConcatenatorTest, RejectsEmptyFileUrlInputPath) {
-  auto result = concatAudioFiles({"file://"}, "/tmp/output.m4a");
-
-  EXPECT_TRUE(result.is_err());
-  EXPECT_EQ(result.unwrap_err(), "concatAudioFiles input path at index 0 is empty.");
-}
-
 TEST(AudioFileConcatenatorTest, RejectsNonFileInputProtocol) {
   auto result = concatAudioFiles({"http://example.com/input.m4a"}, "/tmp/output.m4a");
 

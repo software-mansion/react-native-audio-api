@@ -18,6 +18,7 @@
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioArrayBuffer.hpp>
+#include <audioapi/utils/Path.h>
 
 namespace audioapi::option_parser {
 
@@ -326,7 +327,7 @@ inline AudioFileSourceOptions parseAudioFileSourceOptions(
       // Remote progressive / HLS streaming uses FFmpeg's HTTP demuxer.
       options.requiresFFmpeg = true;
     } else {
-      options.filePath = path;
+      options.filePath = audioapi::path::fromFileUrl(path);
       // Local files use OS/miniaudio — FFmpeg is only for remote/network sources.
       options.requiresFFmpeg = false;
     }

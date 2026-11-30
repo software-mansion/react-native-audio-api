@@ -4,7 +4,7 @@ import { NativeAudioAPIModule } from '../specs';
 import { AudioApiError } from '../errors';
 import { IAudioDecoder } from '../jsi-interfaces';
 import { AudioDecodeStreamOptions, DecodeDataInput } from '../types';
-import { isRemoteSource, resolveLocalFilePath } from '../utils/paths';
+import { isRemoteSource } from '../utils/paths';
 import { base64ToArrayBuffer } from '../utils';
 import {
   assertSupportedDecodeStringSource,
@@ -106,7 +106,8 @@ class AudioDecoder {
       return base64ToArrayBuffer(base64Payload);
     }
 
-    return resolveLocalFilePath(stringSource);
+    // Native code resolves file:// URIs.
+    return stringSource;
   }
 
   public static getInstance(): AudioDecoder {
