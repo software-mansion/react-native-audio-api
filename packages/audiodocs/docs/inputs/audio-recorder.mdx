@@ -1262,7 +1262,7 @@ export interface FilePresetType {
       </div></td>
       <td>
         <div class="text-content">
-          Controls the PCM bit depth of the recorded audio. Higher bit depths increase dynamic range and precision, primarily affecting uncompressed or lossless output formats.
+          PCM bit depth of the file. See [Bit depth](../utils/encoding.mdx#supported-formats) for which formats use it.
         </div>
       </td>
     </tr>
@@ -1292,7 +1292,7 @@ export interface FilePresetType {
       </div></td>
       <td>
         <div class="text-content">
-          Determines the compression level used when encoding FLAC files. Higher levels reduce file size at the cost of increased CPU usage, without affecting audio quality.
+          Determines the compression level used when encoding FLAC files. Higher levels reduce file size at the cost of increased CPU usage, without affecting audio quality. Applied on Android only; iOS always encodes at the default level (`L5`).
         </div>
 
         ```tsx

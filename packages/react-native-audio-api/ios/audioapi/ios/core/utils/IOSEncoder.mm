@@ -91,9 +91,9 @@ static NSInteger bitsForBitDepth(AudioFileProperties::BitDepth bitDepth)
   }
 }
 
-/// The AAC encoder accepts only a sample-rate- and channel-dependent set of bit rates and fails to
-/// open the file otherwise; returns the accepted one closest to `requested`.
-static size_t nearestSupportedAacBitRate(const AudioLayout &layout, size_t requested)
+/// A PCM -> AAC converter for `layout`, or nullptr when the AAC encoder does not support that
+/// sample rate and channel count. The caller disposes it.
+static AudioConverterRef newAacConverter(const AudioLayout &layout)
 {
   AudioStreamBasicDescription pcmFormat = {};
   pcmFormat.mSampleRate = layout.sampleRate;
@@ -112,7 +112,18 @@ static size_t nearestSupportedAacBitRate(const AudioLayout &layout, size_t reque
 
   AudioConverterRef converter = nullptr;
   if (AudioConverterNew(&pcmFormat, &aacFormat, &converter) != noErr) {
-    // Opening the file reports the unsupported format itself.
+    return nullptr;
+  }
+  return converter;
+}
+
+/// The AAC encoder accepts only a sample-rate- and channel-dependent set of bit rates and fails to
+/// open the file otherwise; returns the accepted one closest to `requested`. open() has already
+/// rejected layouts the encoder does not support.
+static size_t nearestSupportedAacBitRate(const AudioLayout &layout, size_t requested)
+{
+  AudioConverterRef converter = newAacConverter(layout);
+  if (converter == nullptr) {
     return requested;
   }
 
@@ -121,9 +132,13 @@ static size_t nearestSupportedAacBitRate(const AudioLayout &layout, size_t reque
   if (AudioConverterGetPropertyInfo(
           converter, kAudioConverterApplicableEncodeBitRates, &size, nullptr) == noErr) {
     supportedRanges.resize(size / sizeof(AudioValueRange));
+    // GetPropertyInfo reports room for more ranges than GetProperty fills; the unfilled
+    // {0, 0} ranges would otherwise map low requests to a bit rate of 0.
     if (AudioConverterGetProperty(
-            converter, kAudioConverterApplicableEncodeBitRates, &size, supportedRanges.data()) !=
+            converter, kAudioConverterApplicableEncodeBitRates, &size, supportedRanges.data()) ==
         noErr) {
+      supportedRanges.resize(size / sizeof(AudioValueRange));
+    } else {
       supportedRanges.clear();
     }
   }
@@ -157,7 +172,8 @@ static Result<NoneType, std::string> convertAndWrite(
                       withInputFromBlock:inputBlock];
     if (status == AVAudioConverterOutputStatus_Error || error != nil) {
       return Err(
-          std::string("Error during audio conversion: ") + [[error debugDescription] UTF8String]);
+          std::string("Error during audio conversion: ") +
+          (error != nil ? [[error debugDescription] UTF8String] : "unknown"));
     }
     if (state.converterOutputBuffer.frameLength == 0) {
       return Ok(None);
@@ -172,6 +188,20 @@ static Result<NoneType, std::string> convertAndWrite(
       return Ok(None);
     }
   }
+}
+
+/// Room for what one input block converts to. convertAndWrite() loops on a full buffer, so this
+/// only sets how many writes a block takes.
+static AVAudioPCMBuffer *makeConverterOutputBuffer(
+    AVAudioFile *audioFile,
+    const AudioLayout &fileLayout,
+    const StreamFormat &inputFormat)
+{
+  const double frames = static_cast<double>(inputFormat.maxFramesPerBuffer);
+  const double capacity =
+      std::max(frames, std::ceil(fileLayout.sampleRate / inputFormat.layout.sampleRate * frames));
+  return [[AVAudioPCMBuffer alloc] initWithPCMFormat:[audioFile processingFormat]
+                                       frameCapacity:static_cast<AVAudioFrameCount>(capacity)];
 }
 
 static NSDictionary *buildFileSettings(
@@ -209,9 +239,13 @@ static NSDictionary *buildFileSettings(
     settings[AVLinearPCMIsNonInterleaved] = @(NO);
   }
 
-  if (formatId == kAudioFormatFLAC) {
-    settings[@"FLACCompressionLevel"] = @(encoderSettings.encoding.flacCompressionLevel);
+  // The ALAC encoder takes the source bit depth from this hint, and writes 32-bit without it.
+  if (formatId == kAudioFormatAppleLossless) {
+    settings[AVEncoderBitDepthHintKey] = @(bitsForBitDepth(encoderSettings.encoding.bitDepth));
   }
+
+  // FLAC is always 24-bit at the default compression level here: AVAudioFile has no setting
+  // for either, only an ExtAudioFile writer could set them.
 
   return settings;
 }
@@ -252,18 +286,38 @@ OpenEncoderResult IOSEncoder::open(
     filePath_ = filePath;
     resetEncodedDuration();
 
+    // AVAudioFile opens such a file but then fails every write.
+    if (audioFormatIdForCodec(outputSpec.codec) == kAudioFormatMPEG4AAC) {
+      AudioConverterRef aacConverter = newAacConverter(settings_.fileLayout);
+      if (aacConverter == nullptr) {
+        return Err(
+            "AAC does not support " + std::to_string(std::lround(settings_.fileLayout.sampleRate)) +
+            " Hz with " + std::to_string(settings_.fileLayout.channelCount) + " channel(s)");
+      }
+      AudioConverterDispose(aacConverter);
+    }
+
     state_->fileURL = [NSURL fileURLWithPath:[NSString stringWithUTF8String:filePath.c_str()]];
 
     // encode() receives planar float32, so the processing format is planar too: the frames are
     // handed over without a copy
     NSError *error = nil;
     NSDictionary *settings = buildFileSettings(settings_, outputSpec);
+    const bool fileExisted = file_system::fileExists(filePath);
+    const size_t previousSize = fileExisted ? file_system::fileSizeBytes(filePath) : 0;
     state_->audioFile = [[AVAudioFile alloc] initForWriting:state_->fileURL
                                                    settings:settings
                                                commonFormat:AVAudioPCMFormatFloat32
                                                 interleaved:NO
                                                       error:&error];
     if (error != nil || state_->audioFile == nil) {
+      // A failed initForWriting can still have created or truncated the file.
+      state_->audioFile = nil;
+      const bool touched = fileExisted ? file_system::fileSizeBytes(filePath) != previousSize
+                                       : file_system::fileExists(filePath);
+      if (touched) {
+        file_system::removeFile(filePath);
+      }
       return Err(
           std::string("Error creating audio file for writing: ") +
           (error != nil ? [[error debugDescription] UTF8String] : "unknown"));
@@ -292,19 +346,26 @@ OpenEncoderResult IOSEncoder::reprepareInput(const StreamFormat &inputFormat)
       return Err("Invalid input format: sampleRate and channelCount must be greater than 0");
     }
 
-    // The converter takes remixed input, already in the file's channel count, so a channel-only change
-    // keeps it and only the remixer is rebuilt.
-    if (inputFormat.layout.sampleRate == state_->inputFormat.sampleRate &&
-        inputFormat.maxFramesPerBuffer == state_->maxInputFrames) {
+    // The converter takes remixed input, already in the file's channel count, and depends only on
+    // the input sample rate. A channel-count or block-size change keeps it, so the stream goes on
+    // without a seam; only the remixer and the output buffer, sized per block, are rebuilt.
+    if (inputFormat.layout.sampleRate == state_->inputFormat.sampleRate) {
       if (inputFormat.layout.channelCount > MAX_CHANNEL_COUNT) {
         return Err("Channel count exceeds MAX_CHANNEL_COUNT");
       }
+      AVAudioPCMBuffer *outputBuffer =
+          makeConverterOutputBuffer(state_->audioFile, settings_.fileLayout, inputFormat);
+      if (outputBuffer == nil) {
+        return Err("Failed to allocate converter buffers");
+      }
       inputFormat_ = inputFormat;
+      state_->maxInputFrames = inputFormat.maxFramesPerBuffer;
       state_->remixer = ChannelRemixer(
           inputFormat.layout.channelCount,
           settings_.fileLayout.channelCount,
           std::max<size_t>(inputFormat.maxFramesPerBuffer, 1),
           inputFormat.layout.sampleRate);
+      state_->converterOutputBuffer = outputBuffer;
       return Ok(filePath_);
     }
 
@@ -369,14 +430,8 @@ Result<NoneType, std::string> IOSEncoder::prepareConversionPipeline(const Stream
     // latency's worth of zeros; drainConverter() then flushes the matching tail.
     state_->converter.primeMethod = AVAudioConverterPrimeMethod_Normal;
 
-    size_t outputCapacity = std::max(
-        static_cast<float>(inputFormat.maxFramesPerBuffer),
-        settings_.fileLayout.sampleRate / inputLayout.sampleRate * inputFormat.maxFramesPerBuffer);
-
     state_->converterOutputBuffer =
-        [[AVAudioPCMBuffer alloc] initWithPCMFormat:[state_->audioFile processingFormat]
-                                      frameCapacity:(AVAudioFrameCount)outputCapacity];
-
+        makeConverterOutputBuffer(state_->audioFile, settings_.fileLayout, inputFormat);
     if (state_->converterOutputBuffer == nil) {
       return Err("Failed to allocate converter buffers");
     }

@@ -236,8 +236,8 @@ Result<NoneType, std::string> drainResampler(EncoderState &state) {
   const auto expectedOutputFrames = static_cast<int64_t>(std::llround(
       static_cast<double>(state.resamplerInputFrames) * OPUS_SAMPLE_RATE / state.inputSampleRate));
 
-  for (int step = 0;
-       step < r8b::DRAIN_MAX_STEPS && state.resamplerOutputFrames < expectedOutputFrames;
+  const int drainSteps = state.resampler->getDrainSteps();
+  for (int step = 0; step < drainSteps && state.resamplerOutputFrames < expectedOutputFrames;
        ++step) {
     const int produced =
         state.resampler->process(*state.silence, r8b::DRAIN_STEP_FRAMES, *state.resampled);
@@ -351,7 +351,8 @@ OpenEncoderResult OggOpusEncoder::open(
 
   auto streamResult = state.ogg.open(filePath);
   if (streamResult.is_err()) {
-    discardOutputFile();
+    // The writer already removed a file it created; one fopen could not open stays as it was.
+    state.release();
     return Err(streamResult.unwrap_err());
   }
 

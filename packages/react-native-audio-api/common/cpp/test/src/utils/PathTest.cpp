@@ -10,7 +10,8 @@ TEST(PathTest, NormalizesFileUrls) {
 }
 
 TEST(PathTest, KeepsFilesystemPaths) {
-  EXPECT_EQ(path::fromFileUrl("/tmp/audio%20segment.m4a"), "/tmp/audio segment.m4a");
+  EXPECT_EQ(path::fromFileUrl("/tmp/audio%20segment.m4a"), "/tmp/audio%20segment.m4a");
+  EXPECT_EQ(path::fromFileUrl("/tmp/audio segment.m4a"), "/tmp/audio segment.m4a");
 }
 
 TEST(PathTest, FileUrlsRoundTripToTheSamePath) {

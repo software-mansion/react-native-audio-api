@@ -75,6 +75,14 @@ unavailable on iOS, and on Android it falls back to the system muxer, which writ
 14 and later.
 :::
 
+:::note Bit depth
+`preset.bitDepth` sets the PCM bit depth of the file. Higher bit depths increase dynamic range and
+precision, primarily affecting uncompressed or lossless formats. `Flac` is at most 24-bit, so
+`Bit32` gives 24-bit FLAC: on iOS `Flac` is always 24-bit; on Android `Bit16` gives 16-bit and
+`Bit24` / `Bit32` give 24-bit on Android 10 and later (16-bit before). On iOS `Alac` follows the
+bit depth.
+:::
+
 ## Methods
 
 ### `encodeAudioData`
@@ -92,8 +100,15 @@ The promise resolves with an [`EncodedFileInfo`](#encodedfileinfo). A failed enc
 behind.
 
 Buffers with different sample rates or channel counts can be mixed in one call: each is resampled
-and up- or down-mixed to the file's layout. When the sample rate changes between two buffers, the
-encoder's resampler is rebuilt, which can drop a few milliseconds of audio at that boundary.
+and up- or down-mixed to the file's layout.
+
+:::caution Sample-rate changes between buffers
+When the sample rate changes from one buffer to the next, the encoder switches resamplers at that
+boundary. No audio is lost, but a faint click can be heard there: each input rate is band-limited
+to its own cutoff, so the two sides do not join seamlessly. The same applies to a recording whose
+input sample rate changes mid-way. Channel-count changes are seamless. To avoid the click, give
+every buffer the same sample rate, for example by decoding all of them with the same `sampleRate`.
+:::
 
 The samples are captured when you call `encodeAudioData`: changes you make to the buffers
 afterwards do not reach the file.
@@ -128,6 +143,21 @@ interface EncodedFileInfo {
 `size` and `duration` come from `AudioFileStats`, which the recorder's
 [`FileInfo`](../inputs/audio-recorder.mdx#fileinfo) shares; that one lists `paths`, since a
 rotating recording writes several files.
+
+### File paths
+
+`path` is a `file://` URI, so characters such as spaces are percent-encoded (`take%20one.m4a`).
+Pass it unchanged to the package's other file APIs, such as
+[`decodeAudioData`](./decoding.mdx#decodeaudiodata),
+[`getAudioDuration`](./decoding.mdx#getaudioduration) and
+[`concatAudioFiles`](./file-concatenation.mdx#concataudiofiles). They accept two kinds of input:
+
+- A `file://` URI: the prefix is removed and percent-escapes are decoded.
+- A plain path without the prefix: used exactly as given, since it already is a filesystem path,
+  so a file literally named `take%20one.m4a` can be opened.
+
+Don't strip `file://` yourself: `/…/take%20one.m4a` then names a file with a literal `%20` in it,
+not a space, and is not found.
 
 <details>
 <summary>Example usage with recorded buffers</summary>
