@@ -78,7 +78,7 @@ std::string fromFileUrl(std::string_view url) {
     return percentDecode(url.substr(FILE_URL_PREFIX.size()));
   }
 
-  return percentDecode(url);
+  return std::string(url);
 }
 
 std::string toFileUrl(std::string_view path) {

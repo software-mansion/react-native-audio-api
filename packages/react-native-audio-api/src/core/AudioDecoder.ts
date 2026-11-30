@@ -1,9 +1,10 @@
-import { Image, Platform } from 'react-native';
+import { Image } from 'react-native';
 import { NativeAudioAPIModule } from '../specs';
 
 import { AudioApiError } from '../errors';
 import { IAudioDecoder } from '../jsi-interfaces';
 import { DecodeDataInput } from '../types';
+import { isAndroidReleaseAssetName } from '../utils/androidReleaseAsset';
 import { isRemoteSource } from '../utils/paths';
 import { base64ToArrayBuffer } from '../utils';
 import { assertSupportedDecodeStringSource } from '../utils/validation';
@@ -74,14 +75,7 @@ class AudioDecoder {
     stringSource: string,
     sampleRate: number
   ): Promise<AudioBuffer> {
-    const useAndroidBundledAssetReader =
-      Platform.OS === 'android' &&
-      !stringSource.startsWith('file://') &&
-      !__DEV__;
-
-    // special workaround, because android bundled assets are passed as f.e. asset_example_file
-    // which has to be handled on native side and extension is not passed with it so decode using memory
-    if (useAndroidBundledAssetReader) {
+    if (isAndroidReleaseAssetName(stringSource)) {
       const base64Payload =
         await NativeAudioAPIModule.readAndroidReleaseAssetBytesAsBase64(
           stringSource

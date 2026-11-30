@@ -19,8 +19,9 @@ namespace audioapi::path {
 /// Decodes %XX escapes; a malformed escape is kept verbatim.
 [[nodiscard]] std::string percentDecode(std::string_view path);
 
-/// Inverse of toFileUrl(): the decoded filesystem path for a file:// URL. A plain path is decoded
-/// the same way. Not idempotent, so a decoded path must not go through it again.
+/// Inverse of toFileUrl(): the decoded filesystem path for a file:// URL. A plain path is already a
+/// filesystem path and comes back unchanged, so a literal "%20" in a file name survives. A decoded
+/// URL must not go through it again with the prefix re-added.
 [[nodiscard]] std::string fromFileUrl(std::string_view url);
 
 /// The file:// URL JS receives for the filesystem @p path; everything but unreserved characters
