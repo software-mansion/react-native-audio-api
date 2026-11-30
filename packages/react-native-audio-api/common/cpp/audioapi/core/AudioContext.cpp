@@ -1,6 +1,8 @@
 #include <audioapi/core/AudioContext.h>
 #include <audioapi/core/AudioPlayer.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
+#include <audioapi/core/utils/OutputTimestamp.h>
+#include <audioapi/events/AudioEventProducer.h>
 
 #include <memory>
 #include <thread>
@@ -24,7 +26,8 @@ AudioContext::AudioContext(
 }
 
 AudioContext::~AudioContext() {
-  if (getState() != ContextState::CLOSED) {
+  // No player means construction failed before `initialize()`: no driver was ever started.
+  if (audioPlayer_ != nullptr && getState() != ContextState::CLOSED) {
     std::scoped_lock lock(driverMutex_);
     stopDriver();
   }
@@ -75,6 +78,7 @@ void AudioContext::close(std::unique_ptr<ContextStateResolver> promise) {
   }
 
   stopDriver();
+  getAudioEventProducer()->release();
   promise->resolve();
 }
 
@@ -162,7 +166,7 @@ void AudioContext::waitForRenderQuiescence() const {
 }
 
 bool AudioContext::isDriverRunning() const {
-  return audioPlayer_->isRunning();
+  return audioPlayer_ != nullptr && audioPlayer_->isRunning();
 }
 
 double AudioContext::getBaseLatency() const {
@@ -171,6 +175,24 @@ double AudioContext::getBaseLatency() const {
   }
 
   return audioPlayer_->getBaseLatency();
+}
+
+AudioTimestamp AudioContext::getOutputTimestamp() const {
+  if (audioPlayer_ == nullptr) {
+    return {};
+  }
+
+  const auto presentation = audioPlayer_->getOutputPresentation();
+  if (!presentation) {
+    return {};
+  }
+
+  return outputTimestampAt(
+      *presentation,
+      getSampleRate(),
+      getCurrentSampleFrame(),
+      audioPlayer_->isRunning(),
+      audioPlayer_->presentationClockNowNs());
 }
 
 double AudioContext::getOutputLatency() const {
