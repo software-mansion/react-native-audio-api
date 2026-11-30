@@ -221,6 +221,9 @@ catalogs:
     jest:
       specifier: ^29.7.0
       version: 29.7.0
+    prism-react-renderer:
+      specifier: ^2.1.0
+      version: 2.4.1
     react:
       specifier: 19.3.0
       version: 19.3.0
@@ -233,6 +236,9 @@ catalogs:
     react-native-builder-bob:
       specifier: 0.33.1
       version: 0.33.1
+    react-native-nano-icons:
+      specifier: 1.0.1
+      version: 1.0.1
     react-native-reanimated:
       specifier: 4.7.1
       version: 4.7.1
@@ -331,7 +337,7 @@ importers:
         specifier: 3.1.0
         version: 3.1.0(react-native@0.88.0(@babel/core@7.29.0(supports-color@8.1.1))(@react-native-community/cli@20.2.0(supports-color@8.1.1)(typescript@7.0.2))(@react-native/metro-config@0.88.0(@babel/core@7.29.0(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.14)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       react-native-nano-icons:
-        specifier: 1.0.1
+        specifier: 'catalog:'
         version: 1.0.1(react-native@0.88.0(@babel/core@7.29.0(supports-color@8.1.1))(@react-native-community/cli@20.2.0(supports-color@8.1.1)(typescript@7.0.2))(@react-native/metro-config@0.88.0(@babel/core@7.29.0(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.14)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)
       react-native-reanimated:
         specifier: 'catalog:'
@@ -458,6 +464,9 @@ importers:
       babel-plugin-module-resolver:
         specifier: ^4.1.0
         version: 4.1.0
+      react-native-nano-icons:
+        specifier: 'catalog:'
+        version: 1.0.1(react-native@0.88.0(@babel/core@7.29.0(supports-color@8.1.1))(@react-native-community/cli@20.2.0(supports-color@8.1.1)(typescript@7.0.2))(@react-native/metro-config@0.88.0(@babel/core@7.29.0(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.14)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)
 
   packages/audiodocs:
     dependencies:
@@ -540,7 +549,7 @@ importers:
         specifier: 1.1.0
         version: 1.1.0
       prism-react-renderer:
-        specifier: ^2.1.0
+        specifier: 'catalog:'
         version: 2.4.1(react@19.3.0)
       raf:
         specifier: ^3.4.1
@@ -646,7 +655,11 @@ importers:
         specifier: ^10.1.0
         version: 10.1.0
 
-  packages/docs-theme: {}
+  packages/docs-theme:
+    dependencies:
+      prism-react-renderer:
+        specifier: 'catalog:'
+        version: 2.4.1(react@19.3.0)
 
   packages/internaldocs:
     dependencies:
@@ -690,7 +703,7 @@ importers:
         specifier: workspace:*
         version: link:../docs-theme
       prism-react-renderer:
-        specifier: ^2.1.0
+        specifier: 'catalog:'
         version: 2.4.1(react@19.3.0)
       react:
         specifier: 'catalog:'
@@ -723,6 +736,9 @@ importers:
       typescript:
         specifier: 7.0.2
         version: 7.0.2
+      webpack:
+        specifier: 5.101.3
+        version: 5.101.3(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.32))(csso@5.0.5)(esbuild@0.20.2)(html-minifier-terser@7.2.0)(postcss@8.5.32)(webpack-cli@5.1.4)
 
   packages/react-native-audio-api:
     dependencies:
@@ -739,6 +755,9 @@ importers:
       '@babel/preset-env':
         specifier: 'catalog:'
         version: 7.29.2(@babel/core@7.29.0(supports-color@8.1.1))(supports-color@8.1.1)
+      '@babel/runtime':
+        specifier: 'catalog:'
+        version: 7.29.2
       '@babel/types':
         specifier: ^7.20.0
         version: 7.29.8

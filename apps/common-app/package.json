@@ -27,7 +27,7 @@
     "react-native-audio-worklets": "workspace:*",
     "react-native-background-timer": "2.4.1",
     "react-native-gesture-handler": "3.1.0",
-    "react-native-nano-icons": "1.0.1",
+    "react-native-nano-icons": "catalog:",
     "react-native-reanimated": "catalog:",
     "react-native-safe-area-context": "5.9.0",
     "react-native-screens": "4.30.0",
