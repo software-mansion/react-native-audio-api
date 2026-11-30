@@ -142,6 +142,38 @@ static size_t nearestSupportedAacBitRate(const AudioLayout &layout, size_t reque
   return static_cast<size_t>(nearest);
 }
 
+/// Converts until the converter wants more input than `inputBlock` gives, writing every output
+/// buffer. One call can fill the output buffer before the input is used up (HaveData); stopping
+/// there would leave the converter reading the rest later, after encode() reused that memory.
+static Result<NoneType, std::string> convertAndWrite(
+    IOSEncoderState &state,
+    AVAudioConverterInputBlock inputBlock)
+{
+  while (true) {
+    NSError *error = nil;
+    const AVAudioConverterOutputStatus status =
+        [state.converter convertToBuffer:state.converterOutputBuffer
+                                   error:&error
+                      withInputFromBlock:inputBlock];
+    if (status == AVAudioConverterOutputStatus_Error || error != nil) {
+      return Err(
+          std::string("Error during audio conversion: ") + [[error debugDescription] UTF8String]);
+    }
+    if (state.converterOutputBuffer.frameLength == 0) {
+      return Ok(None);
+    }
+    [state.audioFile writeFromBuffer:state.converterOutputBuffer error:&error];
+    if (error != nil) {
+      return Err(
+          std::string("Error writing audio data to file: ") +
+          [[error debugDescription] UTF8String]);
+    }
+    if (status != AVAudioConverterOutputStatus_HaveData) {
+      return Ok(None);
+    }
+  }
+}
+
 static NSDictionary *buildFileSettings(
     const EncoderSettings &encoderSettings,
     const EncoderOutputSpec &outputSpec)
@@ -364,31 +396,7 @@ Result<NoneType, std::string> IOSEncoder::drainConverter()
     *outStatus = AVAudioConverterInputStatus_EndOfStream;
     return nil;
   };
-
-  while (true) {
-    NSError *error = nil;
-    const AVAudioConverterOutputStatus status =
-        [state_->converter convertToBuffer:state_->converterOutputBuffer
-                                     error:&error
-                        withInputFromBlock:endOfStream];
-    if (status == AVAudioConverterOutputStatus_Error || error != nil) {
-      return Err(
-          std::string("Error draining the audio converter: ") +
-          [[error debugDescription] UTF8String]);
-    }
-    if (state_->converterOutputBuffer.frameLength == 0) {
-      return Ok(None);
-    }
-    [state_->audioFile writeFromBuffer:state_->converterOutputBuffer error:&error];
-    if (error != nil) {
-      return Err(
-          std::string("Error writing audio data to file: ") +
-          [[error debugDescription] UTF8String]);
-    }
-    if (status != AVAudioConverterOutputStatus_HaveData) {
-      return Ok(None);
-    }
-  }
+  return convertAndWrite(*state_, endOfStream);
 }
 
 void IOSEncoder::releaseConversionPipeline()
@@ -465,28 +473,10 @@ EncodeResult IOSEncoder::encode(const AudioBuffer &input, int numFrames)
       return inputBuffer;
     };
 
-    [state_->converter convertToBuffer:state_->converterOutputBuffer
-                                 error:&error
-                    withInputFromBlock:inputBlock];
-    if (error != nil) {
-      return Err(
-          std::string("Error during audio conversion: ") + [[error debugDescription] UTF8String]);
-    }
-
-    AVAudioFrameCount producedFrames = state_->converterOutputBuffer.frameLength;
-    if (producedFrames == 0) {
-      return Ok(static_cast<size_t>(numFrames));
-    }
-
-    [state_->audioFile writeFromBuffer:state_->converterOutputBuffer error:&error];
-    if (error != nil) {
-      return Err(
-          std::string("Error writing audio data to file: ") +
-          [[error debugDescription] UTF8String]);
-    }
-
-    addEncodedFrames(static_cast<size_t>(numFrames));
-    return Ok(static_cast<size_t>(numFrames));
+    return convertAndWrite(*state_, inputBlock).map([this, frames](NoneType) {
+      addEncodedFrames(frames);
+      return frames;
+    });
   }
 }
 
