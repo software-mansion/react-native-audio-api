@@ -3,7 +3,6 @@ sidebar_position: 1
 ---
 
 import { Optional, ReadOnly, MobileOnly } from '@site/src/components/Badges';
-import DecodeAudioDataDocs from '@site/src/components/DecodeAudioDataDocs/DecodeAudioDataDocs';
 import Heading from '@theme/Heading';
 import AudioGraphFigure from '@site/src/components/AudioGraphFigure';
 
@@ -189,16 +188,6 @@ Creates [`PeriodicWave`](../effects/periodic-wave.mdx). This waveform specifies 
 
 **Returns:** `PeriodicWave`
 
-### `createRecorderAdapter`
-
-Creates a `RecorderAdapterNode` — an [`AudioNode`](./audio-node.mdx) that
-adapts an [`AudioRecorder`](../inputs/audio-recorder.mdx) into the audio graph.
-Feed it using [`AudioRecorder.connect`](../inputs/audio-recorder.mdx#connect) and
-connect it downstream like any other node. Produces silence until a recorder is
-connected to it.
-
-**Returns:** `RecorderAdapterNode`
-
 ### `createStereoPanner`
 
 Creates [`StereoPannerNode`](../effects/stereo-panner-node.mdx).
@@ -213,7 +202,56 @@ Creates [`WaveShaperNode`](../effects/wave-shaper-node.mdx).
 
 ### `decodeAudioData`
 
-<DecodeAudioDataDocs variant="context" />
+Decodes audio data from a file path, an [`ArrayBuffer`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer), or a bundled app asset (a `number` module id returned by `require('./audio.mp3')`). The decoded audio is automatically resampled to match the audio context's `sampleRate`.
+
+**For the list of supported formats visit [this page](../utils/decoding.mdx).**
+
+|          Parameter          |                                                                           Type                                                                            | Description                                                                                                                            |
+| :-------------------------: | :-------------------------------------------------------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------------------------------- |
+|           `input`           |                                                                       `ArrayBuffer`                                                                       | [`ArrayBuffer`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer) with encoded audio data. |
+|           `input`           |                                                                         `string`                                                                          | Path to a remote or local audio file.                                                                                                  |
+|           `input`           |                                                                  `number` <MobileOnly />                                                                  | React Native asset module id (for example, the value returned by `require('./audio.mp3')`).                                            |
+| `fetchOptions` <Optional /> | [`RequestInit`](https://github.com/facebook/react-native/blob/ac06f3bdc76a9fd7c65ab899e82bff5cad9b94b6/packages/react-native/src/types/globals.d.ts#L265) | Additional fetch options when `input` is a remote URL (for example, auth headers).                                                     |
+
+:::caution
+If you pass a `number` as `input`, decoding resolves the bundled asset through React Native's
+[`Image`](https://reactnative.dev/docs/image) component. By default, only `.mp3`, `.wav`, `.mp4`,
+`.m4a`, and `.aac` assets are supported. To use other formats, see
+[static non-image resources](https://reactnative.dev/docs/images#static-non-image-resources).
+:::
+
+**Returns:** `Promise<AudioBuffer>`
+
+<details>
+<summary>Example decoding bundled asset</summary>
+
+```tsx
+import { AudioContext } from 'react-native-audio-api';
+
+const audioContext = new AudioContext();
+const buffer = await audioContext.decodeAudioData(
+  require('./assets/audio.mp3')
+);
+```
+
+</details>
+
+<details>
+<summary>Example decoding remote URL</summary>
+
+```tsx
+import { AudioContext } from 'react-native-audio-api';
+
+const audioContext = new AudioContext();
+const buffer = await audioContext.decodeAudioData(
+  'https://example.com/audio.mp3',
+  {
+    headers: { Authorization: 'Bearer token' },
+  }
+);
+```
+
+</details>
 
 ### `decodePCMInBase64`
 
@@ -229,12 +267,19 @@ Decodes base64-encoded PCM audio data.
 **Returns:** `Promise<AudioBuffer>`
 
 <details>
-<summary>Example decoding with data in base64 format </summary>
+<summary>Example decoding base64 PCM</summary>
 
 ```tsx
-const data = ... // data encoded in base64 string
-// data is not interleaved (Channel1, Channel1, ..., Channel2, Channel2, ...)
-const buffer = await this.audioContext.decodeAudioData(data, 4800, 2, false);
+import { AudioContext } from 'react-native-audio-api';
+
+const audioContext = new AudioContext();
+// Stereo PCM at 48 kHz, planar (all left samples, then all right samples)
+const buffer = await audioContext.decodePCMInBase64(
+  message.audio,
+  48000,
+  2,
+  false
+);
 ```
 
 </details>

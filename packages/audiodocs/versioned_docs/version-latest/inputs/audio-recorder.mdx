@@ -840,7 +840,7 @@ export default MyRecorder;
       </div></td>
       <td>
         <div class="text-content">
-          Routes captured audio into an audio graph by creating a recorder adapter with [BaseAudioContext.createRecorderAdapter()](../core/base-audio-context.mdx#createrecorderadapter), connecting the recorder to it, and wiring it to `destination`. Takes the [BaseAudioContext](../core/base-audio-context.mdx) used to create the recorder adapter and the destination [AudioNode](../core/audio-node.mdx) in the audio graph. Returns [AudioNode](../core/audio-node.mdx).
+          Routes captured audio into an audio graph through an internal adapter node created in `context`, wired to `destination`. Takes the [BaseAudioContext](../core/base-audio-context.mdx) the audio graph belongs to and the destination [AudioNode](../core/audio-node.mdx) in the audio graph. Returns [AudioNode](../core/audio-node.mdx).
         </div>
 
         ```tsx
