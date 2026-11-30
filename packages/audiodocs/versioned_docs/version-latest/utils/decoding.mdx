@@ -36,34 +36,6 @@ Supported file formats:
 
 <DecodeAudioDataDocs variant="standalone" />
 
-<details>
-<summary>Example decoding bundled asset</summary>
-
-```tsx
-import { decodeAudioData } from 'react-native-audio-api';
-
-const buffer = await decodeAudioData(require('./assets/audio.mp3'));
-```
-
-</details>
-
-<details>
-<summary>Example decoding remote URL</summary>
-
-```tsx
-import { decodeAudioData } from 'react-native-audio-api';
-
-const buffer = await decodeAudioData(
-  'https://example.com/audio.mp3',
-  undefined,
-  {
-    headers: { Authorization: 'Bearer token' },
-  }
-);
-```
-
-</details>
-
 ### `getAudioDuration`
 
 Reads the duration of an audio source without decoding the full file into an [`AudioBuffer`](../sources/audio-buffer.mdx).

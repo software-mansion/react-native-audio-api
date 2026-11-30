@@ -1,6 +1,8 @@
 import React, { memo } from 'react';
 import Link from '@docusaurus/Link';
 import Admonition from '@theme/Admonition';
+import CodeBlock from '@theme/CodeBlock';
+import MDXComponents from '@theme/MDXComponents';
 
 import { MobileOnly, Optional } from '@site/src/components/Badges';
 
@@ -16,6 +18,60 @@ const requestInitLink =
   'https://github.com/facebook/react-native/blob/ac06f3bdc76a9fd7c65ab899e82bff5cad9b94b6/packages/react-native/src/types/globals.d.ts#L265';
 const staticResourcesLink =
   'https://reactnative.dev/docs/images#static-non-image-resources';
+
+interface DecodeExample {
+  title: string;
+  code: string;
+}
+
+const examples: Record<DecodeAudioDataDocsVariant, DecodeExample[]> = {
+  standalone: [
+    {
+      title: 'Example decoding bundled asset',
+      code: `import { decodeAudioData } from 'react-native-audio-api';
+
+const buffer = await decodeAudioData(require('./assets/audio.mp3'));`,
+    },
+    {
+      title: 'Example decoding remote URL',
+      code: `import { decodeAudioData } from 'react-native-audio-api';
+
+const buffer = await decodeAudioData(
+  'https://example.com/audio.mp3',
+  undefined,
+  {
+    headers: { Authorization: 'Bearer token' },
+  }
+);`,
+    },
+  ],
+  context: [
+    {
+      title: 'Example decoding bundled asset',
+      code: `import { AudioContext } from 'react-native-audio-api';
+
+const audioContext = new AudioContext();
+const buffer = await audioContext.decodeAudioData(
+  require('./assets/audio.mp3')
+);`,
+    },
+    {
+      title: 'Example decoding remote URL',
+      code: `import { AudioContext } from 'react-native-audio-api';
+
+const audioContext = new AudioContext();
+const buffer = await audioContext.decodeAudioData(
+  'https://example.com/audio.mp3',
+  {
+    headers: { Authorization: 'Bearer token' },
+  }
+);`,
+    },
+  ],
+};
+
+// MDX swaps `<details>` in .mdx pages for the theme's collapsible; a raw tag here would skip it.
+const Details = MDXComponents.details;
 
 const DecodeAudioDataDocs = ({ variant }: DecodeAudioDataDocsProps) => {
   const isStandalone = variant === 'standalone';
@@ -143,6 +199,13 @@ const DecodeAudioDataDocs = ({ variant }: DecodeAudioDataDocsProps) => {
       <p>
         <strong>Returns:</strong> <code>Promise&lt;AudioBuffer&gt;</code>
       </p>
+
+      {examples[variant].map(({ title, code }) => (
+        <Details key={title}>
+          <summary>{title}</summary>
+          <CodeBlock language="tsx">{code}</CodeBlock>
+        </Details>
+      ))}
     </>
   );
 };

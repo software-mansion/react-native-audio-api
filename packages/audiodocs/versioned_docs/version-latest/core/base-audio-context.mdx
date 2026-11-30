@@ -205,37 +205,6 @@ Creates [`WaveShaperNode`](../effects/wave-shaper-node.mdx).
 
 <DecodeAudioDataDocs variant="context" />
 
-<details>
-<summary>Example decoding bundled asset</summary>
-
-```tsx
-import { AudioContext } from 'react-native-audio-api';
-
-const audioContext = new AudioContext();
-const buffer = await audioContext.decodeAudioData(
-  require('./assets/audio.mp3')
-);
-```
-
-</details>
-
-<details>
-<summary>Example decoding remote URL</summary>
-
-```tsx
-import { AudioContext } from 'react-native-audio-api';
-
-const audioContext = new AudioContext();
-const buffer = await audioContext.decodeAudioData(
-  'https://example.com/audio.mp3',
-  {
-    headers: { Authorization: 'Bearer token' },
-  }
-);
-```
-
-</details>
-
 ### `decodePCMInBase64`
 
 Decodes base64-encoded PCM audio data.
