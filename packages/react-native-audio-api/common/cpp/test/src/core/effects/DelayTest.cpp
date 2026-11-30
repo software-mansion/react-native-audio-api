@@ -246,7 +246,6 @@ class DelayGraphTest : public ::testing::Test {
     context = std::make_shared<OfflineAudioContext>(1, 2 * kSampleRate, kSampleRate, eventRegistry);
     graph = context->getGraph();
     auto destination = std::make_unique<AudioDestinationNode>(context);
-    context->initialize(destination.get());
     destinationVertex = graph->addNode(std::move(destination));
   }
 
