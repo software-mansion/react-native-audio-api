@@ -146,7 +146,13 @@ void SeekDecoderDaemon::threadFunction() {
   DecoderData localData;
   bool hasPendingChunk = false;
 
-  while (daemonRunning_.load(std::memory_order_acquire)) {
+  while (true) {
+    // Read before the running check and the command drain, so a stop, seek or start whose wake
+    // lands anywhere in this pass ends the paused wait below at once instead of being missed.
+    const auto wakeSeen = sharedState_->wakeSequence.load(std::memory_order_acquire);
+    if (!daemonRunning_.load(std::memory_order_acquire)) {
+      break;
+    }
     auto seekResult = processSeekCommands();
     if (seekResult.has_value()) {
       hasPendingChunk = false;
@@ -163,8 +169,6 @@ void SeekDecoderDaemon::threadFunction() {
       continue;
     }
 
-    // Read before the paused check, so a wake sent after it is never missed.
-    const auto wakeSeen = sharedState_->wakeSequence.load(std::memory_order_acquire);
     if (frameSender_.try_send(localData) == ResponseStatus::SUCCESS) {
       hasPendingChunk = false;
     } else if (sharedState_->isPaused.load(std::memory_order_acquire)) {
