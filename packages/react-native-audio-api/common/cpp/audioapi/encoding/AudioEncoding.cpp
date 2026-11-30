@@ -26,15 +26,19 @@ StreamFormat inputFormatOf(const AudioBuffer &buffer) {
 }
 
 /// A sample rate or channel count of 0 means "not set": it takes the first buffer's, capped at
-/// what a file can hold, since the encoder resamples and mixes down anything larger.
-AudioLayout resolveFileLayout(AudioLayout requested, const AudioBuffer &first) {
+/// what a file in @p format can hold, since the encoder resamples and mixes down anything larger.
+AudioLayout resolveFileLayout(
+    AudioLayout requested,
+    const AudioBuffer &first,
+    AudioFileProperties::FileFormat format) {
   if (requested.sampleRate == 0) {
     requested.sampleRate =
         std::min(first.getSampleRate(), AudioFileProperties::MAX_FILE_SAMPLE_RATE);
   }
   if (requested.channelCount == 0) {
     requested.channelCount = std::min(
-        static_cast<int>(first.getNumberOfChannels()), AudioFileProperties::MAX_FILE_CHANNEL_COUNT);
+        static_cast<int>(first.getNumberOfChannels()),
+        AudioFileProperties::maxChannelCount(format));
   }
   return requested;
 }
@@ -85,7 +89,8 @@ EncodeAudioDataResult encodeAudioData(
   if (buffers.empty()) {
     return Err("encodeAudioData requires at least one AudioBuffer.");
   }
-  properties->fileLayout = resolveFileLayout(properties->fileLayout, *buffers.front());
+  properties->fileLayout =
+      resolveFileLayout(properties->fileLayout, *buffers.front(), properties->encoding.format);
   auto validationResult = properties->validate();
   if (validationResult.is_err()) {
     return Err(std::move(validationResult).unwrap_err());

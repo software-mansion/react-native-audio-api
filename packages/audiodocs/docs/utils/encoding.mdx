@@ -42,8 +42,11 @@ output. Each platform exposes a different set of them, making format support pla
 | `VorbisWebm` | WebM / Vorbis        | ❌  |   ✅    |
 
 :::caution
-The file's sample rate is at most 48000 Hz and its channel count 1 or 2. Inputs beyond that are
-resampled and mixed down: left unset, `preset.sampleRate` and `channelCount` default to the first
+The file's sample rate is at most 48000 Hz and its channel count at most 8 (6 for `Adts`;
+`Alac` rejects 4 and 8, which its fixed layouts cannot hold; on Android `M4A` and `Adts` also
+reject 4, 7 and 8, and a device's own encoder may take fewer channels, as stock Android's `Flac`
+and `OpusWebm` encoders do above 2, which `encodeAudioData` reports as an error). Inputs
+beyond that are resampled and mixed down: left unset, `preset.sampleRate` and `channelCount` default to the first
 buffer's, capped at those limits. 48000 Hz is the highest rate the iOS and Android system
 encoders accept, so an explicit `preset.sampleRate` above it is rejected: `encodeAudioData`
 rejects and the recorder's [`enableFileOutput`](../inputs/audio-recorder.mdx#enablefileoutput)
@@ -121,7 +124,7 @@ The same file options as the recorder's [`AudioRecorderFileOptions`](../inputs/a
 | :------------: | :-------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 |    `format`    |     [`FileFormat`](../inputs/audio-recorder.mdx#fileformat)     |                                            `FileFormat.M4A`                                             | Container and codec of the file.                                                                                                                                                                  |
 |    `preset`    | [`FilePresetType`](../inputs/audio-recorder.mdx#filepresettype) | `FilePreset.High` at the first buffer's sample rate, capped at 48000 Hz (always 48000 Hz for `OpusOgg`) | Sample rate (at most 48000 Hz), bit rate, bit depth, FLAC compression level and iOS quality — the same presets as the recorder. Each buffer is resampled when its rate differs from the preset's. |
-| `channelCount` |                            `number`                             |                                first buffer's channel count, capped at 2                                | `1` or `2`. Each buffer is up- or down-mixed with the Web Audio mixing rules when it differs — pass `1` to halve the size of a stereo recording.                                                  |
+| `channelCount` |                            `number`                             |                                first buffer's channel count, capped at the format's maximum                                | `1` to `8` (`1` to `6` for `Adts`). Above 2, channels are in WAVE order — L, R, C, LFE, then the surrounds, which for 4 and 6 channels is the Web Audio quad and 5.1 order. Each buffer is up- or down-mixed with the Web Audio mixing rules when it differs — pass `1` to halve the size of a stereo recording.                                                  |
 |  `directory`   |                         `FileDirectory`                         |                                          `FileDirectory.Cache`                                          | App directory the file is written to.                                                                                                                                                             |
 | `subDirectory` |                            `string`                             |                                              `'AudioAPI'`                                               | Folder inside `directory`.                                                                                                                                                                        |
 |   `fileName`   |                            `string`                             |                                          `encoded_<timestamp>`                                          | Bare file name: no extension (it follows from `format`), path separators or `..`. An existing file is never overwritten: a taken name gets `_1`, `_2`, … appended.                                                                   |

@@ -8,6 +8,7 @@
 #include <audioapi/encoding/EncoderOutputSpec.h>
 #include <audioapi/encoding/OggStreamWriter.h>
 #include <audioapi/external/include/opus/opus.h>
+#include <audioapi/external/include/opus/opus_multistream.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/AudioFileProperties.h>
 #include <audioapi/utils/FileSystem.hpp>
@@ -15,6 +16,7 @@
 #include <audioapi/utils/UnitConversion.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -30,12 +32,14 @@ namespace {
 constexpr int OPUS_SAMPLE_RATE = 48000;
 /// 20 ms, the Opus frame size with the best quality/overhead balance (RFC 6716 §2.1.4).
 constexpr int FRAMES_PER_PACKET = 960;
-constexpr opus_int32 DEFAULT_BIT_RATE = 96000;
+/// Per channel pair, so mono and stereo get 96 kb/s and 5.1 gets 288 kb/s.
+constexpr opus_int32 DEFAULT_BIT_RATE_PER_PAIR = 96000;
 /// The range OPUS_SET_BITRATE accepts; anything outside it is rejected, not clamped, by libopus.
 constexpr opus_int32 MIN_BIT_RATE = 500;
 constexpr opus_int32 MAX_BIT_RATE = 512000;
-/// libopus never needs more than 1275 bytes for a 20 ms frame; its docs recommend 4000.
-constexpr size_t MAX_PACKET_BYTES = 4000;
+/// libopus never needs more than 1275 bytes per stream for a 20 ms frame; its docs recommend
+/// 4000. A multistream packet holds at most one stream per channel.
+constexpr size_t MAX_PACKET_BYTES_PER_CHANNEL = 4000;
 /// Pages are forced out once a second, so a recording cut short stays playable up to the last
 /// completed second (RFC 7845 §4 recommends at most one second of audio per page).
 constexpr int PACKETS_PER_FORCED_PAGE = 50;
@@ -43,8 +47,26 @@ constexpr int RESAMPLE_MAX_IN_FRAMES = 4096;
 
 constexpr size_t OPUS_HEAD_BYTES = 19;
 constexpr unsigned char OPUS_HEAD_VERSION = 1;
-/// RFC 7845 §5.1.1: family 0 is mono or stereo with no explicit channel mapping table.
-constexpr unsigned char CHANNEL_MAPPING_FAMILY_RTP = 0;
+/// RFC 7845 §5.1.1: family 0 is mono or stereo with no explicit channel mapping table; family 1
+/// covers 1 to 8 channels in Vorbis order and carries the table.
+constexpr int CHANNEL_MAPPING_FAMILY_RTP = 0;
+constexpr int CHANNEL_MAPPING_FAMILY_VORBIS = 1;
+constexpr int MAX_VORBIS_CHANNELS = 8;
+
+/// For each channel in Vorbis order (RFC 7845 §5.1.1.2), the input channel that feeds it. Input
+/// above 2 channels is in WAVE order, the one the iOS and Android writers use: L R C LFE, then
+/// the surrounds, which for 4 and 6 channels is the Web Audio quad and 5.1 order.
+constexpr std::array<std::array<int, MAX_VORBIS_CHANNELS>, MAX_VORBIS_CHANNELS> kVorbisOrderSource =
+    {{
+        {0},                      // mono
+        {0, 1},                   // L R
+        {0, 2, 1},                // L C R            <- L R C
+        {0, 1, 2, 3},             // L R Ls Rs
+        {0, 2, 1, 3, 4},          // L C R Ls Rs      <- L R C Ls Rs
+        {0, 2, 1, 4, 5, 3},       // L C R Ls Rs LFE  <- L R C LFE Ls Rs
+        {0, 2, 1, 5, 6, 4, 3},    // L C R Ls Rs Cs LFE <- L R C LFE Cs Ls Rs
+        {0, 2, 1, 6, 7, 4, 5, 3}, // L C R Ls Rs Rls Rrs LFE <- L R C LFE Rls Rrs Ls Rs
+    }};
 
 constexpr unsigned int BITS_PER_BYTE = 8;
 constexpr unsigned int BYTE_MASK = 0xFFU;
@@ -55,10 +77,15 @@ struct EncoderState {
   EncoderState() = default;
   DELETE_COPY_AND_MOVE(EncoderState);
 
-  ::OpusEncoder *opus = nullptr;
+  ::OpusMSEncoder *opus = nullptr;
   OggStreamWriter ogg;
 
   int channelCount = 0;
+  int mappingFamily = CHANNEL_MAPPING_FAMILY_RTP;
+  int streamCount = 0;
+  int coupledStreamCount = 0;
+  /// Stream channel of each Vorbis-order channel, written to OpusHead for family 1.
+  std::array<unsigned char, MAX_VORBIS_CHANNELS> mapping{};
   /// Encoder lookahead in 48 kHz frames; a decoder discards this many frames at the start.
   int preSkip = 0;
   /// 48 kHz frames the Opus encoder has coded, padding included.
@@ -90,7 +117,7 @@ struct EncoderState {
 
   void release() {
     if (opus != nullptr) {
-      opus_encoder_destroy(opus);
+      opus_multistream_encoder_destroy(opus);
       opus = nullptr;
     }
     ogg.close();
@@ -121,16 +148,21 @@ void appendLe32(std::vector<unsigned char> &out, uint32_t value) {
 
 /// RFC 7845 §5.1. The input sample rate field only records the rate before encoding; players
 /// decode at 48 kHz regardless, and the file is written at that rate.
-std::vector<unsigned char> opusHead(int channelCount, int preSkip) {
+std::vector<unsigned char> opusHead(const EncoderState &state) {
   std::vector<unsigned char> head;
-  head.reserve(OPUS_HEAD_BYTES);
+  head.reserve(OPUS_HEAD_BYTES + 2 + MAX_VORBIS_CHANNELS);
   head.insert(head.end(), {'O', 'p', 'u', 's', 'H', 'e', 'a', 'd'});
   head.push_back(OPUS_HEAD_VERSION);
-  head.push_back(static_cast<unsigned char>(channelCount));
-  appendLe16(head, static_cast<uint16_t>(preSkip));
+  head.push_back(static_cast<unsigned char>(state.channelCount));
+  appendLe16(head, static_cast<uint16_t>(state.preSkip));
   appendLe32(head, static_cast<uint32_t>(OPUS_SAMPLE_RATE));
   appendLe16(head, 0); // output gain, Q7.8 dB
-  head.push_back(CHANNEL_MAPPING_FAMILY_RTP);
+  head.push_back(static_cast<unsigned char>(state.mappingFamily));
+  if (state.mappingFamily != CHANNEL_MAPPING_FAMILY_RTP) {
+    head.push_back(static_cast<unsigned char>(state.streamCount));
+    head.push_back(static_cast<unsigned char>(state.coupledStreamCount));
+    head.insert(head.end(), state.mapping.begin(), state.mapping.begin() + state.channelCount);
+  }
   return head;
 }
 
@@ -147,7 +179,7 @@ std::vector<unsigned char> opusTags() {
 
 /// Each header packet gets a page of its own (RFC 7845 §3).
 Result<NoneType, std::string> writeHeaders(EncoderState &state) {
-  const auto head = opusHead(state.channelCount, state.preSkip);
+  const auto head = opusHead(state);
   auto headResult = state.ogg.submit(head.data(), head.size(), 0, true, false);
   if (headResult.is_err()) {
     return headResult;
@@ -168,7 +200,7 @@ Result<NoneType, std::string> writeHeaders(EncoderState &state) {
 /// Codes the pending packet; its silent tail must already be zeroed when it is partial.
 Result<NoneType, std::string>
 encodePendingPacket(EncoderState &state, int64_t granulePosition, bool endOfStream) {
-  const int bytes = opus_encode_float(
+  const int bytes = opus_multistream_encode_float(
       state.opus,
       state.pendingInterleaved.data(),
       FRAMES_PER_PACKET,
@@ -198,10 +230,12 @@ encodePendingPacket(EncoderState &state, int64_t granulePosition, bool endOfStre
   return forcePage ? state.ogg.flush() : Ok(None);
 }
 
-/// Interleaves 48 kHz frames in the file layout into packets, coding each one as it fills.
+/// Interleaves 48 kHz frames in the file layout into packets, in Vorbis channel order, coding
+/// each one as it fills.
 Result<NoneType, std::string>
 queueFrames(EncoderState &state, const AudioBuffer &frames, int numFrames) {
   const int channelCount = state.channelCount;
+  const auto &sourceChannel = kVorbisOrderSource[channelCount - 1];
   int consumed = 0;
   while (consumed < numFrames) {
     const int take = std::min(FRAMES_PER_PACKET - state.pendingFrames, numFrames - consumed);
@@ -210,7 +244,7 @@ queueFrames(EncoderState &state, const AudioBuffer &frames, int numFrames) {
     for (int frame = 0; frame < take; ++frame) {
       for (int channel = 0; channel < channelCount; ++channel) {
         destination[frame * channelCount + channel] =
-            (*frames.getChannel(channel))[consumed + frame];
+            (*frames.getChannel(sourceChannel[channel]))[consumed + frame];
       }
     }
     state.pendingFrames += take;
@@ -306,8 +340,8 @@ OpenEncoderResult OggOpusEncoder::open(
     return Err("Invalid input format: sampleRate and channelCount must be greater than 0");
   }
   if (settings_.fileLayout.channelCount < 1 ||
-      settings_.fileLayout.channelCount > AudioFileProperties::MAX_FILE_CHANNEL_COUNT) {
-    return Err("Opus files are mono or stereo");
+      settings_.fileLayout.channelCount > MAX_VORBIS_CHANNELS) {
+    return Err("Opus files hold 1 to 8 channels");
   }
 
   outputSpec_ = outputSpec;
@@ -317,17 +351,26 @@ OpenEncoderResult OggOpusEncoder::open(
   EncoderState &state = *state_;
   state.release();
   state.channelCount = settings_.fileLayout.channelCount;
+  state.mappingFamily =
+      state.channelCount > 2 ? CHANNEL_MAPPING_FAMILY_VORBIS : CHANNEL_MAPPING_FAMILY_RTP;
   state.encodedFrames = 0;
   state.inputFramesAt48k = 0;
   state.packetsSinceForcedPage = 0;
   state.pendingFrames = 0;
   state.pendingInterleaved.assign(
       static_cast<size_t>(FRAMES_PER_PACKET) * state.channelCount, 0.0F);
-  state.packet.assign(MAX_PACKET_BYTES, 0);
+  state.packet.assign(MAX_PACKET_BYTES_PER_CHANNEL * state.channelCount, 0);
 
   int opusError = OPUS_OK;
-  state.opus =
-      opus_encoder_create(OPUS_SAMPLE_RATE, state.channelCount, OPUS_APPLICATION_AUDIO, &opusError);
+  state.opus = opus_multistream_surround_encoder_create(
+      OPUS_SAMPLE_RATE,
+      state.channelCount,
+      state.mappingFamily,
+      &state.streamCount,
+      &state.coupledStreamCount,
+      state.mapping.data(),
+      OPUS_APPLICATION_AUDIO,
+      &opusError);
   if (state.opus == nullptr || opusError != OPUS_OK) {
     state.release();
     return Err(std::string("Failed to create the Opus encoder: ") + opus_strerror(opusError));
@@ -336,14 +379,14 @@ OpenEncoderResult OggOpusEncoder::open(
   const opus_int32 requestedBitRate = settings_.encoding.bitRate > 0
       ? static_cast<opus_int32>(
             std::min(settings_.encoding.bitRate, static_cast<size_t>(MAX_BIT_RATE)))
-      : DEFAULT_BIT_RATE;
+      : DEFAULT_BIT_RATE_PER_PAIR * ((state.channelCount + 1) / 2);
   const opus_int32 bitRate = std::clamp(requestedBitRate, MIN_BIT_RATE, MAX_BIT_RATE);
-  if (opus_encoder_ctl(state.opus, OPUS_SET_BITRATE(bitRate)) != OPUS_OK) {
+  if (opus_multistream_encoder_ctl(state.opus, OPUS_SET_BITRATE(bitRate)) != OPUS_OK) {
     state.release();
     return Err("Failed to set the Opus bit rate to " + std::to_string(bitRate));
   }
   opus_int32 lookahead = 0;
-  if (opus_encoder_ctl(state.opus, OPUS_GET_LOOKAHEAD(&lookahead)) != OPUS_OK) {
+  if (opus_multistream_encoder_ctl(state.opus, OPUS_GET_LOOKAHEAD(&lookahead)) != OPUS_OK) {
     state.release();
     return Err("Failed to read the Opus encoder lookahead");
   }

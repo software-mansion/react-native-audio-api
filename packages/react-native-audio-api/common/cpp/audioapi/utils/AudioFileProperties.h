@@ -63,8 +63,9 @@ class AudioFileProperties {
     [[nodiscard]] Result<NoneType, std::string> validate() const;
   };
 
-  /// Mono or stereo.
-  static constexpr int MAX_FILE_CHANNEL_COUNT = 2;
+  /// Most channels a file in @p format can hold: 6 for ADTS, whose header has no 7-channel
+  /// configuration, and 7.1 (8) for every other format.
+  static int maxChannelCount(FileFormat format);
   /// The highest rate the iOS and Android system encoders accept (AAC caps at 48 kHz).
   static constexpr float MAX_FILE_SAMPLE_RATE = 48000.0F;
 
