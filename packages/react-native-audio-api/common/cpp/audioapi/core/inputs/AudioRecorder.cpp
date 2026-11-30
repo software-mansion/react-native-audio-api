@@ -341,10 +341,7 @@ void AudioRecorder::onInputFrames(const float *const *channels, int channelCount
 
   const double bufferSeconds = static_cast<double>(numFrames) / session_.format->layout.sampleRate;
   session_.lastBufferSeconds.store(bufferSeconds, std::memory_order_relaxed);
-  // The only writer while the gate is armed, so a load and a store need no read-modify-write.
-  session_.recordedSeconds.store(
-      session_.recordedSeconds.load(std::memory_order_relaxed) + bufferSeconds,
-      std::memory_order_relaxed);
+  session_.recordedSeconds.fetch_add(bufferSeconds, std::memory_order_relaxed);
 
   outputs_.write(channels, numFrames);
 }
