@@ -18,8 +18,8 @@ struct EncoderState;
 /// encode() on the file-writer worker; nothing here touches the audio thread.
 ///
 /// Opus codes at 48 kHz only, so the file is 48 kHz whatever `fileLayout.sampleRate` asks for:
-/// the input is channel-mapped to `fileLayout.channelCount` (mono or stereo) and resampled.
-/// Packets hold 20 ms each, at `encoding.bitRate` (96 kbps when unset).
+/// the input is channel-mapped to `fileLayout.channelCount` (1 to 8) and resampled.
+/// Packets hold 20 ms each, at `encoding.bitRate` (96 kbps per channel pair when unset).
 class OggOpusEncoder final : public AudioEncoder {
  public:
   explicit OggOpusEncoder(const EncoderSettings &settings);
