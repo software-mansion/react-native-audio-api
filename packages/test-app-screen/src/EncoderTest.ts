@@ -1,17 +1,23 @@
 import { Platform } from 'react-native';
 import {
+  AudioBuffer,
   AudioContext,
   FileFormat,
   FilePreset,
+  concatAudioFiles,
+  decodeAudioData,
   encodeAudioData,
+  getAudioDuration,
 } from 'react-native-audio-api';
 import { ENCODABLE_FORMATS } from './RecorderTest';
 import { TestInterruptedError, isTestRunInterrupted } from './interruption';
 
 // Encodes a tone per channel in every format this platform writes, at 1 to the
-// format's maximum channels and from two input rates, decodes the file back
-// and checks that each tone lands in its own channel. The platform encoders
-// (AVFoundation, MediaCodec) and decoders only run on a device.
+// format's maximum channels and from two input rates, decodes the file back and
+// checks that each tone lands in its own channel, and that lossless files come
+// back whole. Then checks that every path-taking API accepts both `file://` URIs
+// and plain paths. The platform encoders (AVFoundation, MediaCodec) and decoders
+// only run on a device.
 
 const FILE_SAMPLE_RATE = 48000;
 /** The file's own rate, then one the encoder has to convert from. */
@@ -89,6 +95,36 @@ const dominantTone = (
   return best;
 };
 
+const LOSSLESS_FORMATS = [
+  FileFormat.Wav,
+  FileFormat.Flac,
+  FileFormat.Caf,
+  FileFormat.Aiff,
+  FileFormat.Alac,
+];
+
+/**
+ * Samples where a tone's curve breaks: its second difference exceeds what a
+ * clean sine of `frequency` allows (with a floor for quantization noise). Skips
+ * the first and last 50 ms, where the resampler's edges are.
+ */
+const countBreaks = (
+  samples: Float32Array,
+  frequency: number,
+  sampleRate: number
+) => {
+  const step = (2 * Math.PI * frequency) / sampleRate;
+  const limit = Math.max(AMPLITUDE * step * step * 1.5, 1e-3);
+  const edge = Math.round(sampleRate * 0.05);
+  let breaks = 0;
+  for (let i = edge; i + 2 < samples.length - edge; i++) {
+    if (Math.abs(samples[i + 2] - 2 * samples[i + 1] + samples[i]) > limit) {
+      breaks++;
+    }
+  }
+  return breaks;
+};
+
 type Outcome =
   | { kind: 'pass' }
   | { kind: 'fail'; reason: string }
@@ -152,6 +188,32 @@ const runCase = async (
     };
   }
 
+  // Lossless files must come back whole: exactly the input's length, and each
+  // tone without a break (a resampler that mishandles block boundaries clicks
+  // there).
+  if (LOSSLESS_FORMATS.includes(format)) {
+    const wantLength = Math.round(DURATION_SECONDS * decoded.sampleRate);
+    if (Math.abs(decoded.length - wantLength) > 1) {
+      return {
+        kind: 'fail',
+        reason: `decoded ${decoded.length} frames, want ${wantLength}`,
+      };
+    }
+    for (let channel = 0; channel < channels; channel++) {
+      const breaks = countBreaks(
+        decoded.getChannelData(channel),
+        toneOf(channels, channel),
+        decoded.sampleRate
+      );
+      if (breaks > 0) {
+        return {
+          kind: 'fail',
+          reason: `${breaks} breaks in channel ${channel}`,
+        };
+      }
+    }
+  }
+
   // Half a second from the middle, clear of the codec's start and end.
   const start = Math.round(decoded.sampleRate * 0.25);
   const length = Math.round(decoded.sampleRate * 0.5);
@@ -168,10 +230,16 @@ const runCase = async (
     : { kind: 'fail', reason: `channel order ${order.join(' ')}` };
 };
 
-export const encoderChannelsTest = async (
+interface SuiteResult {
+  cases: number;
+  failures: string[];
+  refusals: string[];
+}
+
+const runChannelCases = async (
   ctx: AudioContext,
   setInfo: (info: string) => void
-) => {
+): Promise<SuiteResult> => {
   const failures: string[] = [];
   const refusals: string[] = [];
   let cases = 0;
@@ -196,15 +264,80 @@ export const encoderChannelsTest = async (
         } else if (outcome.kind === 'refused') {
           refusals.push(name);
         }
-        console.log(`[encoder-channels] ${name}: ${outcome.kind}`, outcome);
+        console.log(`[encoder] ${name}: ${outcome.kind}`, outcome);
       }
     }
   }
+  return { cases, failures, refusals };
+};
 
-  const summary = [
-    `Encoder channels ${failures.length === 0 ? 'passed' : 'failed'} on ${Platform.OS}: ${cases} cases, ${failures.length} failed, ${refusals.length} refused by the device`,
-    ...failures,
-    ...(refusals.length > 0 ? [`Refused: ${refusals.join(', ')}`] : []),
-  ];
-  setInfo(summary.join('\n'));
+/**
+ * `file://` URIs are percent-decoded, plain paths used as given, by every API
+ * that takes a path. A space and a literal `%20` in the name tell them apart.
+ */
+const runPathCases = async (
+  setInfo: (info: string) => void
+): Promise<SuiteResult> => {
+  const failures: string[] = [];
+  const names = ['take one', 'lit%20name'];
+  for (const fileName of names) {
+    if (isTestRunInterrupted()) {
+      throw new TestInterruptedError();
+    }
+    setInfo(`Encoder paths: "${fileName}"...`);
+    try {
+      const silence = new AudioBuffer({
+        length: FILE_SAMPLE_RATE,
+        numberOfChannels: 1,
+        sampleRate: FILE_SAMPLE_RATE,
+      });
+      const { path: uri } = await encodeAudioData(silence, {
+        format: FileFormat.Wav,
+        subDirectory: 'EncoderPaths',
+        fileName,
+      });
+      const plain = decodeURIComponent(uri.slice('file://'.length));
+      for (const input of [uri, plain]) {
+        const decoded = await decodeAudioData(input);
+        if (decoded.length !== FILE_SAMPLE_RATE) {
+          throw new Error(`decode ${input}: ${decoded.length} frames`);
+        }
+        const duration = await getAudioDuration(input);
+        if (Math.abs(duration - 1) > 0.01) {
+          throw new Error(`duration ${input}: ${duration} s`);
+        }
+      }
+      const joined = plain.replace(/\.wav$/, '_joined.wav');
+      await concatAudioFiles([uri, plain], joined);
+      const joinedDuration = await getAudioDuration(joined);
+      if (Math.abs(joinedDuration - 2) > 0.01) {
+        throw new Error(`concat: ${joinedDuration} s`);
+      }
+      console.log(`[encoder] paths "${fileName}": pass`);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      failures.push(`paths "${fileName}": ${reason}`);
+      console.log(`[encoder] paths "${fileName}": fail ${reason}`);
+    }
+  }
+  return { cases: names.length, failures, refusals: [] };
+};
+
+/** The channel cases, then the path cases, summed up in one report. */
+export const encoderTest = async (
+  ctx: AudioContext,
+  setInfo: (info: string) => void
+) => {
+  const channelCases = await runChannelCases(ctx, setInfo);
+  const pathCases = await runPathCases(setInfo);
+  const failures = [...channelCases.failures, ...pathCases.failures];
+  const refusals = channelCases.refusals;
+
+  setInfo(
+    [
+      `Encoder ${failures.length === 0 ? 'passed' : 'failed'} on ${Platform.OS}: ${channelCases.cases + pathCases.cases} cases, ${failures.length} failed, ${refusals.length} refused by the device`,
+      ...failures,
+      ...(refusals.length > 0 ? [`Refused: ${refusals.join(', ')}`] : []),
+    ].join('\n')
+  );
 };
