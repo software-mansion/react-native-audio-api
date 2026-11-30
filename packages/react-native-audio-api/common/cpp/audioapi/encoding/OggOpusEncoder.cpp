@@ -267,26 +267,17 @@ Result<NoneType, std::string> drainResampler(EncoderState &state) {
   if (state.resampler == nullptr) {
     return Ok(None);
   }
-  const auto expectedOutputFrames = static_cast<int64_t>(std::llround(
-      static_cast<double>(state.resamplerInputFrames) * OPUS_SAMPLE_RATE / state.inputSampleRate));
-
-  const int drainSteps = state.resampler->getDrainSteps();
-  for (int step = 0; step < drainSteps && state.resamplerOutputFrames < expectedOutputFrames;
-       ++step) {
-    const int produced =
-        state.resampler->process(*state.silence, r8b::DRAIN_STEP_FRAMES, *state.resampled);
-    if (produced <= 0) {
-      continue;
-    }
-    const auto take = static_cast<int>(
-        std::min<int64_t>(produced, expectedOutputFrames - state.resamplerOutputFrames));
-    state.resamplerOutputFrames += produced;
-    auto result = queueFrames(state, *state.resampled, take);
-    if (result.is_err()) {
-      return result;
-    }
-  }
-  return Ok(None);
+  Result<NoneType, std::string> result = Ok(None);
+  state.resampler->drain(
+      *state.silence,
+      *state.resampled,
+      state.resamplerInputFrames,
+      state.resamplerOutputFrames,
+      [&](const AudioBuffer &frames, int count) {
+        result = queueFrames(state, frames, count);
+        return result.is_ok();
+      });
+  return result;
 }
 
 /// Pads the stream with silence until a decoder's output covers every input frame after
