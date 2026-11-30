@@ -3,6 +3,7 @@ export { default as Slider } from './Slider';
 export { default as Spacer } from './Spacer';
 export { default as Switch } from './Switch';
 export { default as Select } from './Select';
+export { default as LabeledRow } from './LabeledRow';
 export { default as Container } from './Container';
 export { default as AppIcon } from './AppIcon';
 export type { AppIconName } from './AppIcon';
