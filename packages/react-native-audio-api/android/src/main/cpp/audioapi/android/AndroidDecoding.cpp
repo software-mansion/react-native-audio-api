@@ -261,6 +261,11 @@ struct AndroidDecoderState {
   std::unique_ptr<r8b::MultiChannelResampler> resampler;
   std::unique_ptr<AudioBuffer> resampleIn;
   std::unique_ptr<AudioBuffer> resampleOut;
+  // Frames into and out of the current resampler, so the drain at end of
+  // stream knows how much output is still held back.
+  int64_t resamplerInputFrames = 0;
+  int64_t resamplerOutputFrames = 0;
+  bool resamplerDrained = false;
 
   // Decoding is a chain of short bursts on threads in two processes; none of
   // them stays busy long enough for the CPU governor to raise clocks, which
@@ -323,6 +328,9 @@ void setupResamplerIfNeeded(AndroidDecoderState &state) {
 
   state.outputRate = state.requestedOutputSampleRate > 0 ? state.requestedOutputSampleRate
                                                          : state.nativeSampleRate;
+  state.resamplerInputFrames = 0;
+  state.resamplerOutputFrames = 0;
+  state.resamplerDrained = false;
 
   if (state.outputRate == state.nativeSampleRate) {
     state.resampler.reset();
@@ -550,6 +558,37 @@ size_t availableFrames(const std::vector<float> &buffer, size_t cursor, int chan
   return (buffer.size() - cursor) / static_cast<size_t>(channels);
 }
 
+void appendResampled(AndroidDecoderState &state, int frames) {
+  const auto channels = static_cast<size_t>(state.channels);
+  compactConsumed(state.outLeftover, state.outCursor);
+  const size_t base = state.outLeftover.size();
+  state.outLeftover.resize(base + static_cast<size_t>(frames) * channels);
+  state.resampleOut->interleaveTo(state.outLeftover.data() + base, static_cast<size_t>(frames));
+}
+
+// r8brain holds back a group delay's worth of output, so the last input frames
+// only come out once silence is pushed after them. Returns the output frames
+// that brought; 0 once nothing more is held back (true end of stream).
+size_t drainResampler(AndroidDecoderState &state) {
+  if (state.resamplerDrained) {
+    return 0;
+  }
+  state.resamplerDrained = true;
+  state.resampleIn->zero();
+  size_t drained = 0;
+  state.resampler->drain(
+      *state.resampleIn,
+      *state.resampleOut,
+      state.resamplerInputFrames,
+      state.resamplerOutputFrames,
+      [&](const AudioBuffer &, int count) {
+        appendResampled(state, count);
+        drained += static_cast<size_t>(count);
+        return true;
+      });
+  return drained;
+}
+
 // Pulls native PCM through the resampler, appending output-rate PCM to
 // outLeftover. Returns the number of output frames produced; 0 means true EOF
 // (native stream exhausted). The resampler has warm-up latency and may emit 0
@@ -579,7 +618,9 @@ size_t produceResampled(AndroidDecoderState &state) {
     const int channels = state.channels;
     const size_t availIn = availableFrames(state.nativeLeftover, state.nativeCursor, channels);
     if (availIn == 0) {
-      return 0; // Codec fully drained and no leftover: genuine EOF.
+      // Codec fully drained and no leftover: flush what the resampler holds,
+      // then report the genuine EOF.
+      return drainResampler(state);
     }
 
     const auto inFrames = static_cast<int>(std::min<size_t>(availIn, RESAMPLE_MAX_IN_FRAMES));
@@ -588,16 +629,14 @@ size_t produceResampled(AndroidDecoderState &state) {
     state.nativeCursor += static_cast<size_t>(inFrames) * static_cast<size_t>(channels);
 
     const int outFrames = state.resampler->process(*state.resampleIn, inFrames, *state.resampleOut);
+    state.resamplerInputFrames += inFrames;
     if (outFrames <= 0) {
       // Resampler still warming up: feed more input rather than signalling EOF.
       continue;
     }
 
-    compactConsumed(state.outLeftover, state.outCursor);
-    const size_t base = state.outLeftover.size();
-    state.outLeftover.resize(base + static_cast<size_t>(outFrames) * static_cast<size_t>(channels));
-    state.resampleOut->interleaveTo(
-        state.outLeftover.data() + base, static_cast<size_t>(outFrames));
+    state.resamplerOutputFrames += outFrames;
+    appendResampled(state, outFrames);
     return static_cast<size_t>(outFrames);
   }
 }

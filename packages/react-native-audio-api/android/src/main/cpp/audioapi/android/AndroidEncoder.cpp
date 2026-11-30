@@ -1202,25 +1202,18 @@ Result<NoneType, std::string> AndroidEncoder::drainResampler() {
     return Ok(None);
   }
   ConversionState &state = *conversion_;
-  const auto expectedOutputFrames = static_cast<int64_t>(std::llround(
-      static_cast<double>(state.resamplerInputFrames) * outputLayout_.sampleRate /
-      state.inputSampleRate));
-
-  const int drainSteps = state.resampler->getDrainSteps();
-  for (int step = 0; step < drainSteps && state.resamplerOutputFrames < expectedOutputFrames;
-       ++step) {
-    const int produced =
-        state.resampler->process(*state.silence, r8b::DRAIN_STEP_FRAMES, *state.resampled);
-    if (produced <= 0) {
-      continue;
-    }
-    const auto take = static_cast<int>(
-        std::min<int64_t>(produced, expectedOutputFrames - state.resamplerOutputFrames));
-    state.resamplerOutputFrames += produced;
-    std::string err = backend_->encode(*state.resampled, take);
-    if (!err.empty()) {
-      return Err(err);
-    }
+  std::string err;
+  state.resampler->drain(
+      *state.silence,
+      *state.resampled,
+      state.resamplerInputFrames,
+      state.resamplerOutputFrames,
+      [&](const AudioBuffer &frames, int count) {
+        err = backend_->encode(frames, count);
+        return err.empty();
+      });
+  if (!err.empty()) {
+    return Err(err);
   }
   return Ok(None);
 }

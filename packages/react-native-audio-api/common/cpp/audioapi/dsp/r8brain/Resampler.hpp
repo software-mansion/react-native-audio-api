@@ -3,8 +3,11 @@
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -36,6 +39,12 @@ class BaseResampler {
   /// latency grows with the downsampling ratio (about 1700 frames at 44.1 -> 48 kHz, 57000 at
   /// 192 -> 8 kHz), so a fixed bound drops the tail at high ratios. Two steps of slack cover the
   /// partial steps at either end.
+  /** Output frames that @p inputFrames of input come to: round(inputFrames × dst / src). */
+  [[nodiscard]] int64_t outputFramesFor(int64_t inputFrames) const {
+    return static_cast<int64_t>(
+        std::llround(static_cast<double>(inputFrames) * dstRate_ / srcRate_));
+  }
+
   [[nodiscard]] int getDrainSteps() const {
     if (resamplers_.empty()) {
       return 0;
@@ -47,6 +56,8 @@ class BaseResampler {
  private:
   std::vector<std::unique_ptr<CDSPResampler24>> resamplers_;
   std::vector<std::vector<double>> inputBuffers_;
+  double srcRate_ = 0.0;
+  double dstRate_ = 0.0;
 
  protected:
   static constexpr int DEFAULT_MAX_IN_LEN = 2048;
@@ -55,7 +66,8 @@ class BaseResampler {
       double srcRate,
       double dstRate,
       int numChannels,
-      int maxInLen = DEFAULT_MAX_IN_LEN) {
+      int maxInLen = DEFAULT_MAX_IN_LEN)
+      : srcRate_(srcRate), dstRate_(dstRate) {
     resamplers_.reserve(static_cast<size_t>(numChannels));
     inputBuffers_.reserve(static_cast<size_t>(numChannels));
     for (int i = 0; i < numChannels; ++i) {
@@ -106,6 +118,33 @@ class MultiChannelResampler : public BaseResampler {
       : BaseResampler(srcRate, dstRate, numChannels, maxInLen) {}
 
   using BaseResampler::process;
+
+  /// Flushes the output r8brain holds back after the last input: pushes @p silence (at least
+  /// DRAIN_STEP_FRAMES zero frames) until the output covers all @p inputFrames fed so far.
+  /// @p outputFrames counts what this resampler has emitted. Each block goes to
+  /// `sink(output, frames)`, trimmed so the total is exact; a sink returning false stops it.
+  template <size_t Alignment, typename Sink>
+  void drain(
+      const audioapi::AlignedAudioBuffer<Alignment> &silence,
+      audioapi::AlignedAudioBuffer<Alignment> &output,
+      int64_t inputFrames,
+      int64_t &outputFrames,
+      Sink &&sink) {
+    const int64_t expectedOutputFrames = outputFramesFor(inputFrames);
+    const int drainSteps = getDrainSteps();
+    for (int step = 0; step < drainSteps && outputFrames < expectedOutputFrames; ++step) {
+      const int produced = process(silence, DRAIN_STEP_FRAMES, output);
+      if (produced <= 0) {
+        continue;
+      }
+      const auto take =
+          static_cast<int>(std::min<int64_t>(produced, expectedOutputFrames - outputFrames));
+      outputFrames += produced;
+      if (!sink(output, take)) {
+        return;
+      }
+    }
+  }
 
   template <size_t Alignment>
   int process(
