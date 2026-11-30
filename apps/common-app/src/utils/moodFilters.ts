@@ -1,6 +1,6 @@
 import type {
-  AudioContext,
   AudioNode,
+  BaseAudioContext,
   BiquadFilterNode,
 } from 'react-native-audio-api';
 
@@ -132,9 +132,10 @@ const dbToGain = (db: number) => 10 ** (db / 20);
 
 /**
  * The mood filters: a chain of biquads between the player and the speakers,
- * flat until a mood is chosen. `input` is where the player connects.
+ * flat until a mood is chosen. `input` is where the player connects. Shared by
+ * the Player demo and the Offline Rendering example, which renders through it.
  */
-export function createMoodChain(context: AudioContext) {
+export function createMoodChain(context: BaseAudioContext) {
   const filter = (type: BiquadFilterNode['type']) => {
     const node = context.createBiquadFilter();
     node.type = type;
@@ -172,13 +173,20 @@ export function createMoodChain(context: AudioContext) {
     .connect(trim)
     .connect(context.destination);
 
-  const glide = (param: BiquadFilterNode['gain'], value: number) => {
-    const now = context.currentTime;
-    param.cancelScheduledValues(now);
-    param.setTargetAtTime(value, now, glideTime);
-  };
-
-  const apply = (mood: Mood) => {
+  /**
+   * Live playback glides to the new mood so switching never clicks. An offline
+   * render passes `immediate`, or its first ~0.3 s would be the glide.
+   */
+  const apply = (mood: Mood, { immediate = false } = {}) => {
+    const glide = (param: BiquadFilterNode['gain'], value: number) => {
+      const now = context.currentTime;
+      param.cancelScheduledValues(now);
+      if (immediate) {
+        param.setValueAtTime(value, now);
+      } else {
+        param.setTargetAtTime(value, now, glideTime);
+      }
+    };
     const settings = moods[mood];
     glide(highpass.frequency, settings.highpassHz);
     glide(lowShelf.gain, settings.lowShelfDb);

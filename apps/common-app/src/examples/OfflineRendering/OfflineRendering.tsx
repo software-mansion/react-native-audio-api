@@ -1,93 +1,226 @@
 import React, { FC, useEffect, useRef, useState } from 'react';
-import { AudioBuffer, OfflineAudioContext } from 'react-native-audio-api';
+import { ScrollView, StyleSheet, Text } from 'react-native';
+import {
+  AudioBufferSourceNode,
+  EncodedFileInfo,
+  FileFormat,
+  FilePreset,
+  OfflineAudioContext,
+  decodeAudioData,
+  encodeAudioData,
+} from 'react-native-audio-api';
 
-import { Button, Container } from '../../components';
+import {
+  Button,
+  Card,
+  Container,
+  LabeledRow,
+  Select,
+  Slider,
+} from '../../components';
+import { colors, typography } from '../../styles';
 import { useAudioContext } from '../../utils/audio';
+import { createMoodChain, moodOrder, moods } from '../../utils/moodFilters';
+import type { Mood } from '../../utils/moodFilters';
+import { sampleTrackNames, sampleTracks } from '../../utils/sampleTracks';
+import type { SampleTrackName } from '../../utils/sampleTracks';
 
-const URL = 'https://download.samplelib.com/mp3/sample-12s.mp3';
+/** The Player demo's moods, by label. */
+const moodByLabel = Object.fromEntries(
+  moodOrder.map((mood) => [moods[mood].label, mood])
+) as Record<string, Mood>;
+const moodLabels = Object.keys(moodByLabel);
 
-const RENDER_DURATION_S = 5;
-const RENDER_SAMPLE_RATE = 48_000;
-/** The render pauses here to exercise `suspend` / `resume`. */
-const SUSPEND_AT_S = 1;
-const SUSPEND_FOR_MS = 3000;
+const FORMATS = {
+  'M4A': FileFormat.M4A,
+  'WAV': FileFormat.Wav,
+  'FLAC': FileFormat.Flac,
+  'Opus (Ogg)': FileFormat.OpusOgg,
+};
+type FormatName = keyof typeof FORMATS;
+
+type QualityName = keyof typeof FilePreset;
+
+type PlayState = 'stopped' | 'playing' | 'paused';
 
 const OfflineRendering: FC = () => {
-  const [isRendering, setIsRendering] = useState(false);
-  const [renderedBuffer, setRenderedBuffer] = useState<AudioBuffer | null>(
-    null
-  );
   const audioContext = useAudioContext();
-  const resumeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [source, setSource] = useState<SampleTrackName>('Music sample');
+  const [moodLabel, setMoodLabel] = useState(moods.radio.label);
+  const [volume, setVolume] = useState(1);
+  const [format, setFormat] = useState<FormatName>('M4A');
+  const [quality, setQuality] = useState<QualityName>('High');
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [result, setResult] = useState<EncodedFileInfo | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [playState, setPlayState] = useState<PlayState>('stopped');
+  const playerRef = useRef<AudioBufferSourceNode | null>(null);
 
-  useEffect(
-    () => () => {
-      if (resumeTimeoutRef.current) {
-        clearTimeout(resumeTimeoutRef.current);
-      }
-    },
-    []
-  );
+  const stopPlayback = () => {
+    const player = playerRef.current;
+    playerRef.current = null;
+    if (player) {
+      player.onended = null;
+      player.stop();
+      player.disconnect();
+    }
+    setPlayState('stopped');
+  };
 
-  const render = async () => {
-    setIsRendering(true);
+  useEffect(() => stopPlayback, []);
+
+  const renderAndEncode = async () => {
+    stopPlayback();
+    setIsProcessing(true);
+    setResult(null);
+    setError(null);
 
     try {
-      const offlineAudioContext = new OfflineAudioContext(
-        2,
-        RENDER_DURATION_S * RENDER_SAMPLE_RATE,
-        RENDER_SAMPLE_RATE
+      const input = await decodeAudioData(sampleTracks[source]);
+      const offlineContext = new OfflineAudioContext(
+        input.numberOfChannels,
+        input.length,
+        input.sampleRate
       );
 
-      offlineAudioContext
-        .suspend(SUSPEND_AT_S)
-        .then(() => {
-          resumeTimeoutRef.current = setTimeout(() => {
-            offlineAudioContext.resume().catch((e) => console.error(e));
-          }, SUSPEND_FOR_MS);
+      const moodChain = createMoodChain(offlineContext);
+      moodChain.apply(moodByLabel[moodLabel], { immediate: true });
+      const gain = offlineContext.createGain();
+      gain.gain.value = volume;
+      gain.connect(moodChain.input);
+
+      const player = offlineContext.createBufferSource();
+      player.buffer = input;
+      player.connect(gain);
+      player.start();
+
+      const rendered = await offlineContext.startRendering();
+      setResult(
+        await encodeAudioData(rendered, {
+          format: FORMATS[format],
+          preset: FilePreset[quality],
         })
-        .catch((e) => console.error(e));
-
-      const arrayBuffer = await fetch(URL).then((response) =>
-        response.arrayBuffer()
       );
-      const source = offlineAudioContext.createBufferSource();
-      source.buffer = await offlineAudioContext.decodeAudioData(arrayBuffer);
-      source.connect(offlineAudioContext.destination);
-      source.start();
-
-      setRenderedBuffer(await offlineAudioContext.startRendering());
-    } catch (error) {
-      console.error('Offline rendering failed:', error);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setIsRendering(false);
+      setIsProcessing(false);
     }
   };
 
-  const play = () => {
-    if (!renderedBuffer) {
-      return;
+  // Pausing suspends this screen's context, which holds only this one source.
+  // The written file is decoded rather than the rendered buffer replayed, so
+  // what you hear is what the encoder produced.
+  const togglePlayback = async () => {
+    try {
+      if (playState === 'playing') {
+        await audioContext.suspend();
+        setPlayState('paused');
+        return;
+      }
+      if (playState === 'stopped') {
+        if (!result) {
+          return;
+        }
+        const player = audioContext.createBufferSource();
+        player.buffer = await audioContext.decodeAudioData(result.path);
+        player.connect(audioContext.destination);
+        player.onended = () => {
+          player.disconnect();
+          playerRef.current = null;
+          setPlayState('stopped');
+        };
+        playerRef.current = player;
+        player.start();
+      }
+      await audioContext.resume();
+      setPlayState('playing');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
     }
-    const source = audioContext.createBufferSource();
-    source.buffer = renderedBuffer;
-    source.connect(audioContext.destination);
-    source.onended = () => source.disconnect();
-    source.start();
   };
 
   return (
-    <Container centered>
-      {renderedBuffer ? (
-        <Button title="Play" onPress={play} />
-      ) : (
-        <Button
-          title={isRendering ? 'Rendering…' : 'Start Rendering'}
-          onPress={render}
-          disabled={isRendering}
+    <Container>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <LabeledRow label="Source">
+          <Select
+            value={source}
+            options={sampleTrackNames}
+            onChange={setSource}
+          />
+        </LabeledRow>
+        <LabeledRow label="Mood">
+          <Select
+            value={moodLabel}
+            options={moodLabels}
+            onChange={setMoodLabel}
+          />
+        </LabeledRow>
+        <Slider
+          label="Volume"
+          min={0}
+          max={2}
+          step={0.05}
+          value={volume}
+          onValueChange={setVolume}
         />
-      )}
+        <LabeledRow label="Format">
+          <Select
+            value={format}
+            options={Object.keys(FORMATS) as FormatName[]}
+            onChange={setFormat}
+          />
+        </LabeledRow>
+        <LabeledRow label="Quality">
+          <Select
+            value={quality}
+            options={Object.keys(FilePreset) as QualityName[]}
+            onChange={setQuality}
+          />
+        </LabeledRow>
+        <Button
+          title={isProcessing ? 'Processing…' : 'Render & encode'}
+          onPress={renderAndEncode}
+          disabled={isProcessing}
+        />
+        {result && (
+          <Card>
+            <Text style={typography.sectionTitle}>Encoded file</Text>
+            <Text style={styles.detail} selectable>
+              {result.path}
+            </Text>
+            <Text style={styles.detail}>
+              {result.size.toFixed(2)} MB · {result.duration.toFixed(2)} s
+            </Text>
+            <Button
+              title={playState === 'playing' ? 'Pause' : 'Play'}
+              onPress={togglePlayback}
+            />
+          </Card>
+        )}
+        {error && <Text style={styles.error}>{error}</Text>}
+      </ScrollView>
     </Container>
   );
 };
 
 export default OfflineRendering;
+
+const styles = StyleSheet.create({
+  content: {
+    gap: 20,
+    paddingBottom: 24,
+  },
+  detail: {
+    color: colors.textSecondary,
+    fontSize: 13,
+  },
+  error: {
+    color: colors.danger,
+    textAlign: 'center',
+  },
+});
