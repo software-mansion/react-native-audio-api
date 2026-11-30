@@ -47,6 +47,7 @@ bool SeekDecoderDaemon::isOpen() const {
 
 void SeekDecoderDaemon::requestStop() {
   daemonRunning_.store(false, std::memory_order_release);
+  sharedState_->wakeDaemon();
 }
 
 std::optional<SeekRequest> SeekDecoderDaemon::processSeekCommands() {
@@ -162,8 +163,13 @@ void SeekDecoderDaemon::threadFunction() {
       continue;
     }
 
+    // Read before the paused check, so a wake sent after it is never missed.
+    const auto wakeSeen = sharedState_->wakeSequence.load(std::memory_order_acquire);
     if (frameSender_.try_send(localData) == ResponseStatus::SUCCESS) {
       hasPendingChunk = false;
+    } else if (sharedState_->isPaused.load(std::memory_order_acquire)) {
+      // Not playing, so nothing will consume frames: wait for start, a seek or stop.
+      sharedState_->wakeSequence.wait(wakeSeen, std::memory_order_acquire);
     } else {
       std::this_thread::sleep_for(SLEEP_DURATION_ON_FULL);
     }
