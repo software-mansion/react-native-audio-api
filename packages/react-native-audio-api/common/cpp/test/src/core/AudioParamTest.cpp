@@ -4,6 +4,8 @@
 #include <test/src/MockAudioEventHandlerRegistry.h>
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <limits>
 #include <memory>
 
 using namespace audioapi;
@@ -729,6 +731,34 @@ TEST_F(AudioParamTest, ProcessARateIsIdempotent) {
 
   auto out2 = param.processARateParam(4, 0.0)->getChannel(0)->span();
   EXPECT_FLOAT_EQ(out2[0], 0.6f); // cache hit, not 0.5
+}
+
+TEST_F(AudioParamTest, NaNModulationIsReplacedByDefaultValue) {
+  constexpr float nan = std::numeric_limits<float>::quiet_NaN();
+  auto param = TestableAudioParam(0.5, 0.0, 1.0, context);
+  auto modulate = [&param](float first, float second) {
+    auto modulation = param.getInputBuffer()->getChannel(0)->span();
+    modulation[0] = first;
+    modulation[1] = second;
+    param.markModulated();
+  };
+
+  // Settled value: the single-add shortcut.
+  param.setValue(0.2f);
+  modulate(nan, 0.1f);
+  auto settled = param.processARateParam(2, 0.0)->getChannel(0)->span();
+  EXPECT_FLOAT_EQ(settled[0], 0.5f);
+  EXPECT_FLOAT_EQ(settled[1], 0.3f);
+
+  // Automation in flight: the per-frame path.
+  param.linearRampToValueAtTime(0.2f, 1.0);
+  modulate(nan, 0.1f);
+  auto automated = param.processARateParam(2, 0.5)->getChannel(0)->span();
+  EXPECT_FLOAT_EQ(automated[0], 0.5f);
+  EXPECT_FALSE(std::isnan(automated[1]));
+
+  modulate(nan, 0.0f);
+  EXPECT_FLOAT_EQ(param.process(2.0), 0.5f);
 }
 
 // --- Settled shortcut ---
