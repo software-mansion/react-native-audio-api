@@ -111,7 +111,7 @@ describe('getAudioDuration', () => {
     }
   });
 
-  it('routes local file paths to native duration probing', async () => {
+  it('passes local file URLs to native duration probing unchanged', async () => {
     const fileUtils = createFileUtils();
     installFileUtils(fileUtils);
     installDecoder(createDecoder());
@@ -122,7 +122,7 @@ describe('getAudioDuration', () => {
       getAudioDuration('file:///tmp/audio%20file.wav')
     ).resolves.toBe(12.5);
     expect(fileUtils.probeDuration).toHaveBeenCalledWith(
-      '/tmp/audio file.wav',
+      'file:///tmp/audio%20file.wav',
       0,
       undefined
     );

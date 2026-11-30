@@ -54,7 +54,13 @@ class AudioEncoder {
  * Buffers may differ in sample rate and channel count; each is resampled and
  * remixed to the file's.
  *
- * @returns The written file.
+ * @param input - The buffer, or the buffers in playback order. Must not be an
+ *   empty array.
+ * @param options - Format, quality and output location of the file; see
+ *   {@link AudioEncoderOptions} for the defaults.
+ * @returns The written file's `file://` path, size and duration. Rejects with
+ *   an {@link AudioApiError} when `input` is empty, and with the native error
+ *   when the arguments are invalid or the file cannot be encoded or written.
  */
 export async function encodeAudioData(
   input: AudioBuffer | AudioBuffer[],

@@ -110,6 +110,18 @@ TEST(AudioDecodingTest, DecodesLocalWavFile) {
   removeFile(input);
 }
 
+// Paths arrive already decoded from the JSI layer, so a literal "%20" names the file as written.
+TEST(AudioDecodingTest, DecodesFileWhoseNameContainsAPercentEscape) {
+  const std::string input = writeDurationWavFile("audio%20decode.wav");
+
+  auto result = audiodecoding::decodeWithFilePath(input, static_cast<float>(sampleRate));
+  ASSERT_TRUE(result.is_ok()) << result.unwrap_err();
+  EXPECT_EQ(result.unwrap()->getSize(), sampleRate / 2);
+  expectDurationNear(audiodecoding::probeDurationWithFilePath(input));
+
+  removeFile(input);
+}
+
 TEST(AudioDecodingTest, DecodesMemoryWav) {
   const std::string input = writeDurationWavFile("audio-decode-memory.wav");
   const auto bytes = readFileBytes(input);

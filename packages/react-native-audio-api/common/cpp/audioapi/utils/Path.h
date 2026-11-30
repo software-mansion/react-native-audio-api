@@ -19,11 +19,12 @@ namespace audioapi::path {
 /// Decodes %XX escapes; a malformed escape is kept verbatim.
 [[nodiscard]] std::string percentDecode(std::string_view path);
 
-/// Converts a local path or file:// URL into a decoded filesystem path.
-[[nodiscard]] std::string normalizeFilePath(std::string_view path);
+/// Inverse of toFileUrl(): the decoded filesystem path for a file:// URL. A plain path is decoded
+/// the same way. Not idempotent, so a decoded path must not go through it again.
+[[nodiscard]] std::string fromFileUrl(std::string_view url);
 
 /// The file:// URL JS receives for the filesystem @p path; everything but unreserved characters
-/// and '/' is percent-encoded, so normalizeFilePath() maps it back to @p path.
+/// and '/' is percent-encoded, so fromFileUrl() maps it back to @p path.
 [[nodiscard]] std::string toFileUrl(std::string_view path);
 
 } // namespace audioapi::path

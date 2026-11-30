@@ -129,7 +129,7 @@ makeBuffer(size_t frames, float firstSample, float rate = sampleRate, int channe
 }
 
 std::string writtenPath(const EncodedFileInfo &info) {
-  return path::normalizeFilePath(info.path);
+  return path::fromFileUrl(info.path);
 }
 
 std::vector<float> readFloats(const std::string &path) {

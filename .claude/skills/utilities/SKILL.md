@@ -156,10 +156,11 @@ For full API see [api.md](api.md#benchmarkhpp--timing-utilities-devdebug-only).
 audioapi::path::lowercaseExtension(path)            // "wav" for "/tmp/Take.WAV", "" when none
 audioapi::path::hasExtension(path, {"m4a", "mp4"})  // lowercase, no leading dot
 audioapi::path::hasNonFileProtocol(path)            // http://, content://, ...
-audioapi::path::normalizeFilePath(pathOrFileUrl)    // strips file:// and percent-decodes
+audioapi::path::fromFileUrl(fileUrlOrPath)          // strips file:// and percent-decodes
+audioapi::path::toFileUrl(path)                     // inverse: file:// + percent-encoding
 ```
 
-Pure string work, never touches the disk (that is `FileSystem.hpp`). The extension comes from the file name only, so a dot in a directory name is not mistaken for one. `decoding::pathHasExtension` is a different, older suffix match used by the decoder.
+Pure string work, never touches the disk (that is `FileSystem.hpp`). JS passes local paths and `file://` URLs to native unchanged; `fromFileUrl` runs once, at the JSI boundary (`AudioDecoderHostObject`, `AudioFileUtilsHostObject`, `NodeOptionsParser`). Engine code below it only ever sees decoded filesystem paths, so never decode again there — percent-decoding is not idempotent and would turn a literal `%20` in a file name into a space. `toFileUrl` escapes every byte ≥ 0x80 itself instead of trusting `std::isalnum`, which follows the C locale and would let UTF-8 bytes through raw under e.g. Latin-1. The extension comes from the file name only, so a dot in a directory name is not mistaken for one. `decoding::pathHasExtension` is a different, older suffix match used by the decoder.
 
 ### `FileSystem.hpp` — path queries without `stat`
 

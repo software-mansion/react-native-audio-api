@@ -16,6 +16,7 @@ namespace {
 constexpr std::string_view FILE_URL_PREFIX = "file://";
 constexpr int HEX_BASE = 16;
 constexpr size_t PERCENT_ESCAPE_HEX_DIGITS = 2;
+constexpr unsigned char FIRST_NON_ASCII_BYTE = 0x80;
 
 } // namespace
 
@@ -72,12 +73,12 @@ std::string percentDecode(std::string_view path) {
   return decoded;
 }
 
-std::string normalizeFilePath(std::string_view path) {
-  if (path.starts_with(FILE_URL_PREFIX)) {
-    return percentDecode(path.substr(FILE_URL_PREFIX.size()));
+std::string fromFileUrl(std::string_view url) {
+  if (url.starts_with(FILE_URL_PREFIX)) {
+    return percentDecode(url.substr(FILE_URL_PREFIX.size()));
   }
 
-  return percentDecode(path);
+  return percentDecode(url);
 }
 
 std::string toFileUrl(std::string_view path) {
@@ -87,7 +88,8 @@ std::string toFileUrl(std::string_view path) {
   url.reserve(url.size() + path.size());
 
   for (const unsigned char c : path) {
-    if (std::isalnum(c) != 0 ||
+    // std::isalnum follows the C locale, which may count bytes of UTF-8 sequences as letters.
+    if ((c < FIRST_NON_ASCII_BYTE && std::isalnum(c) != 0) ||
         UNESCAPED_PUNCTUATION.find(static_cast<char>(c)) != std::string_view::npos) {
       url.push_back(static_cast<char>(c));
       continue;

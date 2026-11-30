@@ -4,7 +4,7 @@ import { NativeAudioAPIModule } from '../specs';
 import { AudioApiError } from '../errors';
 import { IAudioDecoder } from '../jsi-interfaces';
 import { DecodeDataInput } from '../types';
-import { isRemoteSource, resolveLocalFilePath } from '../utils/paths';
+import { isRemoteSource } from '../utils/paths';
 import { base64ToArrayBuffer } from '../utils';
 import { assertSupportedDecodeStringSource } from '../utils/validation';
 import AudioBuffer from './AudioBuffer';
@@ -90,8 +90,10 @@ class AudioDecoder {
       return this.decodeFromArrayBuffer(arrayBuffer, sampleRate);
     }
 
-    const filePath = resolveLocalFilePath(stringSource);
-    const buffer = await this.decoder.decodeWithFilePath(filePath, sampleRate);
+    const buffer = await this.decoder.decodeWithFilePath(
+      stringSource,
+      sampleRate
+    );
     return new AudioBuffer(buffer);
   }
 
