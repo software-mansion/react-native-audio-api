@@ -84,7 +84,7 @@ export default class StressResourceOwner {
     this.callbackCount = 0;
     this.lastRecorderError = null;
 
-    const callbackResult = recorder.onAudioReady(
+    recorder.onAudioReady(
       {
         sampleRate: context.sampleRate,
         channelCount: 1,
@@ -94,12 +94,6 @@ export default class StressResourceOwner {
         this.callbackCount += 1;
       }
     );
-
-    if (callbackResult.status === 'error') {
-      throw new Error(
-        `Failed to attach recorder callback: ${callbackResult.message}`
-      );
-    }
   }
 
   async startRecording(): Promise<void> {

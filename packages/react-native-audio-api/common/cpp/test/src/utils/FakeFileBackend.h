@@ -17,7 +17,7 @@
 namespace audioapi::test_support {
 
 /// Shared by every encoder a session opens. Written on the worker thread; read by the test
-/// after closeFile(), which joins that worker.
+/// after close(), which joins that worker.
 struct FakeEncoderLog {
   std::atomic<size_t> fileSizeBytes{0};
   std::atomic<int> encodedBuffers{0};

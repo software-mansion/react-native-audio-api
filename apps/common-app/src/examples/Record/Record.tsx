@@ -150,21 +150,21 @@ const Record: FC = () => {
 
     setCapturedBuffers([]);
 
-    const callbackResult = audioRecorder.onAudioReady(
-      {
-        sampleRate: audioContext.sampleRate,
-        channelCount: 1,
-        bufferLength: 4096,
-      },
-      ({ buffer }) => {
-        setCapturedBuffers((prevBuffers) => [...prevBuffers, buffer]);
-      }
-    );
-
-    if (callbackResult.status === 'error') {
+    try {
+      audioRecorder.onAudioReady(
+        {
+          sampleRate: audioContext.sampleRate,
+          channelCount: 1,
+          bufferLength: 4096,
+        },
+        ({ buffer }) => {
+          setCapturedBuffers((prevBuffers) => [...prevBuffers, buffer]);
+        }
+      );
+    } catch (error) {
       Alert.alert(
         'Recorder Error',
-        `Failed to set audio ready callback: ${callbackResult.message}`
+        `Failed to set audio ready callback: ${(error as Error).message}`
       );
       return;
     }

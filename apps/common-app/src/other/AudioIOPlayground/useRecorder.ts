@@ -4,7 +4,6 @@ import {
   AudioRecorder,
   AudioRecorderOptions,
   FileFormat,
-  Result,
 } from 'react-native-audio-api';
 
 import { recorderOptions } from '../../singletons';
@@ -52,13 +51,6 @@ function createRecorder(options: AudioRecorderOptions): AudioRecorder {
   return new AudioRecorder(options);
 }
 
-function unwrap<T>(result: Result<T>): T {
-  if (result.status === 'error') {
-    throw new Error(result.message);
-  }
-  return result;
-}
-
 function describeRecorder(recorder: AudioRecorder): string {
   const seconds = `${recorder.getCurrentDuration().toFixed(1)} s`;
   if (recorder.isPaused()) {
@@ -100,12 +92,10 @@ export function useRecorder(log: Log, onTake: (path: string) => void) {
       log,
       `recorder.onAudioReady(${JSON.stringify(LEVEL_CALLBACK_OPTIONS)}, callback)`,
       () => {
-        unwrap(
-          recorder.onAudioReady(LEVEL_CALLBACK_OPTIONS, ({ buffer }) => {
-            const peak = peakAmplitude(buffer.getChannelData(0));
-            setLevel((previous) => appendLevel(previous, glyphForPeak(peak)));
-          })
-        );
+        recorder.onAudioReady(LEVEL_CALLBACK_OPTIONS, ({ buffer }) => {
+          const peak = peakAmplitude(buffer.getChannelData(0));
+          setLevel((previous) => appendLevel(previous, glyphForPeak(peak)));
+        });
       }
     );
     logAction(log, 'recorder.onError(callback)', () =>
