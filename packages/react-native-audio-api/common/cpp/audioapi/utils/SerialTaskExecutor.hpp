@@ -12,7 +12,8 @@ namespace audioapi {
 
 /// @brief One worker thread fed by an SPSC queue: tasks run strictly in scheduling order.
 /// Use it where later calls must observe the effect of earlier ones, e.g. a recorder's
-/// start / stop / pause lane. The destructor drains queued tasks before joining the worker.
+/// start / stop / pause lane. The destructor drains queued tasks before joining the worker, or
+/// leaves them to a detached worker with `ShutdownPolicy::Detach`.
 class SerialTaskExecutor : public ITaskExecutor {
   using Offloader = task_offloader::TaskOffloader<
       std::function<void()>,
@@ -22,8 +23,10 @@ class SerialTaskExecutor : public ITaskExecutor {
  public:
   static constexpr size_t DEFAULT_CAPACITY = 32;
 
-  explicit SerialTaskExecutor(size_t capacity = DEFAULT_CAPACITY)
-      : offloader_(capacity, [](std::function<void()> &&task) { task(); }) {}
+  explicit SerialTaskExecutor(
+      size_t capacity = DEFAULT_CAPACITY,
+      task_offloader::ShutdownPolicy shutdownPolicy = task_offloader::ShutdownPolicy::Join)
+      : offloader_(capacity, [](std::function<void()> &&task) { task(); }, shutdownPolicy) {}
   DELETE_COPY_AND_MOVE(SerialTaskExecutor);
   ~SerialTaskExecutor() override = default;
 

@@ -278,6 +278,19 @@ TEST(AudioDecodeStreamTest, RejectsReadAndSeekOnceClosed) {
   std::remove(path.c_str());
 }
 
+TEST(AudioDecodeStreamTest, RejectsReadAndSeekOnceItStopsAcceptingOperations) {
+  const std::string path = writeRampWavFile("decode-stream-stopped.wav");
+  auto stream = openStream(path);
+  ASSERT_TRUE(stream->read(1024).is_ok());
+
+  // What an owner does before it queues the close behind an operation in flight.
+  stream->stopAcceptingOperations();
+
+  EXPECT_TRUE(stream->read(1024).is_err());
+  EXPECT_TRUE(stream->seek(0.0).is_err());
+  stream->close();
+}
+
 TEST(AudioDecodeStreamTest, ReadsFromAMemoryBlock) {
   const std::string path = writeRampWavFile("decode-stream-memory.wav");
   const auto bytes = readFileBytes(path);

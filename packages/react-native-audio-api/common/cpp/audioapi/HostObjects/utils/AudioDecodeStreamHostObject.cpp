@@ -7,30 +7,22 @@
 #include <cstddef>
 #include <memory>
 #include <string>
-#include <thread>
 #include <utility>
 
 namespace audioapi {
-
-namespace {
-
-/// @brief A lane that is destroyed on a thread of its own. Destroying a `SerialTaskExecutor`
-/// waits for the tasks still queued, and its last owner can be the garbage collector: the
-/// host object, or a promise executor function JS has not collected yet.
-std::shared_ptr<SerialTaskExecutor> makeLane() {
-  return {new SerialTaskExecutor(), [](SerialTaskExecutor *lane) {
-            std::thread([lane]() { delete lane; }).detach();
-          }};
-}
-
-} // namespace
 
 AudioDecodeStreamHostObject::AudioDecodeStreamHostObject(
     jsi::Runtime *runtime,
     const std::shared_ptr<react::CallInvoker> &callInvoker,
     std::shared_ptr<audiodecoding::AudioDecodeStream> stream)
     : stream_(std::move(stream)),
-      lane_(makeLane()),
+      // Detached: the last owner of the lane can be the garbage collector (this object, or a
+      // promise executor function JS has not collected yet), which must not wait for the tasks
+      // still queued. The worker runs them, then stops on its own.
+      lane_(
+          std::make_shared<SerialTaskExecutor>(
+              SerialTaskExecutor::DEFAULT_CAPACITY,
+              task_offloader::ShutdownPolicy::Detach)),
       promiseVendor_(std::make_shared<PromiseVendor>(runtime, callInvoker, lane_)) {
   addGetters(
       JSI_EXPORT_PROPERTY_GETTER(AudioDecodeStreamHostObject, sampleRate),
@@ -84,9 +76,8 @@ JSI_PROPERTY_GETTER_IMPL(AudioDecodeStreamHostObject, duration) {
   return {stream_->duration()};
 }
 
-// Scheduling on the lane waits when its queue is full, and these run on the JS thread. The
-// TypeScript `AudioDecodeStream` forwards one operation at a time, so the queue never holds
-// more than that operation and a `close`.
+// Scheduling on the lane waits when its queue is full, and these run on the JS thread: a
+// caller that requests more operations at once than the lane holds waits for the decoder.
 JSI_HOST_FUNCTION_IMPL(AudioDecodeStreamHostObject, read) {
   if (promiseVendor_ == nullptr) {
     throw jsi::JSError(runtime, "Cannot read from a closed decode stream");
@@ -136,10 +127,13 @@ JSI_HOST_FUNCTION_IMPL(AudioDecodeStreamHostObject, close) {
     return jsi::Value::undefined();
   }
 
+  // The reads and seeks still queued fail instead of running: the stream closes after the
+  // operation in flight, not after all of them.
+  stream_->stopAcceptingOperations();
   lane_->schedule([stream = stream_]() { stream->close(); });
   // Nothing runs on the lane after a close, so it is let go now rather than when the
-  // collector reaches this object: a closed stream does not keep a worker thread. Its deleter
-  // lets the close run, then joins the worker on a thread of its own.
+  // collector reaches this object: a closed stream does not keep a worker thread. Its worker
+  // runs the close, then stops.
   promiseVendor_.reset();
   lane_.reset();
   return jsi::Value::undefined();

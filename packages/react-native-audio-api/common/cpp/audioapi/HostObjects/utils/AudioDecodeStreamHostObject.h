@@ -17,8 +17,9 @@ using namespace facebook;
 
 /// @brief JS handle on an open `AudioDecodeStream`.
 /// @note `read`, `seek` and `close` run on a lane owned by this object, in the order JS called
-/// them: the stream is never touched by two threads at once, and a `close` waits for the reads
-/// requested before it. `close` gives the lane up: `read` and `seek` throw afterwards.
+/// them: the stream is never touched by two threads at once. `close` takes effect after the
+/// operation in flight: the reads and seeks still queued reject. It gives the lane up: `read`
+/// and `seek` throw afterwards.
 class AudioDecodeStreamHostObject : public HostObject {
  public:
   explicit AudioDecodeStreamHostObject(
@@ -26,7 +27,7 @@ class AudioDecodeStreamHostObject : public HostObject {
       const std::shared_ptr<react::CallInvoker> &callInvoker,
       std::shared_ptr<audiodecoding::AudioDecodeStream> stream);
   /// @note Runs inside the garbage collector, so it waits for nothing: the decoder is released
-  /// on the lane, and the lane on a thread of its own.
+  /// on the lane, whose worker is detached.
   ~AudioDecodeStreamHostObject() override;
   DELETE_COPY_AND_MOVE(AudioDecodeStreamHostObject);
 

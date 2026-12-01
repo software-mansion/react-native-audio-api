@@ -227,7 +227,7 @@ Returned by [`openAudioDecodeStream`](./decoding.mdx#openaudiodecodestream).
 #### `read`
 
 Decodes the next frames of the source. Each read continues where the previous one stopped, and reads run one at a time, in the order they were requested.
-Reads requested together wait for one another without blocking the JS thread.
+Await each read before requesting the next: reads queue behind one another, and requesting dozens at once blocks the JS thread until the decoder catches up.
 
 The chunks of a stream, put end to end, hold exactly the samples [`decodeAudioData`](./decoding.mdx#decodeaudiodata) returns for the same source and sample rate, whatever the chunk size.
 
@@ -271,7 +271,7 @@ Seek within the duration of the source; what a position past its end reads is no
 
 #### `close`
 
-Releases the decoder once the reads already requested have settled. Reads and seeks requested afterwards reject.
+Releases the decoder once the read or seek in progress, if any, has settled. Those still waiting behind it reject, as do those requested afterwards: await the reads you need before closing.
 An open stream holds a decoder and a thread of its own: close it as soon as you are done with it. A stream that is never closed is only released when it is garbage collected.
 
 ##### Returns `undefined`

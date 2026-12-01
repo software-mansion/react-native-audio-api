@@ -25,16 +25,6 @@ export default class AudioDecodeStream {
   /** @internal */
   private readonly stream: IAudioDecodeStream;
 
-  /**
-   * Settles when the operation requested last has. Each operation waits for it
-   * before reaching the native stream, whose serial lane then holds one of them
-   * at a time: a burst of reads waits here, instead of blocking the JS thread
-   * on a full lane.
-   *
-   * @internal
-   */
-  private lastOperation: Promise<void> = Promise.resolve();
-
   /** @internal */
   private closed: boolean = false;
 
@@ -59,10 +49,8 @@ export default class AudioDecodeStream {
     assertValidDecodeStreamFrameCount(frameCount);
     this.assertOpen('read from');
 
-    return this.runInOrder(async () => {
-      const buffer = await this.stream.read(frameCount);
-      return buffer === null ? null : new AudioBuffer(buffer);
-    });
+    const buffer = await this.stream.read(frameCount);
+    return buffer === null ? null : new AudioBuffer(buffer);
   }
 
   /**
@@ -76,12 +64,13 @@ export default class AudioDecodeStream {
     assertValidDecodeStreamPosition(seconds);
     this.assertOpen('seek in');
 
-    return this.runInOrder(() => this.stream.seek(seconds));
+    return this.stream.seek(seconds);
   }
 
   /**
-   * Releases the decoder once the reads already requested have settled. Reads
-   * and seeks requested afterwards reject.
+   * Releases the decoder once the read or seek in progress, if any, has
+   * settled. Those still waiting behind it reject, as do those requested
+   * afterwards: await the reads you need before closing.
    */
   public close(): void {
     if (this.closed) {
@@ -89,28 +78,12 @@ export default class AudioDecodeStream {
     }
     this.closed = true;
 
-    this.runInOrder(() => Promise.resolve(this.stream.close())).catch(
-      // Nothing awaits a close: a failure has no caller to reach.
-      () => undefined
-    );
+    this.stream.close();
   }
 
   private assertOpen(action: 'read from' | 'seek in'): void {
     if (this.closed) {
       throw new AudioApiError(`Cannot ${action} a closed decode stream`);
     }
-  }
-
-  /** Runs `operation` once every operation requested before it has settled. */
-  private runInOrder<Result>(
-    operation: () => Promise<Result>
-  ): Promise<Result> {
-    const result = this.lastOperation.then(operation);
-    // A failed operation must not fail the ones requested after it.
-    this.lastOperation = result.then(
-      () => undefined,
-      () => undefined
-    );
-    return result;
   }
 }

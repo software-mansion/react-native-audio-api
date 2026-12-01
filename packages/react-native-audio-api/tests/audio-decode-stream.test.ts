@@ -60,10 +60,6 @@ const installDecoder = (stream: IAudioDecodeStream) => {
   return decoder;
 };
 
-/** Lets the operations a stream has queued reach the native stream. */
-const settleOperations = () =>
-  new Promise<void>((resolve) => setImmediate(resolve));
-
 const loadAudioDecoder = (): AudioDecoderExports => {
   return require('../src/core/AudioDecoder') as AudioDecoderExports;
 };
@@ -304,14 +300,14 @@ describe('AudioDecodeStream', () => {
     const stream = await openStream(nativeStream);
 
     stream.close();
-    await settleOperations();
 
     expect(nativeStream.close).toHaveBeenCalledTimes(1);
   });
 
-  // The native lane blocks its caller, the JS thread, once its queue is full:
-  // a burst of reads must wait in JS.
-  it('hands the native stream one operation at a time, in order', async () => {
+  // Ordering and cancellation belong to the native stream: its lane runs the
+  // operations in the order it received them, and a close passes the ones
+  // still queued.
+  it('forwards each operation to the native stream as it is requested', async () => {
     const nativeStream = createNativeStream();
     const pendingReads: Array<(buffer: IAudioBuffer | null) => void> = [];
     nativeStream.read.mockImplementation(
@@ -319,31 +315,16 @@ describe('AudioDecodeStream', () => {
     );
     const stream = await openStream(nativeStream);
 
-    const reads = [1024, 2048, 4096].map((frameCount) =>
-      stream.read(frameCount)
-    );
+    const reads = [1024, 2048].map((frameCount) => stream.read(frameCount));
     stream.close();
-    await settleOperations();
 
-    expect(nativeStream.read.mock.calls).toEqual([[1024]]);
+    expect(nativeStream.read.mock.calls).toEqual([[1024], [2048]]);
+    expect(nativeStream.close).toHaveBeenCalledTimes(1);
 
     pendingReads[0](createNativeBuffer(1024));
-    await settleOperations();
-    expect(nativeStream.read.mock.calls).toEqual([[1024], [2048]]);
-    expect(nativeStream.close).not.toHaveBeenCalled();
-
-    pendingReads[1](createNativeBuffer(2048));
-    await settleOperations();
-    pendingReads[2](null);
-
+    pendingReads[1](null);
     const chunks = await Promise.all(reads);
-    expect(chunks.map((chunk) => chunk?.length ?? null)).toEqual([
-      1024,
-      2048,
-      null,
-    ]);
-    await settleOperations();
-    expect(nativeStream.close).toHaveBeenCalledTimes(1);
+    expect(chunks.map((chunk) => chunk?.length ?? null)).toEqual([1024, null]);
   });
 
   // The native stream gives its worker thread up when it is closed: nothing
@@ -361,13 +342,12 @@ describe('AudioDecodeStream', () => {
     await expect(stream.seek(1)).rejects.toThrow(
       'Cannot seek in a closed decode stream'
     );
-    await settleOperations();
     expect(nativeStream.read).not.toHaveBeenCalled();
     expect(nativeStream.seek).not.toHaveBeenCalled();
     expect(nativeStream.close).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps reading after a read has failed', async () => {
+  it('settles each read on its own', async () => {
     const nativeStream = createNativeStream();
     nativeStream.read
       .mockRejectedValueOnce(new Error('Cannot decode'))
