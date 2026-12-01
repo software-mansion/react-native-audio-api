@@ -199,8 +199,8 @@ export interface AudioEncoderOptions {
    * Give a bare name: no extension (it follows from `format`), no path
    * separators and no `..`.
    *
-   * An existing file of the same name is overwritten, with a warning in the
-   * native log, so make the name unique yourself.
+   * An existing file is never overwritten: when the name is taken, `_1`, `_2`,
+   * … is appended, so read the path the call returns.
    */
   fileName?: string;
 }
@@ -226,6 +226,20 @@ export interface AudioFileStats {
 /** What `AudioRecorder.stop()` produced: one file, or several when rotating. */
 export interface FileInfo extends AudioFileStats {
   paths: string[];
+  /**
+   * Files of `paths` missing some audio, each with the first error that hit it:
+   * a write that failed, or a file that could not be finalized cleanly. They
+   * keep everything else. Absent when every file is complete.
+   */
+  incompleteFiles?: IncompleteFile[];
+}
+
+/** A file of a recording that is missing some audio. */
+export interface IncompleteFile {
+  /** A `file://` URI, as listed in {@link FileInfo.paths}. */
+  path: string;
+  /** The first error that hit the file. */
+  error: string;
 }
 
 /** The one file {@link encodeAudioData} wrote. */

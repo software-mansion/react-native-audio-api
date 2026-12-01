@@ -123,10 +123,16 @@ Result<FileInfo, std::string> RecorderConsumers::finalize(
         for (const auto &filePath : session.filePaths) {
           fileUris.push_back(path::toFileUrl(filePath));
         }
+        std::vector<IncompleteFile> incompleteFiles;
+        incompleteFiles.reserve(session.incompleteFiles.size());
+        for (const auto &file : session.incompleteFiles) {
+          incompleteFiles.push_back({.path = path::toFileUrl(file.path), .error = file.error});
+        }
         return FileInfo{
             .paths = std::move(fileUris),
             .size = session.sizeMB,
             .duration = session.durationSec,
+            .incompleteFiles = std::move(incompleteFiles),
         };
       });
 }

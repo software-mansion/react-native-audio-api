@@ -399,6 +399,7 @@ Result<NoneType, std::string> OggOpusEncoder::prepareConversion(const StreamForm
     // a failure leaves the encoder on its previous input format.
     auto drainResult = drainResampler(state);
     if (drainResult.is_err()) {
+      noteFormatChangeLoss(drainResult.unwrap_err());
       return drainResult;
     }
     state.resampler.reset();

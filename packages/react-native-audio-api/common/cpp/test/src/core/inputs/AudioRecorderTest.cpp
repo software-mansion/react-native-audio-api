@@ -736,7 +736,7 @@ TEST_F(AudioRecorderTest, AConnectedAdapterNodeIsFedAgainByTheNextSession) {
   ASSERT_TRUE(recorder_->stop().is_ok());
 }
 
-TEST_F(AudioRecorderTest, AFileThatFailsToCloseStillLeavesTheOtherConsumersCleanedUp) {
+TEST_F(AudioRecorderTest, AFileThatFailsToCloseIsReportedIncompleteAndTheOtherConsumersCleanedUp) {
   enableFileOutput();
   auto *adapter = connectAdapter();
   ASSERT_TRUE(recorder_->start().is_ok());
@@ -744,7 +744,8 @@ TEST_F(AudioRecorderTest, AFileThatFailsToCloseStillLeavesTheOtherConsumersClean
 
   auto stopResult = recorder_->stop();
 
-  ASSERT_TRUE(stopResult.is_err());
+  ASSERT_TRUE(stopResult.is_ok());
+  EXPECT_EQ(stopResult.unwrap().incompleteFiles.size(), 1U);
   EXPECT_EQ(adapter->preparedChannelCount(), 0U);
   EXPECT_TRUE(recorder_->isIdle());
 }

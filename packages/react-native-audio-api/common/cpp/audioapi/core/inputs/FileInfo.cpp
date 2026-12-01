@@ -27,6 +27,19 @@ jsi::Value FileInfo::toJSIValue(jsi::Runtime &runtime) const {
 
   auto fileInfo = createFileStats(runtime, size, duration);
   fileInfo.setProperty(runtime, "paths", pathsArray);
+
+  if (!incompleteFiles.empty()) {
+    auto incompleteArray = jsi::Array(runtime, incompleteFiles.size());
+    for (size_t i = 0; i < incompleteFiles.size(); ++i) {
+      auto entry = jsi::Object(runtime);
+      entry.setProperty(
+          runtime, "path", jsi::String::createFromUtf8(runtime, incompleteFiles[i].path));
+      entry.setProperty(
+          runtime, "error", jsi::String::createFromUtf8(runtime, incompleteFiles[i].error));
+      incompleteArray.setValueAtIndex(runtime, i, entry);
+    }
+    fileInfo.setProperty(runtime, "incompleteFiles", incompleteArray);
+  }
   return {std::move(fileInfo)};
 }
 

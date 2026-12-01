@@ -303,21 +303,15 @@ OpenEncoderResult IOSEncoder::open(
     // handed over without a copy
     NSError *error = nil;
     NSDictionary *settings = buildFileSettings(settings_, outputSpec);
-    const bool fileExisted = file_system::fileExists(filePath);
-    const size_t previousSize = fileExisted ? file_system::fileSizeBytes(filePath) : 0;
     state_->audioFile = [[AVAudioFile alloc] initForWriting:state_->fileURL
                                                    settings:settings
                                                commonFormat:AVAudioPCMFormatFloat32
                                                 interleaved:NO
                                                       error:&error];
     if (error != nil || state_->audioFile == nil) {
-      // A failed initForWriting can still have created or truncated the file.
+      // A failed initForWriting can still have created the file.
       state_->audioFile = nil;
-      const bool touched = fileExisted ? file_system::fileSizeBytes(filePath) != previousSize
-                                       : file_system::fileExists(filePath);
-      if (touched) {
-        file_system::removeFile(filePath);
-      }
+      file_system::removeFile(filePath);
       return Err(
           std::string("Error creating audio file for writing: ") +
           (error != nil ? [[error debugDescription] UTF8String] : "unknown"));
@@ -374,6 +368,7 @@ OpenEncoderResult IOSEncoder::reprepareInput(const StreamFormat &inputFormat)
     // the frames it still holds back.
     auto drainResult = drainConverter();
     if (drainResult.is_err()) {
+      noteFormatChangeLoss(drainResult.unwrap_err());
       return Err(drainResult.unwrap_err());
     }
     releaseConversionPipeline();

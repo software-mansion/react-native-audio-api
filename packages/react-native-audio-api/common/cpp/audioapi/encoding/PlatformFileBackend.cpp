@@ -4,12 +4,6 @@
 #include <audioapi/encoding/PlatformFileBackend.h>
 #include <audioapi/utils/FileSystem.hpp>
 
-#ifdef ANDROID
-#include <android/log.h>
-#include <audioapi/utils/AndroidLogTag.h>
-#endif
-
-#include <cstdio>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -28,35 +22,13 @@ const std::shared_ptr<const PlatformFileBackend> &osFileBackend() {
 
 namespace {
 
-void warnAboutOverwrite(const std::string &path) {
-#ifdef ANDROID
-  __android_log_print(
-      ANDROID_LOG_WARN,
-      RN_AUDIO_API_LOG_TAG("PlatformFileBackend"),
-      "recording overwrites an existing file: %s",
-      path.c_str());
-#else
-  printf("[RN_AUDIOAPI WARN] recording overwrites an existing file: %s\n", path.c_str());
-#endif
-}
-
 Result<std::string, std::string> resolveFilePath(
     const PlatformFileBackend &backend,
     const std::shared_ptr<AudioFileProperties> &properties,
     const std::string &stem,
     const std::string &extension) {
+  // A user-chosen name steps aside like a generated one, so an encoder always opens a new file.
   auto path = backend.resolvePath(properties, stem + "." + extension);
-  if (path.is_err()) {
-    return path;
-  }
-
-  if (!properties->path.fileName.empty()) {
-    if (file_system::fileExists(path.unwrap())) {
-      warnAboutOverwrite(path.unwrap());
-    }
-    return path;
-  }
-
   for (size_t suffix = 1; path.is_ok() && file_system::fileExists(path.unwrap()); ++suffix) {
     path = backend.resolvePath(properties, stem + "_" + std::to_string(suffix) + "." + extension);
   }

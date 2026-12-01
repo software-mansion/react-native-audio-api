@@ -41,7 +41,7 @@ type FormatName = keyof typeof FORMATS;
 
 type QualityName = keyof typeof FilePreset;
 
-type PlayState = 'stopped' | 'playing' | 'paused';
+type PlayState = 'stopped' | 'starting' | 'playing' | 'paused';
 
 const OfflineRendering: FC = () => {
   const audioContext = useAudioContext();
@@ -55,8 +55,12 @@ const OfflineRendering: FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [playState, setPlayState] = useState<PlayState>('stopped');
   const playerRef = useRef<AudioBufferSourceNode | null>(null);
+  // Set synchronously while Play decodes, so a second press can't start a second source;
+  // stopPlayback() clears it, so a decode it overtook starts nothing.
+  const pendingPlayRef = useRef<object | null>(null);
 
   const stopPlayback = () => {
+    pendingPlayRef.current = null;
     const player = playerRef.current;
     playerRef.current = null;
     if (player) {
@@ -108,33 +112,62 @@ const OfflineRendering: FC = () => {
     }
   };
 
-  // Pausing suspends this screen's context, which holds only this one source.
   // The written file is decoded rather than the rendered buffer replayed, so
   // what you hear is what the encoder produced.
+  const startPlayback = async (path: string) => {
+    if (pendingPlayRef.current) {
+      return;
+    }
+    const request = {};
+    pendingPlayRef.current = request;
+    setPlayState('starting');
+    try {
+      const buffer = await audioContext.decodeAudioData(path);
+      if (pendingPlayRef.current !== request) {
+        return;
+      }
+      const player = audioContext.createBufferSource();
+      player.buffer = buffer;
+      player.connect(audioContext.destination);
+      player.onended = () => {
+        player.disconnect();
+        if (playerRef.current === player) {
+          playerRef.current = null;
+          setPlayState('stopped');
+        }
+      };
+      playerRef.current = player;
+      player.start();
+      await audioContext.resume();
+      setPlayState('playing');
+    } catch (e) {
+      if (pendingPlayRef.current === request) {
+        stopPlayback();
+      }
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (pendingPlayRef.current === request) {
+        pendingPlayRef.current = null;
+      }
+    }
+  };
+
+  // Pausing suspends this screen's context, which holds only this one source.
   const togglePlayback = async () => {
+    if (playState === 'stopped') {
+      if (result) {
+        await startPlayback(result.path);
+      }
+      return;
+    }
     try {
       if (playState === 'playing') {
         await audioContext.suspend();
         setPlayState('paused');
-        return;
+      } else if (playState === 'paused') {
+        await audioContext.resume();
+        setPlayState('playing');
       }
-      if (playState === 'stopped') {
-        if (!result) {
-          return;
-        }
-        const player = audioContext.createBufferSource();
-        player.buffer = await audioContext.decodeAudioData(result.path);
-        player.connect(audioContext.destination);
-        player.onended = () => {
-          player.disconnect();
-          playerRef.current = null;
-          setPlayState('stopped');
-        };
-        playerRef.current = player;
-        player.start();
-      }
-      await audioContext.resume();
-      setPlayState('playing');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -199,6 +232,7 @@ const OfflineRendering: FC = () => {
             <Button
               title={playState === 'playing' ? 'Pause' : 'Play'}
               onPress={togglePlayback}
+              disabled={playState === 'starting'}
             />
           </Card>
         )}
