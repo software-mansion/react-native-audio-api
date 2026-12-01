@@ -94,7 +94,12 @@ const PeriodicWaveExample: FC<PeriodicWaveExampleProps> = ({
   const gainRef = useRef<GainNode | null>(null);
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
 
-  useEffect(() => {
+  // Created on the first Play, so the page opens no AudioContext until then.
+  const ensureAudioGraph = useCallback(() => {
+    if (audioContextRef.current && gainRef.current) {
+      return { ctx: audioContextRef.current, gain: gainRef.current };
+    }
+
     const ctx = new AudioContext();
     const gain = ctx.createGain();
     const analyserNode = ctx.createAnalyser();
@@ -105,12 +110,18 @@ const PeriodicWaveExample: FC<PeriodicWaveExampleProps> = ({
     audioContextRef.current = ctx;
     gainRef.current = gain;
     setAnalyser(analyserNode);
-
-    return () => {
-      oscillatorRef.current = null;
-      ctx.close();
-    };
+    return { ctx, gain };
   }, []);
+
+  useEffect(
+    () => () => {
+      oscillatorRef.current = null;
+      audioContextRef.current?.close();
+      audioContextRef.current = null;
+      gainRef.current = null;
+    },
+    []
+  );
 
   const stop = useCallback(() => {
     oscillatorRef.current?.stop();
@@ -119,11 +130,7 @@ const PeriodicWaveExample: FC<PeriodicWaveExampleProps> = ({
   }, []);
 
   const play = useCallback(async () => {
-    const ctx = audioContextRef.current;
-    const gain = gainRef.current;
-    if (!ctx || !gain) {
-      return;
-    }
+    const { ctx, gain } = ensureAudioGraph();
     if (ctx.state !== 'running') {
       await ctx.resume();
     }
@@ -137,7 +144,7 @@ const PeriodicWaveExample: FC<PeriodicWaveExampleProps> = ({
 
     oscillatorRef.current = osc;
     setIsPlaying(true);
-  }, [harmonics, disableNormalization, frequency, volume]);
+  }, [harmonics, disableNormalization, frequency, volume, ensureAudioGraph]);
 
   useEffect(() => {
     const ctx = audioContextRef.current;

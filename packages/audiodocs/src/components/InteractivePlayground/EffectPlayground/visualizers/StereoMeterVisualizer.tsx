@@ -61,6 +61,9 @@ export const StereoMeterVisualizer: FC<StereoMeterVisualizerProps> = ({
   theme,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const attachCanvas = useCallback((canvas: HTMLCanvasElement | null) => {
+    canvasRef.current = canvas;
+  }, []);
   const animationFrameRef = useRef<number | null>(null);
   const analysersRef = useRef<ChannelAnalysers | null>(null);
   const samplesRef = useRef(new Float32Array(ANALYSER_FFT_SIZE));
@@ -194,7 +197,7 @@ export const StereoMeterVisualizer: FC<StereoMeterVisualizerProps> = ({
   return (
     <ResponsiveCanvas
       onDraw={handleCanvasDraw}
-      canvasRef={canvasRef}
+      canvasRef={attachCanvas}
       throttleMs={16}
     />
   );
