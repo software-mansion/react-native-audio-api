@@ -411,12 +411,17 @@ decoding::DecoderResult FfmpegDecoder::seekToTime(double seconds) {
   }
   avcodec_flush_buffers(codec_ctx_);
   // Clears what swr holds before the seek, and readies it to flush again at the end.
-  swr_init(swr_);
+  const int swrInitResult = swr_init(swr_);
   resamplerFlushed_ = false;
   leftover_.clear();
   leftover_offset_ = 0;
   framePosition_ =
       static_cast<int64_t>(std::llround(seconds * static_cast<double>(outputSampleRate_)));
+  if (swrInitResult < 0) {
+    close();
+    return Err(
+        "FfmpegDecoder::seekToTime failed: swr_init failed: " + parseFFmpegError(swrInitResult));
+  }
   return Ok(None);
 }
 

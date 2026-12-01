@@ -48,6 +48,9 @@ const mustRefuse = (format: FileFormat, channels: number) =>
  */
 const DEVICE_REFUSAL = /encoder does not accept|No system encoder available/;
 
+/** What the encoders say when they refuse a `mustRefuse` layout. */
+const LAYOUT_REFUSAL = /channel layout with the input's speakers/;
+
 /**
  * A tone per channel in WAVE order. Codecs band-limit the LFE channel of 5.1
  * and up (index 3), so it gets a low one.
@@ -162,7 +165,9 @@ const runCase = async (
   } catch (error) {
     const reason = String(error);
     if (mustRefuse(format, channels)) {
-      return { kind: 'pass' };
+      return LAYOUT_REFUSAL.test(reason)
+        ? { kind: 'pass' }
+        : { kind: 'fail', reason: `encode: ${reason}` };
     }
     return DEVICE_REFUSAL.test(reason)
       ? { kind: 'refused', reason }
