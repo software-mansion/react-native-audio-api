@@ -21,7 +21,6 @@ class IOSAudioPlayer : public AudioPlayer {
   IOSAudioPlayer(
       const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
       float sampleRate,
-      std::atomic<uint32_t> &currentRenders,
       std::mutex *driverMutex,
       AudioContextLatencyHint latencyHint);
   ~IOSAudioPlayer() override;

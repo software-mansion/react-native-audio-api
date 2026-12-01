@@ -5,7 +5,6 @@
 #include <audioapi/events/AudioEventProducer.h>
 
 #include <memory>
-#include <thread>
 
 namespace audioapi {
 
@@ -25,7 +24,6 @@ AudioContext::AudioContext(
   audioPlayer_ = createPlatformAudioPlayer(
       [this](DSPAudioBuffer *buf, int n) { processGraph(buf, n); },
       getSampleRate(),
-      currentRenders_,
       &driverMutex_,
       latencyHint_,
       androidOutputProfile_);
@@ -163,9 +161,7 @@ bool AudioContext::start() {
 
 void AudioContext::waitForRenderQuiescence() const {
   assertDriverMutexHeld();
-  while (currentRenders_.load(std::memory_order_acquire) != 0) {
-    std::this_thread::yield();
-  }
+  audioPlayer_->waitForRenderQuiescence();
 }
 
 bool AudioContext::isDriverRunning() const {

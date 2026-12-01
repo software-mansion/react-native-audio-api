@@ -1,10 +1,9 @@
 #pragma once
 
+#include <audioapi/core/utils/AudioThreadGate.h>
 #include <audioapi/utils/FatFunction.hpp>
 #include <audioapi/utils/Macros.h>
 
-#include <atomic>
-#include <cstdint>
 #include <utility>
 
 namespace audioapi {
@@ -24,35 +23,41 @@ class RecorderInputGate {
   /// @brief Taken first in a platform callback: disarmAndWait() waits for its whole body. Empty
   /// when disarmed at entry; the callback then returns without touching anything.
   struct Pass {
-    explicit Pass(RecorderInputGate &gate);
+    explicit Pass(RecorderInputGate &gate) : gate(gate), threadPass(gate.threadGate_.enter()) {}
     DELETE_COPY_AND_MOVE(Pass);
-    ~Pass();
+    ~Pass() = default;
 
     explicit operator bool() const {
-      return isAdmitted;
+      return static_cast<bool>(threadPass);
     }
 
     /// Passes @p frames on to the Sink when admitted.
     template <typename... Frames>
     void deliver(Frames &&...frames) const {
-      if (isAdmitted) {
+      if (threadPass) {
         gate.sink_(std::forward<Frames>(frames)...);
       }
     }
 
     RecorderInputGate &gate;
-    bool isAdmitted;
+    const AudioThreadGate::Pass threadPass;
   };
 
-  [[nodiscard]] Pass enter();
+  [[nodiscard]] Pass enter() {
+    return Pass(*this);
+  }
 
-  void arm();
-  void disarmAndWait();
+  void arm() {
+    threadGate_.arm();
+  }
+
+  void disarmAndWait() {
+    threadGate_.disarmAndWait();
+  }
 
  private:
   const Sink sink_;
-  std::atomic<bool> armed_{false};
-  std::atomic<uint32_t> callbacksInFlight_{0};
+  AudioThreadGate threadGate_;
 };
 
 } // namespace audioapi

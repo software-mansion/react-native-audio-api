@@ -20,7 +20,7 @@ NodeAudioPlayer::~NodeAudioPlayer() {
 void NodeAudioPlayer::terminateWorker() {
   shouldStop_.store(true, std::memory_order_release);
   isPaused_.store(true, std::memory_order_release);
-  isRunning_->store(false, std::memory_order_release);
+  renderGate_->disarm();
 
   if (worker_.joinable()) {
     worker_.join();
@@ -37,7 +37,7 @@ bool NodeAudioPlayer::start() {
   shouldStop_.store(false, std::memory_order_release);
   markStarted();
   isPaused_.store(false, std::memory_order_release);
-  isRunning_->store(true, std::memory_order_release);
+  renderGate_->arm();
   isInitialized_.store(true, std::memory_order_release);
 
   worker_ = std::thread(&NodeAudioPlayer::run, this);
@@ -51,7 +51,7 @@ void NodeAudioPlayer::stop() {
 
   shouldStop_.store(true, std::memory_order_release);
   isPaused_.store(true, std::memory_order_release);
-  isRunning_->store(false, std::memory_order_release);
+  renderGate_->disarm();
 
   if (!worker_.joinable()) {
     return;
@@ -73,13 +73,13 @@ bool NodeAudioPlayer::resume() {
     return false;
   }
 
-  if (isRunning_->load(std::memory_order_acquire)) {
+  if (renderGate_->isArmed()) {
     return true;
   }
 
   markStarted();
   isPaused_.store(false, std::memory_order_release);
-  isRunning_->store(true, std::memory_order_release);
+  renderGate_->arm();
   return true;
 }
 
@@ -89,7 +89,7 @@ void NodeAudioPlayer::suspend() {
   }
 
   isPaused_.store(true, std::memory_order_release);
-  isRunning_->store(false, std::memory_order_release);
+  renderGate_->disarm();
 }
 
 void NodeAudioPlayer::cleanup() {
@@ -103,7 +103,7 @@ void NodeAudioPlayer::cleanup() {
 }
 
 bool NodeAudioPlayer::isRunning() const {
-  return isRunning_->load(std::memory_order_acquire);
+  return renderGate_->isArmed();
 }
 
 double NodeAudioPlayer::getOutputLatency() const {
@@ -168,16 +168,10 @@ void NodeAudioPlayer::run() {
 std::shared_ptr<AudioPlayer> createPlatformAudioPlayer(
     const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
     float sampleRate,
-    std::atomic<uint32_t> &currentRenders,
     std::mutex *driverMutex,
     AudioContextLatencyHint latencyHint,
     AndroidOutputProfile /*outputProfile*/) {
-  return std::make_shared<NodeAudioPlayer>(
-      renderAudio,
-      sampleRate,
-      currentRenders,
-      driverMutex,
-      latencyHint);
+  return std::make_shared<NodeAudioPlayer>(renderAudio, sampleRate, driverMutex, latencyHint);
 }
 
 } // namespace audioapi
