@@ -9,8 +9,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Architecture
 
 ### Monorepo Structure
+
 ```
 packages/react-native-audio-api/   # Main library
+packages/react-native-audio-worklets/ # Worklet nodes extension (builds on StableAPI.h)
 apps/common-app/                   # Example RN app
 apps/fabric-example/               # New Architecture example app
 packages/audiodocs/                # Public API documentation
@@ -26,6 +28,7 @@ packages/custom-node-generator/    # Code generation tooling
 4. **iOS Native** (`ios/audioapi/ios/`) — Objective-C++ (`.mm`), CocoaPods (`RNAudioAPI.podspec`), CoreAudio I/O
 
 ### Key Architectural Patterns
+
 - **JSI**: Audio nodes are exposed as C++ JSI HostObjects — no bridge serialization
 - **Audio Thread Safety**: Real-time audio processing happens on a dedicated audio thread; JS-side calls must not block it
 - **Dual Platform**: TypeScript code has separate paths for React Native (native engine) and Web (delegates to browser Web Audio API)
@@ -33,12 +36,14 @@ packages/custom-node-generator/    # Code generation tooling
 - **Optional FFmpeg**: Audio decoding via FFmpeg can be conditionally compiled out
 - **Audio Worklets**: JavaScript runs on the audio thread via React Native Worklets
 - **Notification-Driven Foreground Service (Android)**: `NotificationRegistry.showNotification` → `ForegroundServiceManager.subscribe` → `CentralizedForegroundService`; service lifetime follows notification visibility, never recorder/player state. The library manifest is empty — consuming apps declare the `<service>` (Expo plugin `withAudioAPI.ts` or manually), where `android:stopWithTask` (plugin option `androidFSStopWithTask`) decides whether the service and an in-progress recording survive task removal. The recording notification's swipe policy (`dismissible` option) is fixed when the notification is built and travels as an extra of its delete intent, so `RecordingNotificationReceiver` keeps no state of its own: a pinned notification is re-posted after a swipe (Android 14+ lets users swipe `setOngoing(true)` notifications; 13 honours the flag; 12 and older pin every foreground-service notification), a dismissible one stops the recording through the same path as the stop action
-- **JS-Independent Recorder Control**: `ActiveRecorderHandle` (common C++, one-slot `weak_ptr` published by `tryStart`, released by a successful stop) is the process-global occupant. Android notification actions reach it through static-JNI `NativeRecorderControl` (no HybridData/React context — the reverse of `NativeFileInfo`). iOS `setAudioSessionActivity(false)` stops a live recording through the same handle before deactivating the session. Session methods take the handle mutex before `AudioRecorder`. `pause` / `resume` / `stopAndReturnState` / `currentState` return `RecorderState` (`core/inputs/RecorderState.h`, Kotlin ordinal mirror) so `RecordingNotificationReceiver` can render from that value. With `nativePauseControl: false` (read live from the notification state) pause/resume skip the recorder and only emit their events; the app renders `paused` through `show()`. `stopAndReturnInfo` returns the recorder's file-info `Result` (JS `stop`). Successful stops with paths stash consume-once for `AudioRecorder.consumeLastRecordingResult()`; `AudioRecorder.isRecordingOngoing()` probes a session that outlived the UI
+- **JS-Independent Recorder Control**: `RecordingSessionManager` (`core/inputs/RecordingSessionManager.h`, injected into `AudioRecorder`) admits one recording session per process: a recorder claims the one-slot `weak_ptr` in `start()`, releases it in `endSession()` (under `controlMutex_`, only after `consumers_.detach()` has closed its consumers, so a consumer listed on two recorders is never closed after the next session prepared it; compared by owner, and no `shared_ptr` to a recorder is ever dropped under the manager's mutex, so no recorder destructor runs there: `occupant()` locks the slot under the mutex but hands its copy out of the lock; held until `release()`, not until the `weak_ptr` expires, because a destroyed recorder still closes its consumers after its last owner is gone), and hands over what a stop wrote with `saveRecording(session, …)`, which keeps only the newest session's recording. `RecordingSessionManager::global()` is the process's manager; `ActiveRecorderHandle` (`global()` over it) holds a manager, not inherits one. The two APIs do not overlap: the manager exposes only session-wise calls (`claim` / `release` / `saveRecording` / `consumeLastRecordingResult` / `isRecordingOngoing`), the handle only what acts on the active recorder (`currentState` / `pause` / `resume` / `rerouteInput` / `stopAndReturn…`), and the manager's `occupant()`, the one bridge between them, is private with the handle as its only friend. Android notification actions reach it through static-JNI `NativeRecorderControl` (no HybridData/React context — the reverse of `NativeFileInfo`). iOS `setAudioSessionActivity(false)` stops a live recording through the same handle before deactivating the session. The manager's mutex is a leaf: the handle's forwards copy the occupant under it (`occupant()`) and call the recorder unlocked, so no query waits behind a start's route wait or a stop's file close. The JS HostObject calls its own recorder, never the handle. `pause` / `resume` / `stopAndReturnState` / `currentState` return `RecorderState` (`core/inputs/RecorderState.h`, Kotlin ordinal mirror) so `RecordingNotificationReceiver` can render from that value. With `nativePauseControl: false` (read live from the notification state) pause/resume skip the recorder and only emit their events; the app renders `paused` through `show()`. `stopAndReturnInfo` returns the recorder's file-info `Result` (JS `stop`). Every successful stop with paths (JS, native, a failed reroute, the recorder's destructor) is kept consume-once for `AudioRecorder.consumeLastRecordingResult()`; `AudioRecorder.isRecordingOngoing()` probes a session that outlived the UI
+- **Recorder consumers**: `RecorderConsumers` (`core/inputs/RecorderConsumers.h`, the recorder's `consumers_`) keeps every consumer as an `AudioConsumer` (`core/AudioConsumer.h`, named for what it does, not for the recorder, so another producer can feed the same consumers later: prepare / consume / close per session, `reprepare` on a format change — close + prepare by default, overridden by `AudioFileWriter` to keep its file — never concurrent, never on the audio thread; `consume` returns its error for `RecorderConsumers` to report as `RECORDER_ERROR`, so no consumer holds the error event; `invalidate()`, empty by default, drops JS-owned references and is called from `~AudioConsumerHostObject` on the JS thread) fed by one effects worker; the audio thread only copies into a pool slot. The file writer is in the same list but session-owned (a new one per session, typed alias `file_`): `detach` unlists it unclosed and `finalize` closes it with no mutex held, because stop needs its `FileInfo`. A consumer whose stream ends in a value derives from `ProducingAudioConsumer<Output>`; its owner calls `takeOutput()` after the stop. `AudioRecorder` exposes `addConsumer` / `removeConsumer`; No consumer is created by `AudioRecorderHostObject`: TS builds each one and adds it with `addConsumer` — `onAudioReady` through the installer's global `createAudioReadyConsumer` (an `AudioRecorderCallback` in an `AudioConsumerHostObject`; the TS recorder keeps it and its event subscription in one record), `connect` through the adapter node's `consumer` getter (`RecorderAdapterNodeHostObject`). The adapter is split in two (`core/sources/RecorderAdapterNode.h`): `RecorderAdapterConsumer`, an `AudioConsumer` that owns the rings and resampler and renders them, and `RecorderAdapterNode`, a plain `AudioNode` that calls its consumer's `render()`; they share only the consumer, so the recorder never extends a graph node's lifetime Extensions add their own consumers: `AudioConsumerHostObject` (`HostObjects/AudioConsumerHostObject.h`, exported through `StableAPI.h`; its out-of-line destructor is the key function that keeps cross-library `getHostObject` casts working, and it calls `invalidate()`) is what the public TS `AudioRecorder.addConsumer` / `removeConsumer` take; `AudioConsumer` is exported from `react-native-audio-api` for extension classes to subclass (e.g. `RecorderWorklet` in react-native-audio-worklets, a UI-worklet level/spectrum consumer built on the same `UIWorkletSnapshots` core as `WorkletNode`). The TS base class's `consumer` field is `@internal` (stripped from published types), so a subclass keeps its own typed reference to its HostObject
 - **Android input device routing**: `MediaSessionManager.inputRouter` (`AudioInputRouter`) owns the selected capture device, the automatic external-mic choice, and the acquire/release count a recorder balances around its stream (the C++ recorder holds each acquired route as a `RouteLease`, a `std::unique_ptr` alias in `core/inputs/RouteLease.h` whose deleter calls the platform release, `releaseInputRoute` on Android); `BluetoothScoLink` brings a headset mic's SCO link up and tears it down (the platform only does that for the communication device). The C++ recorder reaches the router through static-JNI `NativeInputRouting`, and the router reaches the recorder back through `NativeInputRouting.rerouteActiveCapture`
 - **Android communication session**: `system/CommunicationSession.kt` owns the `inCommunication` state (mode preference, voice-communication focus, `MODE_IN_COMMUNICATION`, the device request, route-change callbacks) and does its own API-31 gating; `MediaSessionManager` only marshals calls onto the main thread and maps results. Keep new session state there, not on the manager
 - **Testable C++ dependencies**: consumers take interface types (`std::shared_ptr<I…>`); construct concrete implementations only at platform bootstrap. Example: audio event registry (use `IAudioEventHandlerRegistry` more often than `AudioEventHandlerRegistry`).
 
 ### Native Module Entry Points
+
 - iOS: `ios/audioapi/ios/AudioAPIModule.mm`
 - Android: `android/src/main/java/com/swmansion/audioapi/AudioAPIModule.kt`
 - TurboModule spec: `src/specs/NativeAudioAPIModule.ts`
@@ -47,12 +52,12 @@ packages/custom-node-generator/    # Code generation tooling
 
 The following URLs can be fetched without approval and are useful during development:
 
-| URL | When to use |
-|---|---|
-| https://webaudio.github.io/web-audio-api/ | Web Audio API W3C spec — parameter defaults, processing semantics, error conditions |
-| https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API | MDN — friendlier spec reference, examples |
-| https://en.cppreference.com/ | C++ standard library reference — containers, algorithms, atomics, memory model |
-| https://reactnative.dev/docs/the-new-architecture/pure-cxx-modules | RN New Architecture — TurboModules, JSI, fbjni patterns |
+| URL                                                                | When to use                                                                         |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| https://webaudio.github.io/web-audio-api/                          | Web Audio API W3C spec — parameter defaults, processing semantics, error conditions |
+| https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API     | MDN — friendlier spec reference, examples                                           |
+| https://en.cppreference.com/                                       | C++ standard library reference — containers, algorithms, atomics, memory model      |
+| https://reactnative.dev/docs/the-new-architecture/pure-cxx-modules | RN New Architecture — TurboModules, JSI, fbjni patterns                             |
 
 Fetch these proactively when implementing a new node (to check spec compliance), when using an unfamiliar C++ stdlib class, or when working on the TurboModule / JSI installation layer.
 
@@ -72,12 +77,12 @@ The user expects Claude to make these parallelization decisions without being pr
 
 When implementing anything new, mirror structure and style from these proven files. Ask the agent to explain any intentional deviation.
 
-| Task | Reference file(s) |
-|---|---|
-| New C++ effect/analysis node | `common/cpp/audioapi/core/effects/GainNode.h` + `.cpp` |
-| New JSI HostObject | `common/cpp/audioapi/HostObjects/effects/GainNodeHostObject.h` + `.cpp` |
-| New scheduled source node | `common/cpp/audioapi/core/sources/OscillatorNode.h` + `.cpp` |
-| New TypeScript API class | `packages/react-native-audio-api/src/core/GainNode.ts` |
+| Task                         | Reference file(s)                                                       |
+| ---------------------------- | ----------------------------------------------------------------------- |
+| New C++ effect/analysis node | `common/cpp/audioapi/core/effects/GainNode.h` + `.cpp`                  |
+| New JSI HostObject           | `common/cpp/audioapi/HostObjects/effects/GainNodeHostObject.h` + `.cpp` |
+| New scheduled source node    | `common/cpp/audioapi/core/sources/OscillatorNode.h` + `.cpp`            |
+| New TypeScript API class     | `packages/react-native-audio-api/src/core/GainNode.ts`                  |
 
 ### Writing Expressive Code
 
@@ -89,19 +94,19 @@ Before adding or modifying source code, read and follow `.claude/skills/expressi
 
 Detailed skill files live in `.claude/skills/`. Each skill lives in its own directory as `<name>/SKILL.md` and is auto-loaded by Claude Code based on YAML frontmatter trigger phrases. Consult the relevant skill before starting work in that area.
 
-| Skill directory | Domain |
-|---|---|
-| `host-objects/` | C++ JSI HostObject layer — creating and maintaining HostObjects |
-| `audio-nodes/` | C++ audio node engine — implementing and connecting audio nodes |
-| `turbo-modules/` | TurboModule/JSI wiring — spec → native → HostObject installation |
-| `web-audio-api/` | Web Audio API spec conformance and browser passthrough layer |
-| `build-compilation-dependencies/` | CMake, Gradle, podspec, prebuilt libraries |
-| `thread-safety-itc/` | Audio thread safety, lock-free patterns, event system |
-| `post-work-checks/` | Ordered checklist to run after every change |
-| `flow/` | End-to-end feature implementation flow (tests + docs required) |
-| `utilities/` | Shared DSP and C++/TS utility helpers |
-| `expressive-code/` | Naming and comment style — self-documenting code, when to comment, anti-patterns |
-| `writing-skills/` | How to write, structure, and maintain skill files |
+| Skill directory                   | Domain                                                                           |
+| --------------------------------- | -------------------------------------------------------------------------------- |
+| `host-objects/`                   | C++ JSI HostObject layer — creating and maintaining HostObjects                  |
+| `audio-nodes/`                    | C++ audio node engine — implementing and connecting audio nodes                  |
+| `turbo-modules/`                  | TurboModule/JSI wiring — spec → native → HostObject installation                 |
+| `web-audio-api/`                  | Web Audio API spec conformance and browser passthrough layer                     |
+| `build-compilation-dependencies/` | CMake, Gradle, podspec, prebuilt libraries                                       |
+| `thread-safety-itc/`              | Audio thread safety, lock-free patterns, event system                            |
+| `post-work-checks/`               | Ordered checklist to run after every change                                      |
+| `flow/`                           | End-to-end feature implementation flow (tests + docs required)                   |
+| `utilities/`                      | Shared DSP and C++/TS utility helpers                                            |
+| `expressive-code/`                | Naming and comment style — self-documenting code, when to comment, anti-patterns |
+| `writing-skills/`                 | How to write, structure, and maintain skill files                                |
 
 See `.claude/README.md` for a full description of the Claude Code setup and the `/pre-push-update` command.
 

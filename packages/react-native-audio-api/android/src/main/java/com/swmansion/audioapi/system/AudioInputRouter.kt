@@ -4,6 +4,9 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
 import androidx.annotation.RequiresApi
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -36,9 +39,9 @@ class AudioInputRouter(
     private set
 
   /**
-   * Routes acquired and not yet released. Only one recording runs at a time, but a restart
-   * can acquire its new route while a recording started in the meantime holds one too, so
-   * this is a count and not a flag. Guarded by [inputSelectionLock].
+   * Routes acquired and not yet released. Only one recording runs at a time, but a reroute
+   * still waiting for its route keeps holding it after a newer reroute takes over, so this
+   * is a count and not a flag. Guarded by [inputSelectionLock].
    */
   private var acquiredInputRouteCount = 0
 
@@ -55,6 +58,16 @@ class AudioInputRouter(
 
   /** Set while a Bluetooth link is being re-established after it dropped. */
   private val linkRecoveryInFlight = AtomicBoolean(false)
+
+  /**
+   * Runs the reroutes the router starts itself, one at a time. Its one thread exits when idle,
+   * so the executor needs no shutdown, which a device callback arriving after [cleanup] would
+   * otherwise hit.
+   */
+  private val rerouteExecutor = ThreadPoolExecutor(0, 1, REROUTE_THREAD_KEEP_ALIVE_S, TimeUnit.SECONDS, LinkedBlockingQueue())
+
+  /** Set while a reroute waits in [rerouteExecutor]; it covers any request made meanwhile. */
+  private val reroutePending = AtomicBoolean(false)
 
   /** The input `getDevicesInfo().currentInputs` reports: the capturing device, else the selection. */
   val currentInputDeviceId: Int?
@@ -187,14 +200,12 @@ class AudioInputRouter(
     val wasLastCapture =
       synchronized(inputSelectionLock) {
         acquiredInputRouteCount = maxOf(0, acquiredInputRouteCount - 1)
-        acquiredInputRouteCount == 0
+        tearDownLinkIfUnused(routesHeldByCaller = 0)
       }
 
     if (!wasLastCapture) {
       return
     }
-
-    bluetoothScoLink.tearDown()
 
     if (activeInputDeviceId != null) {
       activeInputDeviceId = null
@@ -223,13 +234,20 @@ class AudioInputRouter(
    * can wait for a Bluetooth headset's link.
    */
   private fun rerouteActiveCaptureOffMainThread(onFinished: () -> Unit = {}) {
-    Thread {
+    if (reroutePending.getAndSet(true)) {
+      onFinished()
+      return
+    }
+
+    rerouteExecutor.execute {
+      // Cleared before rerouting, so a request made from here on queues a reroute of its own.
+      reroutePending.set(false)
       try {
         NativeInputRouting.rerouteActiveCapture()
       } finally {
         onFinished()
       }
-    }.start()
+    }
   }
 
   /** The connected Bluetooth headset mic the current choice captures from, if it is one. */
@@ -304,12 +322,27 @@ class AudioInputRouter(
     val input = automaticInput() ?: return null
 
     if (!prepareCaptureRouting(input)) {
-      bluetoothScoLink.tearDown()
+      // A newer reroute may still be waiting for this link; the last release tears it down then.
+      tearDownLinkIfUnused(routesHeldByCaller = 1)
       return null
     }
 
     return input.id
   }
+
+  /**
+   * Tears the link down when no route besides the caller's own is held. Checked and torn down
+   * under [inputSelectionLock]: every acquire counts itself there before bringing the link up,
+   * so the teardown cannot cancel a link another route is waiting for.
+   */
+  private fun tearDownLinkIfUnused(routesHeldByCaller: Int): Boolean =
+    synchronized(inputSelectionLock) {
+      val unused = acquiredInputRouteCount == routesHeldByCaller
+      if (unused) {
+        bluetoothScoLink.tearDown()
+      }
+      unused
+    }
 
   @RequiresApi(Build.VERSION_CODES.M)
   private fun prepareCaptureRouting(input: AudioDeviceInfo): Boolean {
@@ -318,5 +351,9 @@ class AudioInputRouter(
     }
 
     return bluetoothScoLink.bringUp(input)
+  }
+
+  private companion object {
+    const val REROUTE_THREAD_KEEP_ALIVE_S = 15L
   }
 }

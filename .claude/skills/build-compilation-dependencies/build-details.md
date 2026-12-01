@@ -170,12 +170,12 @@ ReactAndroid/src/main/jni/...     — TurboModule JNI headers
 
 ### Subspecs split compilation
 
-| Subspec | Sources | Special |
-|---|---|---|
-| `audioapi` | `common/cpp/audioapi/**/*.{cpp,h,hpp}` | Excludes FFmpeg sources if disabled |
-| `audioapi/ios` | `ios/audioapi/**/*.{mm,h}` | ObjC++ platform layer |
-| `audioapi/audioapi_dsp` | `common/cpp/audioapi/dsp/**/*.cpp` | Compiled with `-O3` |
-| `audioapi/miniaudio_impl` | `utils/MiniaudioImplementation.cpp` | Compiled as `-x objective-c++` (required by miniaudio) |
+| Subspec                   | Sources                                | Special                                                |
+| ------------------------- | -------------------------------------- | ------------------------------------------------------ |
+| `audioapi`                | `common/cpp/audioapi/**/*.{cpp,h,hpp}` | Excludes FFmpeg sources if disabled                    |
+| `audioapi/ios`            | `ios/audioapi/**/*.{mm,h}`             | ObjC++ platform layer                                  |
+| `audioapi/audioapi_dsp`   | `common/cpp/audioapi/dsp/**/*.cpp`     | Compiled with `-O3`                                    |
+| `audioapi/miniaudio_impl` | `utils/MiniaudioImplementation.cpp`    | Compiled as `-x objective-c++` (required by miniaudio) |
 
 ### `miniaudio_impl` workaround
 
@@ -276,9 +276,10 @@ Tests compile the package's own `common/cpp` sources. react-native's headers com
 list(FILTER RNAUDIOAPI_SRC EXCLUDE REGEX ".*/audioapi/HostObjects/.*\\.cpp$")  # no JSI in tests
 list(APPEND RNAUDIOAPI_SRC ".../HostObjects/utils/JsEnumParser.cpp")           # the one exception
 list(FILTER RNAUDIOAPI_SRC EXCLUDE REGEX ".*/AudioThreadGuard\\.cpp$")         # compiled into each test executable
-list(REMOVE_ITEM RNAUDIOAPI_SRC ... "AudioContext.cpp")                        # needs real audio I/O
 list(REMOVE_ITEM RNAUDIOAPI_SRC ... "FfmpegDecoder.cpp")                       # FFmpeg disabled in tests
 ```
+
+`AudioContext.cpp` is compiled, but no platform player is: `test/src/core/AudioContextTest.cpp` defines a `createPlatformAudioPlayer()` that returns `nullptr`, so a test `AudioContext` can be built and destroyed but never started.
 
 `tests_tsan` / `tests_asan` do not reuse those objects. `add_sanitized_tests` compiles a separate `rnaudioapi_<sanitizer>` and `rnaudioapi_libs_<sanitizer>` with the same `-fsanitize=` flags as the executable. Sanitizer instrumentation is per translation unit.
 
@@ -324,7 +325,6 @@ class MyNodeTest : public ::testing::Test {
     eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
     context = std::make_shared<OfflineAudioContext>(
         2, 5 * sampleRate, sampleRate, eventRegistry, RuntimeRegistry{});
-    context->initialize();
   }
 };
 ```
@@ -350,5 +350,4 @@ class TestableGainNode : public GainNode {
 
 1. Create `test/src/core/<category>/MyNodeTest.cpp`
 2. `GLOB_RECURSE test_src "src/*.cpp"` picks it up automatically — no CMakeLists edit needed.
-3. Verify `context->initialize()` is called in `SetUp()` if your node needs the context to be running.
-
+3. To render through `processGraph`, add an `AudioDestinationNode` to the context's graph; it is the context output (`isContextOutput()`), no registration call needed. `AudioContext.cpp` is compiled, but no platform player is: `src/core/AudioContextTest.cpp` defines `createPlatformAudioPlayer()` with a fake player.

@@ -3,6 +3,7 @@
 #include <audioapi/HostObjects/utils/AudioDecoderHostObject.h>
 #include <audioapi/decoding/AudioDecodeStream.h>
 #include <audioapi/decoding/AudioDecoding.h>
+#include <audioapi/decoding/DecoderSource.h>
 #include <audioapi/jsi/JsiPromise.h>
 
 #include <jsi/jsi.h>
@@ -66,7 +67,7 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, decodeWithMemoryBlock) {
   auto sampleRate = static_cast<float>(args[1].getNumber());
 
   auto promise = promiseVendor_->createAsyncPromise(
-      [bytes = std::vector<uint8_t>(data, data + size), sampleRate]() -> PromiseResolver {
+      [bytes = decoding::EncodedBytes(data, data + size), sampleRate]() -> PromiseResolver {
         auto result = audiodecoding::decodeWithMemoryBlock(bytes.data(), bytes.size(), sampleRate);
 
         if (result.is_err()) {
@@ -105,7 +106,7 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, openStreamWithMemoryBlock) {
   // Copied here, on the JS thread: the caller may reuse its buffer as soon as this returns.
   // The copy is then handed over to the stream rather than copied again.
   return promiseVendor_->createAsyncPromise(
-      [bytes = std::vector<uint8_t>(data, data + size),
+      [bytes = decoding::EncodedBytes(data, data + size),
        sampleRate,
        callInvoker = callInvoker_]() mutable -> PromiseResolver {
         return resolveWithDecodeStream(

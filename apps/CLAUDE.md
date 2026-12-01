@@ -26,6 +26,8 @@ apps/
     │   ├── utils/
     │   │   ├── audio.ts      # useAudioContext, useDecodedAudio, activatePlaybackSession
     │   │   ├── formatClock.ts # m:ss / mm:ss, worklet-safe
+    │   │   ├── midi.ts       # noteName, noteFrequency, 88-key piano range (Piano, Orchestra)
+    │   │   ├── metroHost.ts  # host that served the bundle, for companion servers (Voice Chat, Orchestra)
     │   │   ├── soundEngines/ # Reusable synth classes (Kick, HiHat, Clap); each voice disconnects itself on `onended`
     │   │   ├── systemOptions.ts # Runtime lists of every IOSCategory/IOSMode/IOSOption/AndroidAudioMode/CommunicationDevice/AndroidInputPreset/AndroidOutputProfile/AudioFocusType (the library exports only the types)
     │   │   └── usePlayer.tsx # Hook for pattern-based scheduled playback
@@ -45,7 +47,7 @@ Bottom Tabs (native)
 └── Other       → One grouped section of internal tooling / repro screens, registered in `other/index.ts` (`otherScreens`); add the key to `ExampleRoutes` in `examples/index.ts`
 ```
 
-Each item navigates into a Stack screen. No manual stack registration needed — `examples/index.ts`, `other/index.ts` and `demos/index.ts` drive it automatically. The root param list is declared once in `RootStack.tsx` (`RootNavigator` module augmentation), so `useNavigation()` needs no generic or cast: `navigation.navigate(item.key)` is typed against the route keys (`ExampleKey`, `DemoKey`).
+Each item navigates into a Stack screen. No manual stack registration needed — `examples/index.ts`, `other/index.ts` and `demos/index.ts` drive it automatically. The root param list is declared once in `RootStack.tsx` (`RootNavigator` module augmentation), so `useNavigation()` needs no generic or cast: `navigation.navigate(item.key)` is typed against the route keys (`ExampleKey`, `DemoKey`). A screen that takes params gets its own entry in `RootStackParamList` and reads them with the name form, `useRoute('Orchestra')`; `useRoute<…>()` with a type argument resolves `params` to `object` here. Reference: the Orchestra demo's `?url=` deep link.
 
 Screens with an always-visible control panel render `ControlsSheet` (`components/ControlsSheet.tsx`, built on `@swmansion/react-native-bottom-sheet`) as the last child of their `Container`. It is part of the screen, so it shares the screen's state directly; pad content with the height its `onCoveredHeightChange` reports. References: Drum Machine (`useDrumMachine` holds pattern, tempo and transport), Recorder, Audio Visualizer. These were once separate react-native-screens `formSheet` routes, which needed module stores to share state and a layout that popped the sheet when its owner screen left the stack.
 
@@ -61,10 +63,10 @@ Native tabs cannot render React elements as icons: `tabBarIcon` returns `nativeN
 
 Icons are [react-native-nano-icons](https://nano-icons.swmansion.com/): SVGs compiled into a font at build time. Sources are vendored Lucide SVGs (`assets/icons/LICENSE-lucide`). `LICENSE-lucide` names no version; `mic-off` and `x` came from `lucide-static` 1.68.0 (`https://unpkg.com/lucide-static@<version>/icons/<name>.svg`), so take new ones from that release or later.
 
-| Folder | Set | Rendered with |
-|---|---|---|
-| `common-app/assets/icons/app/` | `iconSets` → `app.ttf` | `<AppIcon name="mic" size={24} color={...} />` (name typed from the glyphmap) |
-| `common-app/assets/icons/tabs/` | `symbolSets` → SF Symbol `.symbolset` / Android VectorDrawable | `nativeNanoSymbol('gauge')` in `tabBarIcon` |
+| Folder                          | Set                                                            | Rendered with                                                                 |
+| ------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `common-app/assets/icons/app/`  | `iconSets` → `app.ttf`                                         | `<AppIcon name="mic" size={24} color={...} />` (name typed from the glyphmap) |
+| `common-app/assets/icons/tabs/` | `symbolSets` → SF Symbol `.symbolset` / Android VectorDrawable | `nativeNanoSymbol('gauge')` in `tabBarIcon`                                   |
 
 The config lives in `fabric-example/.nanoicons.json` because the CLI links fonts and symbols into the native project next to that file. After adding or editing an SVG, regenerate and relink, then rebuild native once:
 
@@ -101,11 +103,7 @@ import { useAudioContext } from '../../utils/audio';
 const MyExample: FC = () => {
   const audioContext = useAudioContext(); // closed on unmount
 
-  return (
-    <Container centered>
-      {/* UI here */}
-    </Container>
-  );
+  return <Container centered>{/* UI here */}</Container>;
 };
 
 export default MyExample;
@@ -206,7 +204,9 @@ const MyExample: FC = () => {
       />
       <Slider
         label="Volume"
-        min={0} max={1} step={0.01}
+        min={0}
+        max={1}
+        step={0.01}
         value={volume}
         onValueChange={handleVolumeChange}
       />
@@ -252,7 +252,7 @@ const player = usePlayer({ bpm, patterns, numBeats, setup: setupPlayer });
 // player.play() / player.stop() / player.isPlaying
 ```
 
-`usePlayer` resumes its context before the loop starts: a new `AudioContext` stays suspended (clock frozen at 0) until a source starts, and a scheduler that waits for the clock to approach the first note then never schedules it (the Drum Machine stopped starting on Android). `usePlayer` keeps two clocks. Notes are handed to the audio thread 100 ms ahead of `audioContext.currentTime` (a queue of scheduled steps, not one), because `currentTime` only moves once per output buffer (10–21 ms steps on the iOS simulator, up to ~50 ms on the Android emulator) and a one-frame lookahead misses notes, which then start late. The playhead and hit highlights run on an *audible* clock: `currentTime` carried forward with wall time between buffer jumps, minus `audioContext.outputLatency` (≈3 ms on the simulator, ~170 ms on the Android emulator), so the spoke touches a dot exactly when its hit is heard.
+`usePlayer` resumes its context before the loop starts: a new `AudioContext` stays suspended (clock frozen at 0) until a source starts, and a scheduler that waits for the clock to approach the first note then never schedules it (the Drum Machine stopped starting on Android). `usePlayer` keeps two clocks. Notes are handed to the audio thread 100 ms ahead of `audioContext.currentTime` (a queue of scheduled steps, not one), because `currentTime` only moves once per output buffer (10–21 ms steps on the iOS simulator, up to ~50 ms on the Android emulator) and a one-frame lookahead misses notes, which then start late. The playhead and hit highlights run on an _audible_ clock: `currentTime` carried forward with wall time between buffer jumps, minus `audioContext.outputLatency` (≈3 ms on the simulator, ~170 ms on the Android emulator), so the spoke touches a dot exactly when its hit is heard.
 
 Use `react-native-background-timer` (not `setTimeout`) for scheduling — it continues running when the screen is locked.
 
@@ -268,6 +268,10 @@ Use `react-native-background-timer` (not `setTimeout`) for scheduling — it con
 
 Never assign `param.value` once per frame for continuous motion: each assignment is a step, and 60 steps a second are heard as a buzz at the frame rate. Glide with `param.setTargetAtTime(value, ctx.currentTime, ~0.03)` instead. Reference: `examples/PannerNode/PannerNode.tsx` (`applyPose`). Screens that never react to a tap can open their context with `latencyHint: 'playback'` (Oboe power-saving mode, a 20 ms mixer period instead of a 2 ms exclusive stream) for more render headroom. With that hint `currentTime` freezes for whole 20–40 ms buffers, so drive animation from `currentTime` carried forward with wall time between jumps (as `usePlayer` does), not from raw `currentTime` deltas. When the animation also drives the audio (it computes a pose and schedules it at that clock time), schedule at the clock but show what is heard: keep the recent frames and display the newest one at least `outputLatency` plus the glide time constant old (~200 ms with the playback hint on Android); otherwise the picture runs ahead of the sound. Keep per-frame `useState` in a small child component: re-rendering the whole PannerNode screen every frame held the JS thread at ~20 fps on a Samsung A26, against ~50 fps with only the live readouts re-rendering.
 
+### Timing a frame against a JS timestamp
+
+To act in the first UI frame at or past a time computed on the JS thread (`performance.now()`, or `getOutputTimestamp().performanceTime`), compare it with `FrameInfo.timestamp` in a `useFrameCallback`: both read the same monotonic clock with no offset (iOS `mach_absolute_time`, Android `CLOCK_MONOTONIC`). Never compare it with `performance.now()` called inside a worklet: on iOS the UI runtime's `performance.now()` is libc++ `steady_clock`, which counts device sleep and drifts ahead. On iOS `FrameInfo.timestamp` is the upcoming frame's display time, on Android the vsync time. Slow animations in the simulator rescale both.
+
 ### Effects chain (PedalBoard pattern)
 
 Each pedal gets a board slot (`PedalProps` from `demos/PedalBoard/PedalShell.tsx`: `context`, `inputNode`, `outputNode`) and hands its nodes to `usePedalRouting`, which bypasses `input → output` while off, routes through the chain while on, applies makeup gain, and disconnects everything on unmount:
@@ -277,7 +281,11 @@ export default function MyPedal(props: PedalProps) {
   // useState initializer: the chain must keep its identity across renders.
   const [chain] = useState(() => [props.context.createWaveShaper()] as const);
   const power = usePedalRouting(props, chain, /* makeupGain */ 1.5);
-  return <PedalShell name="MY PEDAL" color={colors.green} {...power}>…</PedalShell>;
+  return (
+    <PedalShell name="MY PEDAL" color={colors.green} {...power}>
+      …
+    </PedalShell>
+  );
 }
 ```
 
@@ -330,23 +338,23 @@ useEffect(() => {
 
 All in `apps/common-app/src/components/`:
 
-| Component | Props |
-|---|---|
-| `AppIcon` | `name` (typed SVG name), `size`, `color` |
-| `Container` | `centered?`, `disablePadding?` — stack-screen root; content starts below the measured (transparent) header via `useHeaderHeight` |
-| `Button` | `title`, `onPress`, `disabled?`, `minWidth?` (default 100), `testID?` — liquid glass capsule sized to its title; plain `surface` capsule before iOS 26 |
-| `Slider` | `label?`, `min`, `max`, `step`, `value`, `scale?` (`'linear'` \| `'logarithmic'`, needs `min > 0`), `onValueChange` (called on release, rounded to `step`) — system slider (`@react-native-community/slider`, UISlider with the glass thumb on iOS 26) under a label / live value row; stretches to the parent width, so place it in a column |
-| `Knob` | `label`, `value` (0–1), `onValueChange`, `color?`, `size?` (default 64), `formatValue?` (worklet) — Skia rotary control turned by a vertical pan (160 px = full range); the readout is an animated `TextInput` so dragging does not re-render. It ignores `value` changes while dragging (they echo the gesture a few frames late and springing to them pulled the pointer back). Reference: Pedal Board pedals |
-| `RoundButton` | `icon` (`AppIconName` or `'stop'`, a filled square the font lacks), `onPress`, `label?` (caption under the circle), `accessibilityLabel?`, `size?` (default 64), `iconSize?`, `color?`, `iconColor?`, `variant?` (`'solid'` glowing fill \| `'outline'` surface circle with tinted glyph \| `'glass'` liquid glass circle, tinted with `color` while `selected`), `selected?`, `loading?`, `disabled?` — every circular icon button. References: Pedal Board transport, Recorder, Voice Chat call controls |
-| `GlassSurface` | `LiquidGlassView` props + `pressed?`, `fallbackColor?` — dark liquid glass with the `surface` fallback before iOS 26 / on Android. Use it instead of `LiquidGlassView` directly |
-| `Card` | `View` props — `surface` panel with `layout.cardRadius`, 16 padding, 8 gap |
-| `ProgressBar` | `progress` (0–1), `color?`, `height?`, `style?`, `onSeek?`, `onScrub?` — playback position and level meters. With `onSeek` it gains a thumb and follows a drag or tap (one `minDistance: 0` pan), calling `onScrub` with the progress under the finger and `onSeek` on release; VoiceOver adjusts it in 5% steps. Reference: Player |
-| `Spacer.Vertical` | `size` |
-| `Switch` | `value`, `onValueChange`, `testID?` (no label; render one beside it) — native switch tinted with the accent |
-| `Select` | `options`, `value`, `onChange`, `testID?` (single choice, no label; the id goes on the trigger, menu items are found by their title) — native pull-down menu (`@react-native-menu/menu`; glass UIMenu on iOS 26) |
-| `SegmentedControl` | `options` (`{ value, label }[]`), `value`, `onChange`, `color?` (fills the selected segment) — `UISegmentedControl` on iOS via `@react-native-segmented-control/segmented-control` (its pre-Fabric view runs through React Native's interop layer; the package's class typing is cast once in the wrapper), the package's JS rendering on Android |
-| `ControlsSheet` | children, `onCoveredHeightChange?` — always-visible liquid glass card floating above the home indicator, sized to its content (`@swmansion/react-native-bottom-sheet` with the single detent `'content'`: no closed position, nothing to drag, no handle). It overlays its parent and passes touches outside the card through. The reported height excludes the bottom safe area, which `Container` already keeps clear |
-| `ListSection` / `ListRow` / `IconBadge` | inset grouped list primitives used by the tabs; section header is inset by `layout.cardRadius` |
+| Component                               | Props                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AppIcon`                               | `name` (typed SVG name), `size`, `color`                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `Container`                             | `centered?`, `disablePadding?` — stack-screen root; content starts below the measured (transparent) header via `useHeaderHeight`                                                                                                                                                                                                                                                                                                                                                                           |
+| `Button`                                | `title`, `onPress`, `disabled?`, `minWidth?` (default 100), `testID?` — liquid glass capsule sized to its title; plain `surface` capsule before iOS 26                                                                                                                                                                                                                                                                                                                                                     |
+| `Slider`                                | `label?`, `min`, `max`, `step`, `value`, `scale?` (`'linear'` \| `'logarithmic'`, needs `min > 0`), `onValueChange` (called on release, rounded to `step`) — system slider (`@react-native-community/slider`, UISlider with the glass thumb on iOS 26) under a label / live value row; stretches to the parent width, so place it in a column                                                                                                                                                              |
+| `Knob`                                  | `label`, `value` (0–1), `onValueChange`, `color?`, `size?` (default 64), `formatValue?` (worklet) — Skia rotary control turned by a vertical pan (160 px = full range); the readout is an animated `TextInput` so dragging does not re-render. It ignores `value` changes while dragging (they echo the gesture a few frames late and springing to them pulled the pointer back). Reference: Pedal Board pedals                                                                                            |
+| `RoundButton`                           | `icon` (`AppIconName` or `'stop'`, a filled square the font lacks), `onPress`, `label?` (caption under the circle), `accessibilityLabel?`, `size?` (default 64), `iconSize?`, `color?`, `iconColor?`, `variant?` (`'solid'` glowing fill \| `'outline'` surface circle with tinted glyph \| `'glass'` liquid glass circle, tinted with `color` while `selected`), `selected?`, `loading?`, `disabled?` — every circular icon button. References: Pedal Board transport, Recorder, Voice Chat call controls |
+| `GlassSurface`                          | `LiquidGlassView` props + `pressed?`, `fallbackColor?` — dark liquid glass with the `surface` fallback before iOS 26 / on Android. Use it instead of `LiquidGlassView` directly                                                                                                                                                                                                                                                                                                                            |
+| `Card`                                  | `View` props — `surface` panel with `layout.cardRadius`, 16 padding, 8 gap                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `ProgressBar`                           | `progress` (0–1), `color?`, `height?`, `style?`, `onSeek?`, `onScrub?` — playback position and level meters. With `onSeek` it gains a thumb and follows a drag or tap (one `minDistance: 0` pan), calling `onScrub` with the progress under the finger and `onSeek` on release; VoiceOver adjusts it in 5% steps. Reference: Player                                                                                                                                                                        |
+| `Spacer.Vertical`                       | `size`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `Switch`                                | `value`, `onValueChange`, `testID?` (no label; render one beside it) — native switch tinted with the accent                                                                                                                                                                                                                                                                                                                                                                                                |
+| `Select`                                | `options`, `value`, `onChange`, `testID?` (single choice, no label; the id goes on the trigger, menu items are found by their title) — native pull-down menu (`@react-native-menu/menu`; glass UIMenu on iOS 26)                                                                                                                                                                                                                                                                                           |
+| `SegmentedControl`                      | `options` (`{ value, label }[]`), `value`, `onChange`, `color?` (fills the selected segment) — `UISegmentedControl` on iOS via `@react-native-segmented-control/segmented-control` (its pre-Fabric view runs through React Native's interop layer; the package's class typing is cast once in the wrapper), the package's JS rendering on Android                                                                                                                                                          |
+| `ControlsSheet`                         | children, `onCoveredHeightChange?` — always-visible liquid glass card floating above the home indicator, sized to its content (`@swmansion/react-native-bottom-sheet` with the single detent `'content'`: no closed position, nothing to drag, no handle). It overlays its parent and passes touches outside the card through. The reported height excludes the bottom safe area, which `Container` already keeps clear                                                                                    |
+| `ListSection` / `ListRow` / `IconBadge` | inset grouped list primitives used by the tabs; section header is inset by `layout.cardRadius`                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 `testID` is what E2E tools query: the accessibility identifier on iOS, the view tag on Android. The Audio I/O Playground (`other/AudioIOPlayground/`) sets one on every control.
 
@@ -362,12 +370,14 @@ Liquid glass (`LiquidGlassView` from `@callstack/liquid-glass`) stops rendering 
 
 ## Type Checking
 
-`common-app` resolves `react-native-audio-api` types from the library's built `lib/typescript`, not from `src`. After switching branches, rebuild before checking the app, or `tsc` checks against another branch's API:
+`common-app` resolves `react-native-audio-api` and `react-native-audio-worklets` types from their built `lib/typescript`, not from `src`. After switching branches, rebuild both before checking the app, or `tsc` (and the editor, and type-aware oxlint) checks against another branch's API: a stale build shows up as missing exports such as `RecorderWorklet` or `AudioRecorder.addConsumer`, plus implicit-`any` errors in the callbacks that use them:
 
 ```bash
-pnpm --filter react-native-audio-api build
+pnpm --filter react-native-audio-api --filter react-native-audio-worklets build
 pnpm exec tsc --noEmit -p apps/common-app
 ```
+
+`common-app/tsconfig.json` overrides the root `NodeNext` resolution with `Bundler`, which is how Metro resolves imports. Under `NodeNext`, packages that ship extensionless ESM `.d.ts` re-exports, such as Reanimated, resolve every export to `any`. The root `skipLibCheck` hides those errors, so the only symptom is missing types.
 
 ## Metro Config Notes
 

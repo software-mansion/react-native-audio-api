@@ -73,13 +73,10 @@ void OscillatorNode::processNode(int framesToProcess) {
     return;
   }
 
-  // Align a-rate automation with the first audible sample. updatePlaybackInfo may
-  // leave a silent prefix when start/stop truncates the quantum; advancing time by
-  // that prefix keeps frequency automation from running early on those silent frames.
-  auto time =
-      context->getCurrentTime() + static_cast<double>(startOffset) / context->getSampleRate();
   auto computedFreqSpan =
-      computedFrequencyParam_->processARateParam(framesToProcess, time)->getChannel(0)->span();
+      computedFrequencyParam_->processARateParam(framesToProcess, context->getCurrentTime())
+          ->getChannel(0)
+          ->span();
 
   const auto tableSize = static_cast<double>(periodicWave_->getPeriodicWaveSize());
   const auto invTableSize = 1.0 / tableSize;
@@ -89,7 +86,7 @@ void OscillatorNode::processNode(int framesToProcess) {
   auto channelSpan = audioBuffer_->getChannel(0)->span();
   double currentPhase = phase_;
 
-  for (size_t i = startOffset; i < offsetLength; i += 1) {
+  for (size_t i = startOffset; i < startOffset + offsetLength; ++i) {
     auto detunedFrequency = computedFreqSpan[i];
     auto phaseIncrement = detunedFrequency * tableScale;
 
@@ -102,7 +99,7 @@ void OscillatorNode::processNode(int framesToProcess) {
 
   phase_ = currentPhase;
 
-  for (size_t ch = 1; ch < numChannels; ch += 1) {
+  for (size_t ch = 1; ch < numChannels; ++ch) {
     audioBuffer_->getChannel(ch)->copy(*audioBuffer_->getChannel(0));
   }
   handleStopScheduled();

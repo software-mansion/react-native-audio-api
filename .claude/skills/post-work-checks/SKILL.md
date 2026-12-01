@@ -34,14 +34,14 @@ Equivalent: `./scripts/validate.sh --fast` (etc.)
 
 ### Which tier to run
 
-| Changed paths | Minimum validation |
-|---|---|
-| `src/`, types only | `--fast` |
-| `common/cpp/core/`, `dsp/`, `utils/` | `--fast` |
-| `common/cpp/HostObjects/` | `--fast` + `--android` + `--ios` |
-| `android/src/main/cpp/` or `java/` | `--fast` + `--android` |
-| `ios/audioapi/` | `--fast` + `--ios` |
-| `CMakeLists.txt`, `build.gradle`, `podspec` | `--full` |
+| Changed paths                               | Minimum validation               |
+| ------------------------------------------- | -------------------------------- |
+| `src/`, types only                          | `--fast`                         |
+| `common/cpp/core/`, `dsp/`, `utils/`        | `--fast`                         |
+| `common/cpp/HostObjects/`                   | `--fast` + `--android` + `--ios` |
+| `android/src/main/cpp/` or `java/`          | `--fast` + `--android`           |
+| `ios/audioapi/`                             | `--fast` + `--ios`               |
+| `CMakeLists.txt`, `build.gradle`, `podspec` | `--full`                         |
 
 Graph changes under `common/cpp/audioapi/core/utils/graph/` → also run `pnpm validate:cpp-extended` or `pnpm --filter react-native-audio-api test:cpp:extended -- graph`.
 
@@ -66,14 +66,16 @@ Hooks run when lefthook is installed (`lefthook install`).
 
 ### Pre-commit (every `git commit`)
 
-| Hook | Command |
-|---|---|
-| Format check | `pnpm format:check` (JS via Prettier, C++ via clang-format, Kotlin via ktlint) |
-| Lint | `pnpm lint` (JS/TS + C++ + Kotlin) |
-| Type check | `pnpm typecheck` (only when staged files match `*.{js,ts,jsx,tsx}`) |
-| Commit message | `commitlint` |
+| Hook           | Command                                                                        |
+| -------------- | ------------------------------------------------------------------------------ |
+| Format check   | `pnpm format:check` (JS/TS via oxfmt, C++ via clang-format, Kotlin via ktlint) |
+| Lint           | `pnpm lint` (JS/TS via oxlint with type-aware rules, C++, Kotlin)              |
+| Type check     | `pnpm typecheck` (only when staged files match `*.{js,ts,jsx,tsx}`)            |
+| Commit message | `commitlint`                                                                   |
 
 **If a hook fails, the commit is aborted.** Fix the issue and re-commit — do NOT use `--no-verify`.
+
+`pnpm lint` runs oxlint from each package directory with that package's own `.oxlintrc.json` (`apps/common-app` has one), while editors apply the stricter root `.oxlintrc.json` (`tsdoc/syntax`, `import/consistent-type-specifier-style` as errors). To see what the editor reports, run `pnpm exec oxlint -c .oxlintrc.json <path>` from the root. oxfmt's `jsdoc: true` rewraps comments to 80 columns and can split a code span across lines (`tsdoc-code-span-missing-delimiter`); reword so the span doesn't land on a line break, then re-run oxfmt and check. Vendored files need an ignore in both the root and the package config.
 
 There is no pre-push hook — `pnpm validate:fast` (and native/C++ extended tiers) are run manually before opening a PR. Native builds (`validate:android`, `validate:ios`, `validate:full`) and extended C++ (`validate:cpp-extended`) are never run by lefthook.
 
@@ -133,7 +135,7 @@ pnpm --filter react-native-audio-api check:enums
 Runs `packages/react-native-audio-api/scripts/check-enum-sync.sh`, which compares every
 enum mirrored from C++: into Kotlin (`AudioEvent`, `RecorderState`, crossing JNI) and into
 TypeScript (`FileFormat`, `FileDirectory`, `BitDepth`, `IOSAudioQuality` from
-`AudioFileProperties.h`, crossing JSI). Both cross as plain ints, so entry *order* and
+`AudioFileProperties.h`, crossing JSI). Both cross as plain ints, so entry _order_ and
 values are the contract: an entry without an initializer counts as previous + 1, which is
 also how a Kotlin ordinal counts. Names are compared ignoring case and underscores, since
 the languages name entries differently by convention. An enum the script finds no entries
@@ -182,4 +184,4 @@ Later steps may surface issues caused by earlier ones — run in this order:
 
 ---
 
-*Maintenance: see [maintenance.md](maintenance.md).*
+_Maintenance: see [maintenance.md](maintenance.md)._

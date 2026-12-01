@@ -9,8 +9,10 @@
 
 #include <audioapi/utils/CrossThreadEventScheduler.hpp>
 #include <atomic>
+#include <cmath>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <utility>
 
 namespace audioapi {
@@ -86,6 +88,16 @@ class AudioParam : public GeneralizedAudioParam {
     return inputBuffer_;
   }
 
+  /// @brief Called by BridgeNode when it mixes at least one input into @c inputBuffer_.
+  /// @note Audio Thread only
+  void markModulated() noexcept {
+    modulated_ = true;
+  }
+
+  /// @brief This quantum's clamped value, or nullopt unless it is constant across the quantum.
+  /// @note Audio Thread only
+  [[nodiscard]] std::optional<float> settledValueAt(int framesToProcess, double time);
+
   /// @note Audio Thread only
   /// @note Add BridgeNode modulation from @c inputBuffer_ on top of the automated value,
   /// clamp, cache, then zero @c inputBuffer_. Idempotent for the same args.
@@ -104,6 +116,8 @@ class AudioParam : public GeneralizedAudioParam {
 
   // Input modulation buffer - filled by BridgeNode during graph processing.
   std::shared_ptr<DSPAudioBuffer> inputBuffer_;
+  // Set by BridgeNode this quantum; cleared with inputBuffer_. While false, inputBuffer_ is all zeros.
+  bool modulated_ = false;
 
   /// @brief Update the parameter queue with a new event.
   /// @param event The new event to add to the queue.
@@ -119,6 +133,11 @@ class AudioParam : public GeneralizedAudioParam {
   /// sample; BridgeNode modulation is applied only by @c processKRateParam /
   /// @c processARateParam.
   float getValueAtTimeUnmodulated(double time);
+
+  /// @brief The spec replaces a NaN computed value with @c defaultValue_ before clamping.
+  [[nodiscard]] float replaceNaNWithDefault(float computedValue) const noexcept {
+    return std::isnan(computedValue) ? defaultValue_ : computedValue;
+  }
 };
 
 } // namespace audioapi

@@ -150,21 +150,21 @@ const Record: FC = () => {
 
     setCapturedBuffers([]);
 
-    const callbackResult = audioRecorder.onAudioReady(
-      {
-        sampleRate: audioContext.sampleRate,
-        channelCount: 1,
-        bufferLength: 4096,
-      },
-      ({ buffer }) => {
-        setCapturedBuffers((prevBuffers) => [...prevBuffers, buffer]);
-      }
-    );
-
-    if (callbackResult.status === 'error') {
+    try {
+      audioRecorder.onAudioReady(
+        {
+          sampleRate: audioContext.sampleRate,
+          channelCount: 1,
+          bufferLength: 4096,
+        },
+        ({ buffer }) => {
+          setCapturedBuffers((prevBuffers) => [...prevBuffers, buffer]);
+        }
+      );
+    } catch (error) {
       Alert.alert(
         'Recorder Error',
-        `Failed to set audio ready callback: ${callbackResult.message}`
+        `Failed to set audio ready callback: ${(error as Error).message}`
       );
       return;
     }
@@ -239,7 +239,7 @@ const Record: FC = () => {
     } catch (error) {
       // Android refuses a switch while a recorder is running, and either
       // platform refuses a device that went away between listing and picking.
-      Alert.alert('Input Device Error', `${error}`);
+      Alert.alert('Input Device Error', String(error));
     }
   };
 

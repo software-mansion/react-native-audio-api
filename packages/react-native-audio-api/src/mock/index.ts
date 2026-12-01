@@ -33,7 +33,7 @@ import type {
   DistanceModelType,
   WaveShaperOptions,
 } from '../types';
-import { FileDirectory, FileFormat } from '../types';
+import { AudioTimestamp, FileDirectory, FileFormat } from '../types';
 import { toFloat32Array } from '../utils';
 
 /* eslint-disable no-useless-constructor */
@@ -935,6 +935,10 @@ class AudioContextMock extends BaseAudioContextMock {
     return 0.01;
   }
 
+  getOutputTimestamp(): AudioTimestamp {
+    return { contextTime: 0, performanceTime: 0 };
+  }
+
   close(): Promise<void> {
     this._state = 'closed';
     return Promise.resolve();
@@ -978,6 +982,10 @@ class OfflineAudioContextMock extends BaseAudioContextMock {
   }
 }
 
+class AudioConsumerMock {
+  constructor(_consumer?: unknown) {}
+}
+
 class AudioRecorderMock {
   private static lastCreated: AudioRecorderMock | null = null;
 
@@ -988,6 +996,7 @@ class AudioRecorderMock {
   private eventEmitter = new MockAudioEventEmitter();
   private onAudioReadySubscription: MockEventSubscription | null = null;
   private onErrorSubscription: MockEventSubscription | null = null;
+  private consumers = new Set<AudioConsumerMock>();
 
   // Options only configure the native capture chain, so the mock ignores them.
   constructor(_options?: AudioRecorderOptions) {
@@ -1055,7 +1064,7 @@ class AudioRecorderMock {
   onAudioReady(
     _options: AudioRecorderCallbackOptions,
     callback: (event: Partial<Record<string, unknown>> | undefined) => void
-  ): Result<{}> {
+  ): void {
     if (this.onAudioReadySubscription) {
       this.onAudioReadySubscription.remove();
     }
@@ -1064,8 +1073,6 @@ class AudioRecorderMock {
       'audioReady',
       callback
     );
-
-    return { status: 'success' };
   }
 
   clearOnAudioReady(): void {
@@ -1073,6 +1080,19 @@ class AudioRecorderMock {
       this.onAudioReadySubscription.remove();
       this.onAudioReadySubscription = null;
     }
+  }
+
+  addConsumer(consumer: AudioConsumerMock): void {
+    if (this.consumers.has(consumer)) {
+      throw new InvalidStateErrorMock(
+        'AudioRecorder.addConsumer failed: Recorder consumer is already added.'
+      );
+    }
+    this.consumers.add(consumer);
+  }
+
+  removeConsumer(consumer: AudioConsumerMock): void {
+    this.consumers.delete(consumer);
   }
 
   isRecording(): boolean {
@@ -1085,6 +1105,10 @@ class AudioRecorderMock {
 
   getCurrentDuration(): number {
     return this._currentDuration;
+  }
+
+  get clock(): { readonly currentDuration: number } {
+    return { currentDuration: this._currentDuration };
   }
 
   getInputLatency(): number {
@@ -1414,6 +1438,7 @@ class AudioApiErrorMock extends Error {
 // Export classes with original API names (for compatibility)
 export const AnalyserNode = AnalyserNodeMock;
 export const AudioBuffer = AudioBufferMock;
+export const AudioConsumer = AudioConsumerMock;
 export const AudioDecodeStream = AudioDecodeStreamMock;
 export const AudioBufferQueueSourceNode = AudioBufferQueueSourceNodeMock;
 export const AudioBufferSourceNode = AudioBufferSourceNodeMock;
@@ -1468,6 +1493,7 @@ export {
 // Type exports to allow using classes as types
 export type AnalyserNode = AnalyserNodeMock;
 export type AudioBuffer = AudioBufferMock;
+export type AudioConsumer = AudioConsumerMock;
 export type AudioDecodeStream = AudioDecodeStreamMock;
 export type AudioBufferQueueSourceNode = AudioBufferQueueSourceNodeMock;
 export type AudioBufferSourceNode = AudioBufferSourceNodeMock;
@@ -1540,6 +1566,7 @@ export default {
   AudioNode: AudioNodeMock,
   AudioParam: AudioParamMock,
   AudioRecorder: AudioRecorderMock,
+  AudioConsumer: AudioConsumerMock,
   AudioScheduledSourceNode: AudioScheduledSourceNodeMock,
   BaseAudioContext: BaseAudioContextMock,
   BiquadFilterNode: BiquadFilterNodeMock,

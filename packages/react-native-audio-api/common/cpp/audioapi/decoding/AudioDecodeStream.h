@@ -2,6 +2,7 @@
 
 #include <audioapi/decoding/AudioDecoding.h>
 #include <audioapi/decoding/DecoderFactory.h>
+#include <audioapi/decoding/DecoderSource.h>
 #include <audioapi/utils/Macros.h>
 #include <audioapi/utils/Result.hpp>
 
@@ -27,7 +28,7 @@ class AudioDecodeStream {
   [[nodiscard]] static OpenResult openWithFilePath(const std::string &path, float sampleRate);
   /// @note Takes ownership of @p encodedBytes and keeps them for as long as the stream is open.
   [[nodiscard]] static OpenResult openWithMemoryBlock(
-      std::vector<uint8_t> encodedBytes,
+      decoding::EncodedBytes encodedBytes,
       float sampleRate);
 
   ~AudioDecodeStream();

@@ -56,7 +56,7 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   explicit BaseAudioContext(
       float sampleRate,
       const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry);
-  virtual ~BaseAudioContext() = default;
+  virtual ~BaseAudioContext();
   DELETE_COPY_AND_MOVE(BaseAudioContext);
 
   ContextState getState() const;
@@ -101,11 +101,6 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   /// @return The pool, or null when the context wants convolver tails computed inline.
   /// @note JS thread only.
   virtual std::shared_ptr<ConvolverThreadPool> getConvolverThreadPool();
-
-  /// @brief Assigns the audio destination node to the context.
-  /// @param destination The audio destination node to be associated with the context.
-  /// @note This method must be called before the audio context can be used for processing audio.
-  virtual void initialize(const AudioDestinationNode *destination);
 
   void processAudioEvents() {
     // Drain JS-thread scheduler first, then the GC-thread scheduler.
@@ -180,7 +175,6 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
 
  protected:
   std::atomic<std::size_t> currentSampleFrame_{0};
-  const AudioDestinationNode *destination_;
 
   /// Serializes context lifecycle and driver control across the JS thread,
   /// the HostObject's promise lane, and the offline render thread.

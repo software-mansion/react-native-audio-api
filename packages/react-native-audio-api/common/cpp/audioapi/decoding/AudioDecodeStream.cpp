@@ -37,7 +37,7 @@ AudioDecodeStream::OpenResult AudioDecodeStream::openWithFilePath(
 }
 
 AudioDecodeStream::OpenResult AudioDecodeStream::openWithMemoryBlock(
-    std::vector<uint8_t> encodedBytes,
+    decoding::EncodedBytes encodedBytes,
     float sampleRate) {
   constexpr auto errorMessage = "Cannot decode audio data: unsupported or invalid audio format";
   if (!isOutputSampleRate(sampleRate)) {

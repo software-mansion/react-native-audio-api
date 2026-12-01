@@ -49,10 +49,10 @@ std::string writeRampWavFile(const std::string &name) {
   return path;
 }
 
-std::vector<uint8_t> readFileBytes(const std::string &path) {
+decoding::EncodedBytes readFileBytes(const std::string &path) {
   std::ifstream input(path, std::ios::binary);
   EXPECT_TRUE(input.is_open());
-  return std::vector<uint8_t>(
+  return decoding::EncodedBytes(
       std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
 }
 
@@ -309,7 +309,7 @@ TEST(AudioDecodeStreamTest, RejectsASampleRateNoDecoderCanTake) {
 }
 
 TEST(AudioDecodeStreamTest, RejectsASourceThatCannotBeDecoded) {
-  const std::vector<uint8_t> invalid = {0x00, 0x01, 0x02};
+  const decoding::EncodedBytes invalid = {0x00, 0x01, 0x02};
 
   EXPECT_TRUE(audiodecoding::AudioDecodeStream::openWithFilePath("", 0).is_err());
   EXPECT_TRUE(audiodecoding::AudioDecodeStream::openWithMemoryBlock({}, 0).is_err());

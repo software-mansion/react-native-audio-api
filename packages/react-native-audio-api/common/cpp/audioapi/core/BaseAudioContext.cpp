@@ -2,6 +2,7 @@
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
 #include <audioapi/decoding/AudioDecoding.h>
+#include <audioapi/events/AudioEventProducer.h>
 #include <audioapi/events/IAudioEventHandlerRegistry.h>
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/CircularArray.hpp>
@@ -28,8 +29,8 @@ BaseAudioContext::BaseAudioContext(
       graph_(std::make_shared<utils::graph::Graph>(AUDIO_SCHEDULER_CAPACITY, disposer_.get())),
       deferredEvents_(audioEventHandlerRegistry, audioEventProducer_) {}
 
-void BaseAudioContext::initialize(const AudioDestinationNode *destination) {
-  destination_ = destination;
+BaseAudioContext::~BaseAudioContext() {
+  audioEventProducer_->release();
 }
 
 ContextState BaseAudioContext::getState() const {
@@ -141,13 +142,17 @@ void BaseAudioContext::processGraph(DSPAudioBuffer *buffer, int numFrames) {
   // nodes left out of this quantum still get to see the clock (unpulled sources finish)
   graph_->advanceUnpulledNodes(getCurrentSampleFrame());
 
+  buffer->zero(0, numFrames);
   for (auto &&[node, inputs] : graph_->iter()) {
     node.process(inputs, numFrames);
 
-    // Copy destination output to the final buffer
-    if (auto *audioNode = node.asAudioNode(); audioNode == destination_) {
-      buffer->copy(*audioNode->getOutputBuffer(), 0, 0, numFrames);
+    if (node.isContextOutput()) {
+      buffer->sum(*node.asAudioNode()->getOutputBuffer(), 0, 0, numFrames);
     }
+  }
+  // A node breaking a cycle rendered ahead of its inputs, which exist only now.
+  for (auto &&[node, inputs] : graph_->iterCycleBreaking()) {
+    node.processAfterGraph(inputs, numFrames);
   }
 
   currentSampleFrame_.fetch_add(numFrames, std::memory_order_release);

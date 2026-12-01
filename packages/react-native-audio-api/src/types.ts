@@ -63,6 +63,17 @@ export interface AudioContextOptions {
 
 export type AndroidOutputProfile = 'media' | 'voiceCommunication';
 
+/**
+ * One moment on two clocks: the context's `currentTime` axis and the
+ * `performance.now()` axis. Returned by `AudioContext.getOutputTimestamp()`.
+ */
+export interface AudioTimestamp {
+  /** Seconds, on the context's `currentTime` axis. */
+  contextTime: number;
+  /** Milliseconds, on the `performance.now()` axis. */
+  performanceTime: number;
+}
+
 export interface OfflineAudioContextOptions {
   numberOfChannels: number;
   length: number;
@@ -187,6 +198,16 @@ export interface FileInfo {
   size: number;
   /** The duration of the recording (in seconds). */
   duration: number;
+}
+
+/**
+ * A recorder's duration, readable from a worklet: capture it in a UI worklet
+ * (for example Reanimated's `useFrameCallback`) and read `currentDuration` on
+ * the UI thread, without going through the JS thread.
+ */
+export interface RecordingClock {
+  /** What `AudioRecorder.getCurrentDuration()` returns (in seconds). */
+  readonly currentDuration: number;
 }
 
 export type ProcessorMode = 'processInPlace' | 'processThrough';

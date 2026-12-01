@@ -28,16 +28,15 @@ jest.mock('react-native', () => ({
   },
 }));
 
-const createNativeBuffer = (length: number): IAudioBuffer =>
-  ({
-    length,
-    duration: length / 44100,
-    sampleRate: 44100,
-    numberOfChannels: 2,
-    getChannelData: jest.fn(),
-    copyFromChannel: jest.fn(),
-    copyToChannel: jest.fn(),
-  }) as unknown as IAudioBuffer;
+const createNativeBuffer = (length: number): IAudioBuffer => ({
+  length,
+  duration: length / 44100,
+  sampleRate: 44100,
+  numberOfChannels: 2,
+  getChannelData: jest.fn(),
+  copyFromChannel: jest.fn(),
+  copyToChannel: jest.fn(),
+});
 
 const createNativeStream = () =>
   ({
@@ -150,7 +149,7 @@ describe('openAudioDecodeStream', () => {
       status: 200,
       arrayBuffer: () => Promise.resolve(arrayBuffer),
     });
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    globalThis.fetch = fetchMock;
 
     await openAudioDecodeStream('https://example.com/audio.mp3', {
       fetchOptions,
@@ -172,7 +171,7 @@ describe('openAudioDecodeStream', () => {
       ok: false,
       status: 404,
       arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)),
-    }) as unknown as typeof fetch;
+    });
 
     await expect(
       openAudioDecodeStream('https://example.com/missing.mp3')
@@ -328,14 +327,14 @@ describe('AudioDecodeStream', () => {
 
     expect(nativeStream.read.mock.calls).toEqual([[1024]]);
 
-    pendingReads[0]!(createNativeBuffer(1024));
+    pendingReads[0](createNativeBuffer(1024));
     await settleOperations();
     expect(nativeStream.read.mock.calls).toEqual([[1024], [2048]]);
     expect(nativeStream.close).not.toHaveBeenCalled();
 
-    pendingReads[1]!(createNativeBuffer(2048));
+    pendingReads[1](createNativeBuffer(2048));
     await settleOperations();
-    pendingReads[2]!(null);
+    pendingReads[2](null);
 
     const chunks = await Promise.all(reads);
     expect(chunks.map((chunk) => chunk?.length ?? null)).toEqual([

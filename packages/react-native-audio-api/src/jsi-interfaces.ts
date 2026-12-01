@@ -1,6 +1,7 @@
 import { AudioEventCallback, AudioEventName } from './events/types';
 import type {
   AnalyserOptions,
+  AudioTimestamp,
   AudioBufferSourceOptions,
   AudioRecorderCallbackOptions,
   AudioRecorderFileOptions,
@@ -20,6 +21,7 @@ import type {
   IIRFilterOptions,
   OscillatorOptions,
   OscillatorType,
+  RecordingClock,
   OverSampleType,
   Result,
   StereoPannerOptions,
@@ -93,6 +95,7 @@ export interface IBaseAudioContext {
 export interface IAudioContext extends IBaseAudioContext {
   readonly baseLatency: number;
   readonly outputLatency: number;
+  getOutputTimestamp(): AudioTimestamp;
   createMediaElementSource: () => IMediaElementAudioSourceNode;
   close(): Promise<undefined>;
   resume(): Promise<undefined>;
@@ -341,13 +344,19 @@ export interface IAnalyserNode extends IAudioNode {
   getByteTimeDomainData: (array: Uint8Array) => void;
 }
 
-export interface IRecorderAdapterNode extends IAudioNode {}
+export interface IRecorderAdapterNode extends IAudioNode {
+  /** The node's end the recorder feeds; add it with `addConsumer`. */
+  readonly consumer: IAudioConsumer;
+}
 
 export interface IWaveShaperNode extends IAudioNode {
   oversample: OverSampleType;
 
   setCurve(curve: Float32Array | null): void;
 }
+/** A native `AudioConsumerHostObject`; opaque to JS. */
+export interface IAudioConsumer {}
+
 export interface IAudioRecorderCallbackOptions extends AudioRecorderCallbackOptions {
   callbackId: string;
 }
@@ -366,20 +375,16 @@ export interface IAudioRecorder {
   pause: () => Promise<void>;
   resume: () => Promise<void>;
 
-  // Graph integration methods
-  connect: (node: IRecorderAdapterNode) => void;
-  disconnect: () => void;
-
-  setOnAudioReady: (options: IAudioRecorderCallbackOptions) => Result<void>;
-  clearOnAudioReady: () => void;
+  addConsumer: (consumer: IAudioConsumer) => Result<void>;
+  removeConsumer: (consumer: IAudioConsumer) => void;
 
   setOnError: (options: { callbackId: string }) => void;
   clearOnError: () => void;
 
-  getCurrentDuration: () => number;
   getFilePath: () => string | null;
 
   readonly inputLatency: number;
+  readonly clock: RecordingClock;
 }
 
 export interface IAudioDecoder {
