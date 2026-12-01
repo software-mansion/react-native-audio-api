@@ -47,6 +47,7 @@ bool SeekDecoderDaemon::isOpen() const {
 
 void SeekDecoderDaemon::requestStop() {
   daemonRunning_.store(false, std::memory_order_release);
+  sharedState_->wakeDaemon();
 }
 
 std::optional<SeekRequest> SeekDecoderDaemon::processSeekCommands() {
@@ -145,7 +146,13 @@ void SeekDecoderDaemon::threadFunction() {
   DecoderData localData;
   bool hasPendingChunk = false;
 
-  while (daemonRunning_.load(std::memory_order_acquire)) {
+  while (true) {
+    // Read before the running check and the command drain, so a stop, seek or start whose wake
+    // lands anywhere in this pass ends the paused wait below at once instead of being missed.
+    const auto wakeSeen = sharedState_->wakeSequence.load(std::memory_order_acquire);
+    if (!daemonRunning_.load(std::memory_order_acquire)) {
+      break;
+    }
     auto seekResult = processSeekCommands();
     if (seekResult.has_value()) {
       hasPendingChunk = false;
@@ -164,6 +171,9 @@ void SeekDecoderDaemon::threadFunction() {
 
     if (frameSender_.try_send(localData) == ResponseStatus::SUCCESS) {
       hasPendingChunk = false;
+    } else if (sharedState_->isPaused.load(std::memory_order_acquire)) {
+      // Not playing, so nothing will consume frames: wait for start, a seek or stop.
+      sharedState_->wakeSequence.wait(wakeSeen, std::memory_order_acquire);
     } else {
       std::this_thread::sleep_for(SLEEP_DURATION_ON_FULL);
     }
