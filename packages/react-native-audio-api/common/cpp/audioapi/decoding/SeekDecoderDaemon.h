@@ -36,6 +36,19 @@ struct AudioFileDecoderState {
 
   /// True when the opened source is an FFmpeg HLS live/indefinite stream.
   std::atomic<bool> isHlsStreaming{false};
+
+  /// True while the node is not playing (before its first start, and while paused). Nothing
+  /// consumes frames then, so once the frame channel is full the daemon waits for a wake instead
+  /// of polling.
+  std::atomic<bool> isPaused{true};
+  /// Bumped by wakeDaemon(); a paused daemon waits for it to change.
+  std::atomic<uint32_t> wakeSequence{0};
+
+  /// Wakes a daemon waiting while paused (start, a seek, or stop).
+  void wakeDaemon() {
+    wakeSequence.fetch_add(1, std::memory_order_release);
+    wakeSequence.notify_one();
+  }
 };
 
 struct SeekRequest {

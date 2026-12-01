@@ -372,10 +372,17 @@ void AudioFileSourceNode::start(double when) {
   endOfStreamStopPending_ = false;
   endOfStreamDrainPending_ = false;
   positionChanged_.requestFlush();
+  if (decoderState_ != nullptr) {
+    decoderState_->isPaused.store(false, std::memory_order_release);
+    decoderState_->wakeDaemon();
+  }
 }
 
 void AudioFileSourceNode::pause() {
   AudioScheduledSourceNode::pause();
+  if (decoderState_ != nullptr) {
+    decoderState_->isPaused.store(true, std::memory_order_release);
+  }
   // A deliberate pause is not a stall — don't leave a stale "buffering" state
   // observed by JS once processNode() stops decoding below.
   bufferingStateDispatcher_.advance(/* hasData */ true, 0);
@@ -407,6 +414,7 @@ void AudioFileSourceNode::seekToTime(double seconds) {
   }
   decoderState_->pendingOffloadedSeeks.fetch_add(1, std::memory_order_acq_rel);
   commandSender_.send(SeekRequest{seconds});
+  decoderState_->wakeDaemon();
 }
 
 bool AudioFileSourceNode::readNextFrameChunk(DecoderData &outData) {
