@@ -28,6 +28,7 @@ class NodeAudioPlayer final : public AudioPlayer {
   bool resume() override;
   void suspend() override;
   void cleanup() override;
+  void waitForRenderQuiescence() const override;
 
   [[nodiscard]] bool isRunning() const override;
   [[nodiscard]] double getOutputLatency() const override;

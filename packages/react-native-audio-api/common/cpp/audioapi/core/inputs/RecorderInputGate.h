@@ -23,8 +23,10 @@ class RecorderInputGate {
   /// @brief Taken first in a platform callback: disarmAndWait() waits for its whole body. Empty
   /// when disarmed at entry; the callback then returns without touching anything.
   struct Pass {
+    /// @note Audio callback thread only.
     explicit Pass(RecorderInputGate &gate) : gate(gate), threadPass(gate.threadGate_.enter()) {}
     DELETE_COPY_AND_MOVE(Pass);
+    /// @note Audio callback thread only.
     ~Pass() = default;
 
     explicit operator bool() const {
@@ -43,14 +45,18 @@ class RecorderInputGate {
     const AudioThreadGate::Pass threadPass;
   };
 
+  /// @note Audio callback thread only.
   [[nodiscard]] Pass enter() {
     return Pass(*this);
   }
 
+  /// @note Recorder control thread only.
   void arm() {
     threadGate_.arm();
   }
 
+  /// @brief Stops delivery and blocks until in-flight callbacks leave the gate.
+  /// @note Recorder control thread only. Never call from an input callback.
   void disarmAndWait() {
     threadGate_.disarmAndWait();
   }
