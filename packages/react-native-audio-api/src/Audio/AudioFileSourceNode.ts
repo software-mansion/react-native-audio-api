@@ -6,6 +6,7 @@ import type {
 } from '../jsi-interfaces';
 import type AudioNode from '../core/AudioNode';
 import AudioScheduledSourceNode from '../core/AudioScheduledSourceNode';
+import { RangeError } from '../errors';
 
 type AttachFileSourceOptions = {
   loop: boolean;
@@ -75,6 +76,11 @@ export class AudioFileSourceNode extends AudioScheduledSourceNode {
   }
 
   seekToTime(seconds: number): void {
+    if (seconds < 0 || seconds > (this.node as IAudioFileSourceNode).duration) {
+      throw new RangeError(
+        `seekToTime must be between 0 and the duration of the audio file (${(this.node as IAudioFileSourceNode).duration}).`
+      );
+    }
     (this.node as IAudioFileSourceNode).seekToTime(seconds);
   }
 
@@ -88,8 +94,8 @@ export class AudioFileSourceNode extends AudioScheduledSourceNode {
 
   setPlaybackRate(value: number): void {
     if (!Number.isFinite(value) || value < 0 || value > MAX_PLAYBACK_RATE) {
-      throw new Error(
-        `AudioFileSourceNode: playbackRate must be a non-negative number, less than or equal to ${MAX_PLAYBACK_RATE}.`
+      throw new RangeError(
+        `playbackRate must be a non-negative number, less than or equal to ${MAX_PLAYBACK_RATE}.`
       );
     }
     (this.node as IAudioFileSourceNode).playbackRate = value;

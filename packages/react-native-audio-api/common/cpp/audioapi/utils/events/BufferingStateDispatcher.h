@@ -12,16 +12,16 @@ namespace audioapi {
 /// event. A single starved render quantum is normal decode-ahead jitter, not
 /// a real stall — only sustained starvation past @p startThresholdFrames is
 /// reported. Recovery is reported immediately, with no symmetric debounce.
-class BufferingStateDispatcher {
+class BufferingStateDispatcher : private EventCaller<AudioEvent::BUFFERING_STATE_CHANGE> {
  public:
   BufferingStateDispatcher(
       const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
       std::shared_ptr<AudioEventProducer> audioEventProducer,
       int startThresholdFrames);
 
-  void assignCallbackId(uint64_t callbackId) noexcept;
-  [[nodiscard]] uint64_t getCallbackId() const noexcept;
-  [[nodiscard]] bool hasCallback() const noexcept;
+  using EventCaller::assignCallbackId;
+  using EventCaller::getCallbackId;
+  using EventCaller::hasCallback;
 
   /// @brief True once sustained starvation has been reported and no
   /// recovery has fired yet.
@@ -33,8 +33,12 @@ class BufferingStateDispatcher {
   /// @note Audio thread only.
   void advance(bool hasData, int framesToProcess);
 
+  /// @brief Ends a reported stall at once, for when playback stops on purpose (pause, stop)
+  /// and no data will follow to end it.
+  /// @note Audio thread only.
+  void reset();
+
  private:
-  EventCaller<AudioEvent::BUFFERING_STATE_CHANGE> bufferingStateChangeEvent_;
   std::atomic<bool> isBuffering_{false};
   int starvedFrames_ = 0;
   const int startThresholdFrames_;

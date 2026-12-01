@@ -1,35 +1,54 @@
 #include <audioapi/core/BaseAudioContext.h>
-#include <audioapi/core/destinations/AudioDestinationNode.h>
 #include <audioapi/core/sources/AudioFileSourceNode.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/events/IAudioEventHandlerRegistry.h>
-#include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 
-#include <audioapi/core/AudioContext.h>
-
+#include <audioapi/decoding/DecodedFrameReader.h>
 #include <audioapi/decoding/DecoderSource.h>
 #include <audioapi/decoding/SeekDecoderDaemon.h>
+#include <audioapi/dsp/AudioUtils.h>
 #include <audioapi/utils/SpscChannel.hpp>
 #include <algorithm>
 #include <atomic>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
-#include <cstring>
 #include <memory>
 #include <utility>
 
 namespace audioapi {
 
+namespace {
+
+/// @brief Picks the source @p options describe: a remote URL, else a local file, else encoded
+/// bytes. Takes the chosen fields out of @p options.
+decoding::DecoderSource makeDecoderSource(AudioFileSourceOptions &options, int sampleRate) {
+  // In release builds the empty memory source fails to open, so the node renders silence.
+  assert(
+      (!options.sourceUrl.empty() || !options.filePath.empty() || !options.data.empty()) &&
+      "AudioFileSourceNode requires a file path, remote URL, or memory data to initialize");
+
+  if (!options.sourceUrl.empty()) {
+    return decoding::RemoteUrlSource{
+        .url = std::move(options.sourceUrl),
+        .httpHeaders = std::move(options.httpHeaders),
+        .sampleRate = sampleRate};
+  }
+  if (!options.filePath.empty()) {
+    return decoding::LocalFileSource{.path = std::move(options.filePath), .sampleRate = sampleRate};
+  }
+  return decoding::EncodedMemorySource{.data = std::move(options.data), .sampleRate = sampleRate};
+}
+
+} // namespace
+
 AudioFileSourceNode::AudioFileSourceNode(
     const std::shared_ptr<BaseAudioContext> &context,
     AudioFileSourceOptions &options)
     : AudioScheduledSourceNode(context, options),
-      decoderState_(std::make_shared<AudioFileDecoderState>()),
       volume_(options.volume),
-      loop_(options.loop),
-      targetPlaybackRate_(options.playbackRate),
+      playbackRate_(options.playbackRate),
+      preservesPitch_(options.preservesPitch),
       positionChanged_(
           context->getAudioEventHandlerRegistry(),
           context->getAudioEventProducer(),
@@ -39,26 +58,10 @@ AudioFileSourceNode::AudioFileSourceNode(
           context->getAudioEventHandlerRegistry(),
           context->getAudioEventProducer(),
           static_cast<int>(context->getSampleRate() * ON_BUFFERING_STATE_DEBOUNCE_INTERVAL)) {
-  decoderState_->playbackRate.store(options.playbackRate, std::memory_order_release);
-  decoderState_->preservesPitch.store(options.preservesPitch, std::memory_order_release);
-
-  const bool useFilePath = !options.filePath.empty();
-  const bool useData = !options.data.empty();
-  const bool useUrl = !options.sourceUrl.empty();
-
-  if (!useFilePath && !useData && !useUrl) {
-    assert(
-        false &&
-        "AudioFileSourceNode requires a file path, remote URL, or memory data to initialize");
-    return;
-  }
-
-  if (!initDecoder(context, options)) {
-    return;
-  }
+  initDecoder(context, options);
 }
 
-void AudioFileSourceNode::sendOnPositionChangedEvent(int framesPlayed) {
+void AudioFileSourceNode::advancePosition(int framesPlayed) {
   const double delta = static_cast<double>(framesPlayed) / sampleRate_;
   const double position = currentTime_.fetch_add(delta) + delta;
   positionChanged_.advance(framesPlayed, position);
@@ -72,571 +75,311 @@ void AudioFileSourceNode::assignOnBufferingStateChangeCallbackId(uint64_t callba
   bufferingStateDispatcher_.assignCallbackId(callbackId);
 }
 
-bool AudioFileSourceNode::initDecoder(
+void AudioFileSourceNode::initDecoder(
     const std::shared_ptr<BaseAudioContext> &context,
     AudioFileSourceOptions &options) {
   auto [frameSender, frameReceiver] =
       channels::spsc::channel<DecoderData, FRAME_OVERFLOW_STRATEGY, FRAME_WAIT_STRATEGY>(
           FRAME_CHANNEL_CAPACITY);
-  frameReceiver_ = std::make_shared<FrameReceiver>(std::move(frameReceiver));
-
-  auto [commandSender, commandReceiver] =
-      channels::spsc::channel<SeekRequest, COMMAND_OVERFLOW_STRATEGY, COMMAND_WAIT_STRATEGY>(
-          COMMAND_CHANNEL_CAPACITY);
-  commandSender_ = std::move(commandSender);
-
-  const int contextSampleRate = static_cast<int>(context->getSampleRate());
-  decoding::DecoderSource source = decoding::EncodedMemorySource{};
-  if (!options.sourceUrl.empty()) {
-    source = decoding::RemoteUrlSource{
-        .url = std::move(options.sourceUrl),
-        .httpHeaders = std::move(options.httpHeaders),
-        .sampleRate = contextSampleRate};
-  } else if (!options.filePath.empty()) {
-    source = decoding::LocalFileSource{
-        .path = std::move(options.filePath), .sampleRate = contextSampleRate};
-  } else {
-    source = decoding::EncodedMemorySource{
-        .data = std::move(options.data), .sampleRate = contextSampleRate};
-  }
-
-  SeekDecoderDaemonOptions daemonOptions{
-      .source = std::move(source),
-      .contextSampleRate = context->getSampleRate(),
-      .loop = options.loop};
+  auto sharedFrameReceiver = std::make_shared<FrameReceiver>(std::move(frameReceiver));
+  frameReader_ = std::make_unique<DecodedFrameReader>(sharedFrameReceiver);
 
   seekDecoderDaemon_ = std::make_unique<SeekDecoderDaemon>(
-      daemonOptions,
-      decoderState_,
-      std::move(commandReceiver),
+      SeekDecoderDaemonOptions{
+          .source = makeDecoderSource(options, static_cast<int>(context->getSampleRate())),
+          .contextSampleRate = context->getSampleRate(),
+          .loop = options.loop},
       std::move(frameSender),
-      frameReceiver_);
+      std::move(sharedFrameReceiver));
 
   if (!seekDecoderDaemon_->isOpen()) {
-    return false;
+    return;
   }
 
-  outputChannelNumber_ = decoderState_->channelCount.load();
-  sampleRate_ = decoderState_->sampleRate;
-  duration_ = decoderState_->duration;
+  const DecodedStreamInfo &info = seekDecoderDaemon_->info();
+  outputChannelNumber_ = info.channelCount;
+  sampleRate_ = info.sampleRate;
+  duration_ = info.duration;
 
   audioBuffer_ = std::make_shared<DSPAudioBuffer>(
       static_cast<size_t>(RENDER_QUANTUM_SIZE), outputChannelNumber_, context->getSampleRate());
   wsolaStretcher_.configure(
       static_cast<size_t>(outputChannelNumber_), static_cast<float>(sampleRate_));
-  playbackRateBuffer_ = std::make_shared<DSPAudioBuffer>(
-      std::max(
-          static_cast<size_t>(DecoderData::MAX_FRAMES), wsolaStretcher_.getRequiredInputFrames()),
+  // Worst case of accumulateStretchInput: one quantum at the maximum rate plus a full WSOLA warm-up.
+  const auto maxRateQuantumFrames = static_cast<size_t>(
+      std::ceil(WsolaTimeStretcher::MAX_PLAYBACK_RATE * static_cast<float>(RENDER_QUANTUM_SIZE)));
+  playbackRateBuffer_ = DSPAudioBuffer(
+      maxRateQuantumFrames + wsolaStretcher_.getRequiredInputFrames(),
       outputChannelNumber_,
       context->getSampleRate());
-
-  return true;
 }
 
 void AudioFileSourceNode::setPlaybackRate(float v) {
-  if (decoderState_ == nullptr) {
-    return;
-  }
-
   if (!std::isfinite(v) || v < 0.0f || v > WsolaTimeStretcher::MAX_PLAYBACK_RATE) {
     return;
   }
 
-  decoderState_->playbackRate.store(v, std::memory_order_release);
-  targetPlaybackRate_ = v;
+  playbackRate_ = v;
+  updateDecoderIdle();
+}
+
+void AudioFileSourceNode::updateDecoderIdle() {
+  seekDecoderDaemon_->setIdle(decoderPaused_ || playbackRate_ == 0.0f);
 }
 
 void AudioFileSourceNode::setPreservesPitch(bool v) {
-  if (decoderState_ == nullptr) {
+  if (preservesPitch_ == v) {
     return;
   }
 
-  const bool previous = decoderState_->preservesPitch.exchange(v, std::memory_order_acq_rel);
-  if (previous != v) {
-    handlePitchPreservationModeChanged();
-  }
-}
-
-void AudioFileSourceNode::resetPitchPreservationState() {
-  wsolaStretcher_.reset();
-}
-
-void AudioFileSourceNode::clearPendingDecoderChunk() {
-  pendingDecoderChunk_.size = 0;
-}
-
-void AudioFileSourceNode::stashPendingDecoderChunk(
-    const DecoderData &chunk,
-    size_t consumedFrames) {
-  if (consumedFrames >= chunk.size) {
-    return;
-  }
-
-  const size_t remaining = chunk.size - consumedFrames;
-  const auto channels = static_cast<size_t>(outputChannelNumber_);
-
-  pendingDecoderChunk_.state = chunk.state;
-  pendingDecoderChunk_.timestamp = chunk.timestamp;
-  pendingDecoderChunk_.size = remaining;
-
-  std::memcpy(
-      pendingDecoderChunk_.interleavedBuffer.data(),
-      chunk.interleavedBuffer.data() + consumedFrames * channels,
-      remaining * channels * sizeof(float));
-}
-
-void AudioFileSourceNode::consumePendingDecoderChunkFront(size_t consumedFrames) {
-  if (consumedFrames == 0 || pendingDecoderChunk_.size == 0) {
-    return;
-  }
-
-  if (consumedFrames >= pendingDecoderChunk_.size) {
-    clearPendingDecoderChunk();
-    return;
-  }
-
-  const size_t remaining = pendingDecoderChunk_.size - consumedFrames;
-  const auto channels = static_cast<size_t>(outputChannelNumber_);
-
-  std::memmove(
-      pendingDecoderChunk_.interleavedBuffer.data(),
-      pendingDecoderChunk_.interleavedBuffer.data() + consumedFrames * channels,
-      remaining * channels * sizeof(float));
-
-  pendingDecoderChunk_.size = remaining;
-}
-
-void AudioFileSourceNode::drainPendingFrames() {
-  clearPendingDecoderChunk();
-
-  if (frameReceiver_ == nullptr) {
-    return;
-  }
-
-  DecoderData drop;
-  while (frameReceiver_->try_receive(drop) == ResponseStatus::SUCCESS) {}
-}
-
-void AudioFileSourceNode::handlePitchPreservationModeChanged() {
-  drainPendingFrames();
-  resetPitchPreservationState();
+  preservesPitch_ = v;
+  resetRateConversion();
   lastFillMode_ = FillMode::Passthrough;
 }
 
-bool AudioFileSourceNode::ensurePlaybackRateBufferSize(size_t frames) {
-  if (frames == 0) {
-    return true;
+AudioFileSourceNode::FillMode AudioFileSourceNode::updateFillMode() {
+  FillMode mode = FillMode::Passthrough;
+  if (!preservesPitch_) {
+    mode = FillMode::Resample;
+  } else if (playbackRate_ != 1.0f) {
+    mode = FillMode::Wsola;
   }
 
-  if (playbackRateBuffer_ == nullptr || playbackRateBuffer_->getSize() < frames) {
-    const float bufferSampleRate =
-        audioBuffer_ != nullptr ? audioBuffer_->getSampleRate() : static_cast<float>(sampleRate_);
-    playbackRateBuffer_ =
-        std::make_shared<DSPAudioBuffer>(frames, outputChannelNumber_, bufferSampleRate);
+  if (mode != lastFillMode_) {
+    resetRateConversion();
+    lastFillMode_ = mode;
+    modeTransitionPending_ = true;
   }
 
-  return playbackRateBuffer_ != nullptr;
+  return mode;
 }
 
-AudioFileSourceNode::FillMode AudioFileSourceNode::chooseFillMode(
-    bool preservesPitch,
-    bool rateAffectsOutput) {
-  if (!preservesPitch) {
-    return FillMode::Resample;
-  }
-
-  if (rateAffectsOutput) {
-    return FillMode::Wsola;
-  }
-
-  return FillMode::Passthrough;
-}
-
-void AudioFileSourceNode::setFillMode(FillMode mode) {
-  if (mode == lastFillMode_) {
-    return;
-  }
-
-  if (lastFillMode_ == FillMode::Wsola) {
-    resetPitchPreservationState();
-  }
-
-  lastFillMode_ = mode;
-  if (hasPreviousOutputFrame_) {
-    transitionFadeFramesRemaining_ = MODE_TRANSITION_FADE_FRAMES;
-  }
-}
-
-void AudioFileSourceNode::applyModeTransitionFade(
-    const std::shared_ptr<DSPAudioBuffer> &processingBuffer) {
-  if (transitionFadeFramesRemaining_ == 0 || processingBuffer == nullptr ||
-      !hasPreviousOutputFrame_) {
-    return;
-  }
-
-  const size_t frames = std::min(transitionFadeFramesRemaining_, processingBuffer->getSize());
-  if (frames == 0) {
-    return;
-  }
-
-  const size_t channels =
-      std::min(processingBuffer->getNumberOfChannels(), static_cast<size_t>(MAX_CHANNEL_COUNT));
+void AudioFileSourceNode::rampFromLastOutputFrame(DSPAudioBuffer &buffer) {
+  const size_t frames = buffer.getSize();
+  const size_t channels = std::min(buffer.getNumberOfChannels(), lastOutputFrame_.size());
   for (size_t ch = 0; ch < channels; ++ch) {
-    float *data = processingBuffer->getChannel(ch)->begin();
-    const float startSample = previousOutputFrame_[ch];
+    float *data = buffer.getChannel(ch)->begin();
+    const float start = lastOutputFrame_[ch];
     for (size_t frame = 0; frame < frames; ++frame) {
       const float mix = static_cast<float>(frame + 1) / static_cast<float>(frames);
-      data[frame] = startSample * (1.0f - mix) + data[frame] * mix;
-    }
-  }
-
-  transitionFadeFramesRemaining_ -= frames;
-}
-
-void AudioFileSourceNode::applyFadeOutToSilence(
-    const std::shared_ptr<DSPAudioBuffer> &processingBuffer) {
-  if (processingBuffer == nullptr) {
-    return;
-  }
-
-  const size_t frames = processingBuffer->getSize();
-  if (frames == 0) {
-    return;
-  }
-
-  const size_t channels =
-      std::min(processingBuffer->getNumberOfChannels(), static_cast<size_t>(MAX_CHANNEL_COUNT));
-
-  if (!hasPreviousOutputFrame_) {
-    processingBuffer->zero();
-    return;
-  }
-
-  for (size_t ch = 0; ch < channels; ++ch) {
-    float *data = processingBuffer->getChannel(ch)->begin();
-    const float startSample = previousOutputFrame_[ch];
-    for (size_t frame = 0; frame < frames; ++frame) {
-      const float mix = 1.0f - static_cast<float>(frame + 1) / static_cast<float>(frames);
-      data[frame] = startSample * mix;
+      data[frame] = start + (data[frame] - start) * mix;
     }
   }
 }
 
-void AudioFileSourceNode::captureLastOutputFrame(
-    const std::shared_ptr<DSPAudioBuffer> &processingBuffer) {
-  if (processingBuffer == nullptr || processingBuffer->getSize() == 0) {
-    return;
-  }
-
-  const size_t lastFrame = processingBuffer->getSize() - 1;
-  const size_t channels =
-      std::min(processingBuffer->getNumberOfChannels(), static_cast<size_t>(MAX_CHANNEL_COUNT));
-
+void AudioFileSourceNode::captureLastOutputFrame() {
+  const size_t lastFrame = audioBuffer_->getSize() - 1;
+  const size_t channels = std::min(audioBuffer_->getNumberOfChannels(), lastOutputFrame_.size());
   for (size_t ch = 0; ch < channels; ++ch) {
-    previousOutputFrame_[ch] = processingBuffer->getChannel(ch)->begin()[lastFrame];
+    lastOutputFrame_[ch] = audioBuffer_->getChannel(ch)->begin()[lastFrame];
   }
-  hasPreviousOutputFrame_ = true;
 }
 
-std::shared_ptr<DSPAudioBuffer> AudioFileSourceNode::handleEndOfStreamPlayback(
-    const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-    int framesToProcess,
-    float activeRate) {
+void AudioFileSourceNode::handleEndOfStreamPlayback(int framesToProcess) {
   const auto frames = static_cast<size_t>(framesToProcess);
-  processingBuffer->zero();
+  audioBuffer_->zero();
 
   // Play out any audio still buffered inside the time-stretcher. While it keeps
   // filling whole quanta we are still mid-tail, so keep draining on the next call.
   const size_t drained = lastFillMode_ == FillMode::Wsola
-      ? wsolaStretcher_.drainOutput(*processingBuffer, frames, activeRate)
+      ? wsolaStretcher_.drainOutput(*audioBuffer_, frames, playbackRate_)
       : 0;
   if (drained >= frames) {
-    captureLastOutputFrame(processingBuffer);
-    return processingBuffer;
+    captureLastOutputFrame();
+    return;
   }
 
   // The tail has run out. Fade the whole final quantum from the last rendered
   // sample down to silence (a full render quantum ~2.7ms ramp) so the stop is
   // inaudible. A short partial-tail fade is too abrupt and clicks, so we always
-  // ramp across the full quantum starting from previousOutputFrame_.
-  applyFadeOutToSilence(processingBuffer);
-  captureLastOutputFrame(processingBuffer);
-  resetPitchPreservationState();
-  endOfStreamDrainPending_ = false;
-  endOfStreamStopPending_ = true;
-  return processingBuffer;
+  // ramp across the full quantum starting from lastOutputFrame_.
+  audioBuffer_->zero();
+  rampFromLastOutputFrame(*audioBuffer_);
+  captureLastOutputFrame();
+  resetRateConversion();
+  endOfStreamPhase_ = EndOfStreamPhase::StopPending;
 }
 
 void AudioFileSourceNode::start(double when) {
   AudioScheduledSourceNode::start(when);
-  endOfStreamStopPending_ = false;
-  endOfStreamDrainPending_ = false;
+  endOfStreamPhase_ = EndOfStreamPhase::None;
   positionChanged_.requestFlush();
-  if (decoderState_ != nullptr) {
-    decoderState_->isPaused.store(false, std::memory_order_release);
-    decoderState_->wakeDaemon();
-  }
+  decoderPaused_ = false;
+  updateDecoderIdle();
 }
 
 void AudioFileSourceNode::pause() {
   AudioScheduledSourceNode::pause();
-  if (decoderState_ != nullptr) {
-    decoderState_->isPaused.store(true, std::memory_order_release);
-  }
+  decoderPaused_ = true;
+  updateDecoderIdle();
   // A deliberate pause is not a stall — don't leave a stale "buffering" state
   // observed by JS once processNode() stops decoding below.
-  bufferingStateDispatcher_.advance(/* hasData */ true, 0);
+  bufferingStateDispatcher_.reset();
 }
 
 void AudioFileSourceNode::disable() {
-  // Null when construction failed before initDecoder() ran (e.g. no file path,
-  // URL or data given).
-  if (seekDecoderDaemon_ != nullptr) {
-    seekDecoderDaemon_->requestStop();
-  }
+  seekDecoderDaemon_->requestStop();
 
-  endOfStreamStopPending_ = false;
-  endOfStreamDrainPending_ = false;
-  bufferingStateDispatcher_.advance(/* hasData */ true, 0);
+  endOfStreamPhase_ = EndOfStreamPhase::None;
+  bufferingStateDispatcher_.reset();
 
   AudioScheduledSourceNode::disable();
 }
 
 void AudioFileSourceNode::seekToTime(double seconds) {
-  if (decoderState_ == nullptr) {
-    return;
-  }
-  const double dur = duration_;
-  if (dur > 0) {
-    seconds = std::clamp(seconds, 0.0, dur);
-  } else {
-    seconds = std::max(0.0, seconds);
-  }
-  decoderState_->pendingOffloadedSeeks.fetch_add(1, std::memory_order_acq_rel);
-  commandSender_.send(SeekRequest{seconds});
-  decoderState_->wakeDaemon();
+  seekDecoderDaemon_->requestSeek(seconds);
+  frameReader_->discard();
 }
 
-bool AudioFileSourceNode::readNextFrameChunk(DecoderData &outData) {
-  if (decoderState_->pendingOffloadedSeeks.load(std::memory_order_acquire) > 0) {
-    return false;
-  }
-  return frameReceiver_->try_receive(outData) == ResponseStatus::SUCCESS;
-}
-
-size_t AudioFileSourceNode::appendFromInterleaved(
-    const float *interleaved,
-    size_t frameCount,
-    size_t startFrame,
-    size_t framesNeeded,
-    size_t &totalInputFrames) {
-  if (playbackRateBuffer_ == nullptr || frameCount <= startFrame ||
-      totalInputFrames >= framesNeeded) {
-    return 0;
-  }
-
-  const size_t capacity = playbackRateBuffer_->getSize();
-  if (totalInputFrames >= capacity) {
-    return 0;
-  }
-
-  const size_t available = frameCount - startFrame;
-  const size_t framesStillNeeded = framesNeeded - totalInputFrames;
-  const size_t frames = std::min({available, capacity - totalInputFrames, framesStillNeeded});
-
-  if (frames == 0) {
-    return 0;
-  }
-
-  const auto channels = static_cast<size_t>(outputChannelNumber_);
-  playbackRateBuffer_->deinterleaveFrom(
-      interleaved + startFrame * channels, totalInputFrames, frames);
-
-  totalInputFrames += frames;
-  return frames;
-}
-
-size_t AudioFileSourceNode::renderWithWsolaPitchPreservation(
-    const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-    DecoderData &incoming,
-    int framesToProcess,
-    float activeRate) {
+size_t AudioFileSourceNode::renderWithWsolaPitchPreservation(int framesToProcess) {
   const auto requestedInputFrames =
-      static_cast<size_t>(std::ceil(activeRate * static_cast<float>(framesToProcess)));
+      static_cast<size_t>(std::ceil(playbackRate_ * static_cast<float>(framesToProcess)));
   const size_t bufferedInputFrames = wsolaStretcher_.getBufferedInputFrames();
   const size_t requiredInputFrames = wsolaStretcher_.getRequiredInputFrames();
   const size_t warmupFramesNeeded =
       bufferedInputFrames < requiredInputFrames ? requiredInputFrames - bufferedInputFrames : 0;
-  const size_t inputFrames = accumulateStretchInput(
-      incoming, activeRate, framesToProcess, requestedInputFrames + warmupFramesNeeded);
+  const size_t inputFrames = accumulateStretchInput(requestedInputFrames + warmupFramesNeeded);
   if (inputFrames == 0) {
-    processingBuffer->zero();
+    audioBuffer_->zero();
     return 0;
   }
 
   wsolaStretcher_.process(
-      *playbackRateBuffer_,
+      playbackRateBuffer_,
       inputFrames,
-      *processingBuffer,
+      *audioBuffer_,
       static_cast<size_t>(framesToProcess),
-      activeRate);
+      playbackRate_);
 
   return std::min(inputFrames, requestedInputFrames);
 }
 
-size_t AudioFileSourceNode::accumulateStretchInput(
-    DecoderData &incoming,
-    float activeRate,
-    int framesToProcess,
-    size_t minFramesNeeded) {
-  const size_t framesNeeded = std::max(
-      minFramesNeeded,
-      static_cast<size_t>(std::ceil(activeRate * static_cast<float>(framesToProcess))));
+size_t AudioFileSourceNode::accumulateStretchInput(size_t framesNeeded, size_t writeOffset) {
+  const size_t capacity = playbackRateBuffer_.getSize() - writeOffset;
+  playbackRateBuffer_.zero(writeOffset, capacity);
 
-  // The decoder delivers fixed-size chunks, so the final chunk may overshoot
-  // framesNeeded by up to one chunk. Reserve that headroom to avoid writing
-  // past the buffer (heap overflow) when accumulating multiple chunks.
-  const size_t bufferCapacity =
-      std::max(framesNeeded, incoming.size) + static_cast<size_t>(RENDER_QUANTUM_SIZE);
-  if (!ensurePlaybackRateBufferSize(bufferCapacity)) {
-    return 0;
-  }
-
-  playbackRateBuffer_->zero();
-  size_t totalInputFrames = 0;
-
-  if (pendingDecoderChunk_.size > 0) {
-    const size_t copiedFromPending = appendFromInterleaved(
-        pendingDecoderChunk_.interleavedBuffer.data(),
-        pendingDecoderChunk_.size,
-        0,
-        framesNeeded,
-        totalInputFrames);
-    consumePendingDecoderChunkFront(copiedFromPending);
-  }
-
-  size_t incomingConsumed = 0;
-  if (totalInputFrames < framesNeeded && incoming.size > 0) {
-    incomingConsumed = appendFromInterleaved(
-        incoming.interleavedBuffer.data(), incoming.size, 0, framesNeeded, totalInputFrames);
-  }
-
-  DecoderData extra;
-  while (totalInputFrames < framesNeeded && readNextFrameChunk(extra)) {
-    if (extra.state == StreamState::END_OF_STREAM) {
-      break;
-    }
-    if (extra.state == StreamState::DISCONTINUOUS) {
-      currentTime_.store(extra.timestamp, std::memory_order_release);
-      resetPitchPreservationState();
-      clearPendingDecoderChunk();
-      break;
-    }
-
-    const size_t extraConsumed = appendFromInterleaved(
-        extra.interleavedBuffer.data(), extra.size, 0, framesNeeded, totalInputFrames);
-    if (extraConsumed < extra.size) {
-      stashPendingDecoderChunk(extra, extraConsumed);
-      break;
-    }
-  }
-
-  if (incoming.size > 0 && incomingConsumed < incoming.size && pendingDecoderChunk_.size == 0) {
-    stashPendingDecoderChunk(incoming, incomingConsumed);
-  }
-
-  if (totalInputFrames == 0) {
-    return 0;
-  }
-
+  const size_t appendedFrames =
+      frameReader_->read(playbackRateBuffer_, writeOffset, std::min(framesNeeded, capacity));
   if (volume_ != 1.0f) {
-    playbackRateBuffer_->scale(volume_);
+    for (size_t ch = 0; ch < playbackRateBuffer_.getNumberOfChannels(); ++ch) {
+      for (float &sample :
+           playbackRateBuffer_.getChannel(ch)->span().subspan(writeOffset, appendedFrames)) {
+        sample *= volume_;
+      }
+    }
   }
 
-  return totalInputFrames;
+  return appendedFrames;
 }
 
-size_t AudioFileSourceNode::renderWithoutPitchPreservation(
-    const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-    DecoderData &incoming,
-    int framesToProcess,
-    float playbackRate) {
-  const size_t inputFrames = accumulateStretchInput(incoming, playbackRate, framesToProcess);
-  if (inputFrames == 0 || framesToProcess <= 0) {
-    processingBuffer->zero();
+size_t AudioFileSourceNode::renderPassthrough(int framesToProcess) {
+  const auto outputFrames = static_cast<size_t>(framesToProcess);
+  const size_t framesRead = frameReader_->read(*audioBuffer_, 0, outputFrames);
+  audioBuffer_->zero(framesRead, outputFrames - framesRead);
+
+  if (volume_ != 1.0f && framesRead > 0) {
+    audioBuffer_->scale(volume_);
+  }
+
+  return framesRead;
+}
+
+size_t AudioFileSourceNode::renderWithoutPitchPreservation(int framesToProcess) {
+  const auto outputFrames = static_cast<size_t>(framesToProcess);
+  const auto rate = static_cast<double>(playbackRate_);
+  const double startPosition = resamplePosition_;
+  const double lastPosition = startPosition + rate * static_cast<double>(outputFrames - 1);
+  // The last output interpolates frames floor(lastPosition) and floor(lastPosition) + 1; the
+  // first RESAMPLE_HISTORY_FRAMES of them are carried over from the previous quantum.
+  const size_t framesNeeded = static_cast<size_t>(lastPosition) + 2 - RESAMPLE_HISTORY_FRAMES;
+
+  const auto channels = static_cast<size_t>(outputChannelNumber_);
+  for (size_t ch = 0; ch < channels; ++ch) {
+    std::ranges::copy(resampleHistory_[ch], playbackRateBuffer_.getChannel(ch)->begin());
+  }
+
+  const size_t inputFrames = accumulateStretchInput(framesNeeded, RESAMPLE_HISTORY_FRAMES);
+  if (inputFrames == 0 && framesNeeded > 0) {
+    audioBuffer_->zero();
     return 0;
   }
 
-  processingBuffer->zero();
-
-  const auto outputFrames = static_cast<size_t>(framesToProcess);
-  const float step = inputFrames > 1 && outputFrames > 1
-      ? static_cast<float>(inputFrames - 1) / static_cast<float>(outputFrames - 1)
-      : 0.0f;
-
-  for (size_t channel = 0; channel < static_cast<size_t>(outputChannelNumber_); ++channel) {
-    const float *input = playbackRateBuffer_->getChannel(channel)->begin();
-    float *output = processingBuffer->getChannel(channel)->begin();
+  const size_t bufferedFrames = RESAMPLE_HISTORY_FRAMES + inputFrames;
+  for (size_t ch = 0; ch < channels; ++ch) {
+    const auto input = playbackRateBuffer_.getChannel(ch)->span().first(bufferedFrames);
+    float *output = audioBuffer_->getChannel(ch)->begin();
 
     for (size_t frame = 0; frame < outputFrames; ++frame) {
-      const float position = static_cast<float>(frame) * step;
+      const double position = startPosition + rate * static_cast<double>(frame);
       const auto index = static_cast<size_t>(position);
-      const auto nextIndex = std::min(index + 1, inputFrames - 1);
-      const float fraction = position - static_cast<float>(index);
-      output[frame] = input[index] + (input[nextIndex] - input[index]) * fraction;
+      // Short only when the decoder ran dry (end of stream, a seek landing): hold the last frame.
+      output[frame] = index + 1 < bufferedFrames
+          ? dsp::linearInterpolate(
+                input, index, index + 1, static_cast<float>(position - static_cast<double>(index)))
+          : input[bufferedFrames - 1];
     }
+
+    std::ranges::copy(input.last(RESAMPLE_HISTORY_FRAMES), resampleHistory_[ch].begin());
   }
+
+  // Slide by the frames taken this quantum. Capped so a starved quantum cannot push the next one
+  // past what the buffer holds.
+  resamplePosition_ = std::min(
+      startPosition + rate * static_cast<double>(outputFrames) - static_cast<double>(inputFrames),
+      1.0 + rate);
+  audioBuffer_->zero(outputFrames, audioBuffer_->getSize() - outputFrames);
 
   return inputFrames;
 }
 
-std::optional<std::shared_ptr<DSPAudioBuffer>> AudioFileSourceNode::renderPreflight(
-    const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-    int framesToProcess,
-    std::shared_ptr<BaseAudioContext> &outContext) {
-  if (decoderState_ == nullptr) {
-    processingBuffer->zero();
-    return processingBuffer;
-  }
+void AudioFileSourceNode::continueFromDiscontinuity() {
+  currentTime_.store(frameReader_->acknowledgeDiscontinuity(), std::memory_order_release);
+  resetRateConversion();
+  positionChanged_.requestFlush();
+}
 
-  if (endOfStreamStopPending_) {
-    endOfStreamStopPending_ = false;
+void AudioFileSourceNode::resetRateConversion() {
+  wsolaStretcher_.reset();
+  resamplePosition_ = RESAMPLE_HISTORY_FRAMES;
+}
+
+bool AudioFileSourceNode::renderPreflight(int framesToProcess) {
+  if (endOfStreamPhase_ == EndOfStreamPhase::StopPending) {
+    endOfStreamPhase_ = EndOfStreamPhase::None;
     playbackState_ = PlaybackState::STOP_SCHEDULED;
     handleStopScheduled();
-    processingBuffer->zero();
-    return processingBuffer;
+    audioBuffer_->zero();
+    return true;
   }
 
-  if (endOfStreamDrainPending_) {
-    return handleEndOfStreamPlayback(processingBuffer, framesToProcess, eofDrainRate_);
+  if (endOfStreamPhase_ == EndOfStreamPhase::Draining) {
+    handleEndOfStreamPlayback(framesToProcess);
+    return true;
   }
 
-  outContext = context_.lock();
-  if (outContext == nullptr) {
-    processingBuffer->zero();
-    return processingBuffer;
+  if (seekDecoderDaemon_->isSeekPending()) {
+    audioBuffer_->zero();
+    return true;
   }
 
-  if (decoderState_->pendingOffloadedSeeks.load(std::memory_order_acquire) > 0) {
-    processingBuffer->zero();
-    return processingBuffer;
-  }
-
-  return std::nullopt;
+  return false;
 }
 
 void AudioFileSourceNode::processNode(int framesToProcess) {
-  const std::shared_ptr<DSPAudioBuffer> &processingBuffer = audioBuffer_;
+  if (renderPreflight(framesToProcess)) {
+    return;
+  }
 
-  std::shared_ptr<BaseAudioContext> context;
-  if (renderPreflight(processingBuffer, framesToProcess, context)) {
+  const auto context = context_.lock();
+  if (context == nullptr) {
+    audioBuffer_->zero();
     return;
   }
 
   size_t startOffset = 0;
   size_t offsetLength = 0;
   updatePlaybackInfo(
-      processingBuffer,
+      audioBuffer_,
       framesToProcess,
       startOffset,
       offsetLength,
@@ -644,88 +387,53 @@ void AudioFileSourceNode::processNode(int framesToProcess) {
       context->getCurrentSampleFrame());
 
   if (!isPlaying() && !isStopScheduled()) {
-    processingBuffer->zero();
+    audioBuffer_->zero();
     return;
   }
 
   if (startOffset > 0) {
-    processingBuffer->zero(0, startOffset);
+    audioBuffer_->zero(0, startOffset);
   }
 
-  const bool preservesPitch = decoderState_->preservesPitch.load(std::memory_order_acquire);
-  const bool rateAffectsOutput = std::abs(targetPlaybackRate_ - 1.0f) > RATE_SETTLE_EPSILON;
-  const auto framesNeededForRate =
-      static_cast<size_t>(std::ceil(targetPlaybackRate_ * static_cast<float>(framesToProcess)));
-
-  DecoderData incoming{};
-  const bool needsFreshDecoderChunk = pendingDecoderChunk_.size < framesNeededForRate;
-  const bool hasFreshChunk = needsFreshDecoderChunk && readNextFrameChunk(incoming);
-
-  if (!hasFreshChunk && pendingDecoderChunk_.size == 0) {
-    bufferingStateDispatcher_.advance(/* hasData */ false, framesToProcess);
-    processingBuffer->zero();
+  const auto streamState = frameReader_->peekState();
+  bufferingStateDispatcher_.advance(/* hasData */ streamState.has_value(), framesToProcess);
+  if (!streamState.has_value()) {
+    audioBuffer_->zero();
     return;
   }
 
-  bufferingStateDispatcher_.advance(/* hasData */ true, framesToProcess);
-
-  if (hasFreshChunk && incoming.state == StreamState::END_OF_STREAM) {
+  if (*streamState == StreamState::END_OF_STREAM) {
     currentTime_.store(duration_, std::memory_order_release);
-    sendOnPositionChangedEvent(0);
-    clearPendingDecoderChunk();
+    advancePosition(0);
 
-    endOfStreamDrainPending_ = true;
-    eofDrainRate_ = targetPlaybackRate_;
-    handleEndOfStreamPlayback(processingBuffer, framesToProcess, targetPlaybackRate_);
+    endOfStreamPhase_ = EndOfStreamPhase::Draining;
+    handleEndOfStreamPlayback(framesToProcess);
     return;
   }
 
-  bool forceFlushEvent = false;
-  if (hasFreshChunk && incoming.state == StreamState::DISCONTINUOUS) {
-    currentTime_.store(incoming.timestamp, std::memory_order_release);
-    resetPitchPreservationState();
-    clearPendingDecoderChunk();
-    forceFlushEvent = true;
+  if (*streamState == StreamState::DISCONTINUOUS) {
+    continueFromDiscontinuity();
   }
 
-  const bool hasDecoderInput = pendingDecoderChunk_.size > 0 || incoming.size > 0;
-  const FillMode fillMode = chooseFillMode(preservesPitch, rateAffectsOutput);
-  setFillMode(fillMode);
-
-  const bool shouldStretch =
-      fillMode == FillMode::Wsola && playbackRateBuffer_ != nullptr && hasDecoderInput;
-  const bool shouldResample =
-      fillMode == FillMode::Resample && playbackRateBuffer_ != nullptr && hasDecoderInput;
-
-  size_t framesPlayed = std::min(static_cast<size_t>(framesToProcess), incoming.size);
-  size_t sourceFramesConsumed = incoming.size;
-  if (shouldStretch) {
-    sourceFramesConsumed = renderWithWsolaPitchPreservation(
-        processingBuffer, incoming, framesToProcess, targetPlaybackRate_);
-  } else if (shouldResample) {
-    sourceFramesConsumed = renderWithoutPitchPreservation(
-        processingBuffer, incoming, framesToProcess, targetPlaybackRate_);
-  } else {
-    processingBuffer->deinterleaveFrom(incoming.interleavedBuffer.data(), framesPlayed);
-
-    if (volume_ != 1.0f && framesPlayed > 0) {
-      processingBuffer->scale(volume_);
-    }
+  size_t sourceFramesConsumed = 0;
+  switch (updateFillMode()) {
+    case FillMode::Passthrough:
+      sourceFramesConsumed = renderPassthrough(framesToProcess);
+      break;
+    case FillMode::Resample:
+      sourceFramesConsumed = renderWithoutPitchPreservation(framesToProcess);
+      break;
+    case FillMode::Wsola:
+      sourceFramesConsumed = renderWithWsolaPitchPreservation(framesToProcess);
+      break;
   }
 
-  if (forceFlushEvent) {
-    positionChanged_.requestFlush();
+  if (std::exchange(modeTransitionPending_, false)) {
+    rampFromLastOutputFrame(*audioBuffer_);
   }
+  captureLastOutputFrame();
 
-  // Fill tail end with silence if the chunk returned short
-  if (!shouldStretch && !shouldResample && std::cmp_less(framesPlayed, framesToProcess)) {
-    processingBuffer->zero(framesPlayed, framesToProcess - framesPlayed);
-  }
-
-  applyModeTransitionFade(processingBuffer);
-  captureLastOutputFrame(processingBuffer);
-
-  sendOnPositionChangedEvent(static_cast<int>(sourceFramesConsumed));
+  advancePosition(static_cast<int>(sourceFramesConsumed));
 
   if (isStopScheduled()) {
     handleStopScheduled();
