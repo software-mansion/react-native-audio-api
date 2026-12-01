@@ -1081,8 +1081,8 @@ enum FileFormat {
 Each platform exposes a different set of encoders, making format support platform-specific. The
 recorder writes files with the same encoders as [`encodeAudioData`](../utils/encoding.mdx), so
 [Supported formats](../utils/encoding.mdx#supported-formats) covers both: which formats each
-platform can encode, the 48000 Hz sample-rate limit, the `Adts` sample rates, crash safety of
-`Adts` and `Flac`, and the Opus notes (fixed 48 kHz output, `disableStaticExternalLibs`).
+platform can encode, each format's channel counts, sample rates and bit depth, crash safety of
+`Adts`, `OpusOgg` and `Flac`, and `OpusOgg` without `disableStaticExternalLibs`.
 
 #### FileInfo
 
@@ -1257,7 +1257,7 @@ export interface FilePresetType {
       </div></td>
       <td>
         <div class="text-content">
-          PCM bit depth of the file. See [Bit depth](../utils/encoding.mdx#supported-formats) for which formats use it.
+          PCM bit depth of the file. The Bit depth column of [Supported formats](../utils/encoding.mdx#supported-formats) says which formats use it.
         </div>
       </td>
     </tr>
