@@ -1,5 +1,5 @@
 import { AudioEventEmitter, AudioEventSubscription } from '../../events';
-import { NotSupportedError } from '../../errors';
+import { InvalidStateError, NotSupportedError } from '../../errors';
 import {
   OnAudioReadyEventType,
   OnRecorderErrorEventType,
@@ -13,7 +13,6 @@ import {
   FileFormat,
   FileInfo,
   RecordingClock,
-  Result,
 } from '../../types';
 // Imported for {@link concatAudioFiles} in enableFileOutput docs.
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- JSDoc link target
@@ -168,12 +167,18 @@ export default class AudioRecorder {
     return this.recorder.resume();
   }
 
-  /** Connects the recorder to a destination node. */
+  /**
+   * Connects the recorder to a destination node.
+   *
+   * @throws {@link InvalidStateError} When the first connection cannot be
+   *   prepared for the running recording; the recorder stays disconnected.
+   */
   connect(context: BaseAudioContext, destination: AudioNode): AudioNode {
     if (this.adapter == null) {
       const node = context.context.createRecorderAdapter();
-      this.adapter = { node, consumer: new AudioConsumer(node.consumer) };
-      this.addConsumer(this.adapter.consumer);
+      const consumer = new AudioConsumer(node.consumer);
+      this.addConsumer(consumer);
+      this.adapter = { node, consumer };
     }
 
     // @ts-expect-error node is protected, but we need to access it here
@@ -208,11 +213,13 @@ export default class AudioRecorder {
    * @param callback - Function invoked each time a new audio buffer is
    *   available. The callback receives an {@link OnAudioReadyEventType} object
    *   containing the audio data and associated metadata.
+   * @throws {@link InvalidStateError} When the callback cannot be prepared for
+   *   the running recording; no callback is registered then.
    */
   onAudioReady(
     options: AudioRecorderCallbackOptions,
     callback: (event: OnAudioReadyEventType) => void
-  ): Result<void> {
+  ): void {
     this.clearOnAudioReady();
 
     const consumer = new OnAudioReadyConsumer(
@@ -220,13 +227,13 @@ export default class AudioRecorder {
       options,
       callback
     );
-    const result = this.addConsumer(consumer);
-    if (result.status === 'success') {
-      this.audioReady = consumer;
-    } else {
+    try {
+      this.addConsumer(consumer);
+    } catch (error) {
       consumer.release();
+      throw error;
     }
-    return result;
+    this.audioReady = consumer;
   }
 
   /**
@@ -248,18 +255,19 @@ export default class AudioRecorder {
 
   /**
    * Feeds every recorded buffer to `consumer` as well, from the next session
-   * on, or at once when a recording is running. A consumer can be added once;
-   * adding it again fails.
+   * on, or at once when a recording is running. A consumer can be added once.
    *
-   * @returns An error result when the consumer cannot be prepared for the
-   *   running recording or is added already; it is then not added.
+   * @throws {@link InvalidStateError} When the consumer is added already or
+   *   cannot be prepared for the running recording; it is then not added.
    */
-  addConsumer(consumer: AudioConsumer): Result<void> {
+  addConsumer(consumer: AudioConsumer): void {
     const result = this.recorder.addConsumer(consumer.consumer);
-    if (result.status === 'success') {
-      this.consumers.add(consumer);
+    if (result.status === 'error') {
+      throw new InvalidStateError(
+        'AudioRecorder.addConsumer failed: ' + result.message
+      );
     }
-    return result;
+    this.consumers.add(consumer);
   }
 
   /**

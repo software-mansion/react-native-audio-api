@@ -258,12 +258,12 @@ describe('React Native Audio API Mocks', () => {
 
     it('should support audio data callbacks', () => {
       const callback = jest.fn();
-      const result = recorder.onAudioReady(
-        { sampleRate: 44100, bufferLength: 1024, channelCount: 2 },
-        callback
-      );
-
-      expect(result.status).toBe('success');
+      expect(() =>
+        recorder.onAudioReady(
+          { sampleRate: 44100, bufferLength: 1024, channelCount: 2 },
+          callback
+        )
+      ).not.toThrow();
 
       recorder.clearOnAudioReady();
       // Should not throw

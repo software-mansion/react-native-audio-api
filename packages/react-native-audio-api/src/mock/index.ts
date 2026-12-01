@@ -1063,7 +1063,7 @@ class AudioRecorderMock {
   onAudioReady(
     _options: AudioRecorderCallbackOptions,
     callback: (event: Partial<Record<string, unknown>> | undefined) => void
-  ): Result<{}> {
+  ): void {
     if (this.onAudioReadySubscription) {
       this.onAudioReadySubscription.remove();
     }
@@ -1072,8 +1072,6 @@ class AudioRecorderMock {
       'audioReady',
       callback
     );
-
-    return { status: 'success' };
   }
 
   clearOnAudioReady(): void {
@@ -1083,15 +1081,13 @@ class AudioRecorderMock {
     }
   }
 
-  addConsumer(consumer: AudioConsumerMock): Result<{}> {
+  addConsumer(consumer: AudioConsumerMock): void {
     if (this.consumers.has(consumer)) {
-      return {
-        status: 'error',
-        message: 'Recorder consumer is already added.',
-      };
+      throw new InvalidStateErrorMock(
+        'AudioRecorder.addConsumer failed: Recorder consumer is already added.'
+      );
     }
     this.consumers.add(consumer);
-    return { status: 'success' };
   }
 
   removeConsumer(consumer: AudioConsumerMock): void {

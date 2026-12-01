@@ -1,12 +1,14 @@
 /* eslint-disable */
 
 /**
- * `AudioRecorder.addConsumer` / `removeConsumer` hand the consumer's native object to the native
- * recorder, report the native result, and keep an added consumer referenced while it is added.
+ * `AudioRecorder.addConsumer` / `removeConsumer` hand the consumer's native
+ * object to the native recorder, throw on a refusal, and keep an added consumer
+ * referenced while it is added.
  */
 
 import AudioRecorder from '../src/core/inputs/AudioRecorder';
 import AudioConsumer from '../src/core/inputs/AudioConsumer';
+import { InvalidStateError } from '../src/errors';
 import type { IAudioConsumer } from '../src/jsi-interfaces';
 
 function createNativeRecorder(addResult: { status: string; message?: string }) {
@@ -16,11 +18,16 @@ function createNativeRecorder(addResult: { status: string; message?: string }) {
   };
 }
 
-function installNativeRecorder(native: ReturnType<typeof createNativeRecorder>) {
+function installNativeRecorder(
+  native: ReturnType<typeof createNativeRecorder>
+) {
   (globalThis.createAudioRecorder as jest.Mock).mockReturnValue(native);
 }
 
-/** What an extension's consumer looks like: a subclass handing its native object to the base. */
+/**
+ * What an extension's consumer looks like: a subclass handing its native object
+ * to the base.
+ */
 class FakeConsumer extends AudioConsumer {
   constructor() {
     super({ kind: 'fake-native-consumer' } as IAudioConsumer);
@@ -28,26 +35,28 @@ class FakeConsumer extends AudioConsumer {
 }
 
 describe('AudioRecorder consumers', () => {
-  it('hands the native consumer to the native recorder and returns its result', () => {
+  it('hands the native consumer to the native recorder', () => {
     const native = createNativeRecorder({ status: 'success' });
     installNativeRecorder(native);
     const recorder = new AudioRecorder();
     const consumer = new FakeConsumer();
 
-    const result = recorder.addConsumer(consumer);
-
-    expect(result.status).toBe('success');
+    expect(() => recorder.addConsumer(consumer)).not.toThrow();
     expect(native.addConsumer).toHaveBeenCalledWith(consumer.consumer);
   });
 
-  it('reports a refused consumer', () => {
-    const native = createNativeRecorder({ status: 'error', message: 'already added' });
+  it('throws InvalidStateError for a refused consumer', () => {
+    const native = createNativeRecorder({
+      status: 'error',
+      message: 'already added',
+    });
     installNativeRecorder(native);
     const recorder = new AudioRecorder();
 
-    const result = recorder.addConsumer(new FakeConsumer());
+    const add = () => recorder.addConsumer(new FakeConsumer());
 
-    expect(result).toEqual({ status: 'error', message: 'already added' });
+    expect(add).toThrow(InvalidStateError);
+    expect(add).toThrow('AudioRecorder.addConsumer failed: already added');
   });
 
   it('hands the same native consumer to removeConsumer', () => {
@@ -67,7 +76,8 @@ describe('AudioRecorder consumers', () => {
     installNativeRecorder(native);
     const recorder = new AudioRecorder();
     const consumer = new FakeConsumer();
-    const heldConsumers = () => (recorder as any).consumers as Set<AudioConsumer>;
+    const heldConsumers = () =>
+      (recorder as any).consumers as Set<AudioConsumer>;
 
     recorder.addConsumer(consumer);
     expect(heldConsumers().has(consumer)).toBe(true);
@@ -77,24 +87,38 @@ describe('AudioRecorder consumers', () => {
   });
 
   it('does not hold a consumer the native recorder refused', () => {
-    const native = createNativeRecorder({ status: 'error', message: 'cannot prepare' });
+    const native = createNativeRecorder({
+      status: 'error',
+      message: 'cannot prepare',
+    });
     installNativeRecorder(native);
     const recorder = new AudioRecorder();
     const consumer = new FakeConsumer();
 
-    recorder.addConsumer(consumer);
+    expect(() => recorder.addConsumer(consumer)).toThrow(InvalidStateError);
 
-    expect(((recorder as any).consumers as Set<AudioConsumer>).has(consumer)).toBe(false);
+    expect(
+      ((recorder as any).consumers as Set<AudioConsumer>).has(consumer)
+    ).toBe(false);
   });
 });
 
 describe('AudioRecorder.connect', () => {
   /** A context whose adapter node exposes its consumer, as the native one does. */
   function createGraph() {
-    const adapter = { consumer: { kind: 'adapter-consumer' }, connect: jest.fn() };
-    const context = { context: { createRecorderAdapter: jest.fn(() => adapter) } };
+    const adapter = {
+      consumer: { kind: 'adapter-consumer' },
+      connect: jest.fn(),
+    };
+    const context = {
+      context: { createRecorderAdapter: jest.fn(() => adapter) },
+    };
     const destination = { node: { kind: 'destination' } };
-    return { adapter, context: context as any, destination: destination as any };
+    return {
+      adapter,
+      context: context as any,
+      destination: destination as any,
+    };
   }
 
   it("adds the adapter node's consumer and wires the node to the destination", () => {
@@ -121,6 +145,22 @@ describe('AudioRecorder.connect', () => {
     expect(context.context.createRecorderAdapter).toHaveBeenCalledTimes(1);
     expect(native.addConsumer).toHaveBeenCalledTimes(1);
     expect(adapter.connect).toHaveBeenCalledTimes(2);
+  });
+
+  it('throws and stays disconnected when the adapter consumer is refused', () => {
+    const native = createNativeRecorder({
+      status: 'error',
+      message: 'cannot prepare',
+    });
+    installNativeRecorder(native);
+    const recorder = new AudioRecorder();
+    const { adapter, context, destination } = createGraph();
+
+    expect(() => recorder.connect(context, destination)).toThrow(
+      InvalidStateError
+    );
+    expect(adapter.connect).not.toHaveBeenCalled();
+    expect((recorder as any).adapter).toBeNull();
   });
 
   it("disconnect removes the adapter node's consumer", () => {
@@ -169,9 +209,7 @@ describe('AudioRecorder.onAudioReady', () => {
     installNativeRecorder(native);
     const recorder = new AudioRecorder();
 
-    const result = recorder.onAudioReady(options, () => {});
-
-    expect(result.status).toBe('success');
+    expect(() => recorder.onAudioReady(options, () => {})).not.toThrow();
     expect(globalThis.createAudioReadyConsumer).toHaveBeenLastCalledWith({
       ...options,
       callbackId: 'sub-1',
@@ -190,7 +228,10 @@ describe('AudioRecorder.onAudioReady', () => {
     recorder.onAudioReady(options, () => {});
 
     expect(native.removeConsumer).toHaveBeenCalledWith(created[0]);
-    expect(emitter.removeAudioEventListener).toHaveBeenCalledWith('audioReady', 'sub-1');
+    expect(emitter.removeAudioEventListener).toHaveBeenCalledWith(
+      'audioReady',
+      'sub-1'
+    );
     expect(native.addConsumer).toHaveBeenLastCalledWith(created[1]);
   });
 
@@ -213,16 +254,19 @@ describe('AudioRecorder.onAudioReady', () => {
   it('a refused consumer leaves no subscription behind', () => {
     const emitter = installEventEmitter();
     installAudioReadyConsumers();
-    const native = createNativeRecorder({ status: 'error', message: 'cannot prepare' });
+    const native = createNativeRecorder({
+      status: 'error',
+      message: 'cannot prepare',
+    });
     installNativeRecorder(native);
     const recorder = new AudioRecorder();
 
-    const result = recorder.onAudioReady(options, () => {});
+    expect(() => recorder.onAudioReady(options, () => {})).toThrow(
+      'AudioRecorder.addConsumer failed: cannot prepare'
+    );
     recorder.clearOnAudioReady();
 
-    expect(result).toEqual({ status: 'error', message: 'cannot prepare' });
     expect(emitter.removeAudioEventListener).toHaveBeenCalledTimes(1);
     expect(native.removeConsumer).not.toHaveBeenCalled();
   });
 });
-
