@@ -5,9 +5,12 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <condition_variable>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -214,17 +217,55 @@ TEST(AudioEncodingTest, LeavesNoFileWhenEncodingFails) {
   EXPECT_FALSE(std::filesystem::exists(::testing::TempDir() + "encode-failing.wav"));
 }
 
-/// Creates its file only after a pause, so a second open overlaps the first one.
-class SlowOpeningEncoder final : public AudioEncoder {
+/// Lets a test hold the first open inside open(), before its file exists, while a second open
+/// competes for a name. Every wait is bounded, so a broken handshake fails instead of hanging.
+struct OpenHandshake {
+  static constexpr auto timeout = std::chrono::seconds(5);
+  /// How long a second open gets to reach open() while the first one is held. Only a regression
+  /// (name selection no longer serialized) lets it get there.
+  static constexpr auto overlapWindow = std::chrono::milliseconds(200);
+
+  std::mutex mutex;
+  std::condition_variable changed;
+  int createdEncoders = 0;
+  int openingEncoders = 0;
+  bool firstReleased = false;
+  bool openedConcurrently = false;
+
+  template <typename Predicate>
+  bool waitFor(std::chrono::milliseconds limit, Predicate predicate) {
+    std::unique_lock lock(mutex);
+    return changed.wait_for(lock, limit, predicate);
+  }
+
+  void update(const std::function<void()> &change) {
+    {
+      std::scoped_lock lock(mutex);
+      change();
+    }
+    changed.notify_all();
+  }
+};
+
+/// The first encoder holds its open() until the test releases it.
+class HeldOpeningEncoder final : public AudioEncoder {
  public:
-  using AudioEncoder::AudioEncoder;
+  HeldOpeningEncoder(const EncoderSettings &settings, OpenHandshake &handshake, bool isFirst)
+      : AudioEncoder(settings), handshake_(handshake), isFirst_(isFirst) {}
 
   OpenEncoderResult open(const StreamFormat &, const EncoderOutputSpec &, const std::string &path)
       override {
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    handshake_.update([this] {
+      handshake_.openedConcurrently |= handshake_.openingEncoders > 0;
+      ++handshake_.openingEncoders;
+    });
+    if (isFirst_) {
+      handshake_.waitFor(OpenHandshake::timeout, [this] { return handshake_.firstReleased; });
+    }
     filePath_ = path;
     std::ofstream created(path, std::ios::binary);
     markOpen();
+    handshake_.update([this] { --handshake_.openingEncoders; });
     return OpenEncoderResult::Ok(path);
   }
 
@@ -245,12 +286,17 @@ class SlowOpeningEncoder final : public AudioEncoder {
   OpenEncoderResult reprepareInput(const StreamFormat &) override {
     return OpenEncoderResult::Ok(filePath_);
   }
+
+ private:
+  OpenHandshake &handshake_;
+  bool isFirst_;
 };
 
 TEST(AudioEncodingTest, ConcurrentOpensNeverShareAGeneratedName) {
   const std::string directory = ::testing::TempDir() + "concurrent-opens/";
   std::filesystem::remove_all(directory);
   std::filesystem::create_directories(directory);
+  OpenHandshake handshake;
   const PlatformFileBackend backend{
       .resolveOutputSpec =
           [](AudioFileProperties::FileFormat format) {
@@ -261,27 +307,48 @@ TEST(AudioEncodingTest, ConcurrentOpensNeverShareAGeneratedName) {
           [&directory](const std::shared_ptr<AudioFileProperties> &, const std::string &fileName) {
             return Result<std::string, std::string>::Ok(directory + fileName);
           },
+      // Runs before name selection, so a created encoder marks an open that reached it.
       .createEncoder =
-          [](const EncoderSettings &settings) {
-            return CreateEncoderResult::Ok(std::make_unique<SlowOpeningEncoder>(settings));
+          [&handshake](const EncoderSettings &settings) {
+            bool isFirst = false;
+            handshake.update([&] { isFirst = handshake.createdEncoders++ == 0; });
+            return CreateEncoderResult::Ok(
+                std::make_unique<HeldOpeningEncoder>(settings, handshake, isFirst));
           },
   };
   const auto properties = makeProperties("");
   const StreamFormat inputFormat{.layout = {.sampleRate = sampleRate, .channelCount = 1}};
+  const auto openEncoded = [&] {
+    return openFileEncoder(backend, properties, "encoded", inputFormat);
+  };
 
   std::string firstPath;
   std::thread first([&] {
-    auto result = openFileEncoder(backend, properties, "encoded", inputFormat);
+    auto result = openEncoded();
     ASSERT_TRUE(result.is_ok());
     firstPath = result.unwrap()->getFilePath();
   });
-  // Starts while the first open is still inside its pause, before its file exists.
-  std::this_thread::sleep_for(std::chrono::milliseconds(20));
-  auto second = openFileEncoder(backend, properties, "encoded", inputFormat);
-  first.join();
+  const bool firstIsHeld =
+      handshake.waitFor(OpenHandshake::timeout, [&] { return handshake.openingEncoders == 1; });
 
-  ASSERT_TRUE(second.is_ok());
-  EXPECT_NE(second.unwrap()->getFilePath(), firstPath);
+  std::string secondPath;
+  std::thread second([&] {
+    auto result = openEncoded();
+    ASSERT_TRUE(result.is_ok());
+    secondPath = result.unwrap()->getFilePath();
+  });
+  const bool secondCompetes =
+      handshake.waitFor(OpenHandshake::timeout, [&] { return handshake.createdEncoders == 2; });
+  handshake.waitFor(OpenHandshake::overlapWindow, [&] { return handshake.openingEncoders == 2; });
+
+  handshake.update([&] { handshake.firstReleased = true; });
+  first.join();
+  second.join();
+
+  ASSERT_TRUE(firstIsHeld);
+  ASSERT_TRUE(secondCompetes);
+  EXPECT_FALSE(handshake.openedConcurrently);
+  EXPECT_NE(secondPath, firstPath);
   std::filesystem::remove_all(directory);
 }
 
