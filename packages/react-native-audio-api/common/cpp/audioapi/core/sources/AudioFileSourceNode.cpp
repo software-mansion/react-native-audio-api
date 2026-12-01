@@ -167,6 +167,12 @@ void AudioFileSourceNode::rampFromLastOutputFrame(DSPAudioBuffer &buffer) {
   }
 }
 
+void AudioFileSourceNode::applyVolume() {
+  if (volume_ != 1.0f) {
+    audioBuffer_->scale(volume_);
+  }
+}
+
 void AudioFileSourceNode::captureLastOutputFrame() {
   const size_t lastFrame = audioBuffer_->getSize() - 1;
   const size_t channels = std::min(audioBuffer_->getNumberOfChannels(), lastOutputFrame_.size());
@@ -185,6 +191,7 @@ void AudioFileSourceNode::handleEndOfStreamPlayback(int framesToProcess) {
       ? wsolaStretcher_.drainOutput(*audioBuffer_, frames, playbackRate_)
       : 0;
   if (drained >= frames) {
+    applyVolume();
     captureLastOutputFrame();
     return;
   }
@@ -260,15 +267,6 @@ size_t AudioFileSourceNode::accumulateStretchInput(size_t framesNeeded, size_t w
 
   const size_t appendedFrames =
       frameReader_->read(playbackRateBuffer_, writeOffset, std::min(framesNeeded, capacity));
-  if (volume_ != 1.0f) {
-    for (size_t ch = 0; ch < playbackRateBuffer_.getNumberOfChannels(); ++ch) {
-      for (float &sample :
-           playbackRateBuffer_.getChannel(ch)->span().subspan(writeOffset, appendedFrames)) {
-        sample *= volume_;
-      }
-    }
-  }
-
   return appendedFrames;
 }
 
@@ -276,11 +274,6 @@ size_t AudioFileSourceNode::renderPassthrough(int framesToProcess) {
   const auto outputFrames = static_cast<size_t>(framesToProcess);
   const size_t framesRead = frameReader_->read(*audioBuffer_, 0, outputFrames);
   audioBuffer_->zero(framesRead, outputFrames - framesRead);
-
-  if (volume_ != 1.0f && framesRead > 0) {
-    audioBuffer_->scale(volume_);
-  }
-
   return framesRead;
 }
 
@@ -427,6 +420,7 @@ void AudioFileSourceNode::processNode(int framesToProcess) {
       sourceFramesConsumed = renderWithWsolaPitchPreservation(framesToProcess);
       break;
   }
+  applyVolume();
 
   if (std::exchange(modeTransitionPending_, false)) {
     rampFromLastOutputFrame(*audioBuffer_);

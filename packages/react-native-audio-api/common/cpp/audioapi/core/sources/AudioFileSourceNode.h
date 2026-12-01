@@ -162,6 +162,10 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   /// the signal (fill-mode switch, end of stream) does not click.
   void rampFromLastOutputFrame(DSPAudioBuffer &buffer);
 
+  /// @brief Scales the rendered quantum after rate conversion, so a volume change is not held
+  /// back by audio already buffered in the stretcher.
+  void applyVolume();
+
   void captureLastOutputFrame();
 
   /// @brief Advances the playback position and sends the position-changed event when due.
