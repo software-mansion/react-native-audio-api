@@ -78,9 +78,11 @@ export function usePlayback(log: Log, lastTakePath: string | null) {
 
   useEffect(() => {
     log(describeCall('new AudioContext', options));
+    /* oxlint-disable react/immutability -- handler properties are the context's only subscription API (no addEventListener) */
     context.onstatechange = () =>
       log(`context.onstatechange: ${context.state}`);
     context.onerror = () => log('context.onerror');
+    /* oxlint-enable react/immutability */
 
     return () => {
       if (sourceRef.current) {

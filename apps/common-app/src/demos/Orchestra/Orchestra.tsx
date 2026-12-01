@@ -2,6 +2,7 @@ import React, {
   FC,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -28,6 +29,7 @@ import Synth from './Synth';
 import { NEUTRAL_CONSOLE } from './Console';
 import type { ConsoleSettings } from './Console';
 import ConsolePanel from './ConsolePanel';
+import type ClockSync from './ClockSync';
 import CountIn from './CountIn';
 import DrumPads from './DrumPads';
 import NoteRoll from './NoteRoll';
@@ -72,8 +74,12 @@ const Orchestra: FC = () => {
     useState<ConsoleSettings>(NEUTRAL_CONSOLE);
 
   const engine = useRef<Engine | null>(null);
+  // The clock of the connected engine, kept in state so the count-in renders.
+  const [clockSync, setClockSync] = useState<ClockSync | null>(null);
   const nameRef = useRef(name);
-  nameRef.current = name;
+  useLayoutEffect(() => {
+    nameRef.current = name;
+  });
 
   useEffect(() => {
     lastServerUrl = serverUrl;
@@ -91,6 +97,7 @@ const Orchestra: FC = () => {
     current.clockMap.stop();
     current.synth.dispose();
     current.context.close();
+    setClockSync(null);
     setSnapshot(IDLE_SNAPSHOT);
   }, []);
 
@@ -141,6 +148,7 @@ const Orchestra: FC = () => {
       });
 
       engine.current = { context, clockMap, synth, scheduler, client };
+      setClockSync(client.clockSync);
       clockMap.start();
       scheduler.start();
       client.connect();
@@ -155,9 +163,15 @@ const Orchestra: FC = () => {
 
   // A scanned QR code deep-links here with the server URL: connect without a
   // tap, and again whenever a new code is scanned.
-  useEffect(() => {
+  const [shownScannedUrl, setShownScannedUrl] = useState(scannedUrl);
+  if (shownScannedUrl !== scannedUrl) {
+    setShownScannedUrl(scannedUrl);
     if (scannedUrl) {
       setServerUrl(scannedUrl);
+    }
+  }
+  useEffect(() => {
+    if (scannedUrl) {
       connectTo(scannedUrl);
     }
   }, [scannedUrl, connectTo]);
@@ -274,10 +288,10 @@ const Orchestra: FC = () => {
               subscribeToBeats={subscribeToBeats}
               subscribeToNotes={subscribeToNotes}
             />
-            {engine.current && (
+            {clockSync && (
               <CountIn
                 transport={transport}
-                clockSync={engine.current.client.clockSync}
+                clockSync={clockSync}
                 accent={accent}
               />
             )}

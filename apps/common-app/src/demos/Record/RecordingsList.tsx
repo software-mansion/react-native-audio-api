@@ -86,7 +86,7 @@ const RecordingsList: React.FC<RecordingsListProps> = ({ disabled }) => {
   // Bumped by every stop, so a play still awaiting the session sees it lost.
   const playGenerationRef = useRef(0);
 
-  const stop = useCallback(() => {
+  const stopSource = useCallback(() => {
     playGenerationRef.current += 1;
     try {
       // A source that already ended may throw; there is nothing left to stop.
@@ -94,8 +94,12 @@ const RecordingsList: React.FC<RecordingsListProps> = ({ disabled }) => {
     } catch {}
     sourceRef.current?.disconnect();
     sourceRef.current = null;
-    setPlayingId(null);
   }, []);
+
+  const stop = useCallback(() => {
+    stopSource();
+    setPlayingId(null);
+  }, [stopSource]);
 
   const onTogglePlay = useCallback(
     async (recording: Recording) => {
@@ -128,11 +132,18 @@ const RecordingsList: React.FC<RecordingsListProps> = ({ disabled }) => {
     [disabled, playingId, stop]
   );
 
+  const [wasDisabled, setWasDisabled] = useState(disabled);
+  if (wasDisabled !== disabled) {
+    setWasDisabled(disabled);
+    if (disabled) {
+      setPlayingId(null);
+    }
+  }
   useEffect(() => {
     if (disabled) {
-      stop();
+      stopSource();
     }
-  }, [disabled, stop]);
+  }, [disabled, stopSource]);
 
   useEffect(() => stop, [stop]);
 

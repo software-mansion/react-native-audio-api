@@ -1,4 +1,10 @@
-import React, { FC, useCallback, useRef, useState } from 'react';
+import React, {
+  FC,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   AccessibilityActionEvent,
   LayoutChangeEvent,
@@ -64,7 +70,9 @@ const ProgressBar: FC<ProgressBarProps> = ({
 
   // The gesture's callbacks are created once; these read the latest props.
   const callbacks = useRef({ onSeek, onScrub });
-  callbacks.current = { onSeek, onScrub };
+  useLayoutEffect(() => {
+    callbacks.current = { onSeek, onScrub };
+  });
 
   const scrubTo = useCallback((value: number) => {
     setScrubbed(value);

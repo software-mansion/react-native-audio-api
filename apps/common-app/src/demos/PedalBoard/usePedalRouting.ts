@@ -36,7 +36,10 @@ export function usePedalRouting(
     if (isActive) {
       inputNode.connect(head);
       tail.connect(outputNode);
-      outputNode.gain.value = makeupGain;
+      outputNode.gain.setValueAtTime(
+        makeupGain,
+        outputNode.context.currentTime
+      );
     } else {
       inputNode.connect(outputNode);
     }
@@ -46,7 +49,7 @@ export function usePedalRouting(
     return () => {
       inputNode.disconnect();
       tail.disconnect();
-      outputNode.gain.value = 1;
+      outputNode.gain.setValueAtTime(1, outputNode.context.currentTime);
     };
   }, [isActive, inputNode, outputNode, chain, makeupGain]);
 

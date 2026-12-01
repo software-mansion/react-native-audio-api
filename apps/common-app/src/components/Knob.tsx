@@ -94,16 +94,16 @@ const Knob: React.FC<KnobProps> = ({
 
   const pan = usePanGesture({
     onActivate: () => {
-      isDragging.value = true;
-      dragStartValue.value = progress.value;
+      isDragging.set(true);
+      dragStartValue.set(progress.get());
     },
     onFinalize: () => {
-      isDragging.value = false;
+      isDragging.set(false);
     },
     onUpdate: (event) => {
-      const next = dragStartValue.value - event.translationY / DRAG_RANGE_PX;
-      progress.value = Math.min(1, Math.max(0, next));
-      scheduleOnRN(onValueChange, progress.value);
+      const next = dragStartValue.get() - event.translationY / DRAG_RANGE_PX;
+      progress.set(Math.min(1, Math.max(0, next)));
+      scheduleOnRN(onValueChange, progress.get());
     },
   });
 
