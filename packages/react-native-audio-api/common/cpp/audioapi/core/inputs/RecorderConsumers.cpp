@@ -34,10 +34,15 @@ Result<NoneType, std::string> RecorderConsumers::prepare(const StreamFormat &for
       if (fileResult.is_err()) {
         return Err("Failed to open file for writing: " + fileResult.unwrap_err());
       }
-      file_ = {.consumer = std::move(writer), .isPrepared = true};
+      consumers_.insert(consumers_.begin(), {.consumer = writer, .isPrepared = true});
+      file_ = std::move(writer);
     }
 
     for (auto &listed : consumers_) {
+      // The writer, prepared above.
+      if (listed.isPrepared) {
+        continue;
+      }
       auto consumerResult = listed.consumer->prepare(format);
       if (consumerResult.is_err()) {
         return consumerResult;
@@ -62,20 +67,18 @@ Result<NoneType, std::string> RecorderConsumers::reprepare(const StreamFormat &f
   {
     std::scoped_lock lock(consumersMutex_);
 
-    if (file_.isPrepared) {
-      auto fileResult = file_.consumer->reprepare(format);
-      file_.isPrepared = fileResult.is_ok();
-      noteFailure(std::move(fileResult).map_err([](const std::string &error) {
-        return "Failed to continue the recording in the new input format: " + error;
-      }));
-    }
-
     for (auto &listed : consumers_) {
-      if (listed.isPrepared) {
-        auto consumerResult = listed.consumer->reprepare(format);
-        listed.isPrepared = consumerResult.is_ok();
-        noteFailure(consumerResult);
+      if (!listed.isPrepared) {
+        continue;
       }
+      auto consumerResult = listed.consumer->reprepare(format);
+      listed.isPrepared = consumerResult.is_ok();
+      if (listed.consumer == file_) {
+        consumerResult = std::move(consumerResult).map_err([](const std::string &error) {
+          return "Failed to continue the recording in the new input format: " + error;
+        });
+      }
+      noteFailure(consumerResult);
     }
   }
 
@@ -87,41 +90,43 @@ Result<NoneType, std::string> RecorderConsumers::reprepare(const StreamFormat &f
   return Err(failures);
 }
 
-RecorderConsumers::Detached RecorderConsumers::detach() {
+std::shared_ptr<AudioFileWriter> RecorderConsumers::detach() {
   worker_.stop();
 
   std::scoped_lock lock(consumersMutex_);
+  unlist(file_);
+  auto file = std::exchange(file_, nullptr);
   for (auto &listed : consumers_) {
     if (listed.isPrepared) {
       reportFailure(listed.consumer->close());
       listed.isPrepared = false;
     }
   }
-  return std::exchange(file_, {}).consumer;
+  return file;
 }
 
-Result<FileInfo, std::string> RecorderConsumers::finalize(Detached detached) {
+Result<FileInfo, std::string> RecorderConsumers::finalize(
+    const std::shared_ptr<AudioFileWriter> &detached) {
   if (detached == nullptr) {
     return Ok(FileInfo{});
   }
 
-  auto closeResult = detached->close();
-  if (closeResult.is_err()) {
-    return Err("Failed to close file: " + closeResult.unwrap_err());
-  }
-
-  const auto &session = closeResult.unwrap();
-  std::vector<std::string> fileUris;
-  fileUris.reserve(session.filePaths.size());
-  for (const auto &filePath : session.filePaths) {
-    fileUris.push_back("file://" + filePath);
-  }
-
-  return Ok(
-      FileInfo{
-          .paths = std::move(fileUris),
-          .size = session.sizeMB,
-          .duration = session.durationSec,
+  return detached->close()
+      .map_err([](const std::string &error) { return "Failed to close file: " + error; })
+      .map([&detached](NoneType) {
+        // A successful close() always leaves an output, and nothing else holds this writer to
+        // take it.
+        const auto session = *detached->takeOutput();
+        std::vector<std::string> fileUris;
+        fileUris.reserve(session.filePaths.size());
+        for (const auto &filePath : session.filePaths) {
+          fileUris.push_back("file://" + filePath);
+        }
+        return FileInfo{
+            .paths = std::move(fileUris),
+            .size = session.sizeMB,
+            .duration = session.durationSec,
+        };
       });
 }
 
@@ -134,9 +139,10 @@ Result<NoneType, std::string> RecorderConsumers::enableFile(
   if (validationResult.is_err()) {
     return validationResult;
   }
-  auto outputSpecResult = fileBackend_->resolveOutputSpec(properties->encoding.format);
-  if (outputSpecResult.is_err()) {
-    return Err(outputSpecResult.unwrap_err());
+  auto supportedResult = fileBackend_->resolveOutputSpec(properties->encoding.format)
+                             .map([](const EncoderOutputSpec &) { return None; });
+  if (supportedResult.is_err()) {
+    return supportedResult;
   }
 
   std::scoped_lock lock(consumersMutex_);
@@ -144,10 +150,11 @@ Result<NoneType, std::string> RecorderConsumers::enableFile(
   return Ok(None);
 }
 
-RecorderConsumers::Detached RecorderConsumers::disableFile() {
+std::shared_ptr<AudioFileWriter> RecorderConsumers::disableFile() {
   std::scoped_lock lock(consumersMutex_);
   fileProperties_ = nullptr;
-  return std::exchange(file_, {}).consumer;
+  unlist(file_);
+  return std::exchange(file_, nullptr);
 }
 
 Result<NoneType, std::string> RecorderConsumers::add(
@@ -179,22 +186,27 @@ Result<NoneType, std::string> RecorderConsumers::add(
 }
 
 void RecorderConsumers::remove(const std::shared_ptr<AudioConsumer> &consumer) {
-  bool wasPrepared = false;
-
+  std::optional<ListedConsumer> unlisted;
   {
     std::scoped_lock lock(consumersMutex_);
-    auto listed = std::ranges::find(consumers_, consumer, &ListedConsumer::consumer);
-    if (listed == consumers_.end()) {
-      return;
-    }
-    wasPrepared = listed->isPrepared;
-    consumers_.erase(listed);
+    unlisted = unlist(consumer);
   }
 
   // Unlisted, so the worker no longer reaches it.
-  if (wasPrepared) {
+  if (unlisted.has_value() && unlisted->isPrepared) {
     reportFailure(consumer->close());
   }
+}
+
+std::optional<RecorderConsumers::ListedConsumer> RecorderConsumers::unlist(
+    const std::shared_ptr<AudioConsumer> &consumer) {
+  auto listed = std::ranges::find(consumers_, consumer, &ListedConsumer::consumer);
+  if (listed == consumers_.end()) {
+    return std::nullopt;
+  }
+  auto entry = std::move(*listed);
+  consumers_.erase(listed);
+  return entry;
 }
 
 Result<NoneType, std::string> RecorderConsumers::startWorker(const StreamFormat &format) {
@@ -209,17 +221,10 @@ void RecorderConsumers::deliver(PendingFrames pending) {
     return;
   }
 
-  const auto feed = [this, &pending](auto &consumer) {
-    reportFailure(consumer.consume(*pending.buffer, pending.numFrames));
-  };
-
   std::scoped_lock lock(consumersMutex_);
-  if (file_.isPrepared) {
-    feed(*file_.consumer);
-  }
   for (const auto &listed : consumers_) {
     if (listed.isPrepared) {
-      feed(*listed.consumer);
+      reportFailure(listed.consumer->consume(*pending.buffer, pending.numFrames));
     }
   }
 }

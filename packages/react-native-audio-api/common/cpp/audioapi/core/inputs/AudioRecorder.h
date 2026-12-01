@@ -170,7 +170,7 @@ class AudioRecorder final : public std::enable_shared_from_this<AudioRecorder> {
   /// Ends the session from any state: closes the input, releases the session's claim and the
   /// listed consumers, and takes the file away from the audio thread; RecorderConsumers::finalize()
   /// on the result is the caller's, with no mutex held. The caller holds controlMutex_.
-  RecorderConsumers::Detached endSession();
+  std::shared_ptr<AudioFileWriter> endSession();
 
   /// Delivers @p message to the JS error callback, if one is registered. Any thread.
   void reportError(const std::string &message);

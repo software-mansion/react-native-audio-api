@@ -58,7 +58,7 @@ Result<NoneType, std::string> AudioRecorder::start() {
   }
 
   Result<NoneType, std::string> startResult = Ok(None);
-  RecorderConsumers::Detached abandoned;
+  std::shared_ptr<AudioFileWriter> abandoned;
   auto purpose = InputOpenPurpose::StartSession;
 
   while (true) {
@@ -89,13 +89,13 @@ Result<NoneType, std::string> AudioRecorder::start() {
     break;
   }
 
-  RecorderConsumers::finalize(std::move(abandoned));
+  RecorderConsumers::finalize(abandoned);
   return startResult;
 }
 
 Result<FileInfo, std::string> AudioRecorder::stop(std::optional<uint64_t> openedGeneration) {
   uint64_t stoppedSession = 0;
-  RecorderConsumers::Detached detached;
+  std::shared_ptr<AudioFileWriter> detached;
 
   {
     std::scoped_lock controlLock(controlMutex_);
@@ -111,11 +111,10 @@ Result<FileInfo, std::string> AudioRecorder::stop(std::optional<uint64_t> opened
     detached = endSession();
   }
 
-  auto stopResult = RecorderConsumers::finalize(std::move(detached));
-  if (stopResult.is_ok()) {
-    sessionManager_->saveRecording(stoppedSession, stopResult.unwrap());
-  }
-  return stopResult;
+  return RecorderConsumers::finalize(detached).map([&](FileInfo recording) {
+    sessionManager_->saveRecording(stoppedSession, recording);
+    return recording;
+  });
 }
 
 Result<NoneType, std::string> AudioRecorder::resume() {
@@ -164,10 +163,11 @@ Result<NoneType, std::string> AudioRecorder::resume() {
   if (resumeResult.is_err()) {
     return resumeResult;
   }
-  if (formatResult.is_err()) {
-    return Err("Recorder input format is unavailable after resuming: " + formatResult.unwrap_err());
-  }
-  return Ok(None);
+  return std::move(formatResult)
+      .map([](const StreamFormat &) { return None; })
+      .map_err([](const std::string &error) {
+        return "Recorder input format is unavailable after resuming: " + error;
+      });
 }
 
 void AudioRecorder::pause() {
@@ -249,14 +249,14 @@ Result<NoneType, std::string> AudioRecorder::enableFileOutput(
 }
 
 void AudioRecorder::disableFileOutput() {
-  RecorderConsumers::Detached detached;
+  std::shared_ptr<AudioFileWriter> detached;
 
   {
     std::scoped_lock controlLock(controlMutex_);
     detached = consumers_.disableFile();
   }
 
-  RecorderConsumers::finalize(std::move(detached));
+  RecorderConsumers::finalize(detached);
 }
 
 Result<NoneType, std::string> AudioRecorder::addConsumer(
@@ -442,7 +442,7 @@ Result<NoneType, std::string> AudioRecorder::openInput(RouteLease route, InputOp
   return Ok(None);
 }
 
-RecorderConsumers::Detached AudioRecorder::endSession() {
+std::shared_ptr<AudioFileWriter> AudioRecorder::endSession() {
   setSessionState({.phase = Phase::Idle});
   input_->close();
   ++session_.inputGeneration;

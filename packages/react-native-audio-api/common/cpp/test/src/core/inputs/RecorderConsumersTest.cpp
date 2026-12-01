@@ -16,6 +16,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 using namespace audioapi;
@@ -65,6 +66,32 @@ class StalledAudioConsumer final : public AudioConsumer {
   std::promise<void> entered_;
   std::promise<void> releaseSignal_;
   std::shared_future<void> released_{releaseSignal_.get_future().share()};
+};
+
+/// Counts the frames of one stream, across format changes; the count is its output.
+class FrameCountingConsumer final : public ProducingAudioConsumer<size_t> {
+ public:
+  Result<NoneType, std::string> prepare(const StreamFormat &) override {
+    countedFrames_ = 0;
+    return Ok(None);
+  }
+
+  Result<NoneType, std::string> consume(const AudioBuffer &, size_t numFrames) override {
+    countedFrames_ += numFrames;
+    return Ok(None);
+  }
+
+  Result<NoneType, std::string> reprepare(const StreamFormat &) override {
+    return Ok(None);
+  }
+
+ protected:
+  Result<size_t, std::string> finish() override {
+    return Ok(std::exchange(countedFrames_, 0));
+  }
+
+ private:
+  size_t countedFrames_ = 0;
 };
 
 } // namespace
@@ -316,6 +343,20 @@ TEST_F(
   // The stalled buffer keeps its slot until its write returns, so the pool's other slots are
   // what could wait; every buffer beyond them was dropped.
   EXPECT_EQ(stalled->consumeCalls(), kOffloaderPoolSize);
+}
+
+TEST_F(RecorderConsumersTest, AListedProducingConsumerKeepsItsOutputForWhoeverAddedIt) {
+  auto counter = std::make_shared<FrameCountingConsumer>();
+  ASSERT_TRUE(consumers_.add(counter, std::nullopt).is_ok());
+  ASSERT_TRUE(consumers_.prepare(MONO_48K).is_ok());
+
+  writeFrames();
+  ASSERT_TRUE(consumers_.reprepare(STEREO_48K).is_ok());
+  writeFrames(/*channelCount=*/2);
+  ASSERT_TRUE(endSession().is_ok());
+
+  EXPECT_EQ(counter->takeOutput(), std::optional<size_t>{2 * FRAMES});
+  EXPECT_FALSE(counter->takeOutput().has_value());
 }
 
 // NOLINTEND

@@ -66,7 +66,7 @@ Result<NoneType, std::string> AudioFileWriter::prepare(const StreamFormat &strea
   return Ok(None);
 }
 
-Result<ClosedSession, std::string> AudioFileWriter::close() {
+Result<ClosedSession, std::string> AudioFileWriter::finish() {
   {
     std::scoped_lock lock(fileMutex_);
     if (!isSessionOpen_) {

@@ -21,7 +21,7 @@ namespace audioapi {
 
 class AudioFileProperties;
 
-/// What a session wrote, as close() leaves it.
+/// What a session wrote: the writer's output, taken with takeOutput() after close().
 struct ClosedSession {
   /// Every file the session produced, in open order.
   std::vector<std::string> filePaths;
@@ -49,9 +49,9 @@ struct PlatformFileBackend {
 [[nodiscard]] const std::shared_ptr<const PlatformFileBackend> &osFileBackend();
 
 /// Writes a recording session to one file, or to a series of them when the properties rotate
-/// files. Fed and repointed like any other consumer, but its close() reports the session's
+/// files. Fed and repointed like any other consumer; once closed, its output is the session's
 /// files.
-class AudioFileWriter final : public BasicAudioConsumer<ClosedSession> {
+class AudioFileWriter final : public ProducingAudioConsumer<ClosedSession> {
  public:
   /// Reports its errors through @p errorEvent, the recorder's.
   AudioFileWriter(
@@ -64,12 +64,6 @@ class AudioFileWriter final : public BasicAudioConsumer<ClosedSession> {
   /// Opens the session's first file. @p streamFormat's maxFramesPerBuffer bounds a single
   /// consume(). Fails while a session is open, until close() ends it.
   Result<NoneType, std::string> prepare(const StreamFormat &streamFormat) override;
-
-  /// Ends the session and reports its files, with sizes and durations summed over them. A
-  /// session whose current file a failed format change or rotation already finished is still
-  /// reported, with the files it got to. Fails when no session is open, or when the current file
-  /// cannot be finished, leaving the session open to close again.
-  Result<ClosedSession, std::string> close() override;
 
   /// Keeps the open file and re-points its encoder at @p streamFormat. Drains the worker first,
   /// so the caller must already have stopped feeding it in the old format. On failure the file is
@@ -87,6 +81,13 @@ class AudioFileWriter final : public BasicAudioConsumer<ClosedSession> {
   /// Across every file of the session.
   [[nodiscard]] double getCurrentDuration() const;
   [[nodiscard]] size_t getFileSizeBytes() const;
+
+ protected:
+  /// Ends the session and reports its files, with sizes and durations summed over them. A
+  /// session whose current file a failed format change or rotation already finished is still
+  /// reported, with the files it got to. Fails when no session is open, or when the current file
+  /// cannot be finished, leaving the session open to close again.
+  Result<ClosedSession, std::string> finish() override;
 
  private:
   /// Checking the file size costs a stat(), so only do it every Nth encoded buffer.
