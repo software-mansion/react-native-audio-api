@@ -5,7 +5,13 @@ import ChartBaseWrapper, {
 } from '../common/AudioParamChartBase';
 import styles from '../styles.module.css';
 
-const CustomLabelWithArrow = (props: any) => {
+interface ArrowLabelProps {
+  viewBox?: { cx?: number; cy?: number; x?: number; y?: number };
+  cx?: number;
+  cy?: number;
+}
+
+const CustomLabelWithArrow = (props: ArrowLabelProps) => {
   const { viewBox, cx, cy } = props;
 
   // Use cx/cy if available (from ReferenceDot), otherwise fallback to viewBox

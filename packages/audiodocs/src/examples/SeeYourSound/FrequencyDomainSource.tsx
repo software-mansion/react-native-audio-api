@@ -58,7 +58,7 @@ const FrequencyChart: React.FC<ChartProps> = (props) => {
     });
 
     return p;
-  }, [size, data, dataSize]);
+  }, [size, data, dataSize, barWidth]);
 
   return (
     <SKCanvas style={{ flex: 1 }} onLayout={onCanvasLayout}>

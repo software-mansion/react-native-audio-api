@@ -1,4 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -420,93 +426,97 @@ export default function VinylPlayer(): React.ReactElement {
     return { coverGroup, string, lineMaterial };
   };
 
-  const startAnimationLoop = (
-    renderer: THREE.WebGLRenderer,
-    scene: THREE.Scene,
-    camera: THREE.PerspectiveCamera,
-    controls: OrbitControls
-  ) => {
-    const animate = () => {
-      requestAnimationFrame(animate);
+  const startAnimationLoop = useCallback(
+    (
+      renderer: THREE.WebGLRenderer,
+      scene: THREE.Scene,
+      camera: THREE.PerspectiveCamera,
+      controls: OrbitControls
+    ) => {
+      const animate = () => {
+        requestAnimationFrame(animate);
 
-      const sceneRefs = sceneRefsRef.current;
-      const state = animationStateRef.current;
+        const sceneRefs = sceneRefsRef.current;
+        const state = animationStateRef.current;
 
-      if (sceneRefs?.recordGroup) {
-        sceneRefs.recordGroup.rotation.y += C.RECORD_ROTATION_SPEED;
-      }
+        if (sceneRefs?.recordGroup) {
+          sceneRefs.recordGroup.rotation.y += C.RECORD_ROTATION_SPEED;
+        }
 
-      if (sceneRefs?.coverGroup && sceneRefs?.string) {
-        let newCoverY: number;
+        if (sceneRefs?.coverGroup && sceneRefs?.string) {
+          let newCoverY: number;
 
-        if (state.isSliderPressed) {
-          const currentY = sceneRefs.coverGroup.position.y;
-          newCoverY =
-            currentY + (state.targetCoverY - currentY) * C.LERP_FACTOR_ACTIVE;
-          sceneRefs.coverGroup.position.y = newCoverY;
-          state.fallVelocity = 0;
-        } else {
-          const currentY = sceneRefs.coverGroup.position.y;
-          if (currentY > 0) {
-            state.fallVelocity += C.GRAVITY;
-            newCoverY = currentY - state.fallVelocity;
-            if (newCoverY < 0) {
-              newCoverY = 0;
-            }
+          if (state.isSliderPressed) {
+            const currentY = sceneRefs.coverGroup.position.y;
+            newCoverY =
+              currentY + (state.targetCoverY - currentY) * C.LERP_FACTOR_ACTIVE;
             sceneRefs.coverGroup.position.y = newCoverY;
-          } else {
-            newCoverY = 0;
             state.fallVelocity = 0;
+          } else {
+            const currentY = sceneRefs.coverGroup.position.y;
+            if (currentY > 0) {
+              state.fallVelocity += C.GRAVITY;
+              newCoverY = currentY - state.fallVelocity;
+              if (newCoverY < 0) {
+                newCoverY = 0;
+              }
+              sceneRefs.coverGroup.position.y = newCoverY;
+            } else {
+              newCoverY = 0;
+              state.fallVelocity = 0;
+            }
+
+            const newSliderValue =
+              (newCoverY / C.COVER_HEIGHT_3D_MAX) * C.SLIDER_MAX;
+            state.coverHeight = Math.max(0, newSliderValue);
+            if (inputRef.current) {
+              inputRef.current.value = String(state.coverHeight);
+            }
           }
 
-          const newSliderValue =
-            (newCoverY / C.COVER_HEIGHT_3D_MAX) * C.SLIDER_MAX;
-          state.coverHeight = Math.max(0, newSliderValue);
-          if (inputRef.current) {
-            inputRef.current.value = String(state.coverHeight);
+          if (filter && gain && context) {
+            const clampedY = Math.max(
+              0,
+              Math.min(newCoverY, C.COVER_HEIGHT_3D_MAX)
+            );
+            const ratio = clampedY / C.COVER_HEIGHT_3D_MAX;
+            const currentTime = context.currentTime;
+            filter.frequency.setTargetAtTime(
+              C.FILTER_MIN_FREQ +
+                ratio * (C.FILTER_MAX_FREQ - C.FILTER_MIN_FREQ),
+              currentTime,
+              C.AUDIO_TRANSITION_TIME
+            );
+            gain.gain.setTargetAtTime(
+              ratio * C.MAX_GAIN,
+              currentTime,
+              C.AUDIO_TRANSITION_TIME
+            );
           }
-        }
 
-        if (filter && gain && context) {
-          const clampedY = Math.max(
-            0,
-            Math.min(newCoverY, C.COVER_HEIGHT_3D_MAX)
-          );
-          const ratio = clampedY / C.COVER_HEIGHT_3D_MAX;
-          const currentTime = context.currentTime;
-          filter.frequency.setTargetAtTime(
-            C.FILTER_MIN_FREQ + ratio * (C.FILTER_MAX_FREQ - C.FILTER_MIN_FREQ),
-            currentTime,
-            C.AUDIO_TRANSITION_TIME
-          );
-          gain.gain.setTargetAtTime(
-            ratio * C.MAX_GAIN,
-            currentTime,
-            C.AUDIO_TRANSITION_TIME
-          );
-        }
+          const MAX_STRING_LENGTH = C.ANCHOR_Y - C.COVER_TOP_Y;
 
-        const MAX_STRING_LENGTH = C.ANCHOR_Y - C.COVER_TOP_Y;
-
-        const isOnGround = newCoverY < 0.01;
-        if (isOnGround && !state.wasOnGround) {
-          if (bufferSourceRef.current) {
-            stopSound();
+          const isOnGround = newCoverY < 0.01;
+          if (isOnGround && !state.wasOnGround) {
+            if (bufferSourceRef.current) {
+              stopSound();
+            }
           }
+          state.wasOnGround = isOnGround;
+
+          const newStringLength = C.ANCHOR_Y - (newCoverY + C.COVER_TOP_Y);
+          sceneRefs.string.scale.y = newStringLength / MAX_STRING_LENGTH;
+          sceneRefs.string.position.y = C.COVER_TOP_Y + newStringLength / 2;
         }
-        state.wasOnGround = isOnGround;
 
-        const newStringLength = C.ANCHOR_Y - (newCoverY + C.COVER_TOP_Y);
-        sceneRefs.string.scale.y = newStringLength / MAX_STRING_LENGTH;
-        sceneRefs.string.position.y = C.COVER_TOP_Y + newStringLength / 2;
-      }
+        controls.update();
+        renderer.render(scene, camera);
+      };
 
-      controls.update();
-      renderer.render(scene, camera);
-    };
-
-    animate();
-  };
+      animate();
+    },
+    [context, filter, gain]
+  );
 
   useEffect(() => {
     const currentMount = mountRef.current;
@@ -564,7 +574,7 @@ export default function VinylPlayer(): React.ReactElement {
         currentMount.removeChild(renderer.domElement);
       }
     };
-  }, []);
+  }, [startAnimationLoop]);
 
   return (
     <div className={styles.container}>

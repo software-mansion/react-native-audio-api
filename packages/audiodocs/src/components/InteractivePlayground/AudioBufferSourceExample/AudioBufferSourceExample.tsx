@@ -142,14 +142,20 @@ const AudioBufferSourceExample: FC<AudioBufferSourceExampleProps> = (props) => {
 
   // pitchCorrection is fixed when a source is created, so a playing source is
   // replaced by one built with the new value.
+  const appliedPitchCorrectionRef = useRef(pitchCorrection);
   useEffect(() => {
+    if (appliedPitchCorrectionRef.current === pitchCorrection) {
+      return;
+    }
+    appliedPitchCorrectionRef.current = pitchCorrection;
+
     const ctx = audioContextRef.current;
     const buffer = audioBufferRef.current;
     if (bufferSourceRef.current && ctx && buffer) {
       stopSource();
       startSource(ctx, buffer);
     }
-  }, [pitchCorrection]);
+  }, [pitchCorrection, startSource, stopSource]);
 
   useEffect(() => {
     const source = bufferSourceRef.current;
