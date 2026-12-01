@@ -25,19 +25,19 @@
 
 namespace audioapi {
 
-const PlatformFileBackend &osFileBackend() {
-  static const PlatformFileBackend backend{
+const std::shared_ptr<const PlatformFileBackend> &osFileBackend() {
+  static const auto backend = std::make_shared<const PlatformFileBackend>(PlatformFileBackend{
       .resolveOutputSpec = &encoder_capabilities::resolveOutputSpec,
       .resolvePath = &resolveOsFilePath,
       .createEncoder = &encoding::createEncoder,
-  };
+  });
   return backend;
 }
 
 AudioFileWriter::AudioFileWriter(
     const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
     const std::shared_ptr<AudioFileProperties> &fileProperties,
-    const PlatformFileBackend &backend)
+    const std::shared_ptr<const PlatformFileBackend> &backend)
     : fileProperties_(fileProperties), backend_(backend), errorEvent_(audioEventHandlerRegistry) {}
 
 AudioFileWriter::~AudioFileWriter() {
@@ -200,7 +200,7 @@ static void warnAboutOverwrite(const std::string &path) {
 Result<std::string, std::string> AudioFileWriter::resolveNextFilePath(
     const std::string &stem,
     const std::string &extension) const {
-  auto pathResult = backend_.resolvePath(fileProperties_, stem + "." + extension);
+  auto pathResult = backend_->resolvePath(fileProperties_, stem + "." + extension);
   if (pathResult.is_err()) {
     return pathResult;
   }
@@ -221,7 +221,7 @@ Result<std::string, std::string> AudioFileWriter::firstUnusedPath(
     const std::string &extension,
     std::string path) const {
   for (size_t suffix = 1; file_system::fileExists(path); ++suffix) {
-    auto suffixedPath = backend_.resolvePath(
+    auto suffixedPath = backend_->resolvePath(
         fileProperties_, stem + "_" + std::to_string(suffix) + "." + extension);
     if (suffixedPath.is_err()) {
       return suffixedPath;
@@ -233,11 +233,11 @@ Result<std::string, std::string> AudioFileWriter::firstUnusedPath(
 
 OpenFileResult AudioFileWriter::openNextFile() {
   // Calling an empty std::function throws, which on the worker thread would terminate.
-  if (!backend_.resolveOutputSpec || !backend_.resolvePath || !backend_.createEncoder) {
+  if (!backend_->resolveOutputSpec || !backend_->resolvePath || !backend_->createEncoder) {
     return OpenFileResult::Err("File writer was constructed without a platform backend");
   }
 
-  auto specResult = backend_.resolveOutputSpec(fileProperties_->encoding.format);
+  auto specResult = backend_->resolveOutputSpec(fileProperties_->encoding.format);
   if (specResult.is_err()) {
     return OpenFileResult::Err(specResult.unwrap_err());
   }
@@ -250,7 +250,7 @@ OpenFileResult AudioFileWriter::openNextFile() {
   }
   const std::string &filePath = filePathResult.unwrap();
 
-  auto encoderResult = backend_.createEncoder(
+  auto encoderResult = backend_->createEncoder(
       EncoderSettings{
           .fileLayout = fileProperties_->fileLayout,
           .encoding = fileProperties_->encoding,
