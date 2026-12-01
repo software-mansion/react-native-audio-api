@@ -53,8 +53,10 @@ class AudioPlayer {
 
   [[nodiscard]] virtual bool isRunning() const = 0;
 
-  /// @brief Returns once no render callback that entered before stop()/suspend() is still running.
-  void waitForRenderQuiescence() const {
+  /// @brief Waits for in-flight renders after stop()/suspend().
+  /// @note A backend that handles lifecycle calls inside a render must skip the wait on that
+  /// render thread.
+  virtual void waitForRenderQuiescence() const {
     renderGate_->waitForQuiescence();
   }
 

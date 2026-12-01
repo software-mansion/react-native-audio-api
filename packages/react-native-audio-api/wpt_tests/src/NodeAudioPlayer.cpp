@@ -9,6 +9,12 @@
 #include <utility>
 
 namespace audioapi {
+namespace {
+
+// The worker can render before start() has assigned worker_.
+thread_local const NodeAudioPlayer *renderWorkerPlayer = nullptr;
+
+} // namespace
 
 NodeAudioPlayer::~NodeAudioPlayer() {
   // Always join here — do not gate on isInitialized_. After cleanup()/stop()
@@ -53,19 +59,13 @@ void NodeAudioPlayer::stop() {
   isPaused_.store(true, std::memory_order_release);
   renderGate_->disarm();
 
-  if (!worker_.joinable()) {
-    return;
-  }
-
   // `AudioContext::close()` may run as an SPSC control message on this worker
   // (inside `processGraph` → `processAudioEvents`). Joining ourselves throws
   // `resource_deadlock_would_occur`. Signal exit and let a non-worker caller
   // (destructor / later `stop()` from the JS thread) join.
-  if (std::this_thread::get_id() == worker_.get_id()) {
-    return;
+  if (renderWorkerPlayer != this && worker_.joinable()) {
+    worker_.join();
   }
-
-  worker_.join();
 }
 
 bool NodeAudioPlayer::resume() {
@@ -97,8 +97,15 @@ void NodeAudioPlayer::cleanup() {
   // Only clear the initialized flag once the worker has been joined. If `stop()`
   // ran on the worker, keep `isInitialized_` so a later JS-thread `stop()` /
   // destructor can still join.
-  if (!worker_.joinable()) {
+  if (renderWorkerPlayer != this && !worker_.joinable()) {
     isInitialized_.store(false, std::memory_order_release);
+  }
+}
+
+void NodeAudioPlayer::waitForRenderQuiescence() const {
+  // Close and suspend can run inside renderNormalizedQuantum() and already hold the pass.
+  if (renderWorkerPlayer != this) {
+    AudioPlayer::waitForRenderQuiescence();
   }
 }
 
@@ -125,6 +132,7 @@ std::optional<OutputPresentation> NodeAudioPlayer::getOutputPresentation() {
 }
 
 void NodeAudioPlayer::run() {
+  renderWorkerPlayer = this;
   const auto sampleRate = std::max(sampleRate_, 1.0f);
   const auto quantumDuration = std::chrono::microseconds(
       static_cast<int64_t>((static_cast<double>(RENDER_QUANTUM_SIZE) * 1'000'000.0) / sampleRate));
@@ -141,16 +149,23 @@ void NodeAudioPlayer::run() {
       continue;
     }
 
-    // Before the render, so `renderedFrames_` is still the quantum's first frame.
-    publishOutputAnchor(
-        {.contextFrame = renderedFrames_,
-         .hostTimeNs =
-             std::chrono::duration_cast<std::chrono::nanoseconds>(nextQuantumAt.time_since_epoch())
-                 .count(),
-         .isValid = true});
+    {
+      const auto pass = renderGate_->enter();
+      if (!pass || isPaused_.load(std::memory_order_acquire)) {
+        continue;
+      }
 
-    renderBuffer_->zero();
-    renderNormalizedQuantum(RENDER_QUANTUM_SIZE);
+      // Before the render, so `renderedFrames_` is still the quantum's first frame.
+      publishOutputAnchor(
+          {.contextFrame = renderedFrames_,
+           .hostTimeNs = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                             nextQuantumAt.time_since_epoch())
+                             .count(),
+           .isValid = true});
+
+      renderBuffer_->zero();
+      renderNormalizedQuantum(RENDER_QUANTUM_SIZE);
+    }
 
     nextQuantumAt += quantumDuration;
     const auto now = std::chrono::steady_clock::now();
