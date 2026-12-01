@@ -51,9 +51,11 @@ TEST_P(MiniAudioDecoderAdtsTest, RefusesAdtsFile) {
   const std::string path =
       ::testing::TempDir() + "miniaudio-adts-" + std::to_string(GetParam()) + ".aac";
   const auto bytes = adtsStream(GetParam());
-  std::ofstream(path, std::ios::binary)
-      .write(
-          reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+  std::ofstream file(path, std::ios::binary);
+  file.write(
+      reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+  file.close();
+  ASSERT_TRUE(file) << "could not write " << path;
 
   decoding::miniaudio::MiniAudioDecoder decoder;
   auto result = decoder.open(decoding::LocalFileSource{.path = path});
