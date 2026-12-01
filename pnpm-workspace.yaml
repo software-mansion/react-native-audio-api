@@ -9,6 +9,8 @@ packages:
   - apps/common-app
   - apps/fabric-example
 
+workspaceConcurrency: 16
+
 # 1 Week gate
 minimumReleaseAge: 10080
 # TEMPORARY: segmented-control shipped 2.5.8 to 2.6.0 within days after two
