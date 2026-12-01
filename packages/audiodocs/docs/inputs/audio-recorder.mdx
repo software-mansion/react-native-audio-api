@@ -488,7 +488,7 @@ export default MyRecorder;
       </div></td>
       <td>
         <div class="text-content">
-          Stops the input stream and cleans up each input access method. Returns a `Promise<FileInfo>` that resolves when recording has stopped, and rejects when the recorder was not started or the output files could not be finalized.
+          Stops the input stream and cleans up each input access method. Returns a `Promise<FileInfo>` that resolves when recording has stopped, and rejects when the recorder was not started. A file missing some audio is still returned, and listed in `incompleteFiles`.
 
           For details on the returned file information, see [FileInfo](#fileinfo).
         </div>
@@ -1053,16 +1053,9 @@ An audio route change mid-session (headphones connecting, say) alters the input 
 iOS, but the recording carries on in the same file: only the conversion from the input to
 the file's format is rebuilt. A recording without rotation is always a single file.
 
-A generated name never overwrites: when two recordings start within the same second and
-would share a timestamp, the later one gets a counter appended
-(`recording_20260909_101500_1.wav`, `_2`, …).
-
-:::caution
-`fileName` puts you in charge of telling recordings apart. An existing file of the same name
-is **overwritten**, with a warning in the native log, and two recordings started under the
-same `fileName` overwrite each other — with rotation, segment by segment, since numbering
-restarts at `_001` every time. Make the name unique per recording yourself.
-:::
+A recording never overwrites an existing file. When its name is taken, generated or set with
+`fileName`, a counter is appended (`recording_20260909_101500_1.wav`, `_2`, …; with rotation,
+`take_001_1.wav`), so use the paths `stop()` returns rather than the name you passed.
 
 #### FileFormat
 
@@ -1098,12 +1091,14 @@ interface FileInfo {
   paths: string[];
   size: number;
   duration: number;
+  incompleteFiles?: { path: string; error: string }[];
 }
 ```
 
 - `paths` - Paths to the recorded audio files. When file rotation is disabled it has only one entry, otherwise list of paths to recorder files is returned.
 - `size` - The file size (in MB).
 - `duration` - The recording duration (in seconds).
+- `incompleteFiles` - Files of `paths` missing some audio, each with the first error that hit it: a write that failed while recording (also reported through `onError`), audio lost at an input format change, or a file that could not be finalized. They keep everything else, so they are returned anyway. Absent when every file is complete. A session that ended early (a format change or rotation that could not continue) is reported through `onError`; its files are complete up to that point.
 
 #### FilePresetType
 

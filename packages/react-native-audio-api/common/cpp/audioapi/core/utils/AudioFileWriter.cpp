@@ -4,7 +4,9 @@
 #include <audioapi/events/AudioEventPayload.h>
 #include <audioapi/utils/AudioFileProperties.h>
 #include <audioapi/utils/FileSystem.hpp>
+#include <audioapi/utils/UnitConversion.h>
 
+#include <algorithm>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -35,6 +37,7 @@ Result<NoneType, std::string> AudioFileWriter::prepare(const StreamFormat &strea
 
     sessionStem_ = recording_file_name::sessionStem(fileProperties_);
     sessionFilePaths_.clear();
+    incompleteFiles_.clear();
     openedFileCount_ = 0;
     finishedFilesSizeMB_ = 0.0;
     finishedFilesDurationSec_ = 0.0;
@@ -55,19 +58,22 @@ Result<ClosedSession, std::string> AudioFileWriter::finish() {
     }
   }
 
-  return finishCurrentFile().map([this](const std::tuple<double, double> &) {
-    std::scoped_lock lock(fileMutex_);
-    isSessionOpen_ = false;
-    ClosedSession session{
-        .filePaths = std::move(sessionFilePaths_),
-        .sizeMB = finishedFilesSizeMB_,
-        .durationSec = finishedFilesDurationSec_,
-    };
-    sessionFilePaths_.clear();
-    finishedFilesSizeMB_ = 0.0;
-    finishedFilesDurationSec_ = 0.0;
-    return session;
-  });
+  // A failure here lands in incompleteFiles_, like one from a format change or rotation that
+  // finished an earlier file of the session; the session is reported either way.
+  (void)finishCurrentFile();
+
+  std::scoped_lock lock(fileMutex_);
+  isSessionOpen_ = false;
+  ClosedSession session{
+      .filePaths = std::move(sessionFilePaths_),
+      .sizeMB = finishedFilesSizeMB_,
+      .durationSec = finishedFilesDurationSec_,
+      .incompleteFiles = std::exchange(incompleteFiles_, {}),
+  };
+  sessionFilePaths_.clear();
+  finishedFilesSizeMB_ = 0.0;
+  finishedFilesDurationSec_ = 0.0;
+  return Ok(std::move(session));
 }
 
 Result<NoneType, std::string> AudioFileWriter::reprepare(const StreamFormat &streamFormat) {
@@ -196,9 +202,30 @@ CloseEncoderResult AudioFileWriter::closeCurrentFile() {
     return CloseEncoderResult::Err("file is not open");
   }
 
+  const std::string &path = currentEncoder_->getFilePath();
+  if (const auto &loss = currentEncoder_->getFormatChangeLoss(); !loss.empty()) {
+    noteIncompleteFile(path, "Audio was lost at an input format change: " + loss);
+  }
+
+  // Closing resets the encoder's duration, so it is read first.
+  const double durationSec = currentEncoder_->getEncodedDurationSeconds();
   auto closeResult = currentEncoder_->close();
+  if (closeResult.is_err()) {
+    // The file keeps what reached it, so it still counts toward the session.
+    addFinishedFile(
+        {static_cast<double>(file_system::fileSizeBytes(path)) / MB_IN_BYTES, durationSec});
+    noteIncompleteFile(path, closeResult.unwrap_err());
+  }
   currentEncoder_.reset();
   return closeResult;
+}
+
+void AudioFileWriter::noteIncompleteFile(const std::string &path, const std::string &error) {
+  const bool alreadyNoted = std::ranges::any_of(
+      incompleteFiles_, [&path](const IncompleteFile &file) { return file.path == path; });
+  if (!alreadyNoted) {
+    incompleteFiles_.push_back({.path = path, .error = error});
+  }
 }
 
 void AudioFileWriter::addFinishedFile(const std::tuple<double, double> &finished) {
@@ -288,6 +315,7 @@ void AudioFileWriter::runWriterTask(PendingFrames pending) {
       if (result.is_ok()) {
         encoded = true;
       } else {
+        noteIncompleteFile(currentEncoder_->getFilePath(), result.unwrap_err());
         encodeError = "Failed to write audio data to file: " + currentEncoder_->getFilePath() +
             " - " + result.unwrap_err();
       }

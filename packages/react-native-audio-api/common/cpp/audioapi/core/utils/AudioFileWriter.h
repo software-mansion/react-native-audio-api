@@ -1,6 +1,7 @@
 #pragma once
 
 #include <audioapi/core/AudioConsumer.h>
+#include <audioapi/core/inputs/FileInfo.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/encoding/AudioEncoder.h>
 #include <audioapi/encoding/PlatformFileBackend.h>
@@ -27,6 +28,9 @@ struct ClosedSession {
   std::vector<std::string> filePaths;
   double sizeMB = 0.0;
   double durationSec = 0.0;
+  /// Files of @ref filePaths missing some audio: an encode that failed, audio a format change
+  /// could not flush, or a close that did not finish the file cleanly. They stay, with whatever reached them.
+  std::vector<IncompleteFile> incompleteFiles;
 };
 
 /// Writes a recording session to one file, or to a series of them when the properties rotate
@@ -66,8 +70,8 @@ class AudioFileWriter final : public ProducingAudioConsumer<ClosedSession> {
  protected:
   /// Ends the session and reports its files, with sizes and durations summed over them. A
   /// session whose current file a failed format change or rotation already finished is still
-  /// reported, with the files it got to. Fails when no session is open, or when the current file
-  /// cannot be finished, leaving the session open to close again.
+  /// reported, with the files it got to, and files missing some audio are listed in
+  /// incompleteFiles. Fails only when no session is open.
   Result<ClosedSession, std::string> finish() override;
 
  private:
@@ -92,6 +96,8 @@ class AudioFileWriter final : public ProducingAudioConsumer<ClosedSession> {
   Result<std::string, std::string> changeCurrentFileInputFormat();
   /// The caller must hold fileMutex_.
   CloseEncoderResult closeCurrentFile();
+  /// The caller must hold fileMutex_. Keeps only the first error per file.
+  void noteIncompleteFile(const std::string &path, const std::string &error);
   /// The caller must hold fileMutex_.
   void addFinishedFile(const std::tuple<double, double> &finished);
   /// Closes the current encoder and deletes its file, for a file that must not outlive a
@@ -123,6 +129,8 @@ class AudioFileWriter final : public ProducingAudioConsumer<ClosedSession> {
   bool isSessionOpen_{false};
   std::string sessionStem_;
   std::vector<std::string> sessionFilePaths_;
+  /// Files of the session missing some audio, until finish() reports them.
+  std::vector<IncompleteFile> incompleteFiles_;
   size_t openedFileCount_{0};
   int writesSinceLastSizeCheck_{0};
   double finishedFilesSizeMB_{0.0};

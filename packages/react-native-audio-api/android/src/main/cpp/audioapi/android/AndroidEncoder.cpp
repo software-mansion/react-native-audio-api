@@ -169,6 +169,9 @@ class WavBackend : public IEncoderBackend {
     if (file_ == nullptr) {
       return "WavBackend: file not open";
     }
+    if (appendPositionLost_) {
+      return "WavBackend: lost the write position after a failed header update";
+    }
     const auto frames = static_cast<size_t>(numFrames);
     const auto channels = static_cast<size_t>(channelCount_);
     scratch_.resize(frames * channels * bytesPerSample_);
@@ -240,9 +243,12 @@ class WavBackend : public IEncoderBackend {
     std::memcpy(header + 36, "data", 4);
     writeU32(header + 40, dataChunkSize);
 
-    if (std::fseek(file_, 0, SEEK_SET) != 0 ||
-        std::fwrite(header, 1, sizeof(header), file_) != sizeof(header) ||
-        std::fseek(file_, 0, SEEK_END) != 0 || std::fflush(file_) != 0) {
+    const bool headerWritten = std::fseek(file_, 0, SEEK_SET) == 0 &&
+        std::fwrite(header, 1, sizeof(header), file_) == sizeof(header);
+    // Back to the end even after a failed header write, or the next PCM would overwrite the
+    // header and the samples after it.
+    appendPositionLost_ = std::fseek(file_, 0, SEEK_END) != 0;
+    if (!headerWritten || appendPositionLost_ || std::fflush(file_) != 0) {
       return false;
     }
     dataBytesInHeader_ = dataBytes_;
@@ -271,6 +277,7 @@ class WavBackend : public IEncoderBackend {
   size_t dataBytes_{0};
   size_t dataBytesInHeader_{0};
   size_t headerRefreshBytes_{0};
+  bool appendPositionLost_{false};
   std::vector<uint8_t> scratch_;
 };
 
@@ -441,18 +448,21 @@ class MediaCodecBackend : public IEncoderBackend {
   std::string feedInput(bool endOfStream) {
     auto *codec = codec_.get();
     size_t cursor = 0;
+    std::string error;
     while (cursor < pcmLeftover_.size() || (endOfStream && !inputEnded_)) {
       const ssize_t inIndex = AMediaCodec_dequeueInputBuffer(codec, STREAM_TIMEOUT_US);
       if (inIndex == AMEDIACODEC_INFO_TRY_AGAIN_LATER) {
         break; // no input buffer free right now
       }
       if (inIndex < 0) {
-        return "MediaCodecBackend: dequeueInputBuffer failed (" + std::to_string(inIndex) + ")";
+        error = "MediaCodecBackend: dequeueInputBuffer failed (" + std::to_string(inIndex) + ")";
+        break;
       }
       size_t bufSize = 0;
       uint8_t *buf = AMediaCodec_getInputBuffer(codec, static_cast<size_t>(inIndex), &bufSize);
       if (buf == nullptr) {
-        return "MediaCodecBackend: null input buffer";
+        error = "MediaCodecBackend: null input buffer";
+        break;
       }
 
       // Whole frames only, so a frame never straddles two input buffers.
@@ -465,19 +475,17 @@ class MediaCodecBackend : public IEncoderBackend {
       const int64_t ptsUs = static_cast<int64_t>(
           static_cast<double>(framesFed_) * 1e6 / static_cast<double>(sampleRate_));
 
-      uint32_t flags = 0;
       const bool lastChunk = endOfStream && (cursor + toCopy >= pcmLeftover_.size());
-      if (lastChunk) {
-        flags = AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM;
-        inputEnded_ = true;
-      }
+      const uint32_t flags = lastChunk ? AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM : 0;
 
       const media_status_t queued = AMediaCodec_queueInputBuffer(
           codec, static_cast<size_t>(inIndex), 0, toCopy, ptsUs, flags);
       if (queued != AMEDIA_OK) {
-        return "MediaCodecBackend: queueInputBuffer failed (" + std::to_string(queued) + ")";
+        error = "MediaCodecBackend: queueInputBuffer failed (" + std::to_string(queued) + ")";
+        break;
       }
 
+      inputEnded_ = inputEnded_ || lastChunk;
       if (channelCount_ > 0) {
         framesFed_ += toCopy / bytesPerFrame();
       }
@@ -488,13 +496,11 @@ class MediaCodecBackend : public IEncoderBackend {
       }
     }
 
-    if (cursor >= pcmLeftover_.size()) {
-      pcmLeftover_.clear();
-    } else if (cursor > 0) {
-      pcmLeftover_.erase(
-          pcmLeftover_.begin(), pcmLeftover_.begin() + static_cast<std::ptrdiff_t>(cursor));
-    }
-    return "";
+    // Also on an error: the codec already holds these bytes, and feeding them again would
+    // repeat them at a later timestamp.
+    pcmLeftover_.erase(
+        pcmLeftover_.begin(), pcmLeftover_.begin() + static_cast<std::ptrdiff_t>(cursor));
+    return error;
   }
 
   std::string drainOutput(bool endOfStream) {
@@ -1040,6 +1046,7 @@ Result<NoneType, std::string> AndroidEncoder::prepareConversion(const StreamForm
   // Replacing the resampler would drop the group delay it still holds back.
   auto drainResult = drainResampler();
   if (drainResult.is_err()) {
+    noteFormatChangeLoss(drainResult.unwrap_err());
     return drainResult;
   }
 
