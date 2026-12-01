@@ -2,6 +2,7 @@ import React, {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -145,7 +146,7 @@ const Audio = React.memo(
       setReady(loaderReady);
     }, [loaderReady]);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
       fileSourceRef.current?.setVolume(effectiveVolumeState);
     }, [effectiveVolumeState, fileSourceRef]);
 

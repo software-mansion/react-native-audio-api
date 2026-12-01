@@ -34,6 +34,19 @@ const BUFFERING_SWEEP_SLICE_OPACITIES = [
   0.04, 0.18, 0.45, 0.6, 0.45, 0.18, 0.04,
 ];
 
+type ToggleIconProps = {
+  isOn: boolean;
+  onIcon: number;
+  offIcon: number;
+};
+
+const ToggleIcon: React.FC<ToggleIconProps> = ({ isOn, onIcon, offIcon }) => (
+  <>
+    <Image source={onIcon} style={[styles.icon, !isOn && styles.hiddenIcon]} />
+    <Image source={offIcon} style={[styles.icon, isOn && styles.hiddenIcon]} />
+  </>
+);
+
 const AudioControls: React.FC = () => {
   const {
     ready,
@@ -147,11 +160,11 @@ const AudioControls: React.FC = () => {
     <View style={styles.container}>
       <View style={styles.topRow}>
         <Pressable style={styles.playPause} onPress={onPlayPausePress}>
-          {isPlaybackActive(playbackState) ? (
-            <Image source={PauseIcon} style={styles.icon} />
-          ) : (
-            <Image source={PlayIcon} style={styles.icon} />
-          )}
+          <ToggleIcon
+            isOn={isPlaybackActive(playbackState)}
+            onIcon={PauseIcon}
+            offIcon={PlayIcon}
+          />
         </Pressable>
 
         <Text style={styles.timeText}>
@@ -182,11 +195,7 @@ const AudioControls: React.FC = () => {
         </View>
 
         <Pressable style={styles.volumeIcon} onPress={() => setMuted(!muted)}>
-          {muted ? (
-            <Image source={MuteIcon} style={styles.icon} />
-          ) : (
-            <Image source={VolumeIcon} style={styles.icon} />
-          )}
+          <ToggleIcon isOn={muted} onIcon={MuteIcon} offIcon={VolumeIcon} />
         </Pressable>
       </View>
     </View>
@@ -223,6 +232,10 @@ const styles = StyleSheet.create({
   icon: {
     width: 24,
     height: 24,
+  },
+  hiddenIcon: {
+    position: 'absolute',
+    opacity: 0,
   },
   playPause: {
     padding: 4,

@@ -133,8 +133,6 @@ void AudioFileSourceNode::setPreservesPitch(bool v) {
   }
 
   preservesPitch_ = v;
-  resetRateConversion();
-  lastFillMode_ = FillMode::Passthrough;
 }
 
 AudioFileSourceNode::FillMode AudioFileSourceNode::updateFillMode() {
@@ -234,6 +232,7 @@ void AudioFileSourceNode::disable() {
 }
 
 void AudioFileSourceNode::seekToTime(double seconds) {
+  endOfStreamPhase_ = EndOfStreamPhase::None;
   seekDecoderDaemon_->requestSeek(seconds);
   frameReader_->discard();
 }
@@ -246,11 +245,7 @@ size_t AudioFileSourceNode::renderWithWsolaPitchPreservation(int framesToProcess
   const size_t warmupFramesNeeded =
       bufferedInputFrames < requiredInputFrames ? requiredInputFrames - bufferedInputFrames : 0;
   const size_t inputFrames = accumulateStretchInput(requestedInputFrames + warmupFramesNeeded);
-  if (inputFrames == 0) {
-    audioBuffer_->zero();
-    return 0;
-  }
-
+  // Called even without new input: the stretcher may still hold output from earlier quanta.
   wsolaStretcher_.process(
       playbackRateBuffer_,
       inputFrames,
@@ -358,6 +353,18 @@ bool AudioFileSourceNode::renderPreflight(int framesToProcess) {
   return false;
 }
 
+void AudioFileSourceNode::renderHeldPlayhead() {
+  audioBuffer_->zero();
+  rampFromLastOutputFrame(*audioBuffer_);
+  captureLastOutputFrame();
+  // Fades the audio back in once the rate is nonzero again.
+  modeTransitionPending_ = true;
+
+  if (isStopScheduled()) {
+    handleStopScheduled();
+  }
+}
+
 void AudioFileSourceNode::processNode(int framesToProcess) {
   if (renderPreflight(framesToProcess)) {
     return;
@@ -381,6 +388,11 @@ void AudioFileSourceNode::processNode(int framesToProcess) {
 
   if (!isPlaying() && !isStopScheduled()) {
     audioBuffer_->zero();
+    return;
+  }
+
+  if (playbackRate_ == 0.0f) {
+    renderHeldPlayhead();
     return;
   }
 

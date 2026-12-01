@@ -156,6 +156,8 @@ bool SeekDecoderDaemon::decodeNextChunk(
 void SeekDecoderDaemon::threadFunction() {
   DecoderData localData;
   bool hasPendingChunk = false;
+  // Kept until a chunk carries it: an HLS read can come back empty right after the seek.
+  std::optional<SeekRequest> unmarkedSeek;
 
   while (true) {
     // Read before the running check and the command drain, so a stop, seek or start whose wake
@@ -164,13 +166,16 @@ void SeekDecoderDaemon::threadFunction() {
     if (!daemonRunning_.load(std::memory_order_acquire)) {
       break;
     }
-    auto seekResult = processSeekCommands();
-    if (seekResult.has_value()) {
+    if (auto seekResult = processSeekCommands(); seekResult.has_value()) {
       hasPendingChunk = false;
+      unmarkedSeek = seekResult;
     }
 
     if (!hasPendingChunk) {
-      hasPendingChunk = decodeNextChunk(localData, seekResult);
+      hasPendingChunk = decodeNextChunk(localData, unmarkedSeek);
+      if (hasPendingChunk) {
+        unmarkedSeek.reset();
+      }
     }
 
     if (!hasPendingChunk) {

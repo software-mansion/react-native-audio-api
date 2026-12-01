@@ -106,11 +106,13 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
 
   /// @brief Constructs the SeekDecoderDaemon and initialises metadata from the opened decoder.
   /// The daemon always exists afterwards; it is not open when the source could not be opened.
+  /// @note JS Thread only
   void initDecoder(
       const std::shared_ptr<BaseAudioContext> &context,
       AudioFileSourceOptions &options);
 
   /// @brief Lets the daemon stop polling while nothing consumes frames: paused, or at rate 0.
+  /// @note Audio thread only.
   void updateDecoderIdle();
 
   /// @brief Renders the quanta that need no decoded frames: the end-of-stream phases and the
@@ -122,7 +124,13 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   /// @brief Picks the fill mode for the current rate and pitch setting; on a change, resets the
   /// stretcher it leaves and arms the transition ramp.
   /// @return The mode to render this quantum with.
+  /// @note Audio thread only.
   FillMode updateFillMode();
+
+  /// @brief Renders a quantum at playback rate 0: fades out and holds the playhead without taking
+  /// decoded frames, so they play once the rate is nonzero again.
+  /// @note Audio thread only.
+  void renderHeldPlayhead();
 
   /// @brief Renders decoded frames unchanged, at playback rate 1 with the pitch preserved.
   /// @note Audio thread only.
@@ -152,24 +160,31 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   void continueFromDiscontinuity();
 
   /// @brief Clears WSOLA and resampler state, e.g. after a seek or a fill-mode change.
+  /// @note Audio thread only.
   void resetRateConversion();
 
   /// @brief Renders one quantum of the end of the stream: the stretcher's tail while it lasts,
   /// then a fade to silence.
+  /// @note Audio thread only.
   void handleEndOfStreamPlayback(int framesToProcess);
 
   /// @brief Ramps from the last emitted sample into @p buffer over its whole length, so a jump in
   /// the signal (fill-mode switch, end of stream) does not click.
+  /// @note Audio thread only.
   void rampFromLastOutputFrame(DSPAudioBuffer &buffer);
 
   /// @brief Scales the rendered quantum after rate conversion, so a volume change is not held
   /// back by audio already buffered in the stretcher.
+  /// @note Audio thread only.
   void applyVolume();
 
+  /// @brief Remembers the last rendered sample per channel for @ref rampFromLastOutputFrame.
+  /// @note Audio thread only.
   void captureLastOutputFrame();
 
   /// @brief Advances the playback position and sends the position-changed event when due.
   /// @param framesPlayed number of source frames played since the last call.
+  /// @note Audio thread only.
   void advancePosition(int framesPlayed);
 
   float volume_;
