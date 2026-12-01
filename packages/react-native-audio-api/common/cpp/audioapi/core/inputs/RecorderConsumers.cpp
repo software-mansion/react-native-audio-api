@@ -135,19 +135,16 @@ Result<NoneType, std::string> RecorderConsumers::enableFile(
   if (properties == nullptr) {
     return Err("File output requires file properties");
   }
-  auto validationResult = properties->validate();
-  if (validationResult.is_err()) {
-    return validationResult;
-  }
-  auto supportedResult = fileBackend_->resolveOutputSpec(properties->encoding.format)
-                             .map([](const EncoderOutputSpec &) { return None; });
-  if (supportedResult.is_err()) {
-    return supportedResult;
-  }
-
-  std::scoped_lock lock(consumersMutex_);
-  fileProperties_ = std::move(properties);
-  return Ok(None);
+  return properties->validate()
+      .and_then([this, &properties](NoneType) {
+        return fileBackend_->resolveOutputSpec(properties->encoding.format)
+            .map([](const EncoderOutputSpec &) { return None; });
+      })
+      .map([this, &properties](NoneType) {
+        std::scoped_lock lock(consumersMutex_);
+        fileProperties_ = std::move(properties);
+        return None;
+      });
 }
 
 std::shared_ptr<AudioFileWriter> RecorderConsumers::disableFile() {

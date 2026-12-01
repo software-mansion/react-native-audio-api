@@ -404,42 +404,38 @@ Result<NoneType, std::string> AudioRecorder::reopenInput(
 Result<NoneType, std::string> AudioRecorder::openInput(RouteLease route, InputOpenPurpose purpose) {
   const bool isPaused = getSessionState().isPaused;
 
-  auto openResult = input_->open(
-      std::move(route),
-      purpose,
-      inputGate_,
-      RecorderInputEvents(weak_from_this(), session_.inputGeneration));
-  if (openResult.is_err()) {
-    return openResult;
-  }
-
-  // Paused while the route was on its way: the input opens stopped.
-  if (!isPaused) {
-    auto startResult = input_->start();
-    if (startResult.is_err()) {
-      return startResult;
-    }
-  }
-
-  // Read only now: starting can reconfigure the input.
-  auto formatResult = input_->getCurrentFormat();
-  if (formatResult.is_err()) {
-    return Err("Recorder input format is unavailable: " + formatResult.unwrap_err());
-  }
-
-  // The session's first opening has no consumers prepared yet; a later one carries them over.
-  if (!session_.format.has_value()) {
-    session_.format = formatResult.unwrap();
-    auto prepareResult = consumers_.prepare(*session_.format);
-    if (prepareResult.is_err()) {
-      return prepareResult;
-    }
-  } else if (auto repointResult = repointOutputsAt(formatResult.unwrap()); repointResult.is_err()) {
-    reportError(repointResult.unwrap_err());
-  }
-
-  setSessionState({.phase = Phase::Open, .isPaused = isPaused});
-  return Ok(None);
+  return input_
+      ->open(
+          std::move(route),
+          purpose,
+          inputGate_,
+          RecorderInputEvents(weak_from_this(), session_.inputGeneration))
+      .and_then([this, isPaused](NoneType) {
+        // Paused while the route was on its way: the input opens stopped.
+        return isPaused ? Result<NoneType, std::string>::Ok(None) : input_->start();
+      })
+      .and_then([this](NoneType) {
+        // Read only now: starting can reconfigure the input.
+        return input_->getCurrentFormat().map_err([](const std::string &error) {
+          return "Recorder input format is unavailable: " + error;
+        });
+      })
+      .and_then([this](const StreamFormat &format) {
+        // The session's first opening has no consumers prepared yet; a later one carries them over.
+        if (!session_.format.has_value()) {
+          session_.format = format;
+          return consumers_.prepare(format);
+        }
+        // A later opening reports a failed repoint but stays open.
+        return repointOutputsAt(format).or_else([this](const std::string &error) {
+          reportError(error);
+          return Result<NoneType, std::string>::Ok(None);
+        });
+      })
+      .map([this, isPaused](NoneType) {
+        setSessionState({.phase = Phase::Open, .isPaused = isPaused});
+        return None;
+      });
 }
 
 std::shared_ptr<AudioFileWriter> AudioRecorder::endSession() {

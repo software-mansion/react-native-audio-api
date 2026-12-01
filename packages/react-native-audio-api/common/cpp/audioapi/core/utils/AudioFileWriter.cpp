@@ -57,13 +57,11 @@ Result<NoneType, std::string> AudioFileWriter::prepare(const StreamFormat &strea
     finishedFilesDurationSec_ = 0.0;
   }
 
-  auto opened = startNextFile(streamFormat);
-  if (opened.is_err()) {
-    return Err(opened.unwrap_err());
-  }
-  std::scoped_lock lock(fileMutex_);
-  isSessionOpen_ = true;
-  return Ok(None);
+  return startNextFile(streamFormat).map([this](const std::string &) {
+    std::scoped_lock lock(fileMutex_);
+    isSessionOpen_ = true;
+    return None;
+  });
 }
 
 Result<ClosedSession, std::string> AudioFileWriter::finish() {
@@ -74,22 +72,19 @@ Result<ClosedSession, std::string> AudioFileWriter::finish() {
     }
   }
 
-  auto finished = finishCurrentFile();
-  if (finished.is_err()) {
-    return Err(finished.unwrap_err());
-  }
-
-  std::scoped_lock lock(fileMutex_);
-  isSessionOpen_ = false;
-  ClosedSession session{
-      .filePaths = std::move(sessionFilePaths_),
-      .sizeMB = finishedFilesSizeMB_,
-      .durationSec = finishedFilesDurationSec_,
-  };
-  sessionFilePaths_.clear();
-  finishedFilesSizeMB_ = 0.0;
-  finishedFilesDurationSec_ = 0.0;
-  return Ok(std::move(session));
+  return finishCurrentFile().map([this](const std::tuple<double, double> &) {
+    std::scoped_lock lock(fileMutex_);
+    isSessionOpen_ = false;
+    ClosedSession session{
+        .filePaths = std::move(sessionFilePaths_),
+        .sizeMB = finishedFilesSizeMB_,
+        .durationSec = finishedFilesDurationSec_,
+    };
+    sessionFilePaths_.clear();
+    finishedFilesSizeMB_ = 0.0;
+    finishedFilesDurationSec_ = 0.0;
+    return session;
+  });
 }
 
 Result<NoneType, std::string> AudioFileWriter::reprepare(const StreamFormat &streamFormat) {
