@@ -76,7 +76,9 @@ export class AudioFileSourceNode extends AudioScheduledSourceNode {
   }
 
   seekToTime(seconds: number): void {
-    if (seconds < 0 || seconds > (this.node as IAudioFileSourceNode).duration) {
+    const duration = (this.node as IAudioFileSourceNode).duration;
+    const isDurationKnown = duration > 0;
+    if (seconds < 0 || (isDurationKnown && seconds > duration)) {
       throw new RangeError(
         `seekToTime must be between 0 and the duration of the audio file (${(this.node as IAudioFileSourceNode).duration}).`
       );
