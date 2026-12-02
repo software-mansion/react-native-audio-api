@@ -150,11 +150,10 @@ class SettleLinkTest : public ::testing::Test {
  protected:
   using HostVertex = HostGraph::HostVertex;
   static constexpr size_t kPayloadSize = audioapi::DISPOSER_PAYLOAD_SIZE;
-  DisposerImpl<kPayloadSize> disposer_{64};
   std::shared_ptr<Graph> graph;
 
   void SetUp() override {
-    graph = std::make_shared<Graph>(4096, &disposer_);
+    graph = std::make_shared<Graph>(4096);
   }
 
   /// Mirrors BaseAudioContext::processGraph.

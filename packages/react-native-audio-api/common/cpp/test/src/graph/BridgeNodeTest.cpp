@@ -330,13 +330,12 @@ class BridgeGraphWrapperTest : public ::testing::Test {
  protected:
   using HostVertex = HostGraph::HostVertex;
   static constexpr size_t kPayloadSize = audioapi::DISPOSER_PAYLOAD_SIZE;
-  DisposerImpl<kPayloadSize> disposer_{64};
   std::shared_ptr<Graph> graph;
   // Hold real AudioParams to avoid fake pointer crashes
   std::vector<std::shared_ptr<AudioParam>> params_;
 
   void SetUp() override {
-    graph = std::make_shared<Graph>(4096, &disposer_);
+    graph = std::make_shared<Graph>(4096);
   }
 
   AudioParam *createParam() {
@@ -502,7 +501,7 @@ TEST_F(BridgeGraphWrapperTest, ConcurrentWithMockGraphProcessor) {
   using Processor = audioapi::test::MockGraphProcessor<ProcessableMockNode>;
   // Pre-allocate node/pool capacity to avoid grow-event allocations inside
   // the AudioThreadGuard scope.
-  auto sharedGraph = std::make_shared<Graph>(4096, &disposer_, 16, 64);
+  auto sharedGraph = std::make_shared<Graph>(4096, 16, 64);
   Processor processor(*sharedGraph);
   processor.start();
 
@@ -613,7 +612,6 @@ class BridgeFuzzTest : public ::testing::TestWithParam<uint64_t> {
   using HostVertex = HostGraph::HostVertex;
   static constexpr size_t kPayloadSize = audioapi::DISPOSER_PAYLOAD_SIZE;
 
-  DisposerImpl<kPayloadSize> disposer_{64};
   std::shared_ptr<Graph> graph;
   std::mt19937_64 rng;
   std::vector<HostVertex *> liveNodes;
@@ -622,7 +620,7 @@ class BridgeFuzzTest : public ::testing::TestWithParam<uint64_t> {
   std::vector<AudioParam *> paramPtrs_;             // Raw pointers for test use
 
   void SetUp() override {
-    graph = std::make_shared<Graph>(4096, &disposer_);
+    graph = std::make_shared<Graph>(4096);
     rng.seed(GetParam());
 
     // Create real AudioParam objects for testing
