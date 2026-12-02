@@ -178,7 +178,7 @@ void AudioParamHostObject::connectToGraph() {
     return;
   }
 
-  auto bridgeGraphObject = std::make_unique<utils::graph::BridgeNode>(param_.get());
+  auto bridgeGraphObject = std::make_unique<utils::graph::BridgeNode>(param_);
   bridgeNode_ = graph_->addNode(std::move(bridgeGraphObject));
   // Connect bridge → owner so topological sort orders correctly
   (void)graph_->addEdge(bridgeNode_, ownerNode_);
