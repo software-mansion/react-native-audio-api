@@ -39,12 +39,15 @@ using namespace facebook;
 /// workerThread_ waits on itemsAvailable_, drains dispatchQueue_, and posts each event to the
 /// JS thread via callInvoker_. Handlers are registered/unregistered on the JS thread, and
 /// handleEventOnJSThread() looks up and invokes the matching jsi::Function.
+///
+/// Anything that dispatches events keeps the registry alive, so it can outlive its runtime
+/// (a JS reload, or a native owner such as a recording session). It therefore holds no runtime,
+/// and the JS handlers it does hold are dropped by invalidate() when the runtime finalizes the
+/// `AudioEventEmitter` HostObject, while the runtime is still alive.
 class AudioEventHandlerRegistry : public IAudioEventHandlerRegistry,
                                   public std::enable_shared_from_this<AudioEventHandlerRegistry> {
  public:
-  explicit AudioEventHandlerRegistry(
-      jsi::Runtime *runtime,
-      const std::shared_ptr<react::CallInvoker> &callInvoker);
+  explicit AudioEventHandlerRegistry(const std::shared_ptr<react::CallInvoker> &callInvoker);
   ~AudioEventHandlerRegistry() override;
 
   DELETE_COPY_AND_MOVE(AudioEventHandlerRegistry);
@@ -70,6 +73,8 @@ class AudioEventHandlerRegistry : public IAudioEventHandlerRegistry,
       uint64_t listenerId,
       AudioEventPayload &&payload) noexcept override;
 
+  void invalidate() override;
+
  private:
   // Every live context's audio-thread producer holds at least one block (32 events) until it
   // is released, and audio-thread enqueues can only take blocks preallocated here.
@@ -89,7 +94,7 @@ class AudioEventHandlerRegistry : public IAudioEventHandlerRegistry,
 
   std::atomic<uint64_t> listenerIdCounter_{1};
   const std::shared_ptr<react::CallInvoker> callInvoker_;
-  jsi::Runtime *runtime_;
+  std::atomic<bool> isInvalidated_{false};
   // Guards eventHandlers_. register/unregister run on the JS thread (and node
   // destruction may run on the AudioDestructor worker), while handleEventOnJSThread
   // reads it on the JS thread. The audio thread never touches the map (it only
@@ -111,17 +116,14 @@ class AudioEventHandlerRegistry : public IAudioEventHandlerRegistry,
   std::thread workerThread_;
 
   void handleEventOnJSThread(
+      jsi::Runtime &runtime,
       AudioEvent eventName,
       uint64_t listenerId,
       const AudioEventPayload &payload);
-  void invokeHandler(
+  static void invokeHandler(
+      jsi::Runtime &runtime,
       const std::shared_ptr<jsi::Function> &handler,
       const AudioEventPayload &payload);
-
-  jsi::Object buildJsiObject(const AudioEventPayload &payload) {
-    return std::visit(
-        [this](auto &&p) -> jsi::Object { return p.toJsiObject(*runtime_); }, payload);
-  }
 };
 
 } // namespace audioapi

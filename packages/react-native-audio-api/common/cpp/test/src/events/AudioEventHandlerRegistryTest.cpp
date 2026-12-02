@@ -30,14 +30,8 @@ constexpr int kMoreProducersThanPreallocatedBlocks = 64;
 
 class AudioEventHandlerRegistryTest : public ::testing::Test {
  protected:
-  // The registry refuses to dispatch without a runtime, but only dereferences it to call a
-  // registered handler, and these tests register none and never reach the JS thread.
-  facebook::jsi::Runtime *const unusedRuntime_ =
-      reinterpret_cast<facebook::jsi::Runtime *>(alignof(facebook::jsi::Runtime));
   std::shared_ptr<AudioEventHandlerRegistry> registry_ =
-      std::make_shared<AudioEventHandlerRegistry>(
-          unusedRuntime_,
-          std::make_shared<DiscardingCallInvoker>());
+      std::make_shared<AudioEventHandlerRegistry>(std::make_shared<DiscardingCallInvoker>());
 
   bool dispatchFromAudioThread(AudioEventProducer &producer) {
     return registry_->dispatchEventFromAudioThread(
@@ -84,6 +78,18 @@ TEST_F(AudioEventHandlerRegistryTest, ReleasedProducerRefusesEvents) {
   producer->release();
 
   EXPECT_FALSE(dispatchFromAudioThread(*producer));
+}
+
+// Once its runtime's `AudioEventEmitter` is finalized, a registry kept alive by whatever still
+// dispatches events must neither queue events for nor store handlers of a runtime that is gone.
+TEST_F(AudioEventHandlerRegistryTest, InvalidatedRegistryRefusesEventsAndHandlers) {
+  auto producer = registry_->createAudioEventProducer();
+  registry_->invalidate();
+
+  EXPECT_FALSE(
+      registry_->dispatchEvent(AudioEvent::STATE_CHANGE, kBroadcastListenerId, EmptyPayload{}));
+  EXPECT_FALSE(dispatchFromAudioThread(*producer));
+  EXPECT_EQ(registry_->registerHandler(AudioEvent::ENDED, nullptr), 0U);
 }
 
 TEST_F(AudioEventHandlerRegistryTest, DestroyedContextReleasesItsProducer) {
