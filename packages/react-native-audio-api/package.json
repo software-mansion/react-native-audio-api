@@ -206,7 +206,6 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-test-renderer": "catalog:",
-    "@types/semver": "catalog:",
     "babel-plugin-module-resolver": "^4.1.0",
     "chalk": "^5.3.0",
     "cmake-js": "^7.3.1",
@@ -261,8 +260,5 @@
     "type": "module-legacy",
     "languages": "cpp",
     "version": "0.37.1"
-  },
-  "dependencies": {
-    "semver": "^7.7.3"
   }
 }
