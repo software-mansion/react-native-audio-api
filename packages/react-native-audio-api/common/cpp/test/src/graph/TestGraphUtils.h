@@ -15,6 +15,7 @@
 #include <audioapi/core/utils/graph/HostGraph.h>
 #include <audioapi/core/utils/graph/HostNode.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/RenderQuantumTestUtils.h>
 #include <atomic>
 #include <functional>
 #include <memory>
@@ -65,7 +66,7 @@ struct MockNode : AudioNode {
   }
 
  private:
-  void processNode(int) override {}
+  void processNode(const RenderQuantum & /*quantum*/) override {}
 
   std::atomic<bool> destructible_;
 };

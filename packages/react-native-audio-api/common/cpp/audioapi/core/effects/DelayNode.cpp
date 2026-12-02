@@ -64,30 +64,32 @@ std::shared_ptr<AudioBuffer> DelayNode::exchangeNegotiatedStorage(
   return std::exchange(delayBuffer_, std::move(storage));
 }
 
-void DelayNode::processNode(int framesToProcess) {
+void DelayNode::processNode(const RenderQuantum &quantum) {
+  const int framesToProcess = quantum.framesToProcess;
   // The inputs of this quantum are mixed into audioBuffer_. Write them
   // first, so a delay shorter than the quantum already reads them below.
   const DSPAudioBuffer *mixedInputs = audioBuffer_.get();
   writeQuantum(std::span(&mixedInputs, 1), framesToProcess);
-  readQuantum(framesToProcess, 0.0);
+  readQuantum(quantum, 0.0);
   advanceWriteIndex(framesToProcess);
 }
 
-void DelayNode::processReader(int framesToProcess) {
+void DelayNode::processReader(const RenderQuantum &quantum) {
   // The writer has not stored this quantum's inputs yet, so the delay can
   // reach back no further than the previous quantum.
-  readQuantum(framesToProcess, RENDER_QUANTUM_SIZE);
+  readQuantum(quantum, RENDER_QUANTUM_SIZE);
 }
 
 void DelayNode::processWriter(
-    const std::vector<const DSPAudioBuffer *> &inputs,
-    int framesToProcess) {
-  updateTailStateForQuantum(inputs, framesToProcess);
+    const RenderQuantum &quantum,
+    const std::vector<const DSPAudioBuffer *> &inputs) {
+  const int framesToProcess = quantum.framesToProcess;
+  updateTailStateForQuantum(quantum, inputs);
   writeQuantum(inputs, framesToProcess);
   advanceWriteIndex(framesToProcess);
 }
 
-int DelayNode::computeTailFrames() const {
+int DelayNode::computeTailFrames(const RenderQuantum & /*quantum*/) const {
   return static_cast<int>(delayTimeParam_->getMaxValue() * delayBuffer_->getSampleRate());
 }
 
@@ -106,18 +108,11 @@ void DelayNode::writeQuantum(std::span<const DSPAudioBuffer *const> inputs, int 
   }
 }
 
-void DelayNode::readQuantum(int framesToProcess, double minDelayFrames) {
+void DelayNode::readQuantum(const RenderQuantum &quantum, double minDelayFrames) {
+  const int framesToProcess = quantum.framesToProcess;
   audioBuffer_->zero();
-  auto context = context_.lock();
-  if (context == nullptr) {
-    return;
-  }
-
-  const float sampleRate = context->getSampleRate();
-  const auto delayTimes =
-      delayTimeParam_->processARateParam(framesToProcess, context->getCurrentTime())
-          ->getChannel(0)
-          ->span();
+  const float sampleRate = quantum.sampleRate;
+  const auto delayTimes = delayTimeParam_->processARateParam(quantum)->getChannel(0)->span();
   const double maxDelayFrames =
       std::max(static_cast<double>(delayTimeParam_->getMaxValue()) * sampleRate, minDelayFrames);
 

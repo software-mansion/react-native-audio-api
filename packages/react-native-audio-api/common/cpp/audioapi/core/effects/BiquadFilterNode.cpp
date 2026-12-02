@@ -132,9 +132,11 @@ void BiquadFilterNode::getFrequencyResponse(
   const double gain = gainParam_->getValue();
   const float detune = detuneParam_->getValue();
 
-  const auto coeffs = applyFilter(combineBiquadFrequency(frequency, detune), Q, gain, type);
+  const float sampleRate = getContextSampleRate();
+  const auto coeffs =
+      applyFilter(combineBiquadFrequency(frequency, detune), Q, gain, type, sampleRate);
 
-  const double nyquist = getNyquistFrequency();
+  const double nyquist = sampleRate / 2.0;
 
   for (size_t i = 0; i < length; i++) {
     // Convert from frequency in Hz to normalized frequency [0, 1]
@@ -372,12 +374,13 @@ BiquadFilterNode::FilterCoefficients BiquadFilterNode::applyFilter(
     double computedFrequency,
     double Q,
     double gain,
-    BiquadFilterType type) {
+    BiquadFilterType type,
+    float sampleRate) {
   // `computedFrequency` already folds in detune (see `combineBiquadFrequency`).
   // NyquistFrequency is half of the sample rate.
   // Normalized frequency is therefore:
   // frequency / (sampleRate / 2) = (2 * frequency) / sampleRate
-  double normalizedFrequency = computedFrequency / getNyquistFrequency();
+  double normalizedFrequency = computedFrequency / (sampleRate / 2.0);
 
   FilterCoefficients coeffs = {.b0 = 1.0, .b1 = 0.0, .b2 = 0.0, .a1 = 0.0, .a2 = 0.0};
 
@@ -413,61 +416,58 @@ BiquadFilterNode::FilterCoefficients BiquadFilterNode::applyFilter(
   return coeffs;
 }
 
-void BiquadFilterNode::processNode(int framesToProcess) {
-  if (std::shared_ptr<BaseAudioContext> context = context_.lock()) {
-    const auto currentTime = context->getCurrentTime();
+void BiquadFilterNode::processNode(const RenderQuantum &quantum) {
+  const int framesToProcess = quantum.framesToProcess;
+  const auto currentTime = quantum.time;
 
-    // k-rate: sample the parameters once per render quantum and reuse the
-    // resulting coefficients for every frame in the block.
-    const float computedFrequency = computedFrequencyParam_->processKRateParam(currentTime);
-    const float Q = QParam_->processKRateParam(currentTime);
-    const float gain = gainParam_->processKRateParam(currentTime);
+  // k-rate: sample the parameters once per render quantum and reuse the
+  // resulting coefficients for every frame in the block.
+  const float computedFrequency = computedFrequencyParam_->processKRateParam(currentTime);
+  const float Q = QParam_->processKRateParam(currentTime);
+  const float gain = gainParam_->processKRateParam(currentTime);
 
-    const auto coeffs = applyFilter(computedFrequency, Q, gain, type_);
+  const auto coeffs = applyFilter(computedFrequency, Q, gain, type_, quantum.sampleRate);
 
-    lastA2_ = coeffs.a2;
+  lastA2_ = coeffs.a2;
 
-    const auto numChannels = audioBuffer_->getNumberOfChannels();
+  const auto numChannels = audioBuffer_->getNumberOfChannels();
 
-    for (size_t c = 0; c < numChannels; ++c) {
-      // Filter state kept in double precision for the recursive difference
-      // equation; only the sample I/O is float.
-      double x1 = x1_[c];
-      double x2 = x2_[c];
-      double y1 = y1_[c];
-      double y2 = y2_[c];
+  for (size_t c = 0; c < numChannels; ++c) {
+    // Filter state kept in double precision for the recursive difference
+    // equation; only the sample I/O is float.
+    double x1 = x1_[c];
+    double x2 = x2_[c];
+    double y1 = y1_[c];
+    double y2 = y2_[c];
 
-      auto channel = audioBuffer_->getChannel(c)->subSpan(framesToProcess);
+    auto channel = audioBuffer_->getChannel(c)->subSpan(framesToProcess);
 
-      for (float &sample : channel) {
-        const double input = sample;
-        double output =
-            coeffs.b0 * input + coeffs.b1 * x1 + coeffs.b2 * x2 - coeffs.a1 * y1 - coeffs.a2 * y2;
+    for (float &sample : channel) {
+      const double input = sample;
+      double output =
+          coeffs.b0 * input + coeffs.b1 * x1 + coeffs.b2 * x2 - coeffs.a1 * y1 - coeffs.a2 * y2;
 
-        // Avoid denormalized numbers
-        if (std::abs(output) < 1e-15) {
-          output = 0.0;
-        }
-
-        sample = static_cast<float>(output);
-
-        x2 = x1;
-        x1 = input;
-        y2 = y1;
-        y1 = output;
+      // Avoid denormalized numbers
+      if (std::abs(output) < 1e-15) {
+        output = 0.0;
       }
 
-      x1_[c] = x1;
-      x2_[c] = x2;
-      y1_[c] = y1;
-      y2_[c] = y2;
+      sample = static_cast<float>(output);
+
+      x2 = x1;
+      x1 = input;
+      y2 = y1;
+      y1 = output;
     }
-  } else {
-    audioBuffer_->zero();
+
+    x1_[c] = x1;
+    x2_[c] = x2;
+    y1_[c] = y1;
+    y2_[c] = y2;
   }
 }
 
-int BiquadFilterNode::computeTailFrames() const {
+int BiquadFilterNode::computeTailFrames(const RenderQuantum &quantum) const {
   // some ai math slop, but it matches web audio api, so I think it's correct
   // Two safety bounds:
   //   1. `r` is clamped to `1 - kPoleRadiusEpsilon` so that `log(r)` stays
@@ -484,7 +484,7 @@ int BiquadFilterNode::computeTailFrames() const {
   if (!std::isfinite(frames) || frames <= 0.0) {
     return 0;
   }
-  const int cap = static_cast<int>(kMaxTailSeconds * getContextSampleRate());
+  const int cap = static_cast<int>(kMaxTailSeconds * quantum.sampleRate);
   return std::min(static_cast<int>(frames), cap);
 }
 

@@ -11,7 +11,8 @@ ChannelSplitterInputNode::ChannelSplitterInputNode(
     int numberOfChannels)
     : AudioNode(context, ChannelSplitterInputOptions(numberOfChannels)) {}
 
-void ChannelSplitterInputNode::processNode(int framesToProcess) {
+void ChannelSplitterInputNode::processNode(const RenderQuantum &quantum) {
+  const int framesToProcess = quantum.framesToProcess;
   // The bus (this node's output buffer) has already been filled by the base
   // processInputs (zero + discrete sum). Nothing else to do here.
   (void)framesToProcess;

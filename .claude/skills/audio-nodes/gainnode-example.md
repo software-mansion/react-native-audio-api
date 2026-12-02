@@ -23,9 +23,7 @@ class GainNode : public AudioNode {
 
  protected:
   /// @note Audio Thread only
-  std::shared_ptr<AudioBuffer> processNode(
-      const std::shared_ptr<AudioBuffer> &processingBuffer,
-      int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 
  private:
   std::shared_ptr<AudioParam> gainParam_;
@@ -49,22 +47,13 @@ GainNode::GainNode(
       context);
 }
 
-std::shared_ptr<AudioBuffer> GainNode::processNode(
-    const std::shared_ptr<AudioBuffer> &processingBuffer,
-    int framesToProcess) {
-  std::shared_ptr<BaseAudioContext> context = context_.lock();
-  if (!context) return processingBuffer;
-
-  double time = context->getCurrentTime();
-
+void GainNode::processNode(const RenderQuantum &quantum) {
   // A-rate: per-sample gain values — no allocation, reuses preallocated buffer
-  auto gainParamValues = gainParam_->processARateParam(framesToProcess, time);
+  auto gainParamValues = gainParam_->processARateParam(quantum);
   auto gainValues = gainParamValues->getChannel(0);
 
-  for (size_t i = 0; i < processingBuffer->getNumberOfChannels(); i++) {
-    processingBuffer->getChannel(i)->multiply(*gainValues, framesToProcess);
+  for (size_t i = 0; i < audioBuffer_->getNumberOfChannels(); i++) {
+    audioBuffer_->getChannel(i)->multiply(*gainValues, quantum.framesToProcess);
   }
-
-  return processingBuffer;
 }
 ```

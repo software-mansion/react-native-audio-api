@@ -29,13 +29,14 @@ class OscillatorNode : public AudioScheduledSourceNode {
   [[nodiscard]] std::shared_ptr<AudioParam> getDetuneParam() const;
 
   /// @note Audio Thread only
-  void setType(OscillatorType);
+  /// @note Audio Thread only: an audio event, given the context it runs for.
+  void setType(BaseAudioContext &context, OscillatorType type);
 
   /// @note Audio Thread only
   void setPeriodicWave(const std::shared_ptr<PeriodicWave> &periodicWave);
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 
  private:
   std::shared_ptr<AudioParam> frequencyParam_;

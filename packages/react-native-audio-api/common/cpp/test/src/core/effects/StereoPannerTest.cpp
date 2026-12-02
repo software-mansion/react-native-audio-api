@@ -6,6 +6,7 @@
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
 
 using namespace audioapi;
@@ -39,8 +40,8 @@ class TestableStereoPannerNode : public StereoPannerNode {
     audioBuffer_ = input;
   }
 
-  void processNode(int framesToProcess) override {
-    StereoPannerNode::processNode(framesToProcess);
+  void processNode(const RenderQuantum &quantum) override {
+    StereoPannerNode::processNode(quantum);
   }
 };
 
@@ -61,7 +62,7 @@ TEST_F(StereoPannerTest, PanModulatesInputMonoCorrectly) {
   }
 
   panNode.setInputBuffer(buffer);
-  panNode.processNode(FRAMES_TO_PROCESS);
+  panNode.processNode(test::currentQuantum(*context, FRAMES_TO_PROCESS));
   auto resultBuffer = panNode.getOutputBuffer();
   // x = (0.5 + 1) / 2 = 0.75
   // gainL = cos(x * (π / 2)) = cos(0.75 * (π / 2)) = 0.38268343236508984
@@ -91,7 +92,7 @@ TEST_F(StereoPannerTest, PanModulatesInputStereoCorrectlyWithNegativePan) {
   }
 
   panNode.setInputBuffer(buffer);
-  panNode.processNode(FRAMES_TO_PROCESS);
+  panNode.processNode(test::currentQuantum(*context, FRAMES_TO_PROCESS));
   auto resultBuffer = panNode.getOutputBuffer();
   // x = -0.5 + 1 = 0.5
   // gainL = cos(x * (π / 2)) = cos(0.5 * (π / 2)) = 0.7071067811865476
@@ -121,7 +122,7 @@ TEST_F(StereoPannerTest, PanModulatesInputStereoCorrectlyWithPositivePan) {
   }
 
   panNode.setInputBuffer(buffer);
-  panNode.processNode(FRAMES_TO_PROCESS);
+  panNode.processNode(test::currentQuantum(*context, FRAMES_TO_PROCESS));
   auto resultBuffer = panNode.getOutputBuffer();
   // x = 0.75
   // gainL = cos(x * (π / 2)) = cos(0.75 * (π / 2)) = 0.38268343236508984

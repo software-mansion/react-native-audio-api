@@ -86,7 +86,8 @@ void AnalyserNode::getByteTimeDomainData(uint8_t *data, int length) {
   }
 }
 
-void AnalyserNode::processNode(int framesToProcess) {
+void AnalyserNode::processNode(const RenderQuantum &quantum) {
+  const int framesToProcess = quantum.framesToProcess;
   // Analyser should behave like a sniffer node, it should not modify the
   // audioBuffer_ but instead copy the data to its own input buffer.
 

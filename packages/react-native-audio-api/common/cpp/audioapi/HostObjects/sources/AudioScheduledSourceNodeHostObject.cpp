@@ -52,8 +52,8 @@ JSI_HOST_FUNCTION_IMPL(AudioScheduledSourceNodeHostObject, start) {
 JSI_HOST_FUNCTION_IMPL(AudioScheduledSourceNodeHostObject, stop) {
   auto handle = node_->handle;
   auto event =
-      [handle, node = scheduledSourceNode_, when = args[0].getNumber()](BaseAudioContext &) {
-        node->stop(when);
+      [handle, node = scheduledSourceNode_, when = args[0].getNumber()](BaseAudioContext &context) {
+        node->stop(context, when);
       };
   scheduledSourceNode_->scheduleAudioEvent(std::move(event));
 

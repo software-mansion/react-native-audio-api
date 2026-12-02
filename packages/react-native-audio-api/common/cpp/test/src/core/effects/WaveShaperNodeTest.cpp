@@ -6,6 +6,7 @@
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
 
 using namespace audioapi;
@@ -39,8 +40,8 @@ class TestableWaveShaperNode : public WaveShaperNode {
     audioBuffer_ = input;
   }
 
-  void processNode(int framesToProcess) override {
-    WaveShaperNode::processNode(framesToProcess);
+  void processNode(const RenderQuantum &quantum) override {
+    WaveShaperNode::processNode(quantum);
   }
 
   std::shared_ptr<AudioArray> testCurve_;
@@ -68,7 +69,7 @@ TEST_F(WaveShaperNodeTest, NoneOverSamplingProcessesCorrectly) {
   }
 
   waveShaper->setInputBuffer(buffer);
-  waveShaper->processNode(FRAMES_TO_PROCESS);
+  waveShaper->processNode(test::currentQuantum(*context, FRAMES_TO_PROCESS));
   auto resultBuffer = waveShaper->getOutputBuffer();
   auto curveData = waveShaper->testCurve_->span();
   auto resultData = resultBuffer->getChannel(0)->span();

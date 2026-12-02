@@ -28,31 +28,27 @@ ConvolverNode::ConvolverNode(
       internalBuffer_(nullptr) {}
 
 void ConvolverNode::setBuffer(
+    BaseAudioContext &context,
     const std::shared_ptr<AudioBuffer> &buffer,
     std::vector<std::shared_ptr<Convolver>> convolvers,
     const std::shared_ptr<ConvolverThreadPool> &threadPool,
     const std::shared_ptr<DSPAudioBuffer> &internalBuffer,
     const std::shared_ptr<DSPAudioBuffer> &intermediateBuffer,
     float scaleFactor) {
-  std::shared_ptr<BaseAudioContext> context = context_.lock();
-  if (context == nullptr) {
-    return;
-  }
-
   if (buffer_ != nullptr) {
-    context->getDisposer()->dispose(std::move(buffer_));
+    context.getDisposer()->dispose(std::move(buffer_));
   }
 
   for (auto &convolver : convolvers_) {
-    context->getDisposer()->dispose(std::move(convolver));
+    context.getDisposer()->dispose(std::move(convolver));
   }
 
   if (internalBuffer_ != nullptr) {
-    context->getDisposer()->dispose(std::move(internalBuffer_));
+    context.getDisposer()->dispose(std::move(internalBuffer_));
   }
 
   if (intermediateBuffer_ != nullptr) {
-    context->getDisposer()->dispose(std::move(intermediateBuffer_));
+    context.getDisposer()->dispose(std::move(intermediateBuffer_));
   }
 
   buffer_ = buffer;
@@ -101,7 +97,8 @@ float ConvolverNode::calculateNormalizationScale(const std::shared_ptr<AudioBuff
 }
 
 // processing pipeline: audioBuffer_ (input) -> intermediateBuffer_ -> audioBuffer_ (output)
-void ConvolverNode::processNode(int framesToProcess) {
+void ConvolverNode::processNode(const RenderQuantum &quantum) {
+  const int framesToProcess = quantum.framesToProcess;
   if (buffer_ == nullptr) {
     return;
   }
@@ -162,7 +159,7 @@ void ConvolverNode::processNode(int framesToProcess) {
   }
 }
 
-int ConvolverNode::computeTailFrames() const {
+int ConvolverNode::computeTailFrames(const RenderQuantum & /*quantum*/) const {
   // The convolver's impulse response equals the IR buffer itself, so a full
   // tail equals one IR length of samples. If no IR has been set yet, there
   // is nothing to ring out.

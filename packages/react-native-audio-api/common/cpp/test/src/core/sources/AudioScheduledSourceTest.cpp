@@ -6,6 +6,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
 
 using namespace audioapi;
@@ -32,47 +33,31 @@ class AudioScheduledSourceTest : public ::testing::Test {
 
 class TestableAudioScheduledSourceNode : public AudioScheduledSourceNode {
  public:
-  explicit TestableAudioScheduledSourceNode(std::shared_ptr<BaseAudioContext> context)
-      : AudioScheduledSourceNode(context) {}
+  explicit TestableAudioScheduledSourceNode(const std::shared_ptr<BaseAudioContext> &context)
+      : AudioScheduledSourceNode(context), testContext_(*context) {}
 
-  void updatePlaybackInfo(
-      const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-      int framesToProcess,
-      size_t &startOffset,
-      size_t &nonSilentFramesToProcess,
-      float sampleRate,
-      size_t currentSampleFrame) {
-    AudioScheduledSourceNode::updatePlaybackInfo(
-        processingBuffer,
-        framesToProcess,
-        startOffset,
-        nonSilentFramesToProcess,
-        sampleRate,
-        currentSampleFrame);
-  }
-
-  void processNode(int) override {}
+  void processNode(const RenderQuantum & /*quantum*/) override {}
 
   PlaybackState getPlaybackState() const {
     return playbackState_;
   }
 
   void playFrames(int frames) {
-    if (std::shared_ptr<BaseAudioContext> context = context_.lock()) {
-      size_t startOffset = 0;
-      size_t nonSilentFramesToProcess = 0;
-      auto processingBuffer =
-          std::make_shared<DSPAudioBuffer>(128, 2, static_cast<float>(SAMPLE_RATE));
-      updatePlaybackInfo(
-          processingBuffer,
-          frames,
-          startOffset,
-          nonSilentFramesToProcess,
-          context->getSampleRate(),
-          context->getCurrentSampleFrame());
-      context->processGraph(processingBuffer.get(), frames);
-    }
+    size_t startOffset = 0;
+    size_t nonSilentFramesToProcess = 0;
+    auto processingBuffer =
+        std::make_shared<DSPAudioBuffer>(128, 2, static_cast<float>(SAMPLE_RATE));
+    updatePlaybackInfo(
+        test::currentQuantum(testContext_),
+        processingBuffer,
+        frames,
+        startOffset,
+        nonSilentFramesToProcess);
+    testContext_.processGraph(processingBuffer.get(), frames);
   }
+
+ private:
+  BaseAudioContext &testContext_;
 };
 
 TEST_F(AudioScheduledSourceTest, IsUnscheduledStateSetCorrectly) {
@@ -98,7 +83,7 @@ TEST_F(AudioScheduledSourceTest, IsScheduledStateSetCorrectly) {
 TEST_F(AudioScheduledSourceTest, IsPlayingStateSetCorrectly) {
   auto sourceNode = TestableAudioScheduledSourceNode(context);
   sourceNode.start(0);
-  sourceNode.stop(RENDER_QUANTUM_TIME);
+  sourceNode.stop(*context, RENDER_QUANTUM_TIME);
 
   sourceNode.playFrames(RENDER_QUANTUM);
   EXPECT_EQ(sourceNode.getPlaybackState(), AudioScheduledSourceNode::PlaybackState::PLAYING);
@@ -110,7 +95,7 @@ TEST_F(AudioScheduledSourceTest, IsPlayingStateSetCorrectly) {
 TEST_F(AudioScheduledSourceTest, IsStopScheduledStateSetCorrectly) {
   auto sourceNode = TestableAudioScheduledSourceNode(context);
   sourceNode.start(0);
-  sourceNode.stop(RENDER_QUANTUM_TIME);
+  sourceNode.stop(*context, RENDER_QUANTUM_TIME);
   sourceNode.playFrames(1); // start playing
   sourceNode.playFrames(RENDER_QUANTUM);
   EXPECT_EQ(sourceNode.getPlaybackState(), AudioScheduledSourceNode::PlaybackState::STOP_SCHEDULED);
@@ -122,7 +107,7 @@ TEST_F(AudioScheduledSourceTest, IsStopScheduledStateSetCorrectly) {
 TEST_F(AudioScheduledSourceTest, IsFinishedStateSetCorrectly) {
   auto sourceNode = TestableAudioScheduledSourceNode(context);
   sourceNode.start(0);
-  sourceNode.stop(RENDER_QUANTUM_TIME);
+  sourceNode.stop(*context, RENDER_QUANTUM_TIME);
   sourceNode.playFrames(1); // start playing
 
   sourceNode.playFrames(RENDER_QUANTUM);
@@ -141,7 +126,7 @@ TEST_F(AudioScheduledSourceTest, PauseSuspendsPlaybackUntilResumed) {
   EXPECT_EQ(sourceNode.getPlaybackState(), AudioScheduledSourceNode::PlaybackState::PAUSED);
   EXPECT_FALSE(sourceNode.hasEnded());
 
-  sourceNode.resume(0);
+  sourceNode.resume(*context, 0);
   EXPECT_EQ(sourceNode.getPlaybackState(), AudioScheduledSourceNode::PlaybackState::SCHEDULED);
   sourceNode.playFrames(RENDER_QUANTUM);
   EXPECT_EQ(sourceNode.getPlaybackState(), AudioScheduledSourceNode::PlaybackState::PLAYING);
@@ -165,9 +150,9 @@ TEST_F(AudioScheduledSourceTest, PausedNodeFinishesAtItsStopTime) {
     // Both cases share the context clock, so times are relative to it.
     const double now = context->getCurrentTime();
     sourceNode.pause();
-    sourceNode.stop(now + 2.5 * RENDER_QUANTUM_TIME);
+    sourceNode.stop(*context, now + 2.5 * RENDER_QUANTUM_TIME);
     if (isResumeRequestedAfterStopTime) {
-      sourceNode.resume(now + 4 * RENDER_QUANTUM_TIME);
+      sourceNode.resume(*context, now + 4 * RENDER_QUANTUM_TIME);
     }
 
     sourceNode.playFrames(RENDER_QUANTUM);
@@ -184,11 +169,11 @@ TEST_F(AudioScheduledSourceTest, PausedNodeFinishesAtItsStopTime) {
 TEST_F(AudioScheduledSourceTest, ResumedNodeKeepsItsStopTime) {
   auto sourceNode = TestableAudioScheduledSourceNode(context);
   sourceNode.start(0);
-  sourceNode.stop(3.5 * RENDER_QUANTUM_TIME);
+  sourceNode.stop(*context, 3.5 * RENDER_QUANTUM_TIME);
   sourceNode.playFrames(RENDER_QUANTUM);
 
   sourceNode.pause();
-  sourceNode.resume(0);
+  sourceNode.resume(*context, 0);
   sourceNode.playFrames(RENDER_QUANTUM);
   sourceNode.playFrames(RENDER_QUANTUM);
   EXPECT_EQ(sourceNode.getPlaybackState(), AudioScheduledSourceNode::PlaybackState::PLAYING);
@@ -204,9 +189,9 @@ TEST_F(AudioScheduledSourceTest, StopOnFinishedNodeDoesNotEndItAgain) {
   sourceNode.assignOnEndedCallbackId(ENDED_CALLBACK_ID);
 
   sourceNode.start(2 * RENDER_QUANTUM_TIME);
-  sourceNode.stop(RENDER_QUANTUM_TIME);
+  sourceNode.stop(*context, RENDER_QUANTUM_TIME);
   ASSERT_TRUE(sourceNode.isFinished());
-  sourceNode.stop(0); // if honoured, its ended would be due at once
+  sourceNode.stop(*context, 0); // if honoured, its ended would be due at once
 
   EXPECT_CALL(
       *eventRegistry,
@@ -229,7 +214,7 @@ TEST_F(AudioScheduledSourceTest, StopBeforeStartFiresEndedWhenContextTimeReaches
   sourceNode.assignOnEndedCallbackId(ENDED_CALLBACK_ID);
 
   sourceNode.start(2 * RENDER_QUANTUM_TIME);
-  sourceNode.stop(RENDER_QUANTUM_TIME);
+  sourceNode.stop(*context, RENDER_QUANTUM_TIME);
   EXPECT_TRUE(sourceNode.isFinished());
   EXPECT_TRUE(sourceNode.hasEnded()) << "the node never plays, so it has ended already";
 
@@ -255,13 +240,13 @@ TEST_F(AudioScheduledSourceTest, DeferredEndedEventsFireInDueTimeOrderNotInserti
   auto lateNode = TestableAudioScheduledSourceNode(context);
   lateNode.assignOnEndedCallbackId(LATE_CALLBACK_ID);
   lateNode.start(3 * RENDER_QUANTUM_TIME);
-  lateNode.stop(2 * RENDER_QUANTUM_TIME);
+  lateNode.stop(*context, 2 * RENDER_QUANTUM_TIME);
 
   // Deferred after the later one, so insertion order is the reverse of due-time order.
   auto earlyNode = TestableAudioScheduledSourceNode(context);
   earlyNode.assignOnEndedCallbackId(EARLY_CALLBACK_ID);
   earlyNode.start(2 * RENDER_QUANTUM_TIME);
-  earlyNode.stop(RENDER_QUANTUM_TIME);
+  earlyNode.stop(*context, RENDER_QUANTUM_TIME);
 
   EXPECT_CALL(
       *eventRegistry,
@@ -298,12 +283,12 @@ TEST_F(AudioScheduledSourceTest, DeferredEndedEventsDueInTheSameQuantumFireInDue
   auto laterNode = TestableAudioScheduledSourceNode(context);
   laterNode.assignOnEndedCallbackId(LATER_CALLBACK_ID);
   laterNode.start(0.75 * RENDER_QUANTUM_TIME);
-  laterNode.stop(0.5 * RENDER_QUANTUM_TIME);
+  laterNode.stop(*context, 0.5 * RENDER_QUANTUM_TIME);
 
   auto soonerNode = TestableAudioScheduledSourceNode(context);
   soonerNode.assignOnEndedCallbackId(SOONER_CALLBACK_ID);
   soonerNode.start(0.5 * RENDER_QUANTUM_TIME);
-  soonerNode.stop(0.25 * RENDER_QUANTUM_TIME);
+  soonerNode.stop(*context, 0.25 * RENDER_QUANTUM_TIME);
 
   laterNode.playFrames(RENDER_QUANTUM); // context time is still 0, nothing is due
 

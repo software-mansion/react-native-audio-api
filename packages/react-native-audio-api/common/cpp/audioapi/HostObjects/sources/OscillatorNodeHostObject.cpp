@@ -65,8 +65,8 @@ JSI_PROPERTY_SETTER_IMPL(OscillatorNodeHostObject, type) {
   auto handle = node_->handle;
   auto type = js_enum_parser::oscillatorTypeFromString(value.asString(runtime).utf8(runtime));
 
-  auto event = [handle, node = oscillatorNode_, type](BaseAudioContext &) {
-    node->setType(type);
+  auto event = [handle, node = oscillatorNode_, type](BaseAudioContext &context) {
+    node->setType(context, type);
   };
   type_ = type;
 

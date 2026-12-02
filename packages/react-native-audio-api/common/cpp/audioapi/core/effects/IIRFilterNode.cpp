@@ -96,7 +96,8 @@ void IIRFilterNode::getFrequencyResponse(
 // y[n] = sum(b[k] * x[n - k], k = 0, M) - sum(a[k] * y[n - k], k = 1, N)
 // where b[k] are the feedforward coefficients and a[k] are the feedback coefficients of the filter
 
-void IIRFilterNode::processNode(int framesToProcess) {
+void IIRFilterNode::processNode(const RenderQuantum &quantum) {
+  const int framesToProcess = quantum.framesToProcess;
   int numChannels = static_cast<int>(audioBuffer_->getNumberOfChannels());
 
   size_t feedforwardLength = feedforward_.getSize();
@@ -219,7 +220,7 @@ double IIRFilterNode::computeDominantPoleRadius(const AudioArray &feedback) {
   return std::exp(logSum / kMeasureIterations);
 }
 
-int IIRFilterNode::computeTailFrames() const {
+int IIRFilterNode::computeTailFrames(const RenderQuantum &quantum) const {
   // Same model as BiquadFilterNode::computeTailFrames: the impulse envelope
   // decays at worst as `r^n` where `r` is the dominant pole magnitude of the
   // denominator polynomial. We precomputed that in `dominantPoleRadius_`.
@@ -237,7 +238,7 @@ int IIRFilterNode::computeTailFrames() const {
   if (!std::isfinite(frames) || frames <= 0.0) {
     return 0;
   }
-  const int cap = static_cast<int>(kMaxTailSeconds * getContextSampleRate());
+  const int cap = static_cast<int>(kMaxTailSeconds * quantum.sampleRate);
   return std::min(static_cast<int>(frames), cap);
 }
 

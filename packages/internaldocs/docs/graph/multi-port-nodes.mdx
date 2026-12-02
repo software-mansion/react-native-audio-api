@@ -137,7 +137,7 @@ To be added...
 
 | Path                                                                           | Why                                                                                                                                                              |
 | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `common/cpp/audioapi/core/utils/graph/GraphObject.h` / `.cpp`                  | `process(inputs)` flattens upstream `getOutput()` into one `vector<const DSPAudioBuffer*>`; default `processInputs` is a no-op.                                  |
+| `common/cpp/audioapi/core/utils/graph/GraphObject.h` / `.cpp`                  | `process(quantum, inputs)` flattens upstream `getOutput()` into one `vector<const DSPAudioBuffer*>`; default `processInputs` is a no-op.                         |
 | `common/cpp/audioapi/core/AudioNode.h` / `.cpp`                                | Stores `numberOfInputs_` / `numberOfOutputs_` but the graph ignores them; single `audioBuffer_` for I/O; `processInputs` **sums all** inputs then `processNode`. |
 | `common/cpp/audioapi/core/BaseAudioContext.h` / `.cpp`                         | Render loop: `for ([node, inputs] : graph_->iter()) node.process(inputs, …)` — one unordered input set per node.                                                 |
 | `common/cpp/audioapi/utils/AudioBuffer.hpp`                                    | `sum` / upmix / downmix used when collapsing all edges into one bus.                                                                                             |

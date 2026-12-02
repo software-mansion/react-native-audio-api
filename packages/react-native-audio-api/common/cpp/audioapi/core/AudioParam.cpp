@@ -64,18 +64,14 @@ void AudioParam::cancelAndHoldAtTime(double cancelTime) {
   eventRenderQueue_.cancelAndHoldAtTime(cancelTime);
 }
 
-std::shared_ptr<DSPAudioBuffer> AudioParam::processARateParam(int framesToProcess, double time) {
+std::shared_ptr<DSPAudioBuffer> AudioParam::processARateParam(const RenderQuantum &quantum) {
+  const int framesToProcess = quantum.framesToProcess;
+  const double time = quantum.time;
   if (aRateCacheHit(framesToProcess, time)) {
     return outputBuffer_;
   }
 
-  std::shared_ptr<BaseAudioContext> context = context_.lock();
-  if (context == nullptr) {
-    outputBuffer_->zero();
-    return outputBuffer_;
-  }
-
-  float sampleRate = context->getSampleRate();
+  const float sampleRate = quantum.sampleRate;
   auto quantumStartFrame = static_cast<int>(dsp::timeToSampleFrame(time, sampleRate));
 
   // Read modulation from input buffer (filled by BridgeNode if connected, otherwise zeros)
@@ -106,7 +102,9 @@ std::shared_ptr<DSPAudioBuffer> AudioParam::processARateParam(int framesToProces
   return outputBuffer_;
 }
 
-std::optional<float> AudioParam::settledValueAt(int framesToProcess, double time) {
+std::optional<float> AudioParam::settledValueAt(const RenderQuantum &quantum) {
+  const int framesToProcess = quantum.framesToProcess;
+  const double time = quantum.time;
   // A processARateParam already run at this time consumed the modulation flag.
   bool aRateProcessedThisQuantum =
       processedARateKey_.has_value() && processedARateKey_->second == time;
@@ -114,12 +112,7 @@ std::optional<float> AudioParam::settledValueAt(int framesToProcess, double time
     return std::nullopt;
   }
 
-  std::shared_ptr<BaseAudioContext> context = context_.lock();
-  if (context == nullptr) {
-    return std::nullopt;
-  }
-
-  float sampleRate = context->getSampleRate();
+  const float sampleRate = quantum.sampleRate;
   auto quantumStartFrame = static_cast<int>(dsp::timeToSampleFrame(time, sampleRate));
   double quantumStartTime = dsp::sampleFrameToTime(quantumStartFrame, sampleRate);
   double quantumEndTime = dsp::sampleFrameToTime(quantumStartFrame + framesToProcess, sampleRate);

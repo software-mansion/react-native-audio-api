@@ -388,7 +388,7 @@ void AudioFileSourceNode::pause() {
   bufferingStateDispatcher_.advance(/* hasData */ true, 0);
 }
 
-void AudioFileSourceNode::disable() {
+void AudioFileSourceNode::disable(BaseAudioContext &context) {
   // Null when construction failed before initDecoder() ran (e.g. no file path,
   // URL or data given).
   if (seekDecoderDaemon_ != nullptr) {
@@ -399,7 +399,7 @@ void AudioFileSourceNode::disable() {
   endOfStreamDrainPending_ = false;
   bufferingStateDispatcher_.advance(/* hasData */ true, 0);
 
-  AudioScheduledSourceNode::disable();
+  AudioScheduledSourceNode::disable(context);
 }
 
 void AudioFileSourceNode::seekToTime(double seconds) {
@@ -591,9 +591,9 @@ size_t AudioFileSourceNode::renderWithoutPitchPreservation(
 }
 
 std::optional<std::shared_ptr<DSPAudioBuffer>> AudioFileSourceNode::renderPreflight(
+    const RenderQuantum &quantum,
     const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-    int framesToProcess,
-    std::shared_ptr<BaseAudioContext> &outContext) {
+    int framesToProcess) {
   if (decoderState_ == nullptr) {
     processingBuffer->zero();
     return processingBuffer;
@@ -602,19 +602,13 @@ std::optional<std::shared_ptr<DSPAudioBuffer>> AudioFileSourceNode::renderPrefli
   if (endOfStreamStopPending_) {
     endOfStreamStopPending_ = false;
     playbackState_ = PlaybackState::STOP_SCHEDULED;
-    handleStopScheduled();
+    handleStopScheduled(*quantum.context);
     processingBuffer->zero();
     return processingBuffer;
   }
 
   if (endOfStreamDrainPending_) {
     return handleEndOfStreamPlayback(processingBuffer, framesToProcess, eofDrainRate_);
-  }
-
-  outContext = context_.lock();
-  if (outContext == nullptr) {
-    processingBuffer->zero();
-    return processingBuffer;
   }
 
   if (decoderState_->pendingOffloadedSeeks.load(std::memory_order_acquire) > 0) {
@@ -625,23 +619,17 @@ std::optional<std::shared_ptr<DSPAudioBuffer>> AudioFileSourceNode::renderPrefli
   return std::nullopt;
 }
 
-void AudioFileSourceNode::processNode(int framesToProcess) {
+void AudioFileSourceNode::processNode(const RenderQuantum &quantum) {
+  const int framesToProcess = quantum.framesToProcess;
   const std::shared_ptr<DSPAudioBuffer> &processingBuffer = audioBuffer_;
 
-  std::shared_ptr<BaseAudioContext> context;
-  if (renderPreflight(processingBuffer, framesToProcess, context)) {
+  if (renderPreflight(quantum, processingBuffer, framesToProcess)) {
     return;
   }
 
   size_t startOffset = 0;
   size_t offsetLength = 0;
-  updatePlaybackInfo(
-      processingBuffer,
-      framesToProcess,
-      startOffset,
-      offsetLength,
-      context->getSampleRate(),
-      context->getCurrentSampleFrame());
+  updatePlaybackInfo(quantum, processingBuffer, framesToProcess, startOffset, offsetLength);
 
   if (!isPlaying() && !isStopScheduled()) {
     processingBuffer->zero();
@@ -728,7 +716,7 @@ void AudioFileSourceNode::processNode(int framesToProcess) {
   sendOnPositionChangedEvent(static_cast<int>(sourceFramesConsumed));
 
   if (isStopScheduled()) {
-    handleStopScheduled();
+    handleStopScheduled(*quantum.context);
   }
 }
 

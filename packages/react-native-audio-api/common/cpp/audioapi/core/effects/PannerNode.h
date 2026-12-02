@@ -108,7 +108,7 @@ class PannerNode : public AudioNode {
   }
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
   [[nodiscard]] const DSPAudioBuffer *getOutput() const override {
     return outputBuffer_.get();
   }

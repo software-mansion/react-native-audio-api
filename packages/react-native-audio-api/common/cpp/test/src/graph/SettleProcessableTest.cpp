@@ -8,6 +8,7 @@
 #include <memory>
 #include <utility>
 
+#include <test/src/RenderQuantumTestUtils.h>
 #include "TestGraphUtils.h"
 
 namespace audioapi::utils::graph {
@@ -26,7 +27,7 @@ struct TailMockNode : MockNode {
 // Exposes the protected disable() hook so tests can drive the sticky-idle path.
 struct DisableMockNode : MockNode {
   void doDisable() {
-    disable();
+    disable(*getGraphTestContext());
   }
 };
 
@@ -73,7 +74,7 @@ class SettleProcessableTest : public ::testing::Test {
   void runQuantum() {
     settleOnly();
     for (auto &&[node, inputs] : audioGraph.iter()) {
-      node.process(inputs, audioapi::RENDER_QUANTUM_SIZE);
+      node.process(test::currentQuantum(*getGraphTestContext()), inputs);
     }
   }
 
@@ -160,12 +161,19 @@ class SettleLinkTest : public ::testing::Test {
   void processAll() {
     graph->processEvents();
     graph->process();
-    graph->advanceUnpulledNodes(currentSampleFrame_);
+    BaseAudioContext &context = *getGraphTestContext();
+    const RenderQuantum quantum{
+        .context = &context,
+        .time = static_cast<double>(currentSampleFrame_) / context.getSampleRate(),
+        .sampleFrame = currentSampleFrame_,
+        .sampleRate = context.getSampleRate(),
+        .framesToProcess = audioapi::RENDER_QUANTUM_SIZE};
+    graph->advanceUnpulledNodes(quantum);
     for (auto &&[node, inputs] : graph->iter()) {
-      node.process(inputs, audioapi::RENDER_QUANTUM_SIZE);
+      node.process(quantum, inputs);
     }
     for (auto &&[node, inputs] : graph->iterCycleBreaking()) {
-      node.processAfterGraph(inputs, audioapi::RENDER_QUANTUM_SIZE);
+      node.processAfterGraph(quantum, inputs);
     }
     currentSampleFrame_ += audioapi::RENDER_QUANTUM_SIZE;
   }

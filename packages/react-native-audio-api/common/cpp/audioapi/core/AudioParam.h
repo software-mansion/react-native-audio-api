@@ -75,7 +75,7 @@ class AudioParam : public GeneralizedAudioParam {
   bool scheduleAudioEvent(F &&event) noexcept
     requires(std::is_invocable_r_v<void, std::decay_t<F>, BaseAudioContext &>)
   {
-    if (std::shared_ptr<BaseAudioContext> context = context_.lock()) {
+    if (std::shared_ptr<BaseAudioContext> context = lockContext()) {
       return context->scheduleAudioEvent(std::forward<F>(event));
     }
 
@@ -96,12 +96,12 @@ class AudioParam : public GeneralizedAudioParam {
 
   /// @brief This quantum's clamped value, or nullopt unless it is constant across the quantum.
   /// @note Audio Thread only
-  [[nodiscard]] std::optional<float> settledValueAt(int framesToProcess, double time);
+  [[nodiscard]] std::optional<float> settledValueAt(const RenderQuantum &quantum);
 
   /// @note Audio Thread only
   /// @note Add BridgeNode modulation from @c inputBuffer_ on top of the automated value,
   /// clamp, cache, then zero @c inputBuffer_. Idempotent for the same args.
-  std::shared_ptr<DSPAudioBuffer> processARateParam(int framesToProcess, double time) final;
+  std::shared_ptr<DSPAudioBuffer> processARateParam(const RenderQuantum &quantum) final;
 
   /// @note Audio Thread only
   /// @note Add BridgeNode modulation from @c inputBuffer_ on top of the automated value,

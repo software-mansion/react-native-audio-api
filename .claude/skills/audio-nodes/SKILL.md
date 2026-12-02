@@ -81,15 +81,12 @@ GainNode::GainNode(const std::shared_ptr<BaseAudioContext> &context, const GainO
 }
 
 // processNode — audio thread, NO allocations
-std::shared_ptr<AudioBuffer> GainNode::processNode(
-    const std::shared_ptr<AudioBuffer> &processingBuffer,
-    int framesToProcess) {
+void GainNode::processNode(const RenderQuantum &quantum) {
   // Already-allocated buffer reused each render quantum
-  auto gainValues = gainParam_->processARateParam(framesToProcess, time);
-  for (size_t i = 0; i < processingBuffer->getNumberOfChannels(); i++) {
-    processingBuffer->getChannel(i)->multiply(*gainValues->getChannel(0), framesToProcess);
+  auto gainValues = gainParam_->processARateParam(quantum);
+  for (size_t i = 0; i < audioBuffer_->getNumberOfChannels(); i++) {
+    audioBuffer_->getChannel(i)->multiply(*gainValues->getChannel(0), quantum.framesToProcess);
   }
-  return processingBuffer;
 }
 ```
 
@@ -194,7 +191,7 @@ Pausing is a state, not a stop. `pause()` / `resume(when)` move a node into and 
 
 `hasEnded()` is the one piece of this state readable off the audio thread (an atomic set before `ENDED` is dispatched, exposed as the `hasEnded` HostObject getter). JS wrappers that guard calls by state keep the transitions they request themselves, because native applies `start`/`pause`/`resume` a quantum after the call, and read only the ending from native.
 
-Subclasses call `updatePlaybackInfo(currentTime, framesToProcess)` at the top of `processNode()` to transition the state machine and handle sample-accurate start/stop.
+Subclasses call `updatePlaybackInfo(quantum, audioBuffer_, framesToProcess, startOffset, nonSilentFrames)` at the top of `processNode()` to transition the state machine and handle sample-accurate start/stop.
 
 When the node finishes, `AudioScheduledSourceNode::disable()` fires `ENDED` through its `EventCaller` (`dispatchEmptyFromAudioThread`); a node that will never render (stop-before-start) defers it with `EventCaller::deferEmpty` instead — see `thread-safety-itc`.
 
@@ -213,13 +210,11 @@ Pitfalls:
 ```cpp
 protected:
   /// @note Audio Thread only
-  virtual std::shared_ptr<AudioBuffer> processNode(
-      const std::shared_ptr<AudioBuffer> &processingBuffer,
-      int framesToProcess) = 0;
+  virtual void processNode(const RenderQuantum &quantum) = 0;
 ```
 
-- `processingBuffer` — already contains the mixed input from all connected input nodes. Modify in-place and return it.
-- `framesToProcess` — number of samples per channel to process, typically 128 (RENDER_QUANTUM_SIZE).
+- `audioBuffer_` — already contains the mixed input from all connected input nodes. Modify it in place.
+- `quantum` (`core/utils/RenderQuantum.h`) — built once per quantum on the stack by `BaseAudioContext::processGraph` and passed by `const &`: `context` (borrowed pointer, never null), `time`, `sampleFrame`, `sampleRate`, and `framesToProcess` (samples per channel, at most `RENDER_QUANTUM_SIZE`).
 - Called by `AudioNode::processAudio()` which handles input mixing, channel count modes, and deduplication (via `lastRenderedFrame_`).
 
 ---
@@ -237,9 +232,7 @@ class MyNode : public AudioNode {
 
  protected:
   /// @note Audio Thread only
-  std::shared_ptr<AudioBuffer> processNode(
-      const std::shared_ptr<AudioBuffer> &processingBuffer,
-      int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 };
 ```
 
@@ -252,7 +245,7 @@ void setValue(float value);
 void setValueAtTime(float value, double startTime);
 
 /// Audio-Thread only methods (idempotent per quantum — see below)
-std::shared_ptr<DSPAudioBuffer> processARateParam(int framesToProcess, double time);
+std::shared_ptr<DSPAudioBuffer> processARateParam(const RenderQuantum &quantum);
 float processKRateParam(double time); // k-rate is quantum-wide
 ```
 
@@ -277,7 +270,7 @@ gainParam_ = std::make_shared<AudioParam>(
 
   ```cpp
   // Call processARateParam() for per-sample values — returns AudioBuffer, no allocation
-  auto gainValues = gainParam_->processARateParam(framesToProcess, time);
+  auto gainValues = gainParam_->processARateParam(quantum);
   float *values = gainValues->getChannel(0)->getData();
   // values[i] is the gain for frame i
   ```
@@ -303,12 +296,11 @@ clamping via `finalizeKRate` / `finalizeARate`.
   and returning float; its arity is deduced. It processes each child, folds `Fn` over them,
   and clamps to its own nominal range. No `inputBuffer_`.
 
-`processKRateParam(time)` / `processARateParam(frames, time)` are **idempotent**: a repeat
+`processKRateParam(time)` / `processARateParam(quantum)` are **idempotent**: a repeat
 call with the same arguments returns the cached result and does **not** re-consume modulation.
 This is why a composite and a node can both read the same child param in one quantum. It also
-means `processNode()` should read `context->getCurrentTime()` **once** and thread that same
-`double` into every param call so the cache keys match (the context clock is constant within a
-quantum). Consequently, unit tests that re-process the same node must advance the clock (e.g.
+means every param read in `processNode()` uses the quantum's `RenderQuantum::time`, so the cache
+keys match (the context clock is constant within a quantum). Consequently, unit tests that re-process the same node must advance the clock (e.g.
 `context->processGraph(buffer.get(), frames)`) between renders.
 
 **Clamping (§ 1.6.3):** automation intrinsic values are computed **without** clamping (see
@@ -429,11 +421,11 @@ Do **not** gate `GraphObject::process()` on `isProcessable()` of inputs: CONDITI
    - Call `AudioNode(context, options)` base constructor with correct `numberOfInputs`, `numberOfOutputs`
    - Create all `AudioParam` instances with correct default/min/max values from the Web Audio spec
    - Preallocate any DSP state buffers (IIR delay lines, ring buffers, etc.)
-   - Do NOT call `context_->...` in `processNode()` for anything that could block
+   - Do NOT call anything on the context in `processNode()` that could block
 
-4. **processNode()** (runs on audio thread)
-   - Call `context_.lock()` to get a `shared_ptr<BaseAudioContext>` — return early if null
-   - Call `context->getCurrentTime()` for automation timing
+4. **processNode(const RenderQuantum &quantum)** (runs on audio thread)
+   - The quantum (`core/utils/RenderQuantum.h`) carries the rendering context (borrowed pointer, never owned) and its clock: `time`, `sampleFrame`, `sampleRate`, `framesToProcess`. Nodes cannot own their context: `AudioNode::context_` is private (see `thread-safety-itc`, Driver synchronization). Audio events get the context as their `BaseAudioContext &` argument; pass it on to node methods they call (`stop`, `setBuffer`, …)
+   - Use `quantum.time` for automation timing, never `getContextSampleRate()` (control thread only)
    - Use `processARateParam()` or `processKRateParam()` to read param values
    - Process samples in-place on `processingBuffer`
    - No allocations, no locks, no blocking I/O

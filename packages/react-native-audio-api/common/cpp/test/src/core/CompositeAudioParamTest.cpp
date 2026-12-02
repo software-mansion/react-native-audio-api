@@ -3,6 +3,7 @@
 #include <audioapi/core/OfflineAudioContext.h>
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/RenderQuantumTestUtils.h>
 #include <cmath>
 #include <memory>
 
@@ -51,7 +52,7 @@ TEST_F(CompositeAudioParamTest, ARateCombine) {
   auto composite = std::make_shared<CompositeAudioParam<combineProduct>>(
       -1000.0f, 1000.0f, context, makeParam(3.0f), makeParam(4.0f));
 
-  auto out = composite->processARateParam(8, 0.0)->getChannel(0)->span();
+  auto out = composite->processARateParam(test::quantumAt(*context, 0.0, 8))->getChannel(0)->span();
   for (int i = 0; i < 8; ++i) {
     EXPECT_FLOAT_EQ(out[i], 12.0f);
   }
@@ -72,7 +73,7 @@ TEST_F(CompositeAudioParamTest, ClampsToNominalRange) {
 
   EXPECT_FLOAT_EQ(composite->processKRateParam(0.0), 10.0f);
 
-  auto out = composite->processARateParam(4, 1.0)->getChannel(0)->span();
+  auto out = composite->processARateParam(test::quantumAt(*context, 1.0, 4))->getChannel(0)->span();
   for (int i = 0; i < 4; ++i) {
     EXPECT_FLOAT_EQ(out[i], 10.0f);
   }
@@ -121,10 +122,12 @@ TEST_F(CompositeAudioParamTest, ARateIsIdempotent) {
     aInput[i] = 1.0f;
   }
 
-  auto out1 = composite->processARateParam(4, 0.0)->getChannel(0)->span();
+  auto out1 =
+      composite->processARateParam(test::quantumAt(*context, 0.0, 4))->getChannel(0)->span();
   EXPECT_FLOAT_EQ(out1[0], 15.0f);
 
-  auto out2 = composite->processARateParam(4, 0.0)->getChannel(0)->span();
+  auto out2 =
+      composite->processARateParam(test::quantumAt(*context, 0.0, 4))->getChannel(0)->span();
   EXPECT_FLOAT_EQ(out2[0], 15.0f);
 }
 
