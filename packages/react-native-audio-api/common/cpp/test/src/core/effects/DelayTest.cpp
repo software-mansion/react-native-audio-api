@@ -273,8 +273,8 @@ class DelayGraphTest : public ::testing::Test {
   /// signal -> bridge -> delay, the edge AudioParamHostObject adds for `signal.connect(delayTime)`.
   void connectToDelayTime(std::unique_ptr<AudioNode> signal) {
     auto *signalVertex = graph->addNode(std::move(signal));
-    auto *bridgeVertex = graph->addNode(
-        std::make_unique<utils::graph::BridgeNode>(delayNode->getDelayTimeParam().get()));
+    auto *bridgeVertex =
+        graph->addNode(std::make_unique<utils::graph::BridgeNode>(delayNode->getDelayTimeParam()));
     ASSERT_TRUE(graph->addEdge(signalVertex, bridgeVertex).is_ok());
     ASSERT_TRUE(graph->addEdge(bridgeVertex, delayVertex).is_ok());
   }

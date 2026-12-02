@@ -1,9 +1,11 @@
 #include <audioapi/core/utils/graph/BridgeNode.h>
+#include <memory>
+#include <utility>
 #include <vector>
 
 namespace audioapi::utils::graph {
 
-BridgeNode::BridgeNode(AudioParam *param) : param_(param) {}
+BridgeNode::BridgeNode(std::shared_ptr<AudioParam> param) : param_(std::move(param)) {}
 
 bool BridgeNode::canBeDestructed() const {
   return true;
@@ -14,7 +16,7 @@ const DSPAudioBuffer *BridgeNode::getOutput() const {
 }
 
 AudioParam *BridgeNode::param() const {
-  return param_;
+  return param_.get();
 }
 
 void BridgeNode::processInputs(

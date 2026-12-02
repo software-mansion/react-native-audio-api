@@ -5,6 +5,7 @@
 #include <audioapi/core/utils/graph/GraphObject.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 
+#include <memory>
 #include <vector>
 
 namespace audioapi {
@@ -26,13 +27,14 @@ namespace audioapi::utils::graph {
 ///   - **Always destructible** — removed by compaction when orphaned with no inputs.
 ///
 /// ## Lifetime Management
-/// - HostAudioParam owns the BridgeNode
-/// - BridgeNode holds raw pointer to AudioParam (lifetime guaranteed by owner)
-/// - When HostAudioParam is destructed, BridgeNode becomes orphaned
+/// - AudioParamHostObject owns the BridgeNode
+/// - BridgeNode co-owns its AudioParam, so the param outlives every render of the bridge
+///   whatever the graph's removal order and whichever node the bridge feeds
+/// - When AudioParamHostObject is destructed, BridgeNode becomes orphaned
 /// - canBeDestructed() always returns true, so it's cleaned up on next compaction
 class BridgeNode final : public GraphObject {
  public:
-  explicit BridgeNode(AudioParam *param);
+  explicit BridgeNode(std::shared_ptr<AudioParam> param);
 
   [[nodiscard]] bool canBeDestructed() const override;
 
@@ -48,7 +50,7 @@ class BridgeNode final : public GraphObject {
       const std::vector<const DSPAudioBuffer *> &inputs) override;
 
  private:
-  AudioParam *param_;
+  std::shared_ptr<AudioParam> param_;
 };
 
 } // namespace audioapi::utils::graph

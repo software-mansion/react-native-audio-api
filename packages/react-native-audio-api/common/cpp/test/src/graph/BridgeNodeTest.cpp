@@ -49,7 +49,7 @@ TEST(BridgeNodeContract, NonProcessableMockNodeIsNotProcessable) {
 TEST(BridgeNodeContract, BridgeNodeStoresParam) {
   // Use a real AudioParam to verify storage
   auto param = createMockAudioParam();
-  BridgeNode bridge(param.get());
+  BridgeNode bridge(param);
   EXPECT_EQ(bridge.param(), param.get());
 }
 
@@ -75,8 +75,8 @@ class BridgeGraphTest : public ::testing::Test {
     return hostNode;
   }
 
-  HostVertex *addBridgeNode(AudioParam *param = nullptr) {
-    auto obj = std::make_unique<BridgeNode>(param);
+  HostVertex *addBridgeNode(std::shared_ptr<AudioParam> param = nullptr) {
+    auto obj = std::make_unique<BridgeNode>(std::move(param));
     auto handle = std::make_shared<NodeHandle>(std::move(obj));
     auto [hostNode, event] = hostGraph.addNode(handle);
     event(audioGraph, disposer_);
@@ -339,13 +339,13 @@ class BridgeGraphWrapperTest : public ::testing::Test {
     graph = std::make_shared<Graph>(4096);
   }
 
-  AudioParam *createParam() {
+  std::shared_ptr<AudioParam> createParam() {
     params_.push_back(createMockAudioParam());
-    return params_.back().get();
+    return params_.back();
   }
 
   /// Simulates AudioParamHostObject: creates bridge, adds to graph, connects bridge→owner
-  HostVertex *createParamBridge(AudioParam *param, HostVertex *owner) {
+  HostVertex *createParamBridge(const std::shared_ptr<AudioParam> &param, HostVertex *owner) {
     auto *bridge = graph->addNode(std::make_unique<BridgeNode>(param));
     EXPECT_TRUE(graph->addEdge(bridge, owner).is_ok());
     return bridge;
@@ -366,7 +366,7 @@ TEST_F(BridgeGraphWrapperTest, ConnectSourceToBridge) {
   // set manually so processable propagates through bridge and source
   node->setProcessable();
   auto *owner = graph->addNode(std::move(node));
-  auto *param = createParam();
+  auto param = createParam();
   auto *bridge = createParamBridge(param, owner);
 
   auto result = graph->addEdge(source, bridge);
@@ -389,7 +389,7 @@ TEST_F(BridgeGraphWrapperTest, DisconnectSourceFromBridge) {
   // set manually so processable propagates through bridge and source
   node->setProcessable();
   auto *owner = graph->addNode(std::move(node));
-  auto *param = createParam();
+  auto param = createParam();
   auto *bridge = createParamBridge(param, owner);
 
   ASSERT_TRUE(graph->addEdge(source, bridge).is_ok());
@@ -407,10 +407,36 @@ TEST_F(BridgeGraphWrapperTest, DisconnectSourceFromBridge) {
   EXPECT_EQ(iterCount, 1u); // only the ALWAYS owner remains in iter()
 }
 
+// A bridge may end up feeding a node other than its param's owner (a stale owner pointer whose
+// address a new vertex reused), and the param's other owners may all be gone while that node still
+// pulls the bridge. The bridge must keep its param alive for those renders; under --ubasan a bridge
+// that did not shows as a use-after-free.
+TEST_F(BridgeGraphWrapperTest, BridgeKeepsItsParamAliveAfterItsOtherOwnersAreGone) {
+  auto *source = graph->addNode(std::make_unique<MockNode>());
+  auto consumer = std::make_unique<MockNode>();
+  consumer->setProcessable();
+  auto *unrelatedConsumer = graph->addNode(std::move(consumer));
+  auto param = createMockAudioParam();
+  const std::weak_ptr<AudioParam> paramStillAlive = param;
+  auto *bridge = graph->addNode(std::make_unique<BridgeNode>(param));
+  ASSERT_TRUE(graph->addEdge(bridge, unrelatedConsumer).is_ok());
+  ASSERT_TRUE(graph->addEdge(source, bridge).is_ok());
+  processAll();
+
+  // The param HostObject goes: its bridge is orphaned but stays while the source feeds it.
+  ASSERT_TRUE(graph->removeNode(bridge).is_ok());
+  param.reset();
+
+  for (int quantum = 0; quantum < 3; ++quantum) {
+    processAll();
+  }
+  EXPECT_FALSE(paramStillAlive.expired());
+}
+
 TEST_F(BridgeGraphWrapperTest, DuplicateEdgeToBridgeRejected) {
   auto *source = graph->addNode(std::make_unique<MockNode>());
   auto *owner = graph->addNode(std::make_unique<MockNode>());
-  auto *param = createParam();
+  auto param = createParam();
   auto *bridge = createParamBridge(param, owner);
 
   ASSERT_TRUE(graph->addEdge(source, bridge).is_ok());
@@ -424,7 +450,7 @@ TEST_F(BridgeGraphWrapperTest, DuplicateEdgeToBridgeRejected) {
 TEST_F(BridgeGraphWrapperTest, CycleDetectedThroughBridge) {
   auto *nodeA = graph->addNode(std::make_unique<MockNode>());
   auto *nodeB = graph->addNode(std::make_unique<MockNode>());
-  auto *param = createParam();
+  auto param = createParam();
 
   // A → B (regular edge)
   ASSERT_TRUE(graph->addEdge(nodeA, nodeB).is_ok());
@@ -444,7 +470,7 @@ TEST_F(BridgeGraphWrapperTest, BridgeRemovalWhenParamDestroyed) {
   // set manually so processable propagates through bridge and source
   node->setProcessable();
   auto *owner = graph->addNode(std::move(node));
-  auto *param = createParam();
+  auto param = createParam();
   auto *bridge = createParamBridge(param, owner);
 
   ASSERT_TRUE(graph->addEdge(source, bridge).is_ok());
@@ -472,7 +498,7 @@ TEST_F(BridgeGraphWrapperTest, MultipleSourcesConnectToSameBridge) {
   // set manually so processable propagates through bridge and source
   node->setProcessable();
   auto *owner = graph->addNode(std::move(node));
-  auto *param = createParam();
+  auto param = createParam();
   auto *bridge = createParamBridge(param, owner);
 
   ASSERT_TRUE(graph->addEdge(source1, bridge).is_ok());
@@ -508,7 +534,7 @@ TEST_F(BridgeGraphWrapperTest, ConcurrentWithMockGraphProcessor) {
 
   auto *source = sharedGraph->addNode(std::make_unique<ProcessableMockNode>(nullptr, 10));
   auto *owner = sharedGraph->addNode(std::make_unique<ProcessableMockNode>(nullptr, 20));
-  auto *param = createParam();
+  auto param = createParam();
 
   // Create bridge and connect
   auto *bridge = sharedGraph->addNode(std::make_unique<BridgeNode>(param));
@@ -563,8 +589,7 @@ class BridgeIntoSourceTest : public ::testing::Test {
 
   /// Mirrors AudioParamHostObject::connectToGraph.
   HostVertex *addFrequencyBridge() {
-    auto *bridge =
-        graph_->addNode(std::make_unique<BridgeNode>(oscillator_->getFrequencyParam().get()));
+    auto *bridge = graph_->addNode(std::make_unique<BridgeNode>(oscillator_->getFrequencyParam()));
     EXPECT_TRUE(graph_->addEdge(bridge, oscillatorVertex_).is_ok());
     return bridge;
   }
@@ -618,7 +643,6 @@ class BridgeFuzzTest : public ::testing::TestWithParam<uint64_t> {
   std::vector<HostVertex *> liveNodes;
   std::vector<HostVertex *> bridgeNodes;
   std::vector<std::shared_ptr<AudioParam>> params_; // Real params
-  std::vector<AudioParam *> paramPtrs_;             // Raw pointers for test use
 
   void SetUp() override {
     graph = std::make_shared<Graph>(4096);
@@ -627,7 +651,6 @@ class BridgeFuzzTest : public ::testing::TestWithParam<uint64_t> {
     // Create real AudioParam objects for testing
     for (int i = 1; i <= 8; i++) {
       params_.push_back(createMockAudioParam());
-      paramPtrs_.push_back(params_.back().get());
     }
   }
 
@@ -651,8 +674,8 @@ class BridgeFuzzTest : public ::testing::TestWithParam<uint64_t> {
     return bridgeNodes[std::uniform_int_distribution<size_t>(0, bridgeNodes.size() - 1)(rng)];
   }
 
-  AudioParam *pickParam() {
-    return paramPtrs_[std::uniform_int_distribution<size_t>(0, paramPtrs_.size() - 1)(rng)];
+  std::shared_ptr<AudioParam> pickParam() {
+    return params_[std::uniform_int_distribution<size_t>(0, params_.size() - 1)(rng)];
   }
 };
 

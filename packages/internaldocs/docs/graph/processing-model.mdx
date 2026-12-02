@@ -198,6 +198,18 @@ The graph outlives the context whenever a node's JS object does: every node Host
 why the disposer belongs to the graph and not to the context: a node still in the graph after the context is gone must still have somewhere to
 send its garbage.
 
+### Params
+
+A connection into an `AudioParam` goes through a `BridgeNode`, an ordinary graph node that sums its inputs into the param's input buffer. The
+bridge is created on the first `connect()` to the param, with one edge, `bridge → owner`, to the node the param belongs to.
+
+The param has three owners: its node, its HostObject, and the bridge. The bridge owns it because the bridge writes into it on every quantum it
+renders, and nothing else can guarantee the param outlives those writes. The owner node would, but only if the bridge really feeds the owner.
+The bridge reaches the owner through a pointer to the owner's host vertex that the param HostObject keeps from construction. If JS keeps the
+param after dropping its node, that vertex is deleted and its address can be reused by a new node, so the bridge could end up feeding an
+unrelated node. Today the TypeScript `AudioParam` holds its owner, which keeps the vertex alive, so that cannot happen through the public API.
+With the bridge owning the param, the worst a wrong edge can do is feed modulation to nothing audible.
+
 ### The context
 
 The context is the one object the audio thread must never own, not even for a moment. Its destructor waits for every render in flight to return
