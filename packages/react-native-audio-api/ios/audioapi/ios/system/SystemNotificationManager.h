@@ -17,6 +17,8 @@
 /// Main queue. Set when AVAudioSession posts InterruptionEnded (or the secondary-audio
 /// equivalent), cleared by the next begin. A foreground retry runs only while it is set.
 @property (nonatomic, assign) bool interruptionEndedDelivered;
+/// Main queue. A `began` reached JS and its `ended` has not been sent yet.
+@property (nonatomic, assign) bool interruptionBeganEmitted;
 /// Main queue. `AVAudioSessionInterruptionOptionShouldResume` of the current interruption's
 /// ended notification. Nil until it arrives, and again once the engine accepts the next begin,
 /// so a later secondary-audio end never replays an earlier interruption's hint; nil resumes.
