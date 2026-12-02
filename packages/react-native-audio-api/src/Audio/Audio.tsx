@@ -16,9 +16,28 @@ import type {
 } from './types';
 
 import { AudioComponentContext } from './AudioTagContext';
-import { useStableAudioProps, resolveSourcePath } from './utils';
+import {
+  useStableAudioProps,
+  resolveSourcePath,
+  usePropWithOverride,
+} from './utils';
 import AudioControls from './controls/AudioControls';
 import { useAudioSourceLoader } from './useAudioSourceLoader';
+import { RangeError } from '../errors';
+
+/**
+ * Moves a seek target into the track, as the web `<audio>` element does for
+ * `currentTime`, instead of rejecting it.
+ *
+ * @param duration - Track length in seconds; zero or less when unknown, which
+ *   leaves the target without an upper bound.
+ */
+function clampToTrack(seconds: number, duration: number): number {
+  const startBoundedSeconds = Math.max(0, seconds);
+  return duration > 0
+    ? Math.min(startBoundedSeconds, duration)
+    : startBoundedSeconds;
+}
 
 /**
  * React counterpart of the web `<audio>` element. Plays a local, bundled or
@@ -62,8 +81,10 @@ const Audio = React.memo(
       onWaiting,
       onPlaying,
     } = useStableAudioProps(props);
-    const [volumeState, setVolumeState] = useState<number | null>(null);
-    const [mutedState, setMutedState] = useState<boolean | null>(null);
+    const [unmutedVolume, setVolumeState] = usePropWithOverride(volume);
+    const [effectiveMutedState, setMutedState] = usePropWithOverride(muted);
+    const [effectivePlaybackRate, setPlaybackRateState] =
+      usePropWithOverride(playbackRate);
     const [ready, setReady] = useState(false);
     const [playbackState, setPlaybackState] =
       useState<AudioTagPlaybackState>('idle');
@@ -93,13 +114,7 @@ const Audio = React.memo(
       };
     }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const effectiveMutedState = useMemo(() => {
-      return mutedState ?? muted;
-    }, [mutedState, muted]);
-
-    const effectiveVolumeState = useMemo(() => {
-      return effectiveMutedState ? 0 : (volumeState ?? volume);
-    }, [effectiveMutedState, volumeState, volume]);
+    const effectiveVolumeState = effectiveMutedState ? 0 : unmutedVolume;
 
     const effectiveVolumeRef = useRef(effectiveVolumeState);
     effectiveVolumeRef.current = effectiveVolumeState;
@@ -117,6 +132,20 @@ const Audio = React.memo(
       [onEndedCallback]
     );
 
+    /**
+     * Position requested by seekToTime() while no source was loaded, applied
+     * when playback starts. `null` when there is none.
+     */
+    const seekTimeAwaitingSourceRef = useRef<number | null>(null);
+
+    // Declared before the loader so it runs first: the loader's effect may
+    // auto-play the new source synchronously, and that state has to win.
+    useEffect(() => {
+      setPlaybackState('idle');
+      setCurrentTime(0);
+      seekTimeAwaitingSourceRef.current = null;
+    }, [path]);
+
     const {
       fileSourceRef,
       mediaElementSourceRef,
@@ -131,7 +160,7 @@ const Audio = React.memo(
       preloadMode: preload,
       forceDownload,
       loop,
-      playbackRate,
+      playbackRate: effectivePlaybackRate,
       preservesPitch,
       autoPlay,
       effectiveVolumeRef,
@@ -150,10 +179,18 @@ const Audio = React.memo(
       fileSourceRef.current?.setVolume(effectiveVolumeState);
     }, [effectiveVolumeState, fileSourceRef]);
 
+    /**
+     * True while a play() call waits for the source to load. pause() clears it,
+     * and so does the first play() to start the source, so the load finishing
+     * neither overrides a pause nor starts playback twice.
+     */
+    const isPlayPendingRef = useRef(false);
+
     const play = useCallback(async () => {
       if (!fileSourceRef.current) {
+        isPlayPendingRef.current = true;
         const loaded = await loadForPlayback();
-        if (!loaded) {
+        if (!loaded || !isPlayPendingRef.current) {
           return;
         }
       }
@@ -162,6 +199,17 @@ const Audio = React.memo(
         return;
       }
 
+      isPlayPendingRef.current = false;
+      const seekTimeAwaitingSource = seekTimeAwaitingSourceRef.current;
+      if (seekTimeAwaitingSource !== null) {
+        seekTimeAwaitingSourceRef.current = null;
+        fileSourceRef.current.seekToTime(
+          clampToTrack(
+            seekTimeAwaitingSource,
+            fileSourceRef.current.getDuration()
+          )
+        );
+      }
       fileSourceRef.current.play();
       setPlaybackState('playing');
       onPlay();
@@ -172,6 +220,7 @@ const Audio = React.memo(
     };
 
     const pause = useCallback(() => {
+      isPlayPendingRef.current = false;
       fileSourceRef.current?.pause();
       setPlaybackState('paused');
       onPause();
@@ -180,29 +229,33 @@ const Audio = React.memo(
     const setPlaybackRate = useCallback(
       (nextPlaybackRate: number) => {
         fileSourceRef.current?.setPlaybackRate(nextPlaybackRate);
+        // Kept so the rate survives the node being replaced after `ended`.
+        setPlaybackRateState(nextPlaybackRate);
       },
-      [fileSourceRef]
+      [fileSourceRef, setPlaybackRateState]
     );
 
     const seekToTime = useCallback(
       (seconds: number) => {
-        fileSourceRef.current?.seekToTime(seconds);
-        const nextTime =
-          duration > 0
-            ? Math.max(0, Math.min(seconds, duration))
-            : Math.max(0, seconds);
+        if (!Number.isFinite(seconds)) {
+          throw new RangeError('seekToTime must be a finite number.');
+        }
+
+        const fileSource = fileSourceRef.current;
+        const nextTime = clampToTrack(
+          seconds,
+          fileSource?.getDuration() ?? duration
+        );
+        if (fileSource) {
+          fileSource.seekToTime(nextTime);
+        } else {
+          seekTimeAwaitingSourceRef.current = nextTime;
+        }
         setCurrentTime(nextTime);
         onPositionChange(nextTime);
       },
       [duration, setCurrentTime, onPositionChange, fileSourceRef]
     );
-
-    useEffect(() => {
-      if (!path) {
-        setPlaybackState('idle');
-        setCurrentTime(0);
-      }
-    }, [path]);
 
     useEffect(() => {
       if (lastEffectiveVolumeRef.current !== effectiveVolumeState) {
@@ -216,8 +269,8 @@ const Audio = React.memo(
     }, [loop, fileSourceRef]);
 
     useEffect(() => {
-      fileSourceRef.current?.setPlaybackRate(playbackRate);
-    }, [playbackRate, fileSourceRef]);
+      fileSourceRef.current?.setPlaybackRate(effectivePlaybackRate);
+    }, [effectivePlaybackRate, fileSourceRef]);
 
     useEffect(() => {
       fileSourceRef.current?.setPreservesPitch(preservesPitch);
@@ -303,7 +356,7 @@ const Audio = React.memo(
         controls,
         loop,
         preload,
-        playbackRate,
+        playbackRate: effectivePlaybackRate,
         preservesPitch,
         sourcePath: path,
         source,
@@ -324,7 +377,7 @@ const Audio = React.memo(
         controls,
         loop,
         preload,
-        playbackRate,
+        effectivePlaybackRate,
         preservesPitch,
         path,
         source,

@@ -4,6 +4,7 @@ import {
   SetStateAction,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -54,6 +55,22 @@ type UseAudioSourceLoaderResult = {
   disposeSource: () => void;
 };
 
+/**
+ * Returns the same headers object for as long as its content is unchanged, so
+ * an inline `source={{ uri, headers }}` is not taken for a new source on every
+ * render of the parent.
+ */
+function useContentStableHeaders(
+  source: AudioSource
+): Record<string, string> | undefined {
+  const serializedHeaders = JSON.stringify(getSourceHeaders(source));
+
+  return useMemo(
+    () => (serializedHeaders ? JSON.parse(serializedHeaders) : undefined),
+    [serializedHeaders]
+  );
+}
+
 export function useAudioSourceLoader({
   context,
   path,
@@ -77,7 +94,13 @@ export function useAudioSourceLoader({
   const fileSourceRef = useRef<AudioFileSourceNode>(null);
   const mediaElementSourceRef = useRef<AudioNode | null>(null);
   const sourceRef = useRef<ArrayBuffer | string | null>(null);
-  const isFetchingCancelled = useRef(false);
+  /**
+   * Identifies the newest load. A load that finds a different value after an
+   * `await` was replaced by a later one, or its source is gone, and has to
+   * leave the state alone.
+   */
+  const loadGenerationRef = useRef(0);
+  const pendingPlaybackLoadRef = useRef<Promise<boolean> | null>(null);
   const fullDataFetched = useRef(false);
 
   const onLoadStartRef = useRef(onLoadStart);
@@ -94,6 +117,15 @@ export function useAudioSourceLoader({
   playbackRateRef.current = playbackRate;
   const preservesPitchRef = useRef(preservesPitch);
   preservesPitchRef.current = preservesPitch;
+  // Read when a source is created, so that changing them does not reload it.
+  const loopRef = useRef(loop);
+  const autoPlayRef = useRef(autoPlay);
+  useEffect(() => {
+    loopRef.current = loop;
+    autoPlayRef.current = autoPlay;
+  }, [loop, autoPlay]);
+
+  const headers = useContentStableHeaders(source);
 
   const setMediaElementSource = useCallback((mediaElementSource: AudioNode) => {
     mediaElementSourceRef.current = mediaElementSource;
@@ -101,9 +133,15 @@ export function useAudioSourceLoader({
   }, []);
 
   const disposeSource = useCallback(() => {
-    fileSourceRef.current?.stopPositionTracking();
+    fileSourceRef.current?.pause();
     fileSourceRef.current?.dispose();
+    // Cleared so that play() loads the current source instead of restarting
+    // the disposed one.
+    fileSourceRef.current = null;
     sourceRef.current = null;
+    loadGenerationRef.current += 1;
+    pendingPlaybackLoadRef.current = null;
+    setDuration(0);
     fullDataFetched.current = false;
   }, []);
 
@@ -120,8 +158,8 @@ export function useAudioSourceLoader({
 
     const node = context.context.createFileSource({
       source: nextSource,
-      headers: getSourceHeaders(source),
-      loop,
+      headers,
+      loop: loopRef.current,
       volume: initialVolume,
       playbackRate: initialPlaybackRate,
       preservesPitch: initialPreservesPitch,
@@ -135,7 +173,7 @@ export function useAudioSourceLoader({
 
     const fileSource = new AudioFileSourceNode(context, node);
     const { duration: nextDuration } = fileSource.attach({
-      loop,
+      loop: loopRef.current,
       onEnded: () => {
         onEndedRef.current(nextDuration);
         spawnFileSource();
@@ -148,33 +186,24 @@ export function useAudioSourceLoader({
     fileSource.setOutput(mediaElementSourceRef.current ?? context.destination);
     fileSourceRef.current = fileSource;
     setDuration(nextDuration);
-    onLoadRef.current();
-
-    if (autoPlay) {
-      onAutoPlayRef.current();
-    }
 
     return true;
-  }, [autoPlay, context, effectiveVolumeRef, loop, source]);
+  }, [context, effectiveVolumeRef, headers]);
 
   const loadPlaybackSource = useCallback(async (): Promise<boolean> => {
     if (!path) {
       return false;
     }
 
-    isFetchingCancelled.current = false;
+    const loadGeneration = ++loadGenerationRef.current;
+    const isSuperseded = () => loadGeneration !== loadGenerationRef.current;
     setReady(false);
     onLoadStartRef.current();
 
-    const headers = getSourceHeaders(source);
-
     try {
+      let loadedSource: ArrayBuffer | string;
       if (isRemoteHttpUrl(path)) {
-        sourceRef.current = await loadRemoteHttpSource(
-          path,
-          headers,
-          forceDownload
-        );
+        loadedSource = await loadRemoteHttpSource(path, headers, forceDownload);
       } else if (
         Platform.OS === 'android' &&
         !__DEV__ &&
@@ -182,29 +211,38 @@ export function useAudioSourceLoader({
       ) {
         const base64Payload =
           await NativeAudioAPIModule.readAndroidReleaseAssetBytesAsBase64(path);
-        sourceRef.current = base64ToArrayBuffer(base64Payload);
+        loadedSource = base64ToArrayBuffer(base64Payload);
       } else if (path.startsWith('file://')) {
-        sourceRef.current = path.replace('file://', '');
+        loadedSource = path.replace('file://', '');
       } else {
-        sourceRef.current = path;
+        loadedSource = path;
       }
 
+      if (isSuperseded()) {
+        return false;
+      }
+
+      sourceRef.current = loadedSource;
       fullDataFetched.current = true;
 
-      if (!isFetchingCancelled.current && spawnFileSource()) {
+      if (spawnFileSource()) {
+        onLoadRef.current();
+        if (autoPlayRef.current) {
+          onAutoPlayRef.current();
+        }
         setReady(true);
         return true;
       }
 
       return false;
     } catch (error) {
-      if (!isFetchingCancelled.current) {
+      if (!isSuperseded()) {
         onErrorRef.current(error as Error);
+        setReady(false);
       }
-      setReady(false);
       return false;
     }
-  }, [forceDownload, path, source, spawnFileSource]);
+  }, [forceDownload, headers, path, spawnFileSource]);
 
   const probeMetadataOnly = useCallback(async (): Promise<void> => {
     if (!isRemoteHttpUrl(path)) {
@@ -212,11 +250,10 @@ export function useAudioSourceLoader({
       return;
     }
 
-    isFetchingCancelled.current = false;
+    const loadGeneration = ++loadGenerationRef.current;
+    const isSuperseded = () => loadGeneration !== loadGenerationRef.current;
     setReady(false);
     onLoadStartRef.current();
-
-    const headers = getSourceHeaders(source);
 
     try {
       const probedDuration = await probeDuration(
@@ -225,28 +262,47 @@ export function useAudioSourceLoader({
         headers
       );
 
-      if (probedDuration && !isFetchingCancelled.current) {
+      if (isSuperseded()) {
+        return;
+      }
+
+      if (probedDuration) {
         setDuration(probedDuration);
       }
       setReady(true);
     } catch (error) {
-      if (!isFetchingCancelled.current) {
+      if (!isSuperseded()) {
         onErrorRef.current(error as Error);
+        setReady(false);
       }
-      setReady(false);
     }
-  }, [context?.sampleRate, path, source]);
+  }, [context?.sampleRate, headers, path]);
 
-  const loadForPlayback = useCallback(async (): Promise<boolean> => {
+  /**
+   * Loads the source for playback, joining the load already in flight when
+   * there is one, so that preloading and repeated play() calls share a single
+   * download.
+   */
+  const loadForPlayback = useCallback((): Promise<boolean> => {
     if (fullDataFetched.current) {
-      return fileSourceRef.current != null;
+      return Promise.resolve(fileSourceRef.current != null);
     }
 
-    return loadPlaybackSource();
+    if (pendingPlaybackLoadRef.current) {
+      return pendingPlaybackLoadRef.current;
+    }
+
+    const pendingLoad = loadPlaybackSource().finally(() => {
+      if (pendingPlaybackLoadRef.current === pendingLoad) {
+        pendingPlaybackLoadRef.current = null;
+      }
+    });
+    pendingPlaybackLoadRef.current = pendingLoad;
+
+    return pendingLoad;
   }, [loadPlaybackSource]);
 
   useEffect(() => {
-    isFetchingCancelled.current = false;
     fullDataFetched.current = false;
 
     if (!path) {
@@ -254,7 +310,6 @@ export function useAudioSourceLoader({
       setDuration(0);
       disposeSource();
       return () => {
-        isFetchingCancelled.current = true;
         disposeSource();
       };
     }
@@ -262,7 +317,6 @@ export function useAudioSourceLoader({
     if (preloadMode === 'none') {
       setReady(true);
       return () => {
-        isFetchingCancelled.current = true;
         disposeSource();
       };
     }
@@ -275,18 +329,16 @@ export function useAudioSourceLoader({
       }
 
       return () => {
-        isFetchingCancelled.current = true;
         disposeSource();
       };
     }
 
-    loadPlaybackSource();
+    loadForPlayback();
 
     return () => {
-      isFetchingCancelled.current = true;
       disposeSource();
     };
-  }, [disposeSource, loadPlaybackSource, path, preloadMode, probeMetadataOnly]);
+  }, [disposeSource, loadForPlayback, path, preloadMode, probeMetadataOnly]);
 
   return {
     fileSourceRef,

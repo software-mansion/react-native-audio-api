@@ -14,7 +14,7 @@ import type {
   AudioTagPlaybackState,
 } from './types';
 import { AudioComponentContext } from './AudioTagContext';
-import { useStableAudioProps } from './utils';
+import { useStableAudioProps, usePropWithOverride } from './utils';
 
 const Audio = React.memo(
   React.forwardRef<AudioTagHandle, AudioProps>((props, ref) => {
@@ -42,8 +42,8 @@ const Audio = React.memo(
     } = useStableAudioProps(props);
 
     const audioRef = useRef<HTMLAudioElement>(null);
-    const [volumeState, setVolumeState] = useState(volume);
-    const [mutedState, setMutedState] = useState<boolean | null>(null);
+    const [effectiveVolumeState, setVolumeState] = usePropWithOverride(volume);
+    const [effectiveMutedState, setMutedState] = usePropWithOverride(muted);
     const [ready, setReady] = useState(false);
     const [playbackState, setPlaybackState] =
       useState<AudioTagPlaybackState>('idle');
@@ -62,14 +62,6 @@ const Audio = React.memo(
       [playbackState, isBuffering]
     );
     const lastElementVolumeRef = useRef(muted ? 0 : volume);
-
-    const effectiveMutedState = useMemo(() => {
-      return mutedState ?? muted;
-    }, [mutedState, muted]);
-
-    const effectiveVolumeState = useMemo(() => {
-      return volumeState ?? volume;
-    }, [volumeState, volume]);
 
     const reportedVolumeState = useMemo(() => {
       return effectiveMutedState ? 0 : effectiveVolumeState;
@@ -150,7 +142,13 @@ const Audio = React.memo(
         el.removeEventListener('timeupdate', handleTimeUpdate);
         el.removeEventListener('volumechange', handleVolumeChange);
       };
-    }, [onPositionChange, onVolumeChange, ready]);
+    }, [
+      onPositionChange,
+      onVolumeChange,
+      ready,
+      setMutedState,
+      setVolumeState,
+    ]);
 
     const play = useCallback(() => {
       audioRef.current?.play();
@@ -180,13 +178,8 @@ const Audio = React.memo(
       [duration]
     );
 
-    const setVolume = useCallback((next: number) => {
-      setVolumeState(next);
-    }, []);
-
-    const setMuted = useCallback((next: boolean) => {
-      setMutedState(next);
-    }, []);
+    const setVolume = setVolumeState;
+    const setMuted = setMutedState;
 
     const setPlaybackRate = useCallback((nextPlaybackRate: number) => {
       const el = audioRef.current;

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Platform } from 'react-native';
 import AudioContext from '../core/AudioContext';
 import type BaseAudioContext from '../core/BaseAudioContext';
@@ -52,13 +52,46 @@ export function withPropsDefaults(
   };
 }
 
-export function useStableAudioProps(props: AudioProps): AudioPropsBase {
-  const resolvedContext = useMemo(() => {
-    if (Platform.OS === 'web') {
-      return undefined;
+/**
+ * Returns `providedContext`, or an `AudioContext` created for this component
+ * when there is none. A context created here is closed once the component no
+ * longer uses it. Web plays through the `<audio>` element and gets no context.
+ */
+function useProvidedOrOwnedContext(
+  providedContext: BaseAudioContext | undefined
+): BaseAudioContext | undefined {
+  const ownedContext = useMemo(
+    () =>
+      Platform.OS === 'web' || providedContext ? undefined : new AudioContext(),
+    [providedContext]
+  );
+  const ownedContextInUseRef = useRef<AudioContext | undefined>(undefined);
+
+  useEffect(() => {
+    if (!ownedContext) {
+      return;
     }
-    return props.context ?? new AudioContext();
-  }, [props.context]);
+
+    ownedContextInUseRef.current = ownedContext;
+
+    return () => {
+      ownedContextInUseRef.current = undefined;
+      // Deferred because React's Strict Mode runs this cleanup and then the
+      // effect again for a component that stays mounted, which must keep its
+      // context open.
+      setTimeout(() => {
+        if (ownedContextInUseRef.current !== ownedContext) {
+          ownedContext.close().catch(() => {});
+        }
+      }, 0);
+    };
+  }, [ownedContext]);
+
+  return providedContext ?? ownedContext;
+}
+
+export function useStableAudioProps(props: AudioProps): AudioPropsBase {
+  const resolvedContext = useProvidedOrOwnedContext(props.context);
 
   const {
     // Control Props
@@ -138,6 +171,30 @@ export function useStableAudioProps(props: AudioProps): AudioPropsBase {
       onPlaying,
     ]
   );
+}
+
+/**
+ * A value that follows `propValue` until the returned setter overrides it, and
+ * follows the prop again as soon as the prop changes: whichever of the two was
+ * written last wins, as with the attributes and properties of a web `<audio>`.
+ */
+export function usePropWithOverride<T>(
+  propValue: T
+): [value: T, override: (value: T) => void] {
+  const [overriddenProp, setOverriddenProp] = useState(propValue);
+  const [override, setOverride] = useState<{ value: T } | null>(null);
+
+  // Adjusting state while rendering, instead of in an effect, keeps a render
+  // with the stale override from ever reaching the audio node.
+  if (!Object.is(overriddenProp, propValue)) {
+    setOverriddenProp(propValue);
+    setOverride(null);
+  }
+
+  const overrideValue = useCallback((value: T) => setOverride({ value }), []);
+  const isOverrideCurrent = override && Object.is(overriddenProp, propValue);
+
+  return [isOverrideCurrent ? override.value : propValue, overrideValue];
 }
 
 export function resolveSourcePath(source: AudioSource): string {

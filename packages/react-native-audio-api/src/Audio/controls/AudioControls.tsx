@@ -92,8 +92,10 @@ const AudioControls: React.FC = () => {
   const panResponder = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: () => true,
+        // A position on the track maps to no time while the duration is
+        // unknown (a live stream), so the track does not take the gesture.
+        onStartShouldSetPanResponder: () => scrub.current.duration > 0,
+        onMoveShouldSetPanResponder: () => scrub.current.duration > 0,
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: (event) => {
           const s = scrub.current;
