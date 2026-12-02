@@ -17,7 +17,11 @@ AudioEventHandlerRegistryHostObject::AudioEventHandlerRegistryHostObject(
 // Key function: this out-of-line definition is what pins the vtable and typeinfo to this
 // translation unit. Keep it out-of-line — defaulting it in the header would make it inline
 // again and bring the duplicate-typeinfo problem back.
-AudioEventHandlerRegistryHostObject::~AudioEventHandlerRegistryHostObject() = default;
+// The runtime finalizes this object before it dies, so this is the last point where the JS handlers
+// can be released safely; the registry itself may live on in whatever still dispatches events.
+AudioEventHandlerRegistryHostObject::~AudioEventHandlerRegistryHostObject() {
+  eventHandlerRegistry_->invalidate();
+}
 
 JSI_HOST_FUNCTION_IMPL(AudioEventHandlerRegistryHostObject, addAudioEventListener) {
   auto eventName = args[0].getString(runtime).utf8(runtime);
