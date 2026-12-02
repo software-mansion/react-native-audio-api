@@ -55,7 +55,7 @@ flowchart TD
     C["AudioSystem.initialize()\nJNI: injectJSIBindings()"]
   end
 
-  D["AudioAPIModuleInstaller::injectJSIBindings\n(runtime, callInvoker, eventRegistry, uiRuntime?)"]
+  D["AudioAPIModuleInstaller::injectJSIBindings\n(runtime, jsInvoker, eventRegistry, uiRuntime?)"]
 
   subgraph globals["globalThis — set by injectJSIBindings"]
     G["createAudioContext\ncreateOfflineAudioContext\ncreateAudioRecorder\ncreateAudioReadyConsumer\ncreateAudioBuffer\ncreateAudioDecoder\ncreateAudioFileUtils\nAudioEventEmitter HostObject"]
@@ -105,12 +105,14 @@ class AudioAPIModuleInstaller {
  public:
   static void injectJSIBindings(
       jsi::Runtime *jsiRuntime,
-      const std::shared_ptr<react::CallInvoker> &jsCallInvoker,
+      const std::shared_ptr<IJsThreadInvoker> &jsInvoker,
       const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry);
 };
 ```
 
-Each `get*Function()` private method creates a `jsi::Function` via `jsi::Function::createFromHostFunction()`. The lambda captures the dependencies it needs (`jsCallInvoker`, `audioEventHandlerRegistry`) by value (shared_ptr). The header is header-only; there is no `.cpp`.
+Shared C++ never sees React Native's `CallInvoker`: it takes `IJsThreadInvoker` (`jsi/IJsThreadInvoker.h`, one method, `invokeAsync`). Each host wraps its own invoker once and passes the same object to the registry and the installer: React Native with `ReactJsThreadInvoker` (`react/ReactJsThreadInvoker.h`, the only shared header allowed to include `ReactCommon`), the WPT harness with `SyncCallInvoker`, nitro-ui with an adapter over Nitro's `Dispatcher` (hold it by `weak_ptr`, as Nitro's own `Callback` does).
+
+Each `get*Function()` private method creates a `jsi::Function` via `jsi::Function::createFromHostFunction()`. The lambda captures the dependencies it needs (`jsInvoker`, `audioEventHandlerRegistry`) by value (shared_ptr). The header is header-only; there is no `.cpp`.
 
 `RN_AUDIO_API_ENABLE_WORKLETS` is gone. `createAudioContext` takes sample rate, an optional latency-hint string, and an optional Android output-profile string. It does not take a worklet runtime.
 
@@ -140,7 +142,7 @@ Uses ObjC++ with `RCT_EXPORT_MODULE` and `RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD
      auto jsCallInvoker = self.bridge.jsCallInvoker;
    #endif
    ```
-4. Create `AudioEventHandlerRegistry` (owns JS callbacks, needs runtime + callInvoker)
+4. Wrap the invoker in `ReactJsThreadInvoker` and create `AudioEventHandlerRegistry` with it (it holds JS callbacks as `RuntimeBound` handles)
 5. Call `AudioAPIModuleInstaller::injectJSIBindings(...)`
 
 **Lazy `AVAudioEngine` invariant**: allocating the `AudioEngine` ObjC object at install does NOT create the underlying `AVAudioEngine`. It is created on demand by `createAudioEngineIfNeeded` (first node attach, engine start, rebuild), so apps that only use session management and notifications never allocate it. Every reader of `self.audioEngine` inside `AudioEngine.mm` must either nil-guard or call `createAudioEngineIfNeeded` first, and system-driven restart paths (`restartAudioEngine`) must not resurrect an engine when there is no tracked graph.
@@ -186,7 +188,7 @@ AudioAPIModule.kt (init block)
         ├── reinterpret_cast<jsi::Runtime *>(jsContext)
         ├── [if worklets] get WorkletsModuleProxy
         └── makeCxxInstance(...)   → creates C++ AudioAPIModule peer
-                └── stores: jsiRuntime_, jsCallInvoker_, audioEventHandlerRegistry_
+                └── stores: jsiRuntime_, jsInvoker_ (ReactJsThreadInvoker), audioEventHandlerRegistry_
 ```
 
 ```
@@ -228,7 +230,7 @@ void AudioAPIModule::registerNatives() {
 | Android CallInvoker    | `reactContext.jsCallInvokerHolder`    | same                                   |
 | Android codegen        | `NativeAudioAPIModuleSpec` base class | same (generated)                       |
 
-The JSI injection itself (`AudioAPIModuleInstaller`) is identical for both architectures — it only needs the `jsi::Runtime *` and `CallInvoker`, which are obtained differently but behave the same.
+The JSI injection itself (`AudioAPIModuleInstaller`) is identical for both architectures — it only needs the `jsi::Runtime *` and an `IJsThreadInvoker` wrapping the `CallInvoker`, which is obtained differently but behaves the same.
 
 ---
 
