@@ -45,8 +45,8 @@ packages/custom-node-generator/    # Code generation tooling
 
 ### Native Module Entry Points
 
-- iOS: `ios/audioapi/ios/AudioAPIModule.mm`
-- Android: `android/src/main/java/com/swmansion/audioapi/AudioAPIModule.kt`
+- iOS: `ios/audioapi/ios/AudioAPIModule.mm` (React Native adapter) over `ios/audioapi/ios/AudioAPIHost.mm` (host-independent: engine, session, notifications, event registry)
+- Android: `android/src/main/java/com/swmansion/audioapi/AudioAPIModule.kt` + `android/src/main/cpp/audioapi/android/AudioAPIModule.cpp` (React Native adapter) over `android/src/main/cpp/audioapi/android/AudioAPIHost.cpp` (process-wide event registry); Kotlin system events reach JS through static-JNI `system/NativeAudioEvents`, never through the module
 - TurboModule spec: `src/specs/NativeAudioAPIModule.ts`
 
 ## Web Resources

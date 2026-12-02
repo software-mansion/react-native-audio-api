@@ -25,7 +25,6 @@ fun interface NotificationRedisplay {
  */
 class NotificationRegistry(
   private val reactContext: WeakReference<ReactApplicationContext>,
-  private val audioAPIModule: WeakReference<com.swmansion.audioapi.AudioAPIModule>,
 ) {
   companion object {
     private const val TAG = "NotificationRegistry"
@@ -151,7 +150,6 @@ class NotificationRegistry(
         "playback" -> {
           PlaybackNotification(
             reactContext,
-            audioAPIModule,
             PlaybackNotification.ID,
             "audio_playback",
             ArtworkLoader(reactContext),
@@ -161,7 +159,6 @@ class NotificationRegistry(
         "recording" -> {
           RecordingNotification(
             reactContext,
-            audioAPIModule,
             RecordingNotification.ID,
             "audio_recording4",
           )

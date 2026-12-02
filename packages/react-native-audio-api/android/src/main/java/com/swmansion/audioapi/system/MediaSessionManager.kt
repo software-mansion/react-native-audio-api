@@ -22,7 +22,6 @@ import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.modules.core.PermissionAwareActivity
 import com.facebook.react.modules.core.PermissionListener
-import com.swmansion.audioapi.AudioAPIModule
 import com.swmansion.audioapi.system.PermissionRequestListener.Companion.RECORDING_REQUEST_CODE
 import com.swmansion.audioapi.system.notification.NotificationRegistry
 import com.swmansion.audioapi.system.notification.PlaybackNotification
@@ -31,7 +30,6 @@ import com.swmansion.audioapi.system.notification.RecordingNotification
 import java.lang.ref.WeakReference
 
 object MediaSessionManager {
-  private lateinit var audioAPIModule: WeakReference<AudioAPIModule>
   private lateinit var reactContext: WeakReference<ReactApplicationContext>
   const val CHANNEL_ID = "react-native-audio-api"
 
@@ -53,11 +51,7 @@ object MediaSessionManager {
   // New notification system
   private lateinit var notificationRegistry: NotificationRegistry
 
-  fun initialize(
-    audioAPIModule: WeakReference<AudioAPIModule>,
-    reactContext: WeakReference<ReactApplicationContext>,
-  ) {
-    this.audioAPIModule = audioAPIModule
+  fun initialize(reactContext: WeakReference<ReactApplicationContext>) {
     this.reactContext = reactContext
     this.audioManager = reactContext.get()?.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
@@ -68,8 +62,6 @@ object MediaSessionManager {
       createChannel()
     }
 
-    // Set up PlaybackNotificationReceiver
-    PlaybackNotificationReceiver.setAudioAPIModule(audioAPIModule.get())
     this.playbackNotificationReceiver = PlaybackNotificationReceiver()
 
     // Register PlaybackNotificationReceiver
@@ -90,19 +82,19 @@ object MediaSessionManager {
     }
 
     this.audioFocusListener =
-      AudioFocusListener(WeakReference(this.audioManager), this.audioAPIModule, mainHandler) {
+      AudioFocusListener(WeakReference(this.audioManager), mainHandler) {
         communicationSession.isActive
       }
     this.communicationSession =
       CommunicationSession(this.audioManager, this.audioFocusListener, mainHandler, ::emitRouteChange)
-    this.volumeChangeListener = VolumeChangeListener(WeakReference(this.audioManager), this.audioAPIModule)
+    this.volumeChangeListener = VolumeChangeListener(WeakReference(this.audioManager))
     this.inputRouter =
       AudioInputRouter(this.audioManager, BluetoothScoLink(this.audioManager, this.reactContext), ::dispatchRouteChange)
     this.deviceChangeListener = DeviceChangeListener()
     this.audioManager.registerAudioDeviceCallback(deviceChangeListener, Handler(Looper.getMainLooper()))
 
     // Initialize new notification system
-    this.notificationRegistry = NotificationRegistry(this.reactContext, this.audioAPIModule)
+    this.notificationRegistry = NotificationRegistry(this.reactContext)
   }
 
   fun dispatchRouteChange(reason: RouteChangeReason) = emitRouteChange(reason.eventName)
@@ -204,8 +196,8 @@ object MediaSessionManager {
   }
 
   private fun emitRouteChange(reason: String) {
-    audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(
-      AudioEvent.ROUTE_CHANGE.ordinal,
+    NativeAudioEvents.dispatch(
+      AudioEvent.ROUTE_CHANGE,
       mapOf("reason" to reason),
     )
   }
