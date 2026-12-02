@@ -1,7 +1,7 @@
 #pragma once
 
-#include <ReactCommon/CallInvoker.h>
 #include <audioapi/jsi/HostObject.h>
+#include <audioapi/jsi/IJsThreadInvoker.h>
 #include <audioapi/jsi/JsiPromise.h>
 #include <audioapi/utils/AudioRecorderOptions.h>
 #include <audioapi/utils/Macros.h>
@@ -21,7 +21,7 @@ class AudioRecorderHostObject : public HostObject {
   AudioRecorderHostObject(
       const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
       jsi::Runtime *runtime,
-      const std::shared_ptr<react::CallInvoker> &callInvoker,
+      const std::shared_ptr<IJsThreadInvoker> &jsInvoker,
       AudioRecorderOptions options);
   ~AudioRecorderHostObject() override;
   DELETE_COPY_AND_MOVE(AudioRecorderHostObject);
