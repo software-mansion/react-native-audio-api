@@ -1,8 +1,8 @@
-package com.swmansion.audioapi.system
+package com.swmansion.audioapi
 
-import android.content.pm.PackageManager
 import com.facebook.react.bridge.Promise
 import com.facebook.react.modules.core.PermissionListener
+import com.swmansion.audioapi.system.MediaSessionManager
 
 class PermissionRequestListener(
   private val promise: Promise,
@@ -18,16 +18,7 @@ class PermissionRequestListener(
     grantResults: IntArray,
   ): Boolean {
     if (requestCode == RECORDING_REQUEST_CODE || requestCode == NOTIFICATION_REQUEST_CODE) {
-      if (grantResults.isEmpty()) {
-        this.promise.resolve("Undetermined")
-      } else {
-        val granted = grantResults[0] == PackageManager.PERMISSION_GRANTED
-        if (granted) {
-          this.promise.resolve("Granted")
-        } else {
-          this.promise.resolve("Denied")
-        }
-      }
+      promise.resolve(MediaSessionManager.permissionRequestStatus(grantResults))
     }
     return true
   }
