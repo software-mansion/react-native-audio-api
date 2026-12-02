@@ -80,18 +80,6 @@ TEST_F(AudioEventHandlerRegistryTest, ReleasedProducerRefusesEvents) {
   EXPECT_FALSE(dispatchFromAudioThread(*producer));
 }
 
-// Once its runtime's `AudioEventEmitter` is finalized, a registry kept alive by whatever still
-// dispatches events must neither queue events for nor store handlers of a runtime that is gone.
-TEST_F(AudioEventHandlerRegistryTest, InvalidatedRegistryRefusesEventsAndHandlers) {
-  auto producer = registry_->createAudioEventProducer();
-  registry_->invalidate();
-
-  EXPECT_FALSE(
-      registry_->dispatchEvent(AudioEvent::STATE_CHANGE, kBroadcastListenerId, EmptyPayload{}));
-  EXPECT_FALSE(dispatchFromAudioThread(*producer));
-  EXPECT_EQ(registry_->registerHandler(AudioEvent::ENDED, nullptr), 0U);
-}
-
 TEST_F(AudioEventHandlerRegistryTest, DestroyedContextReleasesItsProducer) {
   auto context = std::make_shared<OfflineAudioContext>(1, 128, 44100.0F, registry_);
   auto producer = context->getAudioEventProducer();

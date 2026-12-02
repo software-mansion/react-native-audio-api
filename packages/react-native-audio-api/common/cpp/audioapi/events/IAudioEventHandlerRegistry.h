@@ -2,6 +2,7 @@
 
 #include <audioapi/events/AudioEvent.h>
 #include <audioapi/events/AudioEventPayload.h>
+#include <audioapi/jsi/RuntimeBound.h>
 #include <audioapi/utils/Macros.h>
 #include <jsi/jsi.h>
 #include <cstdint>
@@ -22,9 +23,10 @@ class IAudioEventHandlerRegistry {
 
   DELETE_COPY_AND_MOVE(IAudioEventHandlerRegistry);
 
+  /// @param handler Bound to its runtime: the registry may outlive it.
   virtual uint64_t registerHandler(
       AudioEvent eventName,
-      const std::shared_ptr<facebook::jsi::Function> &handler) = 0;
+      RuntimeBound<facebook::jsi::Function> handler) = 0;
 
   virtual void unregisterHandler(AudioEvent eventName, uint64_t listenerId) = 0;
 
@@ -44,10 +46,6 @@ class IAudioEventHandlerRegistry {
       AudioEvent eventName,
       uint64_t listenerId,
       AudioEventPayload &&payload) noexcept = 0;
-
-  /// @brief Drops every JS handler and refuses events from then on. Called while the handlers'
-  /// runtime is still alive, because the registry may outlive it.
-  virtual void invalidate() {}
 };
 
 } // namespace audioapi

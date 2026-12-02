@@ -1,7 +1,6 @@
 #pragma once
 
 #include <audioapi/jsi/JsiUtils.h>
-#include <audioapi/jsi/RuntimeObserver.h>
 #include <jsi/jsi.h>
 #include <concepts>
 #include <cstddef>

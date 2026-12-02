@@ -12,6 +12,36 @@ namespace audioapi {
 
 using namespace facebook;
 
+Promise::Promise(
+    jsi::Runtime &runtime,
+    std::shared_ptr<react::CallInvoker> &&callInvoker,
+    jsi::Function &&resolve,
+    jsi::Function &&reject)
+    : inner_(
+          std::make_shared<Inner>(Inner{
+              .callInvoker = std::move(callInvoker),
+              .resolve = RuntimeBound<jsi::Function>(runtime, std::move(resolve)),
+              .reject = RuntimeBound<jsi::Function>(runtime, std::move(reject))})) {}
+
+void Promise::resolve(const std::function<jsi::Value(jsi::Runtime &)> &&resolver) const {
+  auto inner = inner_;
+  inner->callInvoker->invokeAsync([inner, resolver](jsi::Runtime &runtime) -> void {
+    if (auto *resolve = inner->resolve.get()) {
+      resolve->call(runtime, resolver(runtime));
+    }
+  });
+}
+
+void Promise::reject(const std::string &errorMessage) const {
+  auto inner = inner_;
+  inner->callInvoker->invokeAsync([inner, errorMessage](jsi::Runtime &runtime) -> void {
+    if (auto *reject = inner->reject.get()) {
+      auto error = jsi::JSError(runtime, errorMessage);
+      reject->call(runtime, error.value());
+    }
+  });
+}
+
 jsi::Value PromiseVendor::createAsyncPromise(std::function<PromiseResolver()> &&function) {
   auto &runtime = *runtime_;
   auto callInvoker = callInvoker_;
@@ -24,10 +54,9 @@ jsi::Value PromiseVendor::createAsyncPromise(std::function<PromiseResolver()> &&
                            const jsi::Value &thisValue,
                            const jsi::Value *arguments,
                            size_t count) mutable -> jsi::Value {
-    auto resolveLocal = arguments[0].asObject(runtime).asFunction(runtime);
-    auto resolve = std::make_shared<jsi::Function>(std::move(resolveLocal));
-    auto rejectLocal = arguments[1].asObject(runtime).asFunction(runtime);
-    auto reject = std::make_shared<jsi::Function>(std::move(rejectLocal));
+    RuntimeBound<jsi::Function> resolve(
+        runtime, arguments[0].asObject(runtime).asFunction(runtime));
+    RuntimeBound<jsi::Function> reject(runtime, arguments[1].asObject(runtime).asFunction(runtime));
 
     executor->schedule([callInvoker = std::move(callInvoker),
                         function = std::move(function),
@@ -57,7 +86,8 @@ jsi::Value PromiseVendor::createAsyncPromise(std::function<void(Promise &&)> &&f
     auto resolveLocal = arguments[0].asObject(runtime).asFunction(runtime);
     auto rejectLocal = arguments[1].asObject(runtime).asFunction(runtime);
 
-    Promise promise(std::move(callInvoker), std::move(resolveLocal), std::move(rejectLocal));
+    Promise promise(
+        runtime, std::move(callInvoker), std::move(resolveLocal), std::move(rejectLocal));
 
     executor->schedule([function = std::move(function), promise = std::move(promise)]() mutable {
 #ifdef ANDROID
@@ -86,7 +116,8 @@ jsi::Value PromiseVendor::createPromise(std::function<void(Promise &&)> &&functi
     auto resolveLocal = arguments[0].asObject(runtime).asFunction(runtime);
     auto rejectLocal = arguments[1].asObject(runtime).asFunction(runtime);
 
-    Promise promise(std::move(callInvoker), std::move(resolveLocal), std::move(rejectLocal));
+    Promise promise(
+        runtime, std::move(callInvoker), std::move(resolveLocal), std::move(rejectLocal));
     function(std::move(promise));
     return jsi::Value::undefined();
   };
@@ -98,8 +129,8 @@ jsi::Value PromiseVendor::createPromise(std::function<void(Promise &&)> &&functi
 void PromiseVendor::asyncPromiseJob(
     const std::shared_ptr<react::CallInvoker> &callInvoker,
     const std::function<PromiseResolver()> &function,
-    std::shared_ptr<jsi::Function> &&resolve,
-    std::shared_ptr<jsi::Function> &&reject) {
+    RuntimeBound<jsi::Function> &&resolve,
+    RuntimeBound<jsi::Function> &&reject) {
   PromiseResolver resolver;
 #ifdef ANDROID
   // Background threads are not JNI-attached and lack the app class loader,
@@ -109,16 +140,19 @@ void PromiseVendor::asyncPromiseJob(
   resolver = function();
 #endif
   callInvoker->invokeAsync(
-      [resolver = std::move(resolver), reject = std::move(reject), resolve = std::move(resolve)](
+      [resolver = std::move(resolver), resolve = std::move(resolve), reject = std::move(reject)](
           jsi::Runtime &runtime) -> void {
+        auto *resolveFunction = resolve.get();
+        auto *rejectFunction = reject.get();
+        if (resolveFunction == nullptr || rejectFunction == nullptr) {
+          return;
+        }
         auto result = resolver(runtime);
         if (std::holds_alternative<jsi::Value>(result)) {
-          auto valueShared = std::make_shared<jsi::Value>(std::move(std::get<jsi::Value>(result)));
-          resolve->call(runtime, *valueShared);
+          resolveFunction->call(runtime, std::get<jsi::Value>(result));
         } else {
-          auto errorMessage = std::get<std::string>(result);
-          auto error = jsi::JSError(runtime, errorMessage);
-          reject->call(runtime, error.value());
+          auto error = jsi::JSError(runtime, std::get<std::string>(result));
+          rejectFunction->call(runtime, error.value());
         }
       });
 }
