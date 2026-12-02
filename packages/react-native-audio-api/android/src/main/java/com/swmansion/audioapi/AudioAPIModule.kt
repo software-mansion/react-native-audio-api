@@ -4,7 +4,6 @@ import android.os.Build
 import android.util.Base64
 import androidx.annotation.RequiresApi
 import androidx.annotation.RequiresPermission
-import com.facebook.jni.HybridData
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -41,20 +40,10 @@ class AudioAPIModule(
 
   private val permissions = AudioPermissions(this.reactContext)
 
-  private lateinit var mHybridData: HybridData
-
   @OptIn(markerClass = [FrameworkAPI::class])
-  private external fun initHybrid(
+  private external fun installNative(
     jsContext: Long,
     callInvoker: CallInvokerHolderImpl,
-  ): HybridData
-
-  @OptIn(markerClass = [FrameworkAPI::class])
-  private external fun injectJSIBindings()
-
-  external fun invokeHandlerWithEventNameAndEventBody(
-    eventOrdinal: Int,
-    eventBody: Map<String, Any>,
   )
 
   init {
@@ -73,9 +62,8 @@ class AudioAPIModule(
     val jsContext = context.javaScriptContextHolder!!.get()
     val jsCallInvokerHolder = context.jsCallInvokerHolder as CallInvokerHolderImpl
 
-    mHybridData = initHybrid(jsContext, jsCallInvokerHolder)
-    AudioSystem.initialize(WeakReference(this), context.applicationContext, ArtworkLoader(reactContext))
-    injectJSIBindings()
+    AudioSystem.initialize(context.applicationContext, ArtworkLoader(reactContext))
+    installNative(jsContext, jsCallInvokerHolder)
 
     return true
   }

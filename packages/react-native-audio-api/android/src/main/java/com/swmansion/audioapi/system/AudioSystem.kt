@@ -5,13 +5,11 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import com.swmansion.audioapi.AudioAPIModule
 import com.swmansion.audioapi.system.notification.ArtworkLoader
 import com.swmansion.audioapi.system.notification.AudioNotifications
 import com.swmansion.audioapi.system.routing.AudioRouteEvents
 import com.swmansion.audioapi.system.routing.AudioRouting
 import com.swmansion.audioapi.system.session.AudioSession
-import java.lang.ref.WeakReference
 
 /**
  * The process-wide owner of the library's Android system integration. Holds no behavior of its
@@ -46,11 +44,10 @@ object AudioSystem {
    * because it loads through React Native's image pipeline; nothing else here needs React Native.
    */
   fun initialize(
-    audioAPIModule: WeakReference<AudioAPIModule>,
     applicationContext: Context,
     artworkLoader: ArtworkLoader,
   ) {
-    val emitter = AudioEventEmitter(audioAPIModule)
+    val emitter = AudioEventEmitter()
     val context = applicationContext
     val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 

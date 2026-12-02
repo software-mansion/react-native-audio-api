@@ -47,12 +47,12 @@ Most audio functionality is exposed **not** through TurboModule method calls but
 flowchart TD
   A["JS: NativeAudioAPIModule.install()"]
 
-  subgraph ios["iOS — AudioAPIModule.mm"]
-    B["init AudioSessionManager · AudioEngine\nget jsi::Runtime* · CallInvoker"]
+  subgraph ios["iOS — AudioAPIModule.mm → AudioAPIHost.mm"]
+    B["get jsi::Runtime* · CallInvoker\n[AudioAPIHost initWithJsInvoker:] · installIntoRuntime:"]
   end
 
-  subgraph android["Android — AudioAPIModule.kt + .cpp"]
-    C["AudioSystem.initialize()\nJNI: injectJSIBindings()"]
+  subgraph android["Android — AudioAPIModule.kt + .cpp → AudioAPIHost.cpp"]
+    C["AudioSystem.initialize()\nJNI installNative → AudioAPIHost::install"]
   end
 
   D["AudioAPIModuleInstaller::injectJSIBindings\n(runtime, jsInvoker, eventRegistry, uiRuntime?)"]
@@ -110,7 +110,7 @@ class AudioAPIModuleInstaller {
 };
 ```
 
-Shared C++ never sees React Native's `CallInvoker`: it takes `IJsThreadInvoker` (`jsi/IJsThreadInvoker.h`, one method, `invokeAsync`). Each host wraps its own invoker once and passes the same object to the registry and the installer: React Native with `ReactJsThreadInvoker` (`react/ReactJsThreadInvoker.h`, the only shared header allowed to include `ReactCommon`), the WPT harness with `SyncCallInvoker`, nitro-ui with an adapter over Nitro's `Dispatcher` (hold it by `weak_ptr`, as Nitro's own `Callback` does).
+Shared C++ never sees React Native's `CallInvoker`: it takes `IJsThreadInvoker` (`jsi/IJsThreadInvoker.h`, one method, `invokeAsync`). Each host wraps its own invoker once and passes the same object to the registry and the installer: React Native with `ReactJsThreadInvoker` (`react/ReactJsThreadInvoker.h`, the only shared header allowed to include `ReactCommon`), the WPT harness with `SyncCallInvoker`, nitro-ui with an adapter over Nitro's `Dispatcher` (hold it by `weak_ptr`, as Nitro's own `Callback` does). Every invoker must stay callable after its runtime is torn down and drop the work: registries, promises and audio-thread callbacks call it past teardown.
 
 Each `get*Function()` private method creates a `jsi::Function` via `jsi::Function::createFromHostFunction()`. The lambda captures the dependencies it needs (`jsInvoker`, `audioEventHandlerRegistry`) by value (shared_ptr). The header is header-only; there is no `.cpp`.
 
@@ -126,15 +126,18 @@ Each `get*Function()` private method creates a `jsi::Function` via `jsi::Functio
 
 ---
 
-## iOS Native Module (`AudioAPIModule.mm`)
+## Host-independent bootstrap (`AudioAPIHost`)
 
-Uses ObjC++ with `RCT_EXPORT_MODULE` and `RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD`.
+Each platform splits its bootstrap in two: an `AudioAPIHost` that imports nothing from React Native, and React Native's `AudioAPIModule`, a thin adapter that unwraps the runtime and `CallInvoker`, wraps it in `ReactJsThreadInvoker`, and hands both to the host. Another host (nitro-ui) does the same with its own invoker. Keep new system state in the host or the managers it owns, never on the module.
+
+## iOS Native Module (`AudioAPIModule.mm` + `AudioAPIHost.mm`)
+
+`AudioAPIHost` (`ios/audioapi/ios/AudioAPIHost.h`) owns the `AudioEngine`, `AudioSessionManager`, `SystemNotificationManager`, `NotificationRegistry` and the event registry. `initWithJsInvoker:` creates them, `installIntoRuntime:` calls the installer, `dispatchEvent:payload:` sends a system event to JS (any thread, dropped after `cleanup`), `cleanup` tears them down. The managers get the host (weak) through `initWithAudioAPIHost:` and reach the engine, session and event dispatch through it.
 
 **Key steps in `install`**:
 
-1. Allocate platform managers (`AudioSessionManager`, `AudioEngine`, `SystemNotificationManager`, `NotificationRegistry`)
-2. Get `jsi::Runtime *` from the bridge: `reinterpret_cast<facebook::jsi::Runtime *>(self.bridge.runtime)`
-3. Get `CallInvoker` — different paths for old Bridge vs New Architecture:
+1. Get `jsi::Runtime *` from the bridge: `reinterpret_cast<facebook::jsi::Runtime *>(self.bridge.runtime)`
+2. Get `CallInvoker` — different paths for old Bridge vs New Architecture:
    ```objc
    #if defined(RCT_NEW_ARCH_ENABLED)
      auto jsCallInvoker = _callInvoker.callInvoker;
@@ -142,8 +145,9 @@ Uses ObjC++ with `RCT_EXPORT_MODULE` and `RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD
      auto jsCallInvoker = self.bridge.jsCallInvoker;
    #endif
    ```
-4. Wrap the invoker in `ReactJsThreadInvoker` and create `AudioEventHandlerRegistry` with it (it holds JS callbacks as `RuntimeBound` handles)
-5. Call `AudioAPIModuleInstaller::injectJSIBindings(...)`
+3. `self.host = [[AudioAPIHost alloc] initWithJsInvoker:make_shared<ReactJsThreadInvoker>(jsCallInvoker)]`, then `[self.host installIntoRuntime:*jsiRuntime]`
+
+Every other module method forwards to `self.host.<manager>`; `invalidate` calls `[self.host cleanup]`.
 
 **Lazy `AVAudioEngine` invariant**: allocating the `AudioEngine` ObjC object at install does NOT create the underlying `AVAudioEngine`. It is created on demand by `createAudioEngineIfNeeded` (first node attach, engine start, rebuild), so apps that only use session management and notifications never allocate it. Every reader of `self.audioEngine` inside `AudioEngine.mm` must either nil-guard or call `createAudioEngineIfNeeded` first, and system-driven restart paths (`restartAudioEngine`) must not resurrect an engine when there is no tracked graph.
 
@@ -165,58 +169,30 @@ This connects the ObjC implementation to the codegen-generated C++ TurboModule s
 
 **`methodQueue`**: the module runs on a dedicated serial queue (`com.swmansion.audioapi.MainModuleQueue`), not the main thread.
 
-**`invokeHandlerWithEventName:eventBody:`**: called from Objective-C system callbacks (audio session interruption, volume change, etc.) to fire events back into JS. It converts `NSDictionary` to `std::unordered_map<std::string, EventValue>` and calls `audioEventHandlerRegistry_->invokeHandlerWithEventBody(...)`.
+**`-[AudioAPIHost dispatchEvent:payload:]`**: called from Objective-C system callbacks (audio session interruption, volume change, notification actions) with a typed `AudioEventPayload`; it broadcasts to every JS listener of the event.
 
 ---
 
-## Android Native Module (`AudioAPIModule.kt` + `AudioAPIModule.cpp`)
+## Android Native Module (`AudioAPIModule.kt` + `AudioAPIModule.cpp` + `AudioAPIHost.cpp`)
 
-Android uses **fbjni HybridObject** — a pattern where a Kotlin class holds a C++ peer via `HybridData`. The Kotlin class handles the Java/Kotlin TurboModule protocol; the C++ peer owns the JSI runtime pointer and call invoker.
+The Kotlin system integration (`AudioSystem` and the components it builds) is process-wide, so the C++ host is too: `AudioAPIHost` (`android/src/main/cpp/audioapi/android/AudioAPIHost.h`) has static `install(runtime, jsInvoker)` and `dispatchEvent(event, payload)`. The latest `install` owns the event registry (a reload replaces the previous runtime's). There is no uninstall: until the next install the old registry may still dispatch, which is safe because its handlers are `RuntimeBound` (released with the runtime) and every `IJsThreadInvoker` must stay callable after teardown and drop the work. One registry per process means only the latest installed runtime gets system events. It is behind a leaf mutex; `dispatchEvent` copies the registry out and dispatches unlocked. `install` also warms `NativeFileInfo`'s cache on the attached thread.
 
-### Initialization flow
-
-```
-AudioAPIModule.kt (init block)
-  ├── System.loadLibrary("react-native-audio-api")        // load .so
-  ├── get CallInvokerHolderImpl from reactContext
-  ├── get WorkletsModule if worklets enabled
-  └── mHybridData = initHybrid(workletsModule, jsContext, callInvokerHolder)
-            │
-            ▼
-      AudioAPIModule.cpp::initHybrid (JNI)
-        ├── unwrap jsCallInvoker from holder
-        ├── reinterpret_cast<jsi::Runtime *>(jsContext)
-        ├── [if worklets] get WorkletsModuleProxy
-        └── makeCxxInstance(...)   → creates C++ AudioAPIModule peer
-                └── stores: jsiRuntime_, jsInvoker_ (ReactJsThreadInvoker), audioEventHandlerRegistry_
-```
+The React Native adapter is a static-JNI `jni::JavaClass` (no `HybridData`):
 
 ```
 AudioAPIModule.kt::install()
-  ├── AudioSystem.initialize(...)
-  ├── NativeFileInfo.initialize(...)
-  └── injectJSIBindings()   // external fun → JNI call
+  ├── AudioSystem.initialize(applicationContext, ArtworkLoader(reactContext))   // also NativeFileInfo.initialize
+  └── installNative(jsContext, callInvokerHolder)      // external fun → JNI
             │
             ▼
-      AudioAPIModule.cpp::injectJSIBindings()
-        └── AudioAPIModuleInstaller::injectJSIBindings(...)
+      AudioAPIModule.cpp::installNative
+        └── AudioAPIHost::install(*runtime, make_shared<ReactJsThreadInvoker>(callInvoker))
+                └── AudioAPIModuleInstaller::injectJSIBindings(...)
 ```
 
-**`external fun`**: Kotlin keyword for JNI-implemented methods. These are registered in `AudioAPIModule.cpp::registerNatives()`:
+Natives are registered from `android/src/main/cpp/audioapi/android/OnLoad.cpp` at `.so` load time (`AudioAPIModule`, `NativeAudioEvents`, `NativeRecorderControl`, `NativeInputRouting`).
 
-```cpp
-void AudioAPIModule::registerNatives() {
-  registerHybrid({
-    makeNativeMethod("initHybrid",          AudioAPIModule::initHybrid),
-    makeNativeMethod("injectJSIBindings",   AudioAPIModule::injectJSIBindings),
-    makeNativeMethod("invokeHandlerWithEventNameAndEventBody", ...),
-  });
-}
-```
-
-`registerNatives()` is called from `android/src/main/cpp/audioapi/android/OnLoad.cpp` at `.so` load time.
-
-**`invokeHandlerWithEventNameAndEventBody`**: called from Kotlin only by `AudioEventEmitter.emit` (`system/AudioEventEmitter.kt`) to fire events into JS. Takes a Java `Map<String, Object>` and converts it to a typed `AudioEventPayload` in `buildPayloadFromJniMap` (`android/src/main/cpp/audioapi/android/JniEventPayloadParser.cpp`), which switches on the event. An event without a case there falls to `EmptyPayload{}`: the event still reaches JS, but with an empty body. When Kotlin starts sending a new event, add its case, building the same payload type the iOS side dispatches (e.g. `ROUTE_CHANGE` → `StringPayload{.name = "reason", ...}`).
+**Kotlin → JS events: `AudioEventEmitter.emit(event, body)`** (`system/AudioEventEmitter.kt`), the one sender every Kotlin component is handed; it calls the static-JNI `NativeAudioEvents.dispatch` (`system/NativeAudioEvents.kt` + `android/src/main/cpp/audioapi/android/system/NativeAudioEvents.cpp`), so no sender holds the module. The native side converts the `Map<String, Any>` body to a typed `AudioEventPayload` in `buildPayloadFromJniMap` (`android/src/main/cpp/audioapi/android/JniEventPayloadParser.cpp`), which switches on the event, and forwards to `AudioAPIHost::dispatchEvent`. An event without a case there falls to `EmptyPayload{}`: the event still reaches JS, but with an empty body. When Kotlin starts sending a new event, add its case, building the same payload type the iOS side dispatches (e.g. `ROUTE_CHANGE` → `StringPayload{.name = "reason", ...}`).
 
 ---
 
