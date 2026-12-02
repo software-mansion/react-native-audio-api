@@ -205,8 +205,6 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   /// single-producer (JS thread) and avoids the MPSC-on-SPSC data race.
   CrossThreadEventScheduler<BaseAudioContext> gcAudioEventScheduler_;
 
-  std::unique_ptr<utils::DisposerImpl<DISPOSER_PAYLOAD_SIZE>> disposer_;
-
   std::shared_ptr<ConvolverThreadPool> convolverThreadPool_;
   std::shared_ptr<utils::graph::Graph> graph_;
 

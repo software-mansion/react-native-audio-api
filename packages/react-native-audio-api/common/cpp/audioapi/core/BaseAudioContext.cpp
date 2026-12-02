@@ -24,9 +24,7 @@ BaseAudioContext::BaseAudioContext(
       stateChangeEvent_(audioEventHandlerRegistry),
       audioEventScheduler_(AUDIO_SCHEDULER_CAPACITY),
       gcAudioEventScheduler_(GC_AUDIO_SCHEDULER_CAPACITY),
-      disposer_(
-          std::make_unique<utils::DisposerImpl<DISPOSER_PAYLOAD_SIZE>>(AUDIO_SCHEDULER_CAPACITY)),
-      graph_(std::make_shared<utils::graph::Graph>(AUDIO_SCHEDULER_CAPACITY, disposer_.get())) {}
+      graph_(std::make_shared<utils::graph::Graph>(AUDIO_SCHEDULER_CAPACITY)) {}
 
 BaseAudioContext::~BaseAudioContext() {
   audioEventProducer_->release();
@@ -115,7 +113,7 @@ std::shared_ptr<IAudioEventHandlerRegistry> BaseAudioContext::getAudioEventHandl
 }
 
 utils::DisposerImpl<DISPOSER_PAYLOAD_SIZE> *BaseAudioContext::getDisposer() const {
-  return disposer_.get();
+  return graph_->getDisposer();
 }
 
 std::shared_ptr<ConvolverThreadPool> BaseAudioContext::getConvolverThreadPool() {

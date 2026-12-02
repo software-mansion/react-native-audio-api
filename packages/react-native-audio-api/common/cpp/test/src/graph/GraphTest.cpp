@@ -31,12 +31,10 @@ class BasicAudioNode : public audioapi::AudioNode {
 
 class GraphTest : public ::testing::Test {
  protected:
-  static constexpr size_t kPayloadSize = audioapi::DISPOSER_PAYLOAD_SIZE;
-  DisposerImpl<kPayloadSize> disposer_{64};
   std::unique_ptr<Graph> graph;
 
   void SetUp() override {
-    graph = std::make_unique<Graph>(4096, &disposer_);
+    graph = std::make_unique<Graph>(4096);
   }
 
   const AudioGraph &getAudioGraph() {

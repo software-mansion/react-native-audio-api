@@ -82,11 +82,18 @@ class Graph {
   using GraphError = HostGraph::GraphError;
   using Res = Result<NoneType, GraphError>;
 
-  Graph(
+  /// @param eventQueueCapacity capacity of each event channel and of the disposer's queue
+  explicit Graph(
       size_t eventQueueCapacity,
-      Disposer<audioapi::DISPOSER_PAYLOAD_SIZE> *disposer,
       std::uint32_t initialNodeCapacity = AUDIO_GRAPH_INITIAL_CAPACITY,
       std::uint32_t initialEdgeCapacity = AUDIO_GRAPH_INITIAL_CAPACITY);
+
+  /// @brief Destroys audio-thread garbage (old pool buffers, released node buffers) on a worker
+  /// thread. Owned by the graph, not its context: node HostObjects keep the graph alive after the
+  /// context is gone, and graph events still dispose through it.
+  [[nodiscard]] DisposerImpl<audioapi::DISPOSER_PAYLOAD_SIZE> *getDisposer() const {
+    return disposer_.get();
+  }
 
   // ── Audio-thread API ────────────────────────────────────────────────────
 
@@ -203,6 +210,9 @@ class Graph {
   using OwnedSlotBuffer = std::unique_ptr<InputPool::Slot[]>;
   using OwnedNodeBuffer = AudioGraph::NodeBuffer;
 
+  // First, so it is destroyed last: everything below may still dispose through it.
+  std::unique_ptr<DisposerImpl<audioapi::DISPOSER_PAYLOAD_SIZE>> disposer_;
+
   // Aligning to cache line size to prevent false sharing between audio and main thread
   alignas(hardware_destructive_interference_size) AudioGraph audioGraph;
   alignas(hardware_destructive_interference_size) HostGraph hostGraph;
@@ -220,10 +230,6 @@ class Graph {
 
   GcEventSender gcEventSender_;
   GcEventReceiver gcEventReceiver_;
-
-  // ── Disposer — destroys old pool buffers off the audio thread ───────────
-
-  Disposer<audioapi::DISPOSER_PAYLOAD_SIZE> *disposer_;
 
   // ── Main-thread tracking for pre-growth ─────────────────────────────────
 
