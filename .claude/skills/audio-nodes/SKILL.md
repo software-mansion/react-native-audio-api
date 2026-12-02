@@ -63,7 +63,7 @@ common/cpp/audioapi/core/
 - Allocate or free memory (`new`, `delete`, `malloc`, `free`, `std::vector::push_back` that grows, etc.)
 - Acquire any mutex or lock (`std::mutex`, `std::lock_guard`, etc.)
 - Make any blocking syscall (file I/O, socket, `sleep`, `wait`)
-- Call into JavaScript — no JSI calls, no `callInvoker_->invokeSync()`
+- Call into JavaScript — no JSI calls, no `jsInvoker_->invokeAsync()` (there is no synchronous JS call)
 - Throw exceptions (or rely on exception unwinding paths that allocate)
 
 **Preallocate everything in the constructor:**
@@ -369,7 +369,7 @@ Use `CrossThreadEventScheduler` (lock-free SPSC queue). See `utils/CrossThreadEv
 
 ### Audio → JS (events like `ended`, `loopEnded`, `positionChanged`)
 
-Use `IAudioEventHandlerRegistry::invokeHandlerWithEventBody()` which internally calls `callInvoker_->invokeAsync()` — this safely schedules the JS callback on the JS thread from the audio thread.
+Use `IAudioEventHandlerRegistry::invokeHandlerWithEventBody()` which internally calls `jsInvoker_->invokeAsync()` — this safely schedules the JS callback on the JS thread from the audio thread.
 
 ```cpp
 // Audio-thread: fire 'ended' event

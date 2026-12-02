@@ -37,15 +37,14 @@ namespace audioapi {
 BaseAudioContextHostObject::BaseAudioContextHostObject(
     const std::shared_ptr<BaseAudioContext> &context,
     jsi::Runtime *runtime,
-    const std::shared_ptr<react::CallInvoker> &callInvoker,
+    const std::shared_ptr<IJsThreadInvoker> &jsInvoker,
     int destinationChannelCount)
     : context_(context),
       promiseVendor_(
           std::make_shared<PromiseVendor>(
               runtime,
-              callInvoker,
-              std::make_shared<SerialTaskExecutor>())),
-      callInvoker_(callInvoker) {
+              jsInvoker,
+              std::make_shared<SerialTaskExecutor>())) {
   destination_ = std::make_shared<AudioDestinationNodeHostObject>(
       context_, AudioDestinationOptions(destinationChannelCount));
   listener_ = std::make_shared<AudioListenerHostObject>(context_);
