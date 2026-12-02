@@ -21,7 +21,7 @@ export default class AudioContext extends BaseAudioContext {
     }
 
     super(
-      globalThis.createAudioContext(
+      globalThis.__createAudioContext(
         options?.sampleRate || AudioManager.getDevicePreferredSampleRate(),
         options?.latencyHint,
         options?.androidOutputProfile

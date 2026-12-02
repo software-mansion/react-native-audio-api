@@ -10,7 +10,7 @@ class AudioFileUtils {
   protected readonly fileUtils: IAudioFileUtils;
 
   private constructor() {
-    this.fileUtils = globalThis.createAudioFileUtils();
+    this.fileUtils = globalThis.__createAudioFileUtils();
   }
 
   public static getInstance(): AudioFileUtils {

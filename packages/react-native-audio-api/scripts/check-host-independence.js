@@ -9,6 +9,9 @@
 //     beyond fbjni and ProGuard annotations; React Native's side sits in the root package.
 //   - TypeScript: nothing reachable from `src/core-api.ts` imports `react-native` or reads
 //     Metro's `__DEV__`; React Native's side is `src/AudioAPIModule/reactNative.ts`.
+//   - TypeScript: no top-level declaration reachable from `src/core-api.ts` is named like a JSI
+//     global (`src/AudioAPIModule/globals.d.ts`). A bundler that scope-hoists modules into one
+//     script (NitroUI's) turns it into a global that replaces the native one.
 //
 // The compilers cannot catch this: React Native is on every include path and in every
 // dependency graph of the React Native build, so a stray include builds fine there and only
@@ -98,6 +101,16 @@ function resolveImport(fromFile, specifier) {
   return resolved;
 }
 
+const jsiGlobals = new Set(
+  [
+    ...fs
+      .readFileSync(path.join(packageDir, 'src/AudioAPIModule/globals.d.ts'), 'utf8')
+      .matchAll(/^\s*var (\w+)\s*:/gm),
+  ].map((match) => match[1])
+);
+const topLevelDeclaration =
+  /^(?:export\s+)?(?:default\s+)?(?:abstract\s+)?(?:class|function\*?|const|let|var|enum)\s+(\w+)/;
+
 const importPattern = /(?:import|export)\s[^'"]*?from\s+['"]([^'"]+)['"]|import\s*\(?\s*['"]([^'"]+)['"]|require\(\s*['"]([^'"]+)['"]\s*\)/g;
 const visited = new Set();
 const pending = [path.join(packageDir, 'src/core-api.ts')];
@@ -123,6 +136,12 @@ while (pending.length > 0) {
     }
   }
   source.split('\n').forEach((line, index) => {
+    const declared = line.match(topLevelDeclaration)?.[1];
+    if (declared !== undefined && jsiGlobals.has(declared)) {
+      violations.push(
+        `${relativeFile}:${index + 1}: top-level '${declared}' shares its name with a JSI global, which a scope-hoisting bundler replaces\n    ${line.trim()}`
+      );
+    }
     if (/\b__DEV__\b/.test(line) && !/^\s*(\/\/|\*)/.test(line)) {
       violations.push(
         `${relativeFile}:${index + 1}: reads Metro's __DEV__, reachable from src/core-api.ts\n    ${line.trim()}`
@@ -132,7 +151,7 @@ while (pending.length > 0) {
 }
 
 if (violations.length > 0) {
-  console.error(`❌ Shared code depends on React Native (${violations.length}):\n`);
+  console.error(`❌ Shared code is not host-independent (${violations.length}):\n`);
   console.error(violations.join('\n'));
   console.error(
     '\nKeep React Native in its adapters (see the turbo-modules skill, "Host-independent bootstrap").'

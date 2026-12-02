@@ -2,10 +2,10 @@
 import type { IAudioEventEmitter } from '../src/jsi-interfaces';
 
 // Mock global objects that might be needed
-globalThis.createAudioContext = jest.fn();
-globalThis.createAudioRecorder = jest.fn();
-globalThis.createAudioReadyConsumer = jest.fn();
-globalThis.AudioEventEmitter = {} as IAudioEventEmitter;
+globalThis.__createAudioContext = jest.fn();
+globalThis.__createAudioRecorder = jest.fn();
+globalThis.__createAudioReadyConsumer = jest.fn();
+globalThis.__AudioEventEmitter = {} as IAudioEventEmitter;
 
 // Set up global test environment
 beforeAll(() => {

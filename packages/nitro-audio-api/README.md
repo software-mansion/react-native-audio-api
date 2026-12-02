@@ -77,4 +77,8 @@ List only the `foregroundServiceType` values the app uses (`mediaPlayback`, `mic
 
 ## Development
 
-This package lives in react-native-audio-api's repository. `shared/` and `android/src/main/java/com/swmansion/audioapi/system` link to react-native-audio-api's sources there; packing replaces the links with copies (`scripts/shared-sources.js`). After changing a spec in `src/specs/`, run `pnpm codegen`.
+This package lives in react-native-audio-api's repository. `shared/` and `android/src/main/java/com/swmansion/audioapi/system` are symlinks to react-native-audio-api's sources, created by `pnpm install` (`prepare` runs `scripts/shared-sources.js link`) and gitignored. After changing a spec in `src/specs/`, run `pnpm codegen`.
+
+To publish, run `pnpm pack:staged [output directory]` and publish the tarball it writes (`npm publish <tarball>`). It assembles the package in a temporary directory with the shared sources copied in (npm drops symlinks), checks the tarball contains them, and leaves the working tree untouched. A plain `pnpm pack` or `npm publish` in this directory is refused.
+
+To use the package from a NitroUI app while working on it, list its directory in the app's `app.json` (`"modules": ["Modules/*", "<path>/packages/nitro-audio-api"]`) and symlink `node_modules/nitro-audio-api` to it, without declaring it in `package.json`. NitroUI then builds the native code from this directory, and the dev server serves JS edits live. A declared directory dependency fails: NitroUI runs Nitrogen through the `node_modules` path, which Nitrogen refuses. A packed tarball (`pnpm pack`) works too, and exercises the published layout.
