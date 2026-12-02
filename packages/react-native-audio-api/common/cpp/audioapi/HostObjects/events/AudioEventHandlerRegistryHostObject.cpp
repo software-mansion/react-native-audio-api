@@ -17,18 +17,13 @@ AudioEventHandlerRegistryHostObject::AudioEventHandlerRegistryHostObject(
 // Key function: this out-of-line definition is what pins the vtable and typeinfo to this
 // translation unit. Keep it out-of-line — defaulting it in the header would make it inline
 // again and bring the duplicate-typeinfo problem back.
-// The runtime finalizes this object before it dies, so this is the last point where the JS handlers
-// can be released safely; the registry itself may live on in whatever still dispatches events.
-AudioEventHandlerRegistryHostObject::~AudioEventHandlerRegistryHostObject() {
-  eventHandlerRegistry_->invalidate();
-}
+AudioEventHandlerRegistryHostObject::~AudioEventHandlerRegistryHostObject() = default;
 
 JSI_HOST_FUNCTION_IMPL(AudioEventHandlerRegistryHostObject, addAudioEventListener) {
   auto eventName = args[0].getString(runtime).utf8(runtime);
-  auto callback = std::make_shared<jsi::Function>(args[1].getObject(runtime).getFunction(runtime));
-
   auto listenerId = eventHandlerRegistry_->registerHandler(
-      js_enum_parser::audioEventFromString(eventName), callback);
+      js_enum_parser::audioEventFromString(eventName),
+      RuntimeBound<jsi::Function>(runtime, args[1].getObject(runtime).getFunction(runtime)));
 
   return jsi::String::createFromUtf8(runtime, std::to_string(listenerId));
 }

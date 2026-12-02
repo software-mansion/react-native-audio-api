@@ -42,8 +42,8 @@ using namespace facebook;
 ///
 /// Anything that dispatches events keeps the registry alive, so it can outlive its runtime
 /// (a JS reload, or a native owner such as a recording session). It therefore holds no runtime,
-/// and the JS handlers it does hold are dropped by invalidate() when the runtime finalizes the
-/// `AudioEventEmitter` HostObject, while the runtime is still alive.
+/// and its handlers are `RuntimeBound`: once their runtime is gone they are empty, and an event
+/// still in flight reaches nothing.
 class AudioEventHandlerRegistry : public IAudioEventHandlerRegistry,
                                   public std::enable_shared_from_this<AudioEventHandlerRegistry> {
  public:
@@ -52,8 +52,7 @@ class AudioEventHandlerRegistry : public IAudioEventHandlerRegistry,
 
   DELETE_COPY_AND_MOVE(AudioEventHandlerRegistry);
 
-  uint64_t registerHandler(AudioEvent eventName, const std::shared_ptr<jsi::Function> &handler)
-      override;
+  uint64_t registerHandler(AudioEvent eventName, RuntimeBound<jsi::Function> handler) override;
 
   void unregisterHandler(AudioEvent eventName, uint64_t listenerId) override;
 
@@ -72,8 +71,6 @@ class AudioEventHandlerRegistry : public IAudioEventHandlerRegistry,
       AudioEvent eventName,
       uint64_t listenerId,
       AudioEventPayload &&payload) noexcept override;
-
-  void invalidate() override;
 
  private:
   // Every live context's audio-thread producer holds at least one block (32 events) until it
@@ -94,13 +91,12 @@ class AudioEventHandlerRegistry : public IAudioEventHandlerRegistry,
 
   std::atomic<uint64_t> listenerIdCounter_{1};
   const std::shared_ptr<react::CallInvoker> callInvoker_;
-  std::atomic<bool> isInvalidated_{false};
   // Guards eventHandlers_. register/unregister run on the JS thread (and node
   // destruction may run on the AudioDestructor worker), while handleEventOnJSThread
   // reads it on the JS thread. The audio thread never touches the map (it only
   // enqueues into dispatchQueue_), so this mutex is never taken on the RT path.
   std::mutex eventHandlersMutex_;
-  std::unordered_map<AudioEvent, std::unordered_map<uint64_t, std::shared_ptr<jsi::Function>>>
+  std::unordered_map<AudioEvent, std::unordered_map<uint64_t, RuntimeBound<jsi::Function>>>
       eventHandlers_;
 
   // Single producer-to-consumer channel for every thread. Audio threads bind their own
@@ -122,7 +118,7 @@ class AudioEventHandlerRegistry : public IAudioEventHandlerRegistry,
       const AudioEventPayload &payload);
   static void invokeHandler(
       jsi::Runtime &runtime,
-      const std::shared_ptr<jsi::Function> &handler,
+      const RuntimeBound<jsi::Function> &handler,
       const AudioEventPayload &payload);
 };
 
