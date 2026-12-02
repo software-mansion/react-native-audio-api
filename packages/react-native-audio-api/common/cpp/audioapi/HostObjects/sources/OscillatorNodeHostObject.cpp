@@ -20,6 +20,7 @@ OscillatorNodeHostObject::OscillatorNodeHostObject(
           std::make_unique<OscillatorNode>(context, options),
           options),
       oscillatorNode_(typedAudioNode<OscillatorNode>(node_)),
+      context_(context),
       type_(options.type) {
   frequencyParam_ =
       std::make_shared<AudioParamHostObject>(graph_, node_, oscillatorNode_->getFrequencyParam());
@@ -53,8 +54,8 @@ JSI_HOST_FUNCTION_IMPL(OscillatorNodeHostObject, setPeriodicWave) {
   auto periodicWave = args[0].getObject(runtime).getHostObject<PeriodicWaveHostObject>(runtime);
 
   auto event = [handle, node = oscillatorNode_, periodicWave = periodicWave->periodicWave_](
-                   BaseAudioContext &) {
-    node->setPeriodicWave(periodicWave);
+                   BaseAudioContext &context) mutable {
+    node->setPeriodicWave(context, std::move(periodicWave));
   };
   oscillatorNode_->scheduleAudioEvent(std::move(event));
 
@@ -65,11 +66,16 @@ JSI_PROPERTY_SETTER_IMPL(OscillatorNodeHostObject, type) {
   auto handle = node_->handle;
   auto type = js_enum_parser::oscillatorTypeFromString(value.asString(runtime).utf8(runtime));
 
-  auto event = [handle, node = oscillatorNode_, type](BaseAudioContext &context) {
-    node->setType(context, type);
-  };
   type_ = type;
+  auto context = context_.lock();
+  if (context == nullptr) {
+    return;
+  }
 
+  auto event = [handle, node = oscillatorNode_, type, wave = context->getBasicWaveForm(type)](
+                   BaseAudioContext &context) mutable {
+    node->setType(context, type, std::move(wave));
+  };
   oscillatorNode_->scheduleAudioEvent(std::move(event));
 }
 

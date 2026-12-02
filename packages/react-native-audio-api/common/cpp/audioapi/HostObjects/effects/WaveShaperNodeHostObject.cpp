@@ -33,8 +33,8 @@ void WaveShaperNodeHostObject::scheduleCurveUpdate(const std::shared_ptr<AudioAr
 
   curveMemoryPressure_ = curve != nullptr ? curve->getSize() * sizeof(float) * 2 : 0;
 
-  auto event = [handle, node = waveShaperNode_, curve](BaseAudioContext &) {
-    node->setCurve(curve);
+  auto event = [handle, node = waveShaperNode_, curve](BaseAudioContext &context) mutable {
+    node->setCurve(context, curve);
   };
   waveShaperNode_->scheduleAudioEvent(std::move(event));
 }

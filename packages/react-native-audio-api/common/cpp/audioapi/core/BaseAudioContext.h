@@ -91,6 +91,9 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
       bool disableNormalization,
       int length) const;
 
+  /// @brief The shared wave of a basic oscillator type, built the first time it is asked for.
+  /// @note JS thread only: building a wave allocates its tables, and the cache is unsynchronized.
+  /// An audio-thread change of type gets the wave fetched here, on the JS thread.
   std::shared_ptr<PeriodicWave> getBasicWaveForm(OscillatorType type);
   std::shared_ptr<utils::graph::Graph> getGraph() const;
   std::shared_ptr<IAudioEventHandlerRegistry> getAudioEventHandlerRegistry() const;

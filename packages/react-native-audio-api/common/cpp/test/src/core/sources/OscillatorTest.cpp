@@ -2,6 +2,7 @@
 #include <audioapi/core/effects/PeriodicWave.h>
 #include <audioapi/core/sources/OscillatorNode.h>
 #include <audioapi/types/NodeOptions.h>
+#include <audioapi/utils/AudioThreadGuard.h>
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
 #include <test/src/RenderQuantumTestUtils.h>
@@ -9,6 +10,7 @@
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <utility>
 #include <vector>
 
 using namespace audioapi;
@@ -38,6 +40,52 @@ TEST_F(OscillatorTest, OscillatorRendersMonoRegardlessOfChannelCountAttribute) {
   osc->setChannelCount(4);
   EXPECT_EQ(osc->getChannelCount(), 4u);
   EXPECT_EQ(osc->getOutputChannelNumber(), 1u);
+}
+
+// JS may release a custom wave before the audio thread replaces it, leaving the swap with the wave's
+// last reference: the disposer must free its tables, not the audio thread.
+class OscillatorWaveSwapTest : public OscillatorTest {
+ protected:
+  std::shared_ptr<OscillatorNode> oscillatorOwningTheOnlyCustomWave() {
+    OscillatorOptions options;
+    options.type = OscillatorType::CUSTOM;
+    options.periodicWave =
+        std::make_shared<PeriodicWave>(sampleRate, OscillatorType::SQUARE, false);
+    return std::make_shared<OscillatorNode>(context, options);
+  }
+
+  void SetUp() override {
+    if (!test::AudioThreadGuard::isEnabled()) {
+      GTEST_SKIP() << "allocation tracking is off under sanitizers";
+    }
+    OscillatorTest::SetUp();
+  }
+};
+
+TEST_F(OscillatorWaveSwapTest, ReplacingAPeriodicWaveFreesNothingOnTheAudioThread) {
+  auto oscillator = oscillatorOwningTheOnlyCustomWave();
+  auto replacement = std::make_shared<PeriodicWave>(sampleRate, OscillatorType::SAWTOOTH, false);
+
+  size_t violations = 0;
+  {
+    test::AudioThreadGuard::Scope guard;
+    oscillator->setPeriodicWave(*context, std::move(replacement));
+    violations = guard.allocationViolations();
+  }
+  EXPECT_EQ(violations, 0u);
+}
+
+TEST_F(OscillatorWaveSwapTest, SwitchingAwayFromACustomWaveFreesNothingOnTheAudioThread) {
+  auto oscillator = oscillatorOwningTheOnlyCustomWave();
+  auto sine = context->getBasicWaveForm(OscillatorType::SINE);
+
+  size_t violations = 0;
+  {
+    test::AudioThreadGuard::Scope guard;
+    oscillator->setType(*context, OscillatorType::SINE, std::move(sine));
+    violations = guard.allocationViolations();
+  }
+  EXPECT_EQ(violations, 0u);
 }
 
 TEST_F(OscillatorTest, OscillatorCanBeCreated) {
