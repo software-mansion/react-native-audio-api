@@ -27,3 +27,13 @@
 [data-theme='dark'] .experimental {
   background-color: var(--swm-red-dark-120);
 }
+
+.deprecated {
+  color: var(--swm-navy-light-100);
+  background-color: var(--swm-yellow-light-100);
+}
+
+[data-theme='dark'] .deprecated {
+  color: var(--swm-off-white);
+  background-color: var(--swm-yellow-dark-120);
+}

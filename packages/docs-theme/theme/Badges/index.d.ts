@@ -12,3 +12,4 @@ export const Android: FC<BadgeProps>;
 export const AndroidAPI: FC<{ level: number }>;
 export const Experimental: FC<BadgeProps>;
 export const MobileOnly: FC<BadgeProps>;
+export const Deprecated: FC<BadgeProps>;
