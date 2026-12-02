@@ -1,5 +1,6 @@
 #include <android/log.h>
 #include <audioapi/android/core/AndroidAudioPlayer.h>
+#include <audioapi/android/system/NativeOutputRouting.h>
 #include <audioapi/core/AudioContext.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/core/utils/CurrentRenderScope.h>
@@ -73,11 +74,19 @@ bool AndroidAudioPlayer::openAudioStreamLocked() {
       ->setErrorCallback(shared_from_this())
       ->setSampleRate(static_cast<int>(sampleRate_));
 
+  streamPinnedDeviceId_ = oboe::kUnspecified;
   if (outputProfile_ == AndroidOutputProfile::VoiceCommunication) {
     builder.setUsage(Usage::VoiceCommunication)->setContentType(ContentType::Speech);
+  } else {
+    streamPinnedDeviceId_ = NativeOutputRouting::pinnedOutputDevice();
+    builder.setDeviceId(streamPinnedDeviceId_);
   }
 
   auto result = builder.openStream(mStream_);
+  if (result != oboe::Result::OK && streamPinnedDeviceId_ != oboe::kUnspecified) {
+    // The pinned device can vanish before its pin is cleared.
+    result = builder.setDeviceId(oboe::kUnspecified)->openStream(mStream_);
+  }
   if (result != oboe::Result::OK || mStream_ == nullptr) {
     __android_log_print(
         ANDROID_LOG_ERROR,
@@ -312,15 +321,56 @@ void AndroidAudioPlayer::onErrorAfterClose(oboe::AudioStream *stream, oboe::Resu
     return;
   }
 
-  // Check if the stream was expected to be running when the error occurred
-  const bool wasRunning = isRunning_->load(std::memory_order_acquire);
-
-  // Best effort rebuild; a suspended context keeps the rebuilt stream paused until resume().
-  if (error == oboe::Result::ErrorDisconnected && rebuildStreamLocked() &&
-      (!wasRunning || startStreamLocked())) {
+  if (error == oboe::Result::ErrorDisconnected) {
+    reopenStreamOrFailLocked(streamLock, *context);
     return;
   }
 
+  failStreamLocked(streamLock, *context, isRunning_->load(std::memory_order_acquire));
+}
+
+void AndroidAudioPlayer::followPinnedOutputDevice() {
+  // context_ is bound before the first stream opens, whose release-store of isInitialized_
+  // publishes it, so it may only be read once that store is seen.
+  if (outputProfile_ == AndroidOutputProfile::VoiceCommunication || driverMutex_ == nullptr ||
+      !isInitialized_.load(std::memory_order_acquire)) {
+    return;
+  }
+
+  auto context = context_.lock();
+  if (context == nullptr) {
+    return;
+  }
+
+  std::scoped_lock driverLock(*driverMutex_);
+  std::unique_lock streamLock(streamMutex_);
+
+  // A player without a stream opens on the current pin when it resumes.
+  if (context->isClosed() || !isInitialized_.load(std::memory_order_acquire) ||
+      streamPinnedDeviceId_ == NativeOutputRouting::pinnedOutputDevice()) {
+    return;
+  }
+
+  reopenStreamOrFailLocked(streamLock, *context);
+}
+
+void AndroidAudioPlayer::reopenStreamOrFailLocked(
+    std::unique_lock<std::mutex> &streamLock,
+    AudioContext &context) {
+  const bool wasRunning = isRunning_->load(std::memory_order_acquire);
+
+  // A suspended context keeps the rebuilt stream paused until resume().
+  if (rebuildStreamLocked() && (!wasRunning || startStreamLocked())) {
+    return;
+  }
+
+  failStreamLocked(streamLock, context, wasRunning);
+}
+
+void AndroidAudioPlayer::failStreamLocked(
+    std::unique_lock<std::mutex> &streamLock,
+    AudioContext &context,
+    bool wasRunning) {
   isRunning_->store(false, std::memory_order_release);
 
   if (!wasRunning) {
@@ -332,7 +382,7 @@ void AndroidAudioPlayer::onErrorAfterClose(oboe::AudioStream *stream, oboe::Resu
 
   // onStreamFail() stops the player through the public stop(), which takes streamMutex_.
   streamLock.unlock();
-  context->onStreamFail();
+  context.onStreamFail();
 }
 
 double AndroidAudioPlayer::getBaseLatency() const {
@@ -417,8 +467,10 @@ std::shared_ptr<AudioPlayer> createPlatformAudioPlayer(
     std::mutex *driverMutex,
     AudioContextLatencyHint latencyHint,
     AndroidOutputProfile outputProfile) {
-  return std::make_shared<AndroidAudioPlayer>(
+  auto player = std::make_shared<AndroidAudioPlayer>(
       renderAudio, sampleRate, currentRenders, driverMutex, latencyHint, outputProfile);
+  NativeOutputRouting::registerPlayer(player);
+  return player;
 }
 
 } // namespace audioapi

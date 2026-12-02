@@ -55,6 +55,10 @@ class AndroidAudioPlayer : public AudioPlayer,
 
   void onErrorAfterClose(AudioStream *audioStream, Result error) override;
 
+  /// @brief Reopens a media stream that is not on NativeOutputRouting's pinned device, keeping
+  /// it running or paused as it was. Blocks while the stream reopens.
+  void followPinnedOutputDevice();
+
  private:
   std::shared_ptr<AudioStream> mStream_;
   /// `Locked` methods require it to be held by the caller and must not call the public locking methods.
@@ -64,6 +68,9 @@ class AndroidAudioPlayer : public AudioPlayer,
   /// Updated on the audio thread from each Oboe callback `numFrames`.
   std::atomic<int32_t> lastCallbackFrameCount_{0};
   AndroidOutputProfile outputProfile_;
+  /// The pinned device the current stream was opened for, even when the open fell back to the
+  /// platform's choice; guarded by `streamMutex_`.
+  int32_t streamPinnedDeviceId_ = oboe::kUnspecified;
   /// Audio thread only. Counts down to the next check that the callback thread is still pinned.
   uint32_t callbacksUntilAffinityCheck_{0};
   /// `steady_clock` time of the last `startStreamLocked`; guarded by `streamMutex_`.
@@ -80,6 +87,16 @@ class AndroidAudioPlayer : public AudioPlayer,
   bool rebuildStreamLocked();
   bool startStreamLocked();
   void cleanupLocked();
+  /// Rebuilds the stream and restarts it if it was running, else fails it as failStreamLocked.
+  /// Requires `driverMutex_` and `streamLock` held; may unlock `streamLock`.
+  void reopenStreamOrFailLocked(std::unique_lock<std::mutex> &streamLock, AudioContext &context);
+  /// Stops the player after losing its stream: reports the failure to `context` when it was
+  /// running (unlocking `streamLock` first, since that stops the player through `stop()`),
+  /// else only drops the dead stream so `resume()` opens a new one. Requires `driverMutex_`.
+  void failStreamLocked(
+      std::unique_lock<std::mutex> &streamLock,
+      AudioContext &context,
+      bool wasRunning);
   [[nodiscard]] bool isRunningLocked() const;
   [[nodiscard]] double getOutputLatencyLocked() const;
 

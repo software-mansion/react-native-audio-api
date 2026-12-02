@@ -16,21 +16,38 @@ import androidx.core.content.ContextCompat
 import java.lang.ref.WeakReference
 
 /**
- * The Bluetooth SCO link a headset mic carries its audio over.
+ * The Bluetooth SCO link a headset mic carries its audio over, and the media output pin that
+ * link requires.
  *
  * The platform brings that link up for the communication device, never for a capture
  * stream's preferred device. Without it the stream opens on the headset and receives no
  * frames, so a recording on a headset mic has to bring the link up itself.
+ *
+ * While the link carries audio the headset cannot play media (Android suspends A2DP), so media
+ * output is pinned through [NativeOutputRouting]:
+ * - when the platform reports SCO audio up on a link this instance requested, to the link's
+ *   SCO output;
+ * - when it then reports SCO audio down, to that headset's A2DP output, because after a stream
+ *   was routed to the SCO output explicitly the platform's own routing can keep sending media
+ *   there, where it plays nothing. The next output device change hands the choice back to the
+ *   platform; until then the restored streams stay on the headset even if the user picks
+ *   another output in the system switcher.
+ *
+ * The pin follows the SCO audio state broadcast, never [bringUp] or [tearDown] and never the
+ * communication-device listener: the communication route changes well before SCO audio comes
+ * up or goes down, and a stream reopened in between lands on a device about to go silent.
  */
 class BluetoothScoLink(
   private val audioManager: AudioManager,
   private val context: WeakReference<out Context>,
 ) {
   /**
-   * Whether this instance started the link, so it only tears down its own.
-   * Volatile: recorder threads and the main thread both read and write it.
+   * Guards [started], [connected], [headsetMicAddress] and [pinnedOutput], and orders the
+   * output pins taken from them. Taken after the input router's lock, never before it; [onLinkLost] runs outside.
    */
-  @Volatile
+  private val linkLock = Any()
+
+  /** Whether this instance requested the link, so it only tears down its own. */
   private var started = false
 
   /**
@@ -38,8 +55,15 @@ class BluetoothScoLink(
    * was up, so a headset the platform keeps refusing is retried once per connection, not on
    * every refusal.
    */
-  @Volatile
   private var connected = false
+
+  /** The mic the link was requested for; picks the matching SCO and A2DP outputs. */
+  private var headsetMicAddress: String? = null
+
+  /** The output pin this instance holds; a SCO-down report only restores after its own SCO pin. */
+  private var pinnedOutput = PinnedOutput.NONE
+
+  private enum class PinnedOutput { NONE, SCO, HEADSET_MEDIA }
 
   /** Runs when the link drops while [started]; see [startObserving]. */
   private var onLinkLost: (() -> Unit)? = null
@@ -47,45 +71,54 @@ class BluetoothScoLink(
   /** Android 12+: the communication device the platform routes to. */
   private var communicationDeviceListener: AudioManager.OnCommunicationDeviceChangedListener? = null
 
-  /** Before Android 12: the SCO state broadcast. */
+  /** The SCO audio state broadcast; before Android 12 it also reports a lost link. */
   private var scoStateReceiver: BroadcastReceiver? = null
 
   /**
-   * Watches the link and calls [onLinkLost] when the platform routes communication away from
-   * the headset while this instance still holds the link up. Listeners fire on the main thread.
+   * Watches the link: calls [onLinkLost] when the platform routes communication away from the
+   * headset while this instance still holds the link up, and moves the output pin with the SCO
+   * audio state. Listeners fire on the main thread.
    */
   fun startObserving(onLinkLost: () -> Unit) {
     this.onLinkLost = onLinkLost
     val context = this.context.get() ?: return
+    val followsRouteForLinkLoss = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    if (followsRouteForLinkLoss) {
       val listener =
         AudioManager.OnCommunicationDeviceChangedListener { device ->
           onCommunicationRouteChanged(scoRouted = device?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
         }
       audioManager.addOnCommunicationDeviceChangedListener(ContextCompat.getMainExecutor(context), listener)
       communicationDeviceListener = listener
-    } else {
-      val receiver =
-        object : BroadcastReceiver() {
-          @Suppress("DEPRECATION")
-          override fun onReceive(
-            context: Context,
-            intent: Intent,
-          ) {
+    }
+
+    val receiver =
+      object : BroadcastReceiver() {
+        @Suppress("DEPRECATION")
+        override fun onReceive(
+          context: Context,
+          intent: Intent,
+        ) {
+          val scoAudioConnected =
             when (intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, AudioManager.SCO_AUDIO_STATE_ERROR)) {
-              AudioManager.SCO_AUDIO_STATE_CONNECTED -> onCommunicationRouteChanged(scoRouted = true)
-              AudioManager.SCO_AUDIO_STATE_DISCONNECTED -> onCommunicationRouteChanged(scoRouted = false)
+              AudioManager.SCO_AUDIO_STATE_CONNECTED -> true
+              AudioManager.SCO_AUDIO_STATE_DISCONNECTED -> false
+              else -> return
             }
+
+          onScoAudioStateChanged(scoAudioConnected)
+          if (!followsRouteForLinkLoss) {
+            onCommunicationRouteChanged(scoRouted = scoAudioConnected)
           }
         }
+      }
 
-      // A system broadcast, so the receiver has to be exported on Android 14+.
-      @Suppress("DEPRECATION")
-      val filter = IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED)
-      ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
-      scoStateReceiver = receiver
-    }
+    // A system broadcast, so the receiver has to be exported on Android 14+.
+    @Suppress("DEPRECATION")
+    val filter = IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED)
+    ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+    scoStateReceiver = receiver
   }
 
   fun stopObserving() {
@@ -100,22 +133,70 @@ class BluetoothScoLink(
 
     scoStateReceiver?.let { receiver -> context.get()?.unregisterReceiver(receiver) }
     scoStateReceiver = null
+
+    // No SCO-down report or device change can arrive any more to unpin the output.
+    synchronized(linkLock) {
+      pinnedOutput = PinnedOutput.NONE
+      NativeOutputRouting.pinOutputDevice(null)
+    }
+  }
+
+  /** Drops the A2DP restore pin, if held; called on any output device added or removed. */
+  fun clearRestorePin() {
+    synchronized(linkLock) {
+      if (pinnedOutput != PinnedOutput.HEADSET_MEDIA) {
+        return
+      }
+
+      pinnedOutput = PinnedOutput.NONE
+      NativeOutputRouting.pinOutputDevice(null)
+    }
   }
 
   private fun onCommunicationRouteChanged(scoRouted: Boolean) {
-    if (!started) {
-      return
-    }
+    val linkLost =
+      synchronized(linkLock) {
+        if (!started) {
+          return
+        }
 
-    if (scoRouted) {
-      connected = true
-      return
-    }
+        val wasConnected = connected
+        connected = scoRouted
+        wasConnected && !scoRouted
+      }
 
-    if (connected) {
-      connected = false
+    if (linkLost) {
       onLinkLost?.invoke()
     }
+  }
+
+  /** Pins the SCO output on SCO-up for our link, and the A2DP restore on SCO-down after our pin. */
+  private fun onScoAudioStateChanged(scoAudioConnected: Boolean) {
+    synchronized(linkLock) {
+      if (scoAudioConnected) {
+        if (started) {
+          pinScoOutputLocked()
+        }
+        return
+      }
+
+      // Another app's link going down leaves output as it is.
+      if (pinnedOutput != PinnedOutput.SCO) {
+        return
+      }
+
+      val headsetMediaOutput =
+        audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
+          it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP && it.address == headsetMicAddress
+        }
+      pinnedOutput = if (headsetMediaOutput != null) PinnedOutput.HEADSET_MEDIA else PinnedOutput.NONE
+      NativeOutputRouting.pinOutputDevice(headsetMediaOutput?.id)
+    }
+  }
+
+  private fun pinScoOutputLocked() {
+    pinnedOutput = PinnedOutput.SCO
+    NativeOutputRouting.pinOutputDevice(scoOutputDeviceId())
   }
 
   /**
@@ -127,20 +208,19 @@ class BluetoothScoLink(
    *   request stays in place until [tearDown] so a late connection is not left dangling.
    */
   @RequiresApi(Build.VERSION_CODES.M)
-  fun bringUp(headsetMic: AudioDeviceInfo): Boolean {
-    connected = start(headsetMic) && awaitConnected()
-    return connected
-  }
+  fun bringUp(headsetMic: AudioDeviceInfo): Boolean = start(headsetMic) && awaitConnected()
 
   /** Releases a link this instance started; does nothing otherwise. */
   fun tearDown() {
-    if (!started) {
-      return
-    }
+    synchronized(linkLock) {
+      if (!started) {
+        return
+      }
 
-    // Cleared first, so the route change this causes is not taken for a lost link.
-    started = false
-    connected = false
+      // Cleared first, so the route change this causes is not taken for a lost link.
+      started = false
+      connected = false
+    }
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       audioManager.clearCommunicationDevice()
@@ -154,34 +234,64 @@ class BluetoothScoLink(
 
   @RequiresApi(Build.VERSION_CODES.M)
   private fun start(headsetMic: AudioDeviceInfo): Boolean {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      val scoOutputs =
-        audioManager.availableCommunicationDevices.filter {
-          it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
-        }
-      val headset = scoOutputs.firstOrNull { it.address == headsetMic.address } ?: scoOutputs.firstOrNull()
-
-      if (headset == null || !audioManager.setCommunicationDevice(headset)) {
-        Log.w(TAG, "Cannot route communication to the Bluetooth headset, its mic stays silent")
-        return false
-      }
-    } else {
-      // Before Android 12 the request below is silently ignored without this permission,
-      // and waiting for a link that never comes up would only delay the recording.
-      if (!hasPermission(Manifest.permission.MODIFY_AUDIO_SETTINGS)) {
-        Log.w(TAG, "MODIFY_AUDIO_SETTINGS is not granted, cannot use the Bluetooth headset mic")
-        return false
-      }
-
-      @Suppress("DEPRECATION")
-      audioManager.startBluetoothSco()
-      @Suppress("DEPRECATION")
-      audioManager.isBluetoothScoOn = true
+    // Before Android 12 the request below is silently ignored without this permission,
+    // and waiting for a link that never comes up would only delay the recording.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && !hasPermission(Manifest.permission.MODIFY_AUDIO_SETTINGS)) {
+      Log.w(TAG, "MODIFY_AUDIO_SETTINGS is not granted, cannot use the Bluetooth headset mic")
+      return false
     }
 
-    started = true
+    // Set before the request, so a link-up report that arrives before it returns is not dropped.
+    // A repeated request leaves the standing link's state alone.
+    val alreadyStarted =
+      synchronized(linkLock) {
+        headsetMicAddress = headsetMic.address
+        started.also { started = true }
+      }
+
+    if (!requestLink(headsetMic.address)) {
+      if (!alreadyStarted) {
+        synchronized(linkLock) { started = false }
+      }
+      Log.w(TAG, "Cannot route communication to the Bluetooth headset, its mic stays silent")
+      return false
+    }
+
+    // A link that was already carrying audio reports no change, so take its state now.
+    synchronized(linkLock) {
+      if (started && isScoAudioConnected()) {
+        connected = true
+        pinScoOutputLocked()
+      }
+    }
     return true
   }
+
+  private fun requestLink(headsetAddress: String): Boolean {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      val headset = scoOutputFor(audioManager.availableCommunicationDevices, headsetAddress)
+      return headset != null && audioManager.setCommunicationDevice(headset)
+    }
+
+    @Suppress("DEPRECATION")
+    audioManager.startBluetoothSco()
+    @Suppress("DEPRECATION")
+    audioManager.isBluetoothScoOn = true
+    return true
+  }
+
+  /** The SCO output for [headsetAddress] among [devices], else any SCO output. */
+  private fun scoOutputFor(
+    devices: Iterable<AudioDeviceInfo>,
+    headsetAddress: String?,
+  ): AudioDeviceInfo? {
+    val scoOutputs = devices.filter { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+    return scoOutputs.firstOrNull { it.address == headsetAddress } ?: scoOutputs.firstOrNull()
+  }
+
+  /** Requires [linkLock]. */
+  private fun scoOutputDeviceId(): Int? =
+    scoOutputFor(audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).asIterable(), headsetMicAddress)?.id
 
   private fun awaitConnected(): Boolean {
     val deadline = SystemClock.elapsedRealtime() + CONNECT_TIMEOUT_MS
@@ -203,10 +313,16 @@ class BluetoothScoLink(
       return audioManager.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
     }
 
+    return isScoAudioConnected()
+  }
+
+  private fun isScoAudioConnected(): Boolean {
     // The state broadcast is sticky, so the last one can be read without a receiver.
+    @Suppress("DEPRECATION")
     val lastScoState =
       context.get()?.registerReceiver(null, IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED))
 
+    @Suppress("DEPRECATION")
     return lastScoState?.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, AudioManager.SCO_AUDIO_STATE_ERROR) ==
       AudioManager.SCO_AUDIO_STATE_CONNECTED
   }
