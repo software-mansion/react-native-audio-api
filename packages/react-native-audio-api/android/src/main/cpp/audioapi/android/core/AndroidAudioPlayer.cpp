@@ -330,24 +330,29 @@ void AndroidAudioPlayer::onErrorAfterClose(oboe::AudioStream *stream, oboe::Resu
 }
 
 void AndroidAudioPlayer::followPinnedOutputDevice() {
-  // context_ is bound before the first stream opens, whose release-store of isInitialized_
-  // publishes it, so it may only be read once that store is seen.
-  if (outputProfile_ == AndroidOutputProfile::VoiceCommunication || driverMutex_ == nullptr ||
-      !isInitialized_.load(std::memory_order_acquire)) {
+  if (outputProfile_ == AndroidOutputProfile::VoiceCommunication || driverMutex_ == nullptr) {
     return;
   }
 
-  auto context = context_.lock();
-  if (context == nullptr) {
-    return;
-  }
-
+  // Declared before the locks, so a last reference dropped here never runs the context's
+  // destructor under them.
+  std::shared_ptr<AudioContext> context;
   std::scoped_lock driverLock(*driverMutex_);
   std::unique_lock streamLock(streamMutex_);
 
-  // A player without a stream opens on the current pin when it resumes.
-  if (context->isClosed() || !isInitialized_.load(std::memory_order_acquire) ||
+  // Checked under streamMutex_, which every open holds: a stream still opening finishes first
+  // and is compared here, and a player without a stream opens on the current pin when it
+  // resumes. OpenSL ES streams ignore the device id, so reopening one would not move it.
+  if (mStream_ == nullptr || !isInitialized_.load(std::memory_order_acquire) ||
+      mStream_->getAudioApi() != oboe::AudioApi::AAudio ||
       streamPinnedDeviceId_ == NativeOutputRouting::pinnedOutputDevice()) {
+    return;
+  }
+
+  // context_ is bound before the first stream opens, whose release-store of isInitialized_
+  // publishes it, so it may only be read once that store is seen.
+  context = context_.lock();
+  if (context == nullptr || context->isClosed()) {
     return;
   }
 

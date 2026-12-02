@@ -36,6 +36,9 @@ import java.lang.ref.WeakReference
  * The pin follows the SCO audio state broadcast, never [bringUp] or [tearDown] and never the
  * communication-device listener: the communication route changes well before SCO audio comes
  * up or goes down, and a stream reopened in between lands on a device about to go silent.
+ * Pins are only taken between [startObserving] and [stopObserving], so the unpin in
+ * [stopObserving] is final. The pin moves AAudio streams only (Android 8.1+); OpenSL ES
+ * streams ignore it and stay on the platform's choice.
  *
  * On Android 12 (API 31), a link this process requested is released even if the process dies
  * before [tearDown]. Android drops a dead process's communication device, but Android 12 before
@@ -50,7 +53,7 @@ class BluetoothScoLink(
   private val context: WeakReference<out Context>,
 ) {
   /**
-   * Guards [started], [connected], [headsetMicAddress] and [pinnedOutput], and orders the
+   * Guards [started], [connected], [headsetMicAddress], [pinnedOutput] and [observing], and orders the
    * output pins taken from them. Taken after the input router's lock and [requestLock], never
    * before them; [onLinkLost] runs outside.
    */
@@ -80,6 +83,9 @@ class BluetoothScoLink(
 
   private enum class PinnedOutput { NONE, SCO, HEADSET_MEDIA }
 
+  /** Between [startObserving] and [stopObserving]; no output is pinned outside it. */
+  private var observing = false
+
   /** Runs when the link drops while [started]; see [startObserving]. */
   private var onLinkLost: (() -> Unit)? = null
 
@@ -100,6 +106,7 @@ class BluetoothScoLink(
    */
   fun startObserving(onLinkLost: () -> Unit) {
     this.onLinkLost = onLinkLost
+    synchronized(linkLock) { observing = true }
     val context = this.context.get() ?: return
     val followsRouteForLinkLoss = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
@@ -155,6 +162,7 @@ class BluetoothScoLink(
 
     // No SCO-down report or device change can arrive any more to unpin the output.
     synchronized(linkLock) {
+      observing = false
       pinnedOutput = PinnedOutput.NONE
       NativeOutputRouting.pinOutputDevice(null)
     }
@@ -206,7 +214,7 @@ class BluetoothScoLink(
 
       val headsetMediaOutput =
         audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
-          it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP && it.address == headsetMicAddress
+          it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP && headsetMicAddress != null && it.addressOrNull == headsetMicAddress
         }
       pinnedOutput = if (headsetMediaOutput != null) PinnedOutput.HEADSET_MEDIA else PinnedOutput.NONE
       NativeOutputRouting.pinOutputDevice(headsetMediaOutput?.id)
@@ -214,6 +222,11 @@ class BluetoothScoLink(
   }
 
   private fun pinScoOutputLocked() {
+    // A capture starting after stopObserving must not pin an output nothing will unpin.
+    if (!observing) {
+      return
+    }
+
     pinnedOutput = PinnedOutput.SCO
     NativeOutputRouting.pinOutputDevice(scoOutputDeviceId())
   }
@@ -280,16 +293,21 @@ class BluetoothScoLink(
     synchronized(requestLock) {
       // Set before the request, so a link-up report that arrives before it returns is not dropped.
       // A repeated request leaves the standing link's state alone.
+      val previousHeadsetMicAddress: String?
       val alreadyStarted =
         synchronized(linkLock) {
-          headsetMicAddress = headsetMic.address
+          previousHeadsetMicAddress = headsetMicAddress
+          headsetMicAddress = headsetMic.addressOrNull
           started.also { started = true }
         }
       recordLinkRequested(true)
 
-      if (!requestLink(headsetMic.address)) {
-        if (!alreadyStarted) {
-          synchronized(linkLock) {
+      if (!requestLink(headsetMic.addressOrNull)) {
+        synchronized(linkLock) {
+          if (alreadyStarted) {
+            // The standing link still belongs to the previous headset.
+            headsetMicAddress = previousHeadsetMicAddress
+          } else {
             started = false
             recordLinkRequested(false)
           }
@@ -308,7 +326,7 @@ class BluetoothScoLink(
     return true
   }
 
-  private fun requestLink(headsetAddress: String): Boolean {
+  private fun requestLink(headsetAddress: String?): Boolean {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       val headset = scoOutputFor(audioManager.availableCommunicationDevices, headsetAddress)
       return headset != null && audioManager.setCommunicationDevice(headset)
@@ -327,8 +345,12 @@ class BluetoothScoLink(
     headsetAddress: String?,
   ): AudioDeviceInfo? {
     val scoOutputs = devices.filter { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
-    return scoOutputs.firstOrNull { it.address == headsetAddress } ?: scoOutputs.firstOrNull()
+    return scoOutputs.firstOrNull { headsetAddress != null && it.addressOrNull == headsetAddress } ?: scoOutputs.firstOrNull()
   }
+
+  /** The device's address, or null before Android 9, which has no API to read it. */
+  private val AudioDeviceInfo.addressOrNull: String?
+    get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) address else null
 
   /** Requires [linkLock]. */
   private fun scoOutputDeviceId(): Int? =
