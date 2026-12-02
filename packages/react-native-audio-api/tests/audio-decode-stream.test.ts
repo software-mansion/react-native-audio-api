@@ -61,6 +61,8 @@ const installDecoder = (stream: IAudioDecodeStream) => {
 };
 
 const loadAudioDecoder = (): AudioDecoderExports => {
+  // The React Native entry registers the module the core asks for bundled assets.
+  require('../src/AudioAPIModule/reactNative');
   return require('../src/core/AudioDecoder') as AudioDecoderExports;
 };
 

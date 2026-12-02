@@ -90,7 +90,17 @@ interface Spec extends TurboModule {
 const NativeAudioAPIModule = TurboModuleRegistry.get<Spec>('AudioAPIModule')!;
 ```
 
-**`install()` is synchronous** (`RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD` on iOS, `override fun install(): Boolean` on Android). It must complete before the app tries to use any audio API. It is called once during module bootstrap in `src/AudioAPIModule/index.ts`.
+**`install()` is synchronous** (`RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD` on iOS, `override fun install(): Boolean` on Android). It must complete before the app tries to use any audio API. It is called once, by `registerAudioAPIModule` (below), unless the JSI globals already exist.
+
+### JS side: `AudioAPIModule` (`src/AudioAPIModule/`)
+
+The TS core never imports `react-native` or the spec. It reaches the host through `audioAPIModule()`, which returns the registered `AudioAPIModule` (`AudioAPIModule.ts`):
+
+- `native`: the native module's methods (`AudioAPINativeModule`). React Native's spec must stay assignable to it, so a spec change that is not mirrored there fails `tsc` in `reactNative.ts`.
+- `resolveAssetUri(asset)`: the URI of a bundled asset (React Native: `Image.resolveAssetSource`).
+- `isBundledAsset(path)`: whether a path names an asset only `native.readAndroidReleaseAssetBytesAsBase64` can read (React Native: Android release builds).
+
+`registerAudioAPIModule(module)` stores it and installs the JSI bindings. Each framework's entry calls it first: `src/api.ts` imports `./AudioAPIModule/reactNative` before re-exporting `./core-api` (every host-independent export) and the React Native-only `<Audio>` component. Nothing reachable from `core-api.ts` may import `react-native`. `Audio/` is React Native UI and keeps using the spec directly; it also ships on web, where the spec's `.web.ts` mock stands in. A test that imports core modules without an entry registers a stub (`tests/audio-context-options.test.ts`).
 
 **Web mock** (`src/specs/NativeAudioAPIModule.web.ts`): on the web platform, the whole spec is mocked with no-ops and resolved promises (e.g. permissions always return `'Granted'`). This file replaces the native spec at bundle time for web builds.
 

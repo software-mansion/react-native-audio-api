@@ -143,7 +143,7 @@ File: `src/specs/NativeAudioAPIModule.ts`
 
 Only needed if the feature requires a _new_ RN native method (e.g. a permission check, a new audio session configuration). Most audio nodes do **not** need this — they are exposed entirely through JSI HostObjects.
 
-If needed: add the method signature to the spec, then implement on iOS (`AudioAPIModule.mm`) and Android (`AudioAPIModule.kt`).
+If needed: add the method signature to the spec and to `AudioAPINativeModule` (`src/AudioAPIModule/AudioAPIModule.ts`, which TS code calls through `audioAPIModule().native`), then implement on iOS (`AudioAPIModule.mm`) and Android (`AudioAPIModule.kt`, plus the checked-in old-architecture copy `android/src/oldarch/NativeAudioAPIModuleSpec.java`).
 
 ---
 

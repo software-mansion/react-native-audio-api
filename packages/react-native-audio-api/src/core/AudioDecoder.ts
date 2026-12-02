@@ -1,6 +1,4 @@
-import { Image, Platform } from 'react-native';
-import { NativeAudioAPIModule } from '../specs';
-
+import { audioAPIModule } from '../AudioAPIModule';
 import { AudioApiError } from '../errors';
 import { IAudioDecoder } from '../jsi-interfaces';
 import { AudioDecodeStreamOptions, DecodeDataInput } from '../types';
@@ -63,7 +61,7 @@ class AudioDecoder {
       return input;
     }
 
-    const uri = Image.resolveAssetSource(input)?.uri;
+    const uri = audioAPIModule().resolveAssetUri(input);
     return uri ?? '';
   }
 
@@ -88,19 +86,11 @@ class AudioDecoder {
       return response.arrayBuffer();
     }
 
-    // A bundled asset is named after its resource (asset_example_file): a
-    // file:// URI or an absolute path is a file, which the reader of bundled
-    // assets cannot open.
-    const isFile =
-      stringSource.startsWith('file://') || stringSource.startsWith('/');
-    const useAndroidBundledAssetReader =
-      Platform.OS === 'android' && !isFile && !__DEV__;
-
-    // special workaround, because android bundled assets are passed as f.e. asset_example_file
-    // which has to be handled on native side and extension is not passed with it so decode using memory
-    if (useAndroidBundledAssetReader) {
+    // Bundled assets are passed without an extension (e.g. asset_example_file), so they are read
+    // natively and decoded from memory.
+    if (audioAPIModule().isBundledAsset(stringSource)) {
       const base64Payload =
-        await NativeAudioAPIModule.readAndroidReleaseAssetBytesAsBase64(
+        await audioAPIModule().native.readAndroidReleaseAssetBytesAsBase64(
           stringSource
         );
       return base64ToArrayBuffer(base64Payload);
