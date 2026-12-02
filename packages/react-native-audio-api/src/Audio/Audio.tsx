@@ -15,7 +15,7 @@ import type {
   AudioTagPlaybackState,
 } from './types';
 
-import { AudioComponentContext } from './AudioTagContext';
+import { AudioComponentContext, AudioProgressContext } from './AudioTagContext';
 import {
   useStableAudioProps,
   resolveSourcePath,
@@ -85,7 +85,6 @@ const Audio = React.memo(
     const [effectiveMutedState, setMutedState] = usePropWithOverride(muted);
     const [effectivePlaybackRate, setPlaybackRateState] =
       usePropWithOverride(playbackRate);
-    const [ready, setReady] = useState(false);
     const [playbackState, setPlaybackState] =
       useState<AudioTagPlaybackState>('idle');
     const [isBuffering, setIsBuffering] = useState(false);
@@ -104,15 +103,6 @@ const Audio = React.memo(
     const path = useMemo(() => resolveSourcePath(source), [source]);
 
     const lastEffectiveVolumeRef = useRef(muted ? 0 : volume);
-
-    useEffect(() => {
-      return () => {
-        fileSourceRef.current?.disconnect();
-        fileSourceRef.current?.pause();
-        fileSourceRef.current?.dispose();
-        fileSourceRef.current = null;
-      };
-    }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
     const effectiveVolumeState = effectiveMutedState ? 0 : unmutedVolume;
 
@@ -150,7 +140,7 @@ const Audio = React.memo(
       fileSourceRef,
       mediaElementSourceRef,
       setMediaElementSource,
-      ready: loaderReady,
+      ready,
       duration,
       loadForPlayback,
     } = useAudioSourceLoader({
@@ -170,10 +160,6 @@ const Audio = React.memo(
       onEnded: handleEnded,
       onAutoPlay: handleAutoPlay,
     });
-
-    useEffect(() => {
-      setReady(loaderReady);
-    }, [loaderReady]);
 
     useLayoutEffect(() => {
       fileSourceRef.current?.setVolume(effectiveVolumeState);
@@ -350,16 +336,12 @@ const Audio = React.memo(
         setMuted: setMutedState,
         muted: effectiveMutedState,
         playbackState: publicPlaybackState,
-        currentTime,
         duration,
         autoPlay,
-        controls,
         loop,
         preload,
         playbackRate: effectivePlaybackRate,
         preservesPitch,
-        sourcePath: path,
-        source,
       }),
       [
         play,
@@ -371,25 +353,28 @@ const Audio = React.memo(
         setMutedState,
         effectiveMutedState,
         publicPlaybackState,
-        currentTime,
         duration,
         autoPlay,
-        controls,
         loop,
         preload,
         effectivePlaybackRate,
         preservesPitch,
-        path,
-        source,
       ]
+    );
+
+    const progressValue = useMemo(
+      () => ({ currentTime, duration }),
+      [currentTime, duration]
     );
 
     return (
       <AudioComponentContext.Provider value={ctxValue}>
-        <View style={{ alignSelf: 'stretch', width: '100%' }}>
-          {controls && <AudioControls />}
-          {children}
-        </View>
+        <AudioProgressContext.Provider value={progressValue}>
+          <View style={{ alignSelf: 'stretch', width: '100%' }}>
+            {controls && <AudioControls />}
+            {children}
+          </View>
+        </AudioProgressContext.Provider>
       </AudioComponentContext.Provider>
     );
   })

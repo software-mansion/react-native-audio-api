@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Image, Platform } from 'react-native';
 import AudioContext from '../core/AudioContext';
 import type BaseAudioContext from '../core/BaseAudioContext';
@@ -34,7 +41,7 @@ export function withPropsDefaults(
     muted: props.muted ?? false,
     preload: props.preload || 'auto',
     forceDownload: props.forceDownload ?? false,
-    source: props.source ?? [],
+    source: props.source ?? '',
     playbackRate: props.playbackRate ?? 1.0,
     preservesPitch: props.preservesPitch ?? true,
     volume: props.volume ?? 1.0,
@@ -90,87 +97,50 @@ function useProvidedOrOwnedContext(
   return providedContext ?? ownedContext;
 }
 
+/**
+ * Returns a function whose identity never changes and which calls the
+ * `callback` of the latest render. Lets effects and memoized callbacks use a
+ * handler prop without re-running each time the parent passes a new inline
+ * function.
+ */
+function useLatestCallback<Args extends unknown[]>(
+  callback: ((...args: Args) => void) | undefined
+): (...args: Args) => void {
+  const latestCallbackRef = useRef(callback);
+
+  // A layout effect, so the ref is current before any passive effect of the
+  // same commit can call the handler.
+  useLayoutEffect(() => {
+    latestCallbackRef.current = callback;
+  }, [callback]);
+
+  return useCallback(
+    (...args: Args) => latestCallbackRef.current?.(...args),
+    []
+  );
+}
+
+/**
+ * Fills in the prop defaults and makes every event handler identity-stable, so
+ * the component can list handlers as dependencies without reacting to a parent
+ * that re-creates them on each render.
+ */
 export function useStableAudioProps(props: AudioProps): AudioPropsBase {
   const resolvedContext = useProvidedOrOwnedContext(props.context);
 
-  const {
-    // Control Props
-    autoPlay,
-    controls,
-    loop,
-    muted,
-    preload,
-    forceDownload,
-    source,
-    playbackRate,
-    preservesPitch,
-    volume,
-    context,
-
-    // Event Props
-    onLoadStart,
-    onLoad,
-    onError,
-    onPositionChange,
-    onEnded,
-    onPlay,
-    onPause,
-    onVolumeChange,
-    onWaiting,
-    onPlaying,
-  } = withPropsDefaults(props, resolvedContext);
-
-  return useMemo(
-    () => ({
-      // Control Props
-      autoPlay,
-      controls,
-      loop,
-      muted,
-      preload,
-      forceDownload,
-      source,
-      playbackRate,
-      preservesPitch,
-      volume,
-      context,
-
-      // Event Props
-      onLoadStart,
-      onLoad,
-      onError,
-      onPositionChange,
-      onEnded,
-      onPlay,
-      onPause,
-      onVolumeChange,
-      onWaiting,
-      onPlaying,
-    }),
-    [
-      autoPlay,
-      controls,
-      loop,
-      muted,
-      preload,
-      forceDownload,
-      source,
-      playbackRate,
-      preservesPitch,
-      volume,
-      context,
-      onLoadStart,
-      onLoad,
-      onError,
-      onPositionChange,
-      onEnded,
-      onPlay,
-      onPause,
-      onVolumeChange,
-      onWaiting,
-      onPlaying,
-    ]
-  );
+  return {
+    ...withPropsDefaults(props, resolvedContext),
+    onLoadStart: useLatestCallback(props.onLoadStart),
+    onLoad: useLatestCallback(props.onLoad),
+    onError: useLatestCallback(props.onError),
+    onPositionChange: useLatestCallback(props.onPositionChange),
+    onEnded: useLatestCallback(props.onEnded),
+    onPlay: useLatestCallback(props.onPlay),
+    onPause: useLatestCallback(props.onPause),
+    onVolumeChange: useLatestCallback(props.onVolumeChange),
+    onWaiting: useLatestCallback(props.onWaiting),
+    onPlaying: useLatestCallback(props.onPlaying),
+  };
 }
 
 /**

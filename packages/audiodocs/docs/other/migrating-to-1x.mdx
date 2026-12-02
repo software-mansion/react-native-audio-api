@@ -11,6 +11,7 @@ The guide is split into two parts:
 
 1. [Installation and build](#installation-and-build) — changes you hit before the app even starts.
 2. [API changes](#api-changes) — code that no longer compiles or no longer works.
+3. [Changes after 1.0](#changes-after-10) — breaking changes in later 1.x releases. Read this part also if you are already on 1.0.
 
 :::tip
 If you use TypeScript, start by upgrading and running `tsc`. Most items in [API changes](#api-changes) surface as type errors. The renamed event handlers are the exception in plain JavaScript — assigning an old name silently creates an unused property.
@@ -296,3 +297,23 @@ const fx = new WorkletProcessingNode(
 - `WorkletProcessingNode` and `WorkletSourceNode` always run on the audio runtime, and their callbacks receive the channel counts before `framesToProcess`.
 
 See [Worklets](../worklets/introduction.mdx) for the full API, including the new `WorkletAudioContext`.
+
+## Changes after 1.0
+
+Breaking changes made in 1.x releases after 1.0. If you upgraded to 1.0 earlier, these still apply to you.
+
+### 1.1: `<Audio>` playback position moved to `useAudioTagProgress`
+
+`currentTime` is no longer returned by [`useAudioTagContext`](../sources/audio-tag.mdx#useaudiotagcontext). Read it from the new [`useAudioTagProgress`](../sources/audio-tag.mdx#useaudiotagprogress) hook, which returns `currentTime` and `duration`:
+
+```tsx
+// diff-remove-start
+const { play, pause, currentTime, duration } = useAudioTagContext();
+// diff-remove-end
+// diff-add-start
+const { play, pause } = useAudioTagContext();
+const { currentTime, duration } = useAudioTagProgress();
+// diff-add-end
+```
+
+The position changes several times a second during playback, and with a single hook every custom control re-rendered at that rate. Now only the components that call `useAudioTagProgress` do. `duration` is still available from `useAudioTagContext` as well.

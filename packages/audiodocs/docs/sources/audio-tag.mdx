@@ -124,7 +124,6 @@ type AudioComponentContextType = {
   volume: number;
   muted: boolean;
   playbackState: AudioTagPlaybackState;
-  currentTime: number;
   duration: number;
   autoPlay: boolean;
   loop: boolean;
@@ -183,6 +182,41 @@ const MyAudioTagWrapper : React.FC = () => {
     </Audio>
   );
 }
+```
+
+## `useAudioTagProgress`
+
+<details>
+<summary>Types</summary>
+
+```typescript
+type AudioProgressContextType = {
+  currentTime: number;
+  duration: number;
+};
+```
+
+</details>
+<br />
+
+Returns the playback position. Must be used under `<Audio>`. Throws an `Error` if used outside the provider.
+
+The position changes several times a second during playback, so it has its own hook: a component that calls `useAudioTagProgress` re-renders on every position update, while one that only calls `useAudioTagContext` does not. Read the position in the component that draws it, for example a progress bar or a time label, and keep buttons on `useAudioTagContext`.
+
+```tsx
+import React from 'react';
+import { Text } from 'react-native';
+import { useAudioTagProgress } from 'react-native-audio-api';
+
+const TimeLabel: React.FC = () => {
+  const { currentTime, duration } = useAudioTagProgress();
+
+  return (
+    <Text>
+      {Math.floor(currentTime)} / {Math.floor(duration)} s
+    </Text>
+  );
+};
 ```
 
 ## Remarks

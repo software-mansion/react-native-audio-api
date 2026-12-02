@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import type { LayoutChangeEvent } from 'react-native';
-import { useAudioTagContext } from '../AudioTagContext';
+import { useAudioTagContext, useAudioTagProgress } from '../AudioTagContext';
 import { isPlaybackActive } from '../utils';
 import {
   formatTime,
@@ -48,17 +48,9 @@ const ToggleIcon: React.FC<ToggleIconProps> = ({ isOn, onIcon, offIcon }) => (
 );
 
 const AudioControls: React.FC = () => {
-  const {
-    ready,
-    play,
-    pause,
-    seekToTime,
-    playbackState,
-    muted,
-    setMuted,
-    currentTime,
-    duration,
-  } = useAudioTagContext();
+  const { ready, play, pause, seekToTime, playbackState, muted, setMuted } =
+    useAudioTagContext();
+  const { currentTime, duration } = useAudioTagProgress();
 
   const progressTrackAnim = useExpandableTrackHeight(
     TRACK_BAR_HEIGHT,

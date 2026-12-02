@@ -13,7 +13,7 @@ import type {
   AudioProps,
   AudioTagPlaybackState,
 } from './types';
-import { AudioComponentContext } from './AudioTagContext';
+import { AudioComponentContext, AudioProgressContext } from './AudioTagContext';
 import { useStableAudioProps, usePropWithOverride } from './utils';
 
 const Audio = React.memo(
@@ -44,6 +44,8 @@ const Audio = React.memo(
     const audioRef = useRef<HTMLAudioElement>(null);
     const [effectiveVolumeState, setVolumeState] = usePropWithOverride(volume);
     const [effectiveMutedState, setMutedState] = usePropWithOverride(muted);
+    const [effectivePlaybackRate, setPlaybackRateState] =
+      usePropWithOverride(playbackRate);
     const [ready, setReady] = useState(false);
     const [playbackState, setPlaybackState] =
       useState<AudioTagPlaybackState>('idle');
@@ -86,11 +88,18 @@ const Audio = React.memo(
         return;
       }
       el.loop = loop;
-      el.playbackRate = playbackRate;
       // `preservesPitch` is non-standard but supported in modern browsers.
       (el as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch =
         preservesPitch;
-    }, [loop, playbackRate, preservesPitch]);
+    }, [loop, preservesPitch]);
+
+    useEffect(() => {
+      const el = audioRef.current;
+      if (!el) {
+        return;
+      }
+      el.playbackRate = effectivePlaybackRate;
+    }, [effectivePlaybackRate]);
 
     useEffect(() => {
       const el = audioRef.current;
@@ -150,17 +159,22 @@ const Audio = React.memo(
       setVolumeState,
     ]);
 
+    // play() and pause() only drive the element: its `play` and `pause`
+    // events update the state and call the handlers, so a call made here
+    // reports exactly once, like a press on the browser's own controls.
     const play = useCallback(() => {
-      audioRef.current?.play();
-      setPlaybackState('playing');
-      onPlay();
-    }, [onPlay]);
+      audioRef.current?.play().catch((error: Error) => {
+        // A pause() that arrives before playback starts rejects the pending
+        // play() with AbortError, which is not a failure.
+        if (error.name !== 'AbortError') {
+          onError(error);
+        }
+      });
+    }, [onError]);
 
     const pause = useCallback(() => {
       audioRef.current?.pause();
-      setPlaybackState('paused');
-      onPause();
-    }, [onPause]);
+    }, []);
 
     const seekToTime = useCallback(
       (seconds: number) => {
@@ -181,13 +195,17 @@ const Audio = React.memo(
     const setVolume = setVolumeState;
     const setMuted = setMutedState;
 
-    const setPlaybackRate = useCallback((nextPlaybackRate: number) => {
-      const el = audioRef.current;
-      if (!el) {
-        return;
-      }
-      el.playbackRate = nextPlaybackRate;
-    }, []);
+    const setPlaybackRate = useCallback(
+      (nextPlaybackRate: number) => {
+        // Written to the element here as well, so that a rate the browser
+        // rejects throws to the caller and not from an effect.
+        if (audioRef.current) {
+          audioRef.current.playbackRate = nextPlaybackRate;
+        }
+        setPlaybackRateState(nextPlaybackRate);
+      },
+      [setPlaybackRateState]
+    );
 
     useImperativeHandle(
       ref,
@@ -213,15 +231,12 @@ const Audio = React.memo(
         setMuted,
         muted: effectiveMutedState,
         playbackState: publicPlaybackState,
-        currentTime,
         duration,
         autoPlay,
-        controls,
         loop,
         preload,
-        playbackRate,
+        playbackRate: effectivePlaybackRate,
         preservesPitch,
-        audioContext: null,
       }),
       [
         play,
@@ -233,68 +248,73 @@ const Audio = React.memo(
         setMuted,
         effectiveMutedState,
         publicPlaybackState,
-        currentTime,
         duration,
         autoPlay,
-        controls,
         loop,
         preload,
-        playbackRate,
+        effectivePlaybackRate,
         preservesPitch,
       ]
     );
 
+    const progressValue = useMemo(
+      () => ({ currentTime, duration }),
+      [currentTime, duration]
+    );
+
     return (
       <AudioComponentContext.Provider value={ctxValue}>
-        <View style={{ alignSelf: 'stretch', width: '100%' }}>
-          <audio
-            autoPlay={autoPlay}
-            controls={controls}
-            loop={loop}
-            muted={effectiveMutedState}
-            preload={preload}
-            src={path}
-            ref={audioRef}
-            onLoadStart={() => {
-              setReady(false);
-              onLoadStart();
-            }}
-            onLoadedData={() => {
-              setReady(true);
-              onLoad();
-            }}
-            onPlay={() => {
-              setPlaybackState('playing');
-              onPlay();
-            }}
-            onPause={() => {
-              setPlaybackState((state) =>
-                state === 'playing' ? 'paused' : state
-              );
-              setIsBuffering(false);
-              onPause();
-            }}
-            onEnded={() => {
-              setPlaybackState('idle');
-              setCurrentTime(duration);
-              setIsBuffering(false);
-              onEndedCallback();
-            }}
-            onError={() => {
-              setReady(false);
-              onError(new Error('Failed to load audio element source'));
-            }}
-            onWaiting={() => {
-              setIsBuffering(true);
-              onWaiting();
-            }}
-            onPlaying={() => {
-              setIsBuffering(false);
-              onPlaying();
-            }}
-          />
-          {children}
-        </View>
+        <AudioProgressContext.Provider value={progressValue}>
+          <View style={{ alignSelf: 'stretch', width: '100%' }}>
+            <audio
+              autoPlay={autoPlay}
+              controls={controls}
+              loop={loop}
+              muted={effectiveMutedState}
+              preload={preload}
+              src={path}
+              ref={audioRef}
+              onLoadStart={() => {
+                setReady(false);
+                onLoadStart();
+              }}
+              onLoadedData={() => {
+                setReady(true);
+                onLoad();
+              }}
+              onPlay={() => {
+                setPlaybackState('playing');
+                onPlay();
+              }}
+              onPause={() => {
+                setPlaybackState((state) =>
+                  state === 'playing' ? 'paused' : state
+                );
+                setIsBuffering(false);
+                onPause();
+              }}
+              onEnded={() => {
+                setPlaybackState('idle');
+                setCurrentTime(duration);
+                setIsBuffering(false);
+                onEndedCallback();
+              }}
+              onError={() => {
+                setReady(false);
+                onError(new Error('Failed to load audio element source'));
+              }}
+              onWaiting={() => {
+                setIsBuffering(true);
+                onWaiting();
+              }}
+              onPlaying={() => {
+                setIsBuffering(false);
+                onPlaying();
+              }}
+            />
+            {children}
+          </View>
+        </AudioProgressContext.Provider>
       </AudioComponentContext.Provider>
     );
   })
