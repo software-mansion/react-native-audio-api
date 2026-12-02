@@ -38,11 +38,9 @@ std::shared_ptr<AudioParam> OscillatorNode::getDetuneParam() const {
   return detuneParam_;
 }
 
-void OscillatorNode::setType(OscillatorType type) {
-  if (std::shared_ptr<BaseAudioContext> context = context_.lock()) {
-    type_ = type;
-    periodicWave_ = context->getBasicWaveForm(type_);
-  }
+void OscillatorNode::setType(BaseAudioContext &context, OscillatorType type) {
+  type_ = type;
+  periodicWave_ = context.getBasicWaveForm(type_);
 }
 
 void OscillatorNode::setPeriodicWave(const std::shared_ptr<PeriodicWave> &periodicWave) {
@@ -50,23 +48,12 @@ void OscillatorNode::setPeriodicWave(const std::shared_ptr<PeriodicWave> &period
   type_ = OscillatorType::CUSTOM;
 }
 
-void OscillatorNode::processNode(int framesToProcess) {
+void OscillatorNode::processNode(const RenderQuantum &quantum) {
+  const int framesToProcess = quantum.framesToProcess;
   size_t startOffset = 0;
   size_t offsetLength = 0;
 
-  std::shared_ptr<BaseAudioContext> context = context_.lock();
-  if (context == nullptr) {
-    audioBuffer_->zero();
-    return;
-  }
-
-  updatePlaybackInfo(
-      audioBuffer_,
-      framesToProcess,
-      startOffset,
-      offsetLength,
-      context->getSampleRate(),
-      context->getCurrentSampleFrame());
+  updatePlaybackInfo(quantum, audioBuffer_, framesToProcess, startOffset, offsetLength);
 
   if (!isPlaying() && !isStopScheduled()) {
     audioBuffer_->zero();
@@ -74,9 +61,7 @@ void OscillatorNode::processNode(int framesToProcess) {
   }
 
   auto computedFreqSpan =
-      computedFrequencyParam_->processARateParam(framesToProcess, context->getCurrentTime())
-          ->getChannel(0)
-          ->span();
+      computedFrequencyParam_->processARateParam(quantum)->getChannel(0)->span();
 
   const auto tableSize = static_cast<double>(periodicWave_->getPeriodicWaveSize());
   const auto invTableSize = 1.0 / tableSize;
@@ -102,7 +87,7 @@ void OscillatorNode::processNode(int framesToProcess) {
   for (size_t ch = 1; ch < numChannels; ++ch) {
     audioBuffer_->getChannel(ch)->copy(*audioBuffer_->getChannel(0));
   }
-  handleStopScheduled();
+  handleStopScheduled(*quantum.context);
 }
 
 } // namespace audioapi

@@ -35,7 +35,8 @@ class AudioScheduledSourceNode : public AudioNode {
       const AudioScheduledSourceNodeOptions &options = AudioScheduledSourceNodeOptions());
 
   virtual void start(double when);
-  virtual void stop(double when);
+  /// @note Audio Thread only: an audio event, given the context it runs for.
+  virtual void stop(BaseAudioContext &context, double when);
 
   /// @brief Suspends a scheduled or playing node; any other state is left alone.
   /// @note Audio Thread only
@@ -43,7 +44,7 @@ class AudioScheduledSourceNode : public AudioNode {
 
   /// @brief Schedules a paused node to continue at `when`, keeping its stop time.
   /// @note Audio Thread only
-  void resume(double when);
+  void resume(const BaseAudioContext &context, double when);
 
   /// @note Audio Thread only
   bool isUnscheduled() const;
@@ -67,7 +68,7 @@ class AudioScheduledSourceNode : public AudioNode {
   /// to read from any thread; set before `ended` is dispatched.
   [[nodiscard]] bool hasEnded() const;
 
-  void disable() override;
+  void disable(BaseAudioContext &context) override;
 
   /// @brief Finishes the node (one-shot `ended`, then disable) once its stop time lies
   /// entirely before the quantum that is about to render, mirroring the "first silent
@@ -75,7 +76,7 @@ class AudioScheduledSourceNode : public AudioNode {
   /// this a stopped-then-disconnected source would stay PLAYING, never fire `ended` and
   /// never satisfy canBeDestructed().
   /// @note Audio Thread only
-  void advanceWithoutRender(std::size_t currentSampleFrame) override;
+  void advanceWithoutRender(const RenderQuantum &quantum) override;
 
   void assignOnEndedCallbackId(uint64_t callbackId);
 
@@ -93,20 +94,19 @@ class AudioScheduledSourceNode : public AudioNode {
   void markEnded();
 
   void updatePlaybackInfo(
+      const RenderQuantum &quantum,
       const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
       int framesToProcess,
       size_t &startOffset,
-      size_t &nonSilentFramesToProcess,
-      float sampleRate,
-      size_t currentSampleFrame);
+      size_t &nonSilentFramesToProcess);
 
-  void handleStopScheduled();
+  void handleStopScheduled(BaseAudioContext &context);
 
  private:
   EventCaller<AudioEvent::ENDED> onEndedEvent_;
   std::atomic<bool> hasEnded_{false};
 
-  void finishIfStopFrameReached(size_t stopFrame, size_t lastFrame);
+  void finishIfStopFrameReached(BaseAudioContext &context, size_t stopFrame, size_t lastFrame);
 };
 
 } // namespace audioapi

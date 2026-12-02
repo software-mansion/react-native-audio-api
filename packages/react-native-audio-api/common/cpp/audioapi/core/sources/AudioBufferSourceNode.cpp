@@ -56,24 +56,19 @@ void AudioBufferSourceNode::setLoopEnd(double loopEnd) {
 }
 
 void AudioBufferSourceNode::setBuffer(
+    BaseAudioContext &context,
     const std::shared_ptr<AudioBuffer> &buffer,
     const std::shared_ptr<DSPAudioBuffer> &audioBuffer) {
-  std::shared_ptr<BaseAudioContext> context = context_.lock();
-
-  if (context == nullptr) {
-    return;
-  }
-
   if (isFinished()) {
     return;
   }
 
   if (buffer_ != nullptr) {
-    context->getDisposer()->dispose(std::move(buffer_));
+    context.getDisposer()->dispose(std::move(buffer_));
   }
 
   if (audioBuffer_ != nullptr) {
-    context->getDisposer()->dispose(std::move(audioBuffer_));
+    context.getDisposer()->dispose(std::move(audioBuffer_));
   }
 
   buffer_ = buffer;
@@ -114,12 +109,10 @@ void AudioBufferSourceNode::applyStartToBuffer() {
   }
 }
 
-void AudioBufferSourceNode::disable() {
-  AudioScheduledSourceNode::disable();
+void AudioBufferSourceNode::disable(BaseAudioContext &context) {
+  AudioScheduledSourceNode::disable(context);
 
-  if (auto context = context_.lock()) {
-    context->getDisposer()->dispose(std::move(buffer_));
-  }
+  context.getDisposer()->dispose(std::move(buffer_));
   buffer_ = nullptr;
 }
 
@@ -127,7 +120,7 @@ void AudioBufferSourceNode::assignOnLoopEndedCallbackId(uint64_t callbackId) {
   onLoopEndedEvent_.assignCallbackId(callbackId);
 }
 
-double AudioBufferSourceNode::getCurrentPosition() const {
+double AudioBufferSourceNode::getCurrentPosition(const RenderQuantum & /*quantum*/) const {
   return dsp::sampleFrameToTime(static_cast<int>(vReadIndex_), buffer_->getSampleRate());
 }
 
@@ -144,6 +137,7 @@ bool AudioBufferSourceNode::isEmpty() const {
 }
 
 void AudioBufferSourceNode::runBufferProcessor(
+    const RenderQuantum &quantum,
     const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
     size_t startOffset,
     size_t offsetLength,
@@ -156,7 +150,7 @@ void AudioBufferSourceNode::runBufferProcessor(
   const float bufferSampleRate = buffer_->getSampleRate();
   const double startFrame = getVirtualStartFrame(bufferSampleRate);
   const double endFrame = getVirtualEndFrame(bufferSampleRate);
-  const double resampleRatio = bufferSampleRate / getContextSampleRate();
+  const double resampleRatio = bufferSampleRate / quantum.sampleRate;
 
   // start(when, offset=duration) sets vReadIndex_ to endFrame, so clamp it
   if (playbackRate < 0 && vReadIndex_ >= endFrame && endFrame > startFrame) {

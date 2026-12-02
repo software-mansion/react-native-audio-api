@@ -17,7 +17,8 @@ ChannelSplitterOutputNode::ChannelSplitterOutputNode(
       bus_(std::move(bus)),
       channelIndex_(channelIndex) {}
 
-void ChannelSplitterOutputNode::processNode(int framesToProcess) {
+void ChannelSplitterOutputNode::processNode(const RenderQuantum &quantum) {
+  const int framesToProcess = quantum.framesToProcess;
   // getInputBuffer() was already zeroed by the base processInputs, so an
   // inactive channel naturally emits silence.
   if (channelIndex_ >= bus_->getNumberOfChannels()) {

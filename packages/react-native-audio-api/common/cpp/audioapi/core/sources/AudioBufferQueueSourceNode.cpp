@@ -76,61 +76,59 @@ void AudioBufferQueueSourceNode::enqueueBuffer(
   }
 }
 
-void AudioBufferQueueSourceNode::dequeueBuffer(const size_t bufferId) {
-  if (auto context = context_.lock()) {
-    if (buffers_.empty()) {
-      return;
-    }
-
-    if (buffers_.front().first == bufferId) {
-      context->getDisposer()->dispose(std::move(buffers_.front().second));
-      buffers_.pop_front();
-      vReadIndex_ = 0.0;
-      return;
-    }
-
-    // If the buffer is not at the front, we need to remove it from the linked list..
-    // And keep vReadIndex_ at the same position.
-    for (auto it = std::next(buffers_.begin()); it != buffers_.end(); ++it) {
-      if (it->first == bufferId) {
-        context->getDisposer()->dispose(std::move(it->second));
-        buffers_.erase(it);
-        return;
-      }
-    }
+void AudioBufferQueueSourceNode::dequeueBuffer(BaseAudioContext &context, const size_t bufferId) {
+  if (buffers_.empty()) {
+    return;
   }
-}
 
-void AudioBufferQueueSourceNode::clearBuffers() {
-  if (auto context = context_.lock()) {
-    for (auto it = buffers_.begin(); it != buffers_.end(); ++it) {
-      context->getDisposer()->dispose(std::move(it->second));
-    }
-
-    buffers_.clear();
+  if (buffers_.front().first == bufferId) {
+    context.getDisposer()->dispose(std::move(buffers_.front().second));
+    buffers_.pop_front();
     vReadIndex_ = 0.0;
+    return;
+  }
+
+  // If the buffer is not at the front, we need to remove it from the linked list..
+  // And keep vReadIndex_ at the same position.
+  for (auto it = std::next(buffers_.begin()); it != buffers_.end(); ++it) {
+    if (it->first == bufferId) {
+      context.getDisposer()->dispose(std::move(it->second));
+      buffers_.erase(it);
+      return;
+    }
   }
 }
 
-void AudioBufferQueueSourceNode::disable() {
-  AudioScheduledSourceNode::disable();
-  clearBuffers();
+void AudioBufferQueueSourceNode::clearBuffers(BaseAudioContext &context) {
+  for (auto it = buffers_.begin(); it != buffers_.end(); ++it) {
+    context.getDisposer()->dispose(std::move(it->second));
+  }
+
+  buffers_.clear();
+  vReadIndex_ = 0.0;
+}
+
+void AudioBufferQueueSourceNode::disable(BaseAudioContext &context) {
+  AudioScheduledSourceNode::disable(context);
+  clearBuffers(context);
 }
 
 void AudioBufferQueueSourceNode::assignOnBufferEndedCallbackId(uint64_t callbackId) {
   onBufferEndedEvent_.assignCallbackId(callbackId);
 }
 
-void AudioBufferQueueSourceNode::resizeOutputBuffer(int outputChannelNumber) {
+void AudioBufferQueueSourceNode::resizeOutputBuffer(
+    const BaseAudioContext &context,
+    int outputChannelNumber) {
   if (outputChannelNumber_ != outputChannelNumber) {
     setOutputChannelNumber(static_cast<size_t>(outputChannelNumber));
     audioBuffer_ = std::make_shared<DSPAudioBuffer>(
-        RENDER_QUANTUM_SIZE, outputChannelNumber, getContextSampleRate());
+        RENDER_QUANTUM_SIZE, outputChannelNumber, context.getSampleRate());
   }
 }
 
-double AudioBufferQueueSourceNode::getCurrentPosition() const {
-  return dsp::sampleFrameToTime(static_cast<int>(vReadIndex_), getContextSampleRate()) +
+double AudioBufferQueueSourceNode::getCurrentPosition(const RenderQuantum &quantum) const {
+  return dsp::sampleFrameToTime(static_cast<int>(vReadIndex_), quantum.sampleRate) +
       playedBuffersDuration_;
 }
 
@@ -153,6 +151,7 @@ bool AudioBufferQueueSourceNode::endsWhenStartedEmpty() const {
 }
 
 void AudioBufferQueueSourceNode::runBufferProcessor(
+    const RenderQuantum & /*quantum*/,
     const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
     size_t startOffset,
     size_t offsetLength,

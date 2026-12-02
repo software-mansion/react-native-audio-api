@@ -2,6 +2,7 @@
 #include <audioapi/core/OfflineAudioContext.h>
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/RenderQuantumTestUtils.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -587,7 +588,7 @@ TEST_F(AudioParamTest, ProcessKRateClampsModulatedSum) {
 TEST_F(AudioParamTest, ProcessARateClampsEverySample) {
   auto param = TestableAudioParam(0.0, 0.0, 1.0, context);
   param.setValueAtTime(2.0, 0.0);
-  auto out = param.processARateParam(8, 0.0)->getChannel(0)->span();
+  auto out = param.processARateParam(test::quantumAt(*context, 0.0, 8))->getChannel(0)->span();
   for (int i = 0; i < 8; ++i) {
     EXPECT_FLOAT_EQ(out[i], 1.0f);
   }
@@ -623,7 +624,8 @@ TEST_F(AudioParamTest, SpecOvershootingLinearRampARateStraddlesClamp) {
   // The intrinsic ramp reaches the nominal maximum at 0.25 seconds.
   constexpr double startTime = 0.249;
   constexpr int frames = 128;
-  auto out = param.processARateParam(frames, startTime)->getChannel(0)->span();
+  auto out =
+      param.processARateParam(test::quantumAt(*context, startTime, frames))->getChannel(0)->span();
   const double timeStep = 1.0 / sampleRate;
 
   for (int i = 0; i < frames; ++i) {
@@ -725,11 +727,11 @@ TEST_F(AudioParamTest, ProcessARateIsIdempotent) {
     input[i] = 0.1f;
   }
 
-  auto out1 = param.processARateParam(4, 0.0)->getChannel(0)->span();
+  auto out1 = param.processARateParam(test::quantumAt(*context, 0.0, 4))->getChannel(0)->span();
   EXPECT_FLOAT_EQ(out1[0], 0.6f); // 0.5 + 0.1
   EXPECT_FLOAT_EQ(param.getInputBuffer()->getChannel(0)->span()[0], 0.0f);
 
-  auto out2 = param.processARateParam(4, 0.0)->getChannel(0)->span();
+  auto out2 = param.processARateParam(test::quantumAt(*context, 0.0, 4))->getChannel(0)->span();
   EXPECT_FLOAT_EQ(out2[0], 0.6f); // cache hit, not 0.5
 }
 
@@ -746,14 +748,15 @@ TEST_F(AudioParamTest, NaNModulationIsReplacedByDefaultValue) {
   // Settled value: the single-add shortcut.
   param.setValue(0.2f);
   modulate(nan, 0.1f);
-  auto settled = param.processARateParam(2, 0.0)->getChannel(0)->span();
+  auto settled = param.processARateParam(test::quantumAt(*context, 0.0, 2))->getChannel(0)->span();
   EXPECT_FLOAT_EQ(settled[0], 0.5f);
   EXPECT_FLOAT_EQ(settled[1], 0.3f);
 
   // Automation in flight: the per-frame path.
   param.linearRampToValueAtTime(0.2f, 1.0);
   modulate(nan, 0.1f);
-  auto automated = param.processARateParam(2, 0.5)->getChannel(0)->span();
+  auto automated =
+      param.processARateParam(test::quantumAt(*context, 0.5, 2))->getChannel(0)->span();
   EXPECT_FLOAT_EQ(automated[0], 0.5f);
   EXPECT_FALSE(std::isnan(automated[1]));
 
@@ -767,43 +770,44 @@ TEST_F(AudioParamTest, SettledValueWaitsForRampToEnd) {
   auto param = TestableAudioParam(0.0, 0.0, 1.0, context);
   param.linearRampToValueAtTime(1.0, 0.1);
 
-  EXPECT_FALSE(param.settledValueAt(128, 0.0).has_value());
-  param.processARateParam(128, 0.2); // promotes the finished ramp out of the queue
-  ASSERT_TRUE(param.settledValueAt(128, 0.3).has_value());
-  EXPECT_FLOAT_EQ(*param.settledValueAt(128, 0.3), 1.0f);
+  EXPECT_FALSE(param.settledValueAt(test::quantumAt(*context, 0.0, 128)).has_value());
+  param.processARateParam(
+      test::quantumAt(*context, 0.2, 128)); // promotes the finished ramp out of the queue
+  ASSERT_TRUE(param.settledValueAt(test::quantumAt(*context, 0.3, 128)).has_value());
+  EXPECT_FLOAT_EQ(*param.settledValueAt(test::quantumAt(*context, 0.3, 128)), 1.0f);
 }
 
 TEST_F(AudioParamTest, SetTargetNeverSettles) {
   auto param = TestableAudioParam(0.0, 0.0, 1.0, context);
   param.setTargetAtTime(1.0, 0.0, 0.01);
-  param.processARateParam(128, 0.0);
+  param.processARateParam(test::quantumAt(*context, 0.0, 128));
 
-  EXPECT_FALSE(param.settledValueAt(128, 10.0).has_value());
+  EXPECT_FALSE(param.settledValueAt(test::quantumAt(*context, 10.0, 128)).has_value());
 }
 
 TEST_F(AudioParamTest, SettledValueIsClamped) {
   auto param = TestableAudioParam(0.5, 0.0, 1.0, context);
   param.setValueAtTime(2.0, 0.0);
-  param.processARateParam(128, 0.0);
+  param.processARateParam(test::quantumAt(*context, 0.0, 128));
 
-  ASSERT_TRUE(param.settledValueAt(128, 0.1).has_value());
-  EXPECT_FLOAT_EQ(*param.settledValueAt(128, 0.1), 1.0f);
+  ASSERT_TRUE(param.settledValueAt(test::quantumAt(*context, 0.1, 128)).has_value());
+  EXPECT_FLOAT_EQ(*param.settledValueAt(test::quantumAt(*context, 0.1, 128)), 1.0f);
 }
 
 TEST_F(AudioParamTest, ModulationBlocksSettledValueForOneQuantum) {
   auto param = TestableAudioParam(0.5, 0.0, 1.0, context);
   param.markModulated();
-  EXPECT_FALSE(param.settledValueAt(128, 0.0).has_value());
+  EXPECT_FALSE(param.settledValueAt(test::quantumAt(*context, 0.0, 128)).has_value());
 
-  param.processARateParam(128, 0.0);
-  EXPECT_TRUE(param.settledValueAt(128, 0.1).has_value());
+  param.processARateParam(test::quantumAt(*context, 0.0, 128));
+  EXPECT_TRUE(param.settledValueAt(test::quantumAt(*context, 0.1, 128)).has_value());
 }
 
 TEST_F(AudioParamTest, SettledARateStillAddsModulation) {
   auto param = TestableAudioParam(0.0, -10.0, 10.0, context);
   param.linearRampToValueAtTime(1.0, 0.01);
-  param.processARateParam(128, 0.0);
-  param.processARateParam(128, 0.02);
+  param.processARateParam(test::quantumAt(*context, 0.0, 128));
+  param.processARateParam(test::quantumAt(*context, 0.02, 128));
 
   std::array<float, 128> modulation{};
   auto input = param.getInputBuffer()->getChannel(0)->span();
@@ -813,7 +817,7 @@ TEST_F(AudioParamTest, SettledARateStillAddsModulation) {
   }
   param.markModulated();
 
-  auto out = param.processARateParam(128, 0.1)->getChannel(0)->span();
+  auto out = param.processARateParam(test::quantumAt(*context, 0.1, 128))->getChannel(0)->span();
   for (int i = 0; i < 128; ++i) {
     EXPECT_EQ(out[i], modulation[i] + 1.0f);
   }
@@ -822,24 +826,26 @@ TEST_F(AudioParamTest, SettledARateStillAddsModulation) {
 TEST_F(AudioParamTest, SettledValueDefersToARateProcessedThisQuantum) {
   auto param = TestableAudioParam(0.5, 0.0, 1.0, context);
   param.markModulated();
-  param.processARateParam(128, 0.0);
+  param.processARateParam(test::quantumAt(*context, 0.0, 128));
 
-  EXPECT_FALSE(param.settledValueAt(128, 0.0).has_value());
-  EXPECT_TRUE(param.settledValueAt(128, 0.1).has_value());
+  EXPECT_FALSE(param.settledValueAt(test::quantumAt(*context, 0.0, 128)).has_value());
+  EXPECT_TRUE(param.settledValueAt(test::quantumAt(*context, 0.1, 128)).has_value());
 }
 
 TEST_F(AudioParamTest, PendingEventKeepsSettledUntilItsQuantum) {
   auto param = TestableAudioParam(0.5, 0.0, 1.0, context);
   param.setValueAtTime(0.5, 0.0);
-  param.processARateParam(128, 0.0);
+  param.processARateParam(test::quantumAt(*context, 0.0, 128));
   param.setValueAtTime(0.8, 1.0);
 
-  ASSERT_TRUE(param.settledValueAt(128, 0.5).has_value());
-  EXPECT_FLOAT_EQ(*param.settledValueAt(128, 0.5), 0.5f);
+  ASSERT_TRUE(param.settledValueAt(test::quantumAt(*context, 0.5, 128)).has_value());
+  EXPECT_FLOAT_EQ(*param.settledValueAt(test::quantumAt(*context, 0.5, 128)), 0.5f);
 
   double straddlingQuantum = static_cast<double>(sampleRate - 64) / sampleRate;
-  EXPECT_FALSE(param.settledValueAt(128, straddlingQuantum).has_value());
-  auto out = param.processARateParam(128, straddlingQuantum)->getChannel(0)->span();
+  EXPECT_FALSE(param.settledValueAt(test::quantumAt(*context, straddlingQuantum, 128)).has_value());
+  auto out = param.processARateParam(test::quantumAt(*context, straddlingQuantum, 128))
+                 ->getChannel(0)
+                 ->span();
   EXPECT_EQ(out[63], 0.5f);
   EXPECT_EQ(out[64], 0.8f);
 }
@@ -847,12 +853,13 @@ TEST_F(AudioParamTest, PendingEventKeepsSettledUntilItsQuantum) {
 TEST_F(AudioParamTest, FutureCurrentEventSettlesOnItsStartValue) {
   auto param = TestableAudioParam(0.5, 0.0, 1.0, context);
   param.setValueAtTime(0.8, 1.0);
-  param.processARateParam(128, 0.0); // promotes the not-yet-started event
+  param.processARateParam(
+      test::quantumAt(*context, 0.0, 128)); // promotes the not-yet-started event
 
-  ASSERT_TRUE(param.settledValueAt(128, 0.5).has_value());
-  EXPECT_FLOAT_EQ(*param.settledValueAt(128, 0.5), 0.5f);
-  ASSERT_TRUE(param.settledValueAt(128, 1.5).has_value());
-  EXPECT_FLOAT_EQ(*param.settledValueAt(128, 1.5), 0.8f);
+  ASSERT_TRUE(param.settledValueAt(test::quantumAt(*context, 0.5, 128)).has_value());
+  EXPECT_FLOAT_EQ(*param.settledValueAt(test::quantumAt(*context, 0.5, 128)), 0.5f);
+  ASSERT_TRUE(param.settledValueAt(test::quantumAt(*context, 1.5, 128)).has_value());
+  EXPECT_FLOAT_EQ(*param.settledValueAt(test::quantumAt(*context, 1.5, 128)), 0.8f);
 }
 
 // NOLINTEND

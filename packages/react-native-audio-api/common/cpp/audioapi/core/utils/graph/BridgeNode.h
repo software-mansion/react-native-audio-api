@@ -43,7 +43,9 @@ class BridgeNode final : public GraphObject {
   [[nodiscard]] AudioParam *param() const;
 
  protected:
-  void processInputs(const std::vector<const DSPAudioBuffer *> &inputs, int numFrames) override;
+  void processInputs(
+      const RenderQuantum &quantum,
+      const std::vector<const DSPAudioBuffer *> &inputs) override;
 
  private:
   AudioParam *param_;

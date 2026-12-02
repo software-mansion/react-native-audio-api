@@ -3,6 +3,8 @@
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/core/utils/graph/Graph.h>
 #include <audioapi/utils/AudioThreadGuard.h>
+#include <test/src/RenderQuantumTestUtils.h>
+#include <test/src/graph/TestGraphUtils.h>
 
 #include <atomic>
 #include <cstddef>
@@ -141,7 +143,7 @@ class MockGraphProcessor {
       if (auto *node = dynamic_cast<NodeType *>(&graphObject)) {
         node->collectFromInputGraphObjects(inputs);
       }
-      graphObject.process(inputs, audioapi::RENDER_QUANTUM_SIZE);
+      graphObject.process(currentQuantum(*utils::graph::getGraphTestContext()), inputs);
     }
   }
 

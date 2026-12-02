@@ -119,7 +119,7 @@ class Graph {
   /// processable set (see GraphObject::advanceWithoutRender). Call after
   /// process() and before iter(). Allocation-free.
   /// @note Should be called only from the audio thread.
-  void advanceUnpulledNodes(std::size_t currentSampleFrame);
+  void advanceUnpulledNodes(const RenderQuantum &quantum);
 
   /// @brief Returns an iterable view of nodes in topological order.
   ///

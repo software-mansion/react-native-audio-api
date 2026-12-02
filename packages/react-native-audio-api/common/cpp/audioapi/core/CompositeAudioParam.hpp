@@ -80,7 +80,9 @@ class CompositeAudioParam : public GeneralizedAudioParam {
     return finalizeKRate(raw, time);
   }
 
-  std::shared_ptr<DSPAudioBuffer> processARateParam(int framesToProcess, double time) final {
+  std::shared_ptr<DSPAudioBuffer> processARateParam(const RenderQuantum &quantum) final {
+    const int framesToProcess = quantum.framesToProcess;
+    const double time = quantum.time;
     if (aRateCacheHit(framesToProcess, time)) {
       return outputBuffer_;
     }
@@ -89,7 +91,7 @@ class CompositeAudioParam : public GeneralizedAudioParam {
     const std::array<std::span<const float>, kArity> childSpans =
         [&]<std::size_t... I>(std::index_sequence<I...>) {
           return std::array<std::span<const float>, kArity>{
-              children_[I]->processARateParam(framesToProcess, time)->getChannel(0)->span()...};
+              children_[I]->processARateParam(quantum)->getChannel(0)->span()...};
         }(std::make_index_sequence<kArity>{});
 
     auto outputData = outputBuffer_->getChannel(0)->span();

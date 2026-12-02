@@ -76,7 +76,7 @@ class BiquadFilterNode : public AudioNode {
       BiquadFilterType type);
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 
   /// @brief IIR tail length, derived from the dominant pole magnitude of the
   /// most recently applied filter coefficients (`r = sqrt(|a2|)`). Returns
@@ -85,7 +85,7 @@ class BiquadFilterNode : public AudioNode {
   /// log bounded for poles near the unit circle, and the final result is
   /// capped at `kMaxTailSeconds * sampleRate` for pathological high-Q cases.
   /// @note Audio Thread only.
-  [[nodiscard]] int computeTailFrames() const override;
+  [[nodiscard]] int computeTailFrames(const RenderQuantum &quantum) const override;
 
  private:
   /// Envelope threshold at which the impulse response is considered inaudible (-80 dB).
@@ -134,8 +134,13 @@ class BiquadFilterNode : public AudioNode {
   static FilterCoefficients
   getNormalizedCoefficients(double b0, double b1, double b2, double a0, double a1, double a2);
   /// @param computedFrequency Result of @c combineBiquadFrequency (Hz).
-  FilterCoefficients
-  applyFilter(double computedFrequency, double Q, double gain, BiquadFilterType type);
+  /// @param sampleRate the context's sample rate.
+  FilterCoefficients applyFilter(
+      double computedFrequency,
+      double Q,
+      double gain,
+      BiquadFilterType type,
+      float sampleRate);
 };
 
 } // namespace audioapi

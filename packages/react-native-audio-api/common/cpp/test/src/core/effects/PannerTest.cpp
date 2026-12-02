@@ -7,6 +7,7 @@
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/RenderQuantumTestUtils.h>
 
 #include <memory>
 
@@ -94,7 +95,7 @@ TEST_P(PannerMonoParametrizedTest, PanModulatesInputMonoCorrectly) {
   }
 
   panNode.setInputBuffer(monoInputBuffer);
-  panNode.processNode(FRAMES_TO_PROCESS);
+  panNode.processNode(test::currentQuantum(*context, FRAMES_TO_PROCESS));
 
   auto resultBuffer = panNode.getOutputBuffer();
 
@@ -197,7 +198,7 @@ TEST_P(PannerStereoParametrizedTest, PanModulatesInputStereoCorrectly) {
   const auto inputRightSpan = inputBuffer->getChannelByType(ChannelType::RIGHT)->span();
 
   panNode.setInputBuffer(inputBuffer);
-  panNode.processNode(FRAMES_TO_PROCESS);
+  panNode.processNode(test::currentQuantum(*context, FRAMES_TO_PROCESS));
 
   auto resultBuffer = panNode.getOutputBuffer();
 
@@ -299,7 +300,7 @@ TEST_F(PannerTest, PositionXAudioRateProcessing) {
   posXparam->setValueAtTime(-1.0f, startTime);
   posXparam->linearRampToValueAtTime(1.0f, endTime);
 
-  panNode.processNode(FRAMES_TO_PROCESS);
+  panNode.processNode(test::currentQuantum(*context, FRAMES_TO_PROCESS));
 
   auto resultBuffer = panNode.getOutputBuffer();
   const auto outLeft = resultBuffer->getChannelByType(ChannelType::LEFT)->span();
@@ -336,7 +337,7 @@ TEST_F(PannerTest, ConeAngles) {
   panNode.getOrientationYParam()->setValue(0.0f);
   panNode.getOrientationZParam()->setValue(ORIENTATION_Z_BEHIND);
 
-  panNode.processNode(FRAMES_TO_PROCESS);
+  panNode.processNode(test::currentQuantum(*context, FRAMES_TO_PROCESS));
 
   auto resultBuffer = panNode.getOutputBuffer();
 

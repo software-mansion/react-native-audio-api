@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include <test/src/RenderQuantumTestUtils.h>
 #include "MockGraphProcessor.h"
 #include "TestGraphUtils.h"
 
@@ -354,7 +355,7 @@ class BridgeGraphWrapperTest : public ::testing::Test {
     graph->processEvents();
     graph->process();
     for (auto &&[node, inputs] : graph->iter()) {
-      node.process(inputs, audioapi::RENDER_QUANTUM_SIZE);
+      node.process(test::currentQuantum(*getGraphTestContext()), inputs);
     }
   }
 };
@@ -634,7 +635,7 @@ class BridgeFuzzTest : public ::testing::TestWithParam<uint64_t> {
     graph->processEvents();
     graph->process();
     for (auto &&[node, inputs] : graph->iter()) {
-      node.process(inputs, audioapi::RENDER_QUANTUM_SIZE);
+      node.process(test::currentQuantum(*getGraphTestContext()), inputs);
     }
   }
 

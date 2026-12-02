@@ -17,7 +17,8 @@ ChannelMergerInputNode::ChannelMergerInputNode(
       bus_(std::move(bus)),
       channelIndex_(channelIndex) {}
 
-void ChannelMergerInputNode::processNode(int framesToProcess) {
+void ChannelMergerInputNode::processNode(const RenderQuantum &quantum) {
+  const int framesToProcess = quantum.framesToProcess;
   // getInputBuffer() has already summed and downmixed every upstream
   // connection to a single (mono) channel. Copy it into this input's slot in
   // the shared bus.

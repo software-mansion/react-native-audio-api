@@ -5,6 +5,7 @@
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
 #include <vector>
 
@@ -36,8 +37,8 @@ class TestableMergerInput : public ChannelMergerInputNode {
     audioBuffer_ = buffer;
   }
 
-  void process(int frames) {
-    processNode(frames);
+  void process(const RenderQuantum &quantum) {
+    processNode(quantum);
   }
 };
 
@@ -64,7 +65,7 @@ TEST_F(ChannelMergerTest, PacksEachInputIntoItsOwnChannel) {
   }
 
   for (auto &input : inputs) {
-    input->process(kFrames);
+    input->process(test::currentQuantum(*context, kFrames));
   }
 
   for (int c = 0; c < channels; ++c) {

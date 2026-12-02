@@ -52,30 +52,23 @@ PannerNode::PannerNode(
               kOutputChannelNumber,
               context->getSampleRate())) {}
 
-void PannerNode::processNode(int framesToProcess) {
-  std::shared_ptr<BaseAudioContext> context = context_.lock();
-  if (context == nullptr || audioBuffer_ == nullptr || listener_ == nullptr) {
+void PannerNode::processNode(const RenderQuantum &quantum) {
+  const int framesToProcess = quantum.framesToProcess;
+  if (audioBuffer_ == nullptr || listener_ == nullptr) {
     outputBuffer_->zero();
     return;
   }
 
-  const double time = context->getCurrentTime();
   const bool monoInput = audioBuffer_->getNumberOfChannels() == 1;
 
-  listener_->processForQuantum(framesToProcess, time, context->getCurrentSampleFrame());
+  listener_->processForQuantum(quantum);
 
-  const auto posX =
-      positionXParam_->processARateParam(framesToProcess, time)->getChannel(0)->span();
-  const auto posY =
-      positionYParam_->processARateParam(framesToProcess, time)->getChannel(0)->span();
-  const auto posZ =
-      positionZParam_->processARateParam(framesToProcess, time)->getChannel(0)->span();
-  const auto orientX =
-      orientationXParam_->processARateParam(framesToProcess, time)->getChannel(0)->span();
-  const auto orientY =
-      orientationYParam_->processARateParam(framesToProcess, time)->getChannel(0)->span();
-  const auto orientZ =
-      orientationZParam_->processARateParam(framesToProcess, time)->getChannel(0)->span();
+  const auto posX = positionXParam_->processARateParam(quantum)->getChannel(0)->span();
+  const auto posY = positionYParam_->processARateParam(quantum)->getChannel(0)->span();
+  const auto posZ = positionZParam_->processARateParam(quantum)->getChannel(0)->span();
+  const auto orientX = orientationXParam_->processARateParam(quantum)->getChannel(0)->span();
+  const auto orientY = orientationYParam_->processARateParam(quantum)->getChannel(0)->span();
+  const auto orientZ = orientationZParam_->processARateParam(quantum)->getChannel(0)->span();
 
   const auto listenerPosX = listener_->positionXValues();
   const auto listenerPosY = listener_->positionYValues();

@@ -17,7 +17,9 @@ AudioParam *BridgeNode::param() const {
   return param_;
 }
 
-void BridgeNode::processInputs(const std::vector<const DSPAudioBuffer *> &inputs, int numFrames) {
+void BridgeNode::processInputs(
+    const RenderQuantum & /*quantum*/,
+    const std::vector<const DSPAudioBuffer *> &inputs) {
   // Skip processing if param is null (e.g., in tests)
   if (param_ == nullptr) {
     return;
@@ -33,7 +35,6 @@ void BridgeNode::processInputs(const std::vector<const DSPAudioBuffer *> &inputs
   for (const DSPAudioBuffer *input : inputs) {
     inputBuffer->sum(*input, ChannelInterpretation::SPEAKERS);
   }
-  (void)numFrames;
 }
 
 } // namespace audioapi::utils::graph
