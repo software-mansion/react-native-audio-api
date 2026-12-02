@@ -1,9 +1,8 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
   Image,
-  PanResponder,
   Platform,
   Pressable,
   StyleSheet,
@@ -15,7 +14,7 @@ import { useAudioTagContext, useAudioTagProgress } from '../AudioTagContext';
 import { isPlaybackActive } from '../utils';
 import {
   formatTime,
-  timeFromLocationX,
+  createTrackScrubber,
   useBufferingSweep,
   useExpandableTrackHeight,
 } from './audioControlUtils';
@@ -52,7 +51,7 @@ const AudioControls: React.FC = () => {
     useAudioTagContext();
   const { currentTime, duration } = useAudioTagProgress();
 
-  const progressTrackAnim = useExpandableTrackHeight(
+  const { expand, collapse, animatedStyle } = useExpandableTrackHeight(
     TRACK_BAR_HEIGHT,
     TRACK_BAR_HEIGHT_PRESSED,
     TRACK_BAR_ANIM_MS
@@ -68,62 +67,19 @@ const AudioControls: React.FC = () => {
     BUFFERING_SWEEP_MS
   );
 
-  const scrub = useRef({
-    startX: 0,
-    trackWidth: 0,
-    duration,
-    seekToTime,
-    expand: progressTrackAnim.expand,
-    collapse: progressTrackAnim.collapse,
-  });
-  scrub.current.duration = duration;
-  scrub.current.seekToTime = seekToTime;
-  scrub.current.expand = progressTrackAnim.expand;
-  scrub.current.collapse = progressTrackAnim.collapse;
-
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        // A position on the track maps to no time while the duration is
-        // unknown (a live stream), so the track does not take the gesture.
-        onStartShouldSetPanResponder: () => scrub.current.duration > 0,
-        onMoveShouldSetPanResponder: () => scrub.current.duration > 0,
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderGrant: (event) => {
-          const s = scrub.current;
-          s.startX = event.nativeEvent.locationX;
-          s.expand();
-          setScrubTime(timeFromLocationX(s.startX, s.trackWidth, s.duration));
-        },
-        onPanResponderMove: (_event, gestureState) => {
-          const s = scrub.current;
-          setScrubTime(
-            timeFromLocationX(
-              s.startX + gestureState.dx,
-              s.trackWidth,
-              s.duration
-            )
-          );
-        },
-        onPanResponderRelease: (_event, gestureState) => {
-          const s = scrub.current;
-          s.seekToTime(
-            timeFromLocationX(
-              s.startX + gestureState.dx,
-              s.trackWidth,
-              s.duration
-            )
-          );
-          s.collapse();
-          setScrubTime(null);
-        },
-        onPanResponderTerminate: () => {
-          scrub.current.collapse();
-          setScrubTime(null);
-        },
-      }),
-    []
+  const [scrubber] = useState(() =>
+    createTrackScrubber({
+      onScrubStart: expand,
+      onScrubMove: setScrubTime,
+      onScrubEnd: () => {
+        collapse();
+        setScrubTime(null);
+      },
+    })
   );
+  useLayoutEffect(() => {
+    scrubber.setTarget({ duration, trackWidth, seekToTime });
+  }, [scrubber, duration, trackWidth, seekToTime]);
 
   const onPlayPausePress = useCallback(() => {
     if (isPlaybackActive(playbackState)) {
@@ -135,7 +91,6 @@ const AudioControls: React.FC = () => {
 
   const onProgressTrackLayout = useCallback((event: LayoutChangeEvent) => {
     const { width } = event.nativeEvent.layout;
-    scrub.current.trackWidth = width;
     setTrackWidth(width);
   }, []);
 
@@ -169,9 +124,9 @@ const AudioControls: React.FC = () => {
         <View
           onLayout={onProgressTrackLayout}
           style={styles.progressTrack}
-          {...panResponder.panHandlers}>
+          {...scrubber.panHandlers}>
           <Animated.View
-            style={[styles.trackInner, progressTrackAnim.animatedStyle]}>
+            style={[styles.trackInner, animatedStyle]}>
             <View style={[styles.trackFill, { width: `${progress * 100}%` }]} />
             {isBuffering && (
               <Animated.View

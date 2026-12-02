@@ -84,7 +84,22 @@ export function useAudioSourceLoader({
   onEnded,
   onAutoPlay,
 }: UseAudioSourceLoaderParams): UseAudioSourceLoaderResult {
-  const [ready, setReady] = useState(false);
+  // Probing metadata needs FFmpeg and a remote file (a local one has nothing
+  // to fetch); otherwise "metadata" loads nothing up front, like "none".
+  const preloadsNothing =
+    preloadMode === 'none' ||
+    (preloadMode === 'metadata' &&
+      (!isFfmpegEnabled() || !isRemoteHttpUrl(path)));
+
+  // What the last load reported, and for which path. Until a load reports for
+  // the current path, a source that preloads nothing can be played straight
+  // away and any other is still loading.
+  const [loadReport, setLoadReport] = useState<{
+    path: string;
+    ready: boolean;
+  } | null>(null);
+  const ready =
+    !!path && (loadReport?.path === path ? loadReport.ready : preloadsNothing);
   const [duration, setDuration] = useState(0);
 
   const fileSourceRef = useRef<AudioFileSourceNode>(null);
@@ -125,6 +140,7 @@ export function useAudioSourceLoader({
     // the disposed one.
     fileSourceRef.current = null;
     sourceRef.current = null;
+    setLoadReport(null);
     loadGenerationRef.current += 1;
     pendingPlaybackLoadRef.current = null;
     setDuration(0);
@@ -132,46 +148,54 @@ export function useAudioSourceLoader({
   }, []);
 
   const spawnFileSource = useCallback((): boolean => {
-    const nextSource = sourceRef.current;
-    if (!context || !nextSource) {
-      return false;
-    }
+    const spawn = (): boolean => {
+      const nextSource = sourceRef.current;
+      if (!context || !nextSource) {
+        return false;
+      }
 
-    fileSourceRef.current?.dispose();
-    const initialVolume = effectiveVolumeRef.current;
-    const initialPlaybackRate = playbackRateRef.current;
-    const initialPreservesPitch = preservesPitchRef.current;
+      fileSourceRef.current?.dispose();
+      const initialVolume = effectiveVolumeRef.current;
+      const initialPlaybackRate = playbackRateRef.current;
+      const initialPreservesPitch = preservesPitchRef.current;
 
-    const node = context.context.createFileSource({
-      source: nextSource,
-      headers,
-      loop: loopRef.current,
-      volume: initialVolume,
-      playbackRate: initialPlaybackRate,
-      preservesPitch: initialPreservesPitch,
-    });
-    if (!node) {
-      onError(new NotSupportedError('This file format requires FFmpeg build'));
-      return false;
-    }
+      const node = context.context.createFileSource({
+        source: nextSource,
+        headers,
+        loop: loopRef.current,
+        volume: initialVolume,
+        playbackRate: initialPlaybackRate,
+        preservesPitch: initialPreservesPitch,
+      });
+      if (!node) {
+        onError(
+          new NotSupportedError('This file format requires FFmpeg build')
+        );
+        return false;
+      }
 
-    const fileSource = new AudioFileSourceNode(context, node);
-    const { duration: nextDuration } = fileSource.attach({
-      loop: loopRef.current,
-      onEnded: () => {
-        onEnded(nextDuration);
-        spawnFileSource();
-      },
-    });
+      const fileSource = new AudioFileSourceNode(context, node);
+      const { duration: nextDuration } = fileSource.attach({
+        loop: loopRef.current,
+        onEnded: () => {
+          onEnded(nextDuration);
+          spawn();
+        },
+      });
 
-    fileSource.setVolume(initialVolume);
-    fileSource.setPlaybackRate(initialPlaybackRate);
-    fileSource.setPreservesPitch(initialPreservesPitch);
-    fileSource.setOutput(mediaElementSourceRef.current ?? context.destination);
-    fileSourceRef.current = fileSource;
-    setDuration(nextDuration);
+      fileSource.setVolume(initialVolume);
+      fileSource.setPlaybackRate(initialPlaybackRate);
+      fileSource.setPreservesPitch(initialPreservesPitch);
+      fileSource.setOutput(
+        mediaElementSourceRef.current ?? context.destination
+      );
+      fileSourceRef.current = fileSource;
+      setDuration(nextDuration);
 
-    return true;
+      return true;
+    };
+
+    return spawn();
   }, [context, effectiveVolumeRef, headers, onEnded, onError]);
 
   const loadPlaybackSource = useCallback(async (): Promise<boolean> => {
@@ -181,7 +205,6 @@ export function useAudioSourceLoader({
 
     const loadGeneration = ++loadGenerationRef.current;
     const isSuperseded = () => loadGeneration !== loadGenerationRef.current;
-    setReady(false);
     onLoadStart();
 
     try {
@@ -214,7 +237,7 @@ export function useAudioSourceLoader({
         if (autoPlayRef.current) {
           onAutoPlay();
         }
-        setReady(true);
+        setLoadReport({ path, ready: true });
         return true;
       }
 
@@ -222,7 +245,7 @@ export function useAudioSourceLoader({
     } catch (error) {
       if (!isSuperseded()) {
         onError(error as Error);
-        setReady(false);
+        setLoadReport({ path, ready: false });
       }
       return false;
     }
@@ -237,15 +260,16 @@ export function useAudioSourceLoader({
     spawnFileSource,
   ]);
 
-  const probeMetadataOnly = useCallback(async (): Promise<void> => {
-    if (!isRemoteHttpUrl(path)) {
-      setReady(true);
-      return;
-    }
-
+  /**
+   * Resolves with what the probe found, or `null` when a later load replaced
+   * this one and its result has to be dropped.
+   */
+  const probeMetadataOnly = useCallback(async (): Promise<{
+    ready: boolean;
+    duration?: number | null;
+  } | null> => {
     const loadGeneration = ++loadGenerationRef.current;
     const isSuperseded = () => loadGeneration !== loadGenerationRef.current;
-    setReady(false);
     onLoadStart();
 
     try {
@@ -255,21 +279,15 @@ export function useAudioSourceLoader({
         headers
       );
 
-      if (isSuperseded()) {
-        return;
-      }
-
-      if (probedDuration) {
-        setDuration(probedDuration);
-      }
-      setReady(true);
+      return isSuperseded() ? null : { ready: true, duration: probedDuration };
     } catch (error) {
-      if (!isSuperseded()) {
-        onError(error as Error);
-        setReady(false);
+      if (isSuperseded()) {
+        return null;
       }
+      onError(error as Error);
+      return { ready: false };
     }
-  }, [context?.sampleRate, headers, onError, onLoadStart, path]);
+  }, [context, headers, onError, onLoadStart, path]);
 
   /**
    * Loads the source for playback, joining the load already in flight when
@@ -295,27 +313,43 @@ export function useAudioSourceLoader({
     return pendingLoad;
   }, [loadPlaybackSource]);
 
+  // A play() that has to download the source first shows it as loading until
+  // the download finishes.
+  const loadForPlay = useCallback((): Promise<boolean> => {
+    if (!fullDataFetched.current && !pendingPlaybackLoadRef.current) {
+      setLoadReport({ path, ready: false });
+    }
+    return loadForPlayback();
+  }, [loadForPlayback, path]);
+
   useEffect(() => {
     fullDataFetched.current = false;
 
-    // Probing metadata needs FFmpeg; without it "metadata" loads nothing up
-    // front, like "none".
-    const preloadsNothing =
-      preloadMode === 'none' ||
-      (preloadMode === 'metadata' && !isFfmpegEnabled());
-
-    if (!path) {
-      setReady(false);
-    } else if (preloadsNothing) {
-      setReady(true);
-    } else if (preloadMode === 'metadata') {
-      probeMetadataOnly();
-    } else {
-      loadForPlayback();
+    if (path && !preloadsNothing) {
+      if (preloadMode === 'metadata') {
+        probeMetadataOnly().then((probe) => {
+          if (!probe) {
+            return;
+          }
+          if (probe.duration) {
+            setDuration(probe.duration);
+          }
+          setLoadReport({ path, ready: probe.ready });
+        });
+      } else {
+        loadForPlayback();
+      }
     }
 
     return disposeSource;
-  }, [disposeSource, loadForPlayback, path, preloadMode, probeMetadataOnly]);
+  }, [
+    disposeSource,
+    loadForPlayback,
+    path,
+    preloadMode,
+    preloadsNothing,
+    probeMetadataOnly,
+  ]);
 
   return {
     fileSourceRef,
@@ -323,6 +357,6 @@ export function useAudioSourceLoader({
     setMediaElementSource,
     ready,
     duration,
-    loadForPlayback,
+    loadForPlayback: loadForPlay,
   };
 }
