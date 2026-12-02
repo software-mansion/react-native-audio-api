@@ -7,6 +7,7 @@
 
 #include <cmath>
 #include <memory>
+#include <utility>
 
 namespace audioapi {
 
@@ -38,14 +39,25 @@ std::shared_ptr<AudioParam> OscillatorNode::getDetuneParam() const {
   return detuneParam_;
 }
 
-void OscillatorNode::setType(BaseAudioContext &context, OscillatorType type) {
+void OscillatorNode::setType(
+    BaseAudioContext &context,
+    OscillatorType type,
+    std::shared_ptr<PeriodicWave> basicWave) {
   type_ = type;
-  periodicWave_ = context.getBasicWaveForm(type_);
+  replacePeriodicWave(context, std::move(basicWave));
 }
 
-void OscillatorNode::setPeriodicWave(const std::shared_ptr<PeriodicWave> &periodicWave) {
-  periodicWave_ = periodicWave;
+void OscillatorNode::setPeriodicWave(
+    BaseAudioContext &context,
+    std::shared_ptr<PeriodicWave> periodicWave) {
+  replacePeriodicWave(context, std::move(periodicWave));
   type_ = OscillatorType::CUSTOM;
+}
+
+void OscillatorNode::replacePeriodicWave(
+    BaseAudioContext &context,
+    std::shared_ptr<PeriodicWave> periodicWave) {
+  context.getDisposer()->dispose(std::exchange(periodicWave_, std::move(periodicWave)));
 }
 
 void OscillatorNode::processNode(const RenderQuantum &quantum) {
