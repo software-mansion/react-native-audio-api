@@ -59,6 +59,9 @@ class AndroidAudioPlayer : public AudioPlayer,
   /// it running or paused as it was. Blocks while the stream reopens.
   void followPinnedOutputDevice();
 
+  /// @brief Binds the context, then lists this player with NativeOutputRouting.
+  void bindContext(const std::weak_ptr<AudioContext> &context) override;
+
  private:
   std::shared_ptr<AudioStream> mStream_;
   /// `Locked` methods require it to be held by the caller and must not call the public locking methods.

@@ -33,7 +33,8 @@ class NativeOutputRouting : public jni::JavaClass<NativeOutputRouting> {
   /// @brief The device media streams open on; kSystemDefaultDeviceId lets the platform pick.
   static int32_t pinnedOutputDevice();
 
-  /// @brief Lists a player for followPinnedOutputDevice; it drops off once destroyed.
+  /// @brief Lists a player for followPinnedOutputDevice once its context is bound; it drops off
+  /// once destroyed.
   static void registerPlayer(const std::shared_ptr<AndroidAudioPlayer> &player);
 
  private:

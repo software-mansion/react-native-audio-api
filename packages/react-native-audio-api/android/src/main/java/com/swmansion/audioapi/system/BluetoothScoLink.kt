@@ -213,9 +213,11 @@ class BluetoothScoLink(
       }
 
       val headsetMediaOutput =
-        audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
-          it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP && headsetMicAddress != null && it.addressOrNull == headsetMicAddress
-        }
+        outputFor(
+          AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+          audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).asIterable(),
+          headsetMicAddress,
+        )
       pinnedOutput = if (headsetMediaOutput != null) PinnedOutput.HEADSET_MEDIA else PinnedOutput.NONE
       NativeOutputRouting.pinOutputDevice(headsetMediaOutput?.id)
     }
@@ -328,7 +330,7 @@ class BluetoothScoLink(
 
   private fun requestLink(headsetAddress: String?): Boolean {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      val headset = scoOutputFor(audioManager.availableCommunicationDevices, headsetAddress)
+      val headset = outputFor(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, audioManager.availableCommunicationDevices, headsetAddress)
       return headset != null && audioManager.setCommunicationDevice(headset)
     }
 
@@ -339,13 +341,14 @@ class BluetoothScoLink(
     return true
   }
 
-  /** The SCO output for [headsetAddress] among [devices], else any SCO output. */
-  private fun scoOutputFor(
+  /** The output of [type] for [headsetAddress] among [devices], else any output of [type]. */
+  private fun outputFor(
+    type: Int,
     devices: Iterable<AudioDeviceInfo>,
     headsetAddress: String?,
   ): AudioDeviceInfo? {
-    val scoOutputs = devices.filter { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
-    return scoOutputs.firstOrNull { headsetAddress != null && it.addressOrNull == headsetAddress } ?: scoOutputs.firstOrNull()
+    val outputs = devices.filter { it.type == type }
+    return outputs.firstOrNull { headsetAddress != null && it.addressOrNull == headsetAddress } ?: outputs.firstOrNull()
   }
 
   /** The device's address, or null before Android 9, which has no API to read it. */
@@ -354,7 +357,11 @@ class BluetoothScoLink(
 
   /** Requires [linkLock]. */
   private fun scoOutputDeviceId(): Int? =
-    scoOutputFor(audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).asIterable(), headsetMicAddress)?.id
+    outputFor(
+      AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+      audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).asIterable(),
+      headsetMicAddress,
+    )?.id
 
   private fun awaitConnected(): Boolean {
     val deadline = SystemClock.elapsedRealtime() + CONNECT_TIMEOUT_MS

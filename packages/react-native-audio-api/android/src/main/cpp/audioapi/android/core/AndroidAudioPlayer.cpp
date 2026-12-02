@@ -329,30 +329,35 @@ void AndroidAudioPlayer::onErrorAfterClose(oboe::AudioStream *stream, oboe::Resu
   failStreamLocked(streamLock, *context, isRunning_->load(std::memory_order_acquire));
 }
 
+void AndroidAudioPlayer::bindContext(const std::weak_ptr<AudioContext> &context) {
+  AudioPlayer::bindContext(context);
+  // Listed only now, so the follow worker, which copies the list under the same lock, never
+  // reads context_ before it is set.
+  NativeOutputRouting::registerPlayer(shared_from_this());
+}
+
 void AndroidAudioPlayer::followPinnedOutputDevice() {
   if (outputProfile_ == AndroidOutputProfile::VoiceCommunication || driverMutex_ == nullptr) {
     return;
   }
 
-  // Declared before the locks, so a last reference dropped here never runs the context's
-  // destructor under them.
-  std::shared_ptr<AudioContext> context;
+  // Locked first: driverMutex_ is a member of the context, which must outlive the locks, and the
+  // reference is dropped after them, so the context's destructor never runs under them.
+  auto context = context_.lock();
+  if (context == nullptr) {
+    return;
+  }
+
   std::scoped_lock driverLock(*driverMutex_);
   std::unique_lock streamLock(streamMutex_);
 
   // Checked under streamMutex_, which every open holds: a stream still opening finishes first
   // and is compared here, and a player without a stream opens on the current pin when it
   // resumes. OpenSL ES streams ignore the device id, so reopening one would not move it.
-  if (mStream_ == nullptr || !isInitialized_.load(std::memory_order_acquire) ||
+  if (context->isClosed() || mStream_ == nullptr ||
+      !isInitialized_.load(std::memory_order_acquire) ||
       mStream_->getAudioApi() != oboe::AudioApi::AAudio ||
       streamPinnedDeviceId_ == NativeOutputRouting::pinnedOutputDevice()) {
-    return;
-  }
-
-  // context_ is bound before the first stream opens, whose release-store of isInitialized_
-  // publishes it, so it may only be read once that store is seen.
-  context = context_.lock();
-  if (context == nullptr || context->isClosed()) {
     return;
   }
 
@@ -472,10 +477,8 @@ std::shared_ptr<AudioPlayer> createPlatformAudioPlayer(
     std::mutex *driverMutex,
     AudioContextLatencyHint latencyHint,
     AndroidOutputProfile outputProfile) {
-  auto player = std::make_shared<AndroidAudioPlayer>(
+  return std::make_shared<AndroidAudioPlayer>(
       renderAudio, sampleRate, currentRenders, driverMutex, latencyHint, outputProfile);
-  NativeOutputRouting::registerPlayer(player);
-  return player;
 }
 
 } // namespace audioapi
