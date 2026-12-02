@@ -1,5 +1,5 @@
 import { AudioEventEmitter, AudioEventSubscription } from '../../events';
-import { NativeAudioAPIModule } from '../../specs';
+import { audioAPIModule } from '../../AudioAPIModule';
 import type {
   NotificationCallback,
   NotificationManager,
@@ -28,11 +28,7 @@ class RecordingNotificationManager implements NotificationManager<
    * @returns Promise that resolves after creating notification.
    */
   async show(info: RecordingNotificationInfo): Promise<void> {
-    if (!NativeAudioAPIModule) {
-      throw new AudioApiError('NativeAudioAPIModule is not available');
-    }
-
-    const result = await NativeAudioAPIModule.showNotification(
+    const result = await audioAPIModule().native.showNotification(
       'recording',
       this.notificationKey,
       info as Record<string, string | number | boolean | undefined>
@@ -49,11 +45,7 @@ class RecordingNotificationManager implements NotificationManager<
    * @returns Promise that resolves after hiding notification.
    */
   async hide(): Promise<void> {
-    if (!NativeAudioAPIModule) {
-      throw new AudioApiError('NativeAudioAPIModule is not available');
-    }
-
-    const result = await NativeAudioAPIModule.hideNotification(
+    const result = await audioAPIModule().native.hideNotification(
       this.notificationKey
     );
 
@@ -68,11 +60,7 @@ class RecordingNotificationManager implements NotificationManager<
    * @returns Promise that resolves to whether notification is active.
    */
   async isActive(): Promise<boolean> {
-    if (!NativeAudioAPIModule) {
-      return false;
-    }
-
-    return await NativeAudioAPIModule.isNotificationActive(
+    return await audioAPIModule().native.isNotificationActive(
       this.notificationKey
     );
   }
