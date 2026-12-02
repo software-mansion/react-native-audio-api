@@ -60,8 +60,9 @@ class BluetoothScoLink(
   private val linkLock = Any()
 
   /**
-   * Serializes [start]'s requests, so a failed request never resets [started] while another
-   * request from this process holds the link. Taken before [linkLock], never under it.
+   * Serializes [start]'s requests and [tearDown], so a failed request never resets [started]
+   * while another request from this process holds the link, and a teardown never clears
+   * [started] for a request that is still being made. Taken before [linkLock], never under it.
    */
   private val requestLock = Any()
 
@@ -257,29 +258,26 @@ class BluetoothScoLink(
 
   /** Releases a link this instance started; does nothing otherwise. */
   fun tearDown() {
-    synchronized(linkLock) {
-      if (!started) {
-        return
-      }
-
-      // Cleared first, so the route change this causes is not taken for a lost link.
-      started = false
-      connected = false
-    }
-
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      audioManager.clearCommunicationDevice()
-      // A request that started meanwhile keeps its record.
+    synchronized(requestLock) {
       synchronized(linkLock) {
         if (!started) {
-          recordLinkRequested(false)
+          return
         }
+
+        // Cleared first, so the route change this causes is not taken for a lost link.
+        started = false
+        connected = false
       }
-    } else {
-      @Suppress("DEPRECATION")
-      audioManager.isBluetoothScoOn = false
-      @Suppress("DEPRECATION")
-      audioManager.stopBluetoothSco()
+
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        audioManager.clearCommunicationDevice()
+        recordLinkRequested(false)
+      } else {
+        @Suppress("DEPRECATION")
+        audioManager.isBluetoothScoOn = false
+        @Suppress("DEPRECATION")
+        audioManager.stopBluetoothSco()
+      }
     }
   }
 
@@ -401,7 +399,7 @@ class BluetoothScoLink(
    * Android 12 (API 31) only: records whether this process holds a link request, so the next
    * process can release it after a death. A request is written synchronously, so a kill right after it
    * still finds it; [start] never runs on the main thread. Once a request can run, an erase
-   * runs under [linkLock] and only while [started] is false, so a concurrent request's record
+   * runs under [requestLock] and only while [started] is false, so a concurrent request's record
    * is never dropped; the constructor's erase precedes every request.
    */
   private fun recordLinkRequested(requested: Boolean) {
