@@ -9,7 +9,6 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.annotation.RequiresPermission
 import androidx.core.app.NotificationCompat
-import com.facebook.react.bridge.ReadableMap
 import com.swmansion.audioapi.system.AudioEventEmitter
 import com.swmansion.audioapi.system.BroadcastSubscription
 import com.swmansion.audioapi.system.ForegroundServiceManager
@@ -50,7 +49,7 @@ class AudioNotifications(
   fun show(
     type: String,
     key: String,
-    options: ReadableMap?,
+    options: NotificationOptions?,
   ) = registry.showNotification(key, type, options)
 
   fun hide(key: String) = registry.hideNotification(key)

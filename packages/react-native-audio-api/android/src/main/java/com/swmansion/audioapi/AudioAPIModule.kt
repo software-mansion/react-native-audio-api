@@ -11,11 +11,8 @@ import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.common.annotations.FrameworkAPI
 import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.turbomodule.core.CallInvokerHolderImpl
-import com.swmansion.audioapi.system.AudioPermissions
 import com.swmansion.audioapi.system.AudioSystem
 import com.swmansion.audioapi.system.NativeRecorderControl
-import com.swmansion.audioapi.system.PermissionRequestListener
-import com.swmansion.audioapi.system.notification.ArtworkLoader
 import com.swmansion.audioapi.system.session.AndroidAudioMode
 import com.swmansion.audioapi.system.session.AudioFocusType
 import com.swmansion.audioapi.system.session.CommunicationDevice
@@ -62,7 +59,7 @@ class AudioAPIModule(
     val jsContext = context.javaScriptContextHolder!!.get()
     val jsCallInvokerHolder = context.jsCallInvokerHolder as CallInvokerHolderImpl
 
-    AudioSystem.initialize(context.applicationContext, ArtworkLoader(reactContext))
+    AudioSystem.initialize(context.applicationContext, FrescoArtworkLoader(reactContext))
     installNative(jsContext, jsCallInvokerHolder)
 
     return true
@@ -239,7 +236,7 @@ class AudioAPIModule(
         return
       }
 
-      AudioSystem.notifications.show(type, key, options)
+      AudioSystem.notifications.show(type, key, options?.toHashMap())
 
       result.putBoolean("success", true)
       promise?.resolve(result)

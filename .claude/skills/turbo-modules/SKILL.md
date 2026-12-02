@@ -130,6 +130,16 @@ Each `get*Function()` private method creates a `jsi::Function` via `jsi::Functio
 
 Each platform splits its bootstrap in two: an `AudioAPIHost` that imports nothing from React Native, and React Native's `AudioAPIModule`, a thin adapter that unwraps the runtime and `CallInvoker`, wraps it in `ReactJsThreadInvoker`, and hands both to the host. Another host (nitro-ui) does the same with its own invoker. Keep new system state in the host or the managers it owns, never on the module.
 
+The platform system code under the host imports nothing from React Native either; whatever needs React stays in the adapter:
+
+- **iOS**: async `AudioSessionManager` calls take `AudioAPIResolveBlock` / `AudioAPIRejectBlock`, declared with the same signatures as React's promise blocks, so the module passes `resolve` / `reject` straight through.
+- **Android** (`com.swmansion.audioapi.system.**` is React-free; the RN adapter is the root package):
+  - `AudioSystem` and everything it builds (`ForegroundServiceManager`, `NativeFileInfo`, ...) take a plain `Context` and keep its application context.
+  - Notification options arrive as `NotificationOptions` (`Map<String, Any?>`; the module passes `ReadableMap.toHashMap()`), read through accessors named like `ReadableMap`'s.
+  - Results are plain maps; the module converts them with `Arguments.makeNativeMap`.
+  - Permissions need the host's current activity and result callback, so `AudioPermissions` / `PermissionRequestListener` live in the root package and the module builds them; only the `PermissionStatus` enum stays in `system/`.
+  - Playback artwork loads through the `ArtworkLoader` interface handed to `AudioSystem.initialize`; React Native's is `FrescoArtworkLoader` (shares the app's Fresco pipeline, delivers on the NativeModules queue the notification methods run on). Bundled drawables reach it as `res:/<id>`.
+
 ## iOS Native Module (`AudioAPIModule.mm` + `AudioAPIHost.mm`)
 
 `AudioAPIHost` (`ios/audioapi/ios/AudioAPIHost.h`) owns the `AudioEngine`, `AudioSessionManager`, `SystemNotificationManager`, `NotificationRegistry` and the event registry. `initWithJsInvoker:` creates them, `installIntoRuntime:` calls the installer, `dispatchEvent:payload:` sends a system event to JS (any thread, dropped after `cleanup`), `cleanup` tears them down. The managers get the host (weak) through `initWithAudioAPIHost:` and reach the engine, session and event dispatch through it.
