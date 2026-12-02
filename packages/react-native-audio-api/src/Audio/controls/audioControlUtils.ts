@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, PanResponder } from 'react-native';
 import type { GestureResponderHandlers } from 'react-native';
 
@@ -86,10 +86,7 @@ export function useExpandableTrackHeight(
   trackBarHeightPressed: number,
   trackBarAnimMs: number
 ) {
-  const height = useMemo(
-    () => new Animated.Value(trackBarHeight),
-    [trackBarHeight]
-  );
+  const height = useRef(new Animated.Value(trackBarHeight)).current;
 
   return useMemo(() => {
     const animateTo = (toValue: number) => {
@@ -117,7 +114,7 @@ export function useBufferingSweep(
   sweepWidthRatio: number,
   sweepDurationMs: number
 ) {
-  const sweepProgress = useMemo(() => new Animated.Value(0), []);
+  const sweepProgress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (!isBuffering) {
