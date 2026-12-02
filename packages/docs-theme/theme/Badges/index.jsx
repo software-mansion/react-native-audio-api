@@ -69,6 +69,14 @@ export function Experimental({ footnote }) {
   );
 }
 
+export function Deprecated({ footnote }) {
+  return (
+    <div className={`${styles.badge} ${styles.deprecated}`}>
+      Deprecated{footnote ? '*' : ''}
+    </div>
+  );
+}
+
 export function MobileOnly({ footnote }) {
   return (
     <div className={`${styles.badge} ${styles.experimental}`}>

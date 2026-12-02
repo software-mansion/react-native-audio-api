@@ -2,7 +2,7 @@
 sidebar_position: 5
 ---
 
-import { ReadOnly } from '@site/src/components/Badges';
+import { Deprecated, ReadOnly } from '@site/src/components/Badges';
 
 # AudioListener
 
@@ -40,18 +40,74 @@ All properties are [`AudioParam`](./audio-param.mdx)s with `minValue`/`maxValue`
 
 [Look here](https://webaudio.github.io/web-audio-api/#AudioListener) for more detailed explanation what each property means.
 
-|    Name     |               Type                | Default value | Description                                      |              |
-| :---------: | :-------------------------------: | :-----------: | :----------------------------------------------- | :----------: |
-| `positionX` | [`AudioParam`](./audio-param.mdx) |      `0`      | x-coordinate of the listener's position.         | <ReadOnly /> |
-| `positionY` | [`AudioParam`](./audio-param.mdx) |      `0`      | y-coordinate of the listener's position.         | <ReadOnly /> |
-| `positionZ` | [`AudioParam`](./audio-param.mdx) |      `0`      | z-coordinate of the listener's position.         | <ReadOnly /> |
-| `forwardX`  | [`AudioParam`](./audio-param.mdx) |      `0`      | x-component of the listener's forward direction. | <ReadOnly /> |
-| `forwardY`  | [`AudioParam`](./audio-param.mdx) |      `0`      | y-component of the listener's forward direction. | <ReadOnly /> |
-| `forwardZ`  | [`AudioParam`](./audio-param.mdx) |     `-1`      | z-component of the listener's forward direction. | <ReadOnly /> |
-|    `upX`    | [`AudioParam`](./audio-param.mdx) |      `0`      | x-component of the listener's up direction.      | <ReadOnly /> |
-|    `upY`    | [`AudioParam`](./audio-param.mdx) |      `1`      | y-component of the listener's up direction.      | <ReadOnly /> |
-|    `upZ`    | [`AudioParam`](./audio-param.mdx) |      `0`      | z-component of the listener's up direction.      | <ReadOnly /> |
+|    Name     |               Type                | Default value | Description                                                                                                         |              |
+| :---------: | :-------------------------------: | :-----------: | :------------------------------------------------------------------------------------------------------------------ | :----------: |
+| `positionX` | [`AudioParam`](./audio-param.mdx) |      `0`      | Sets the x coordinate position of the audio listener in a 3D Cartesian coordinate space.                            | <ReadOnly /> |
+| `positionY` | [`AudioParam`](./audio-param.mdx) |      `0`      | Sets the y coordinate position of the audio listener in a 3D Cartesian coordinate space.                            | <ReadOnly /> |
+| `positionZ` | [`AudioParam`](./audio-param.mdx) |      `0`      | Sets the z coordinate position of the audio listener in a 3D Cartesian coordinate space.                            | <ReadOnly /> |
+| `forwardX`  | [`AudioParam`](./audio-param.mdx) |      `0`      | Sets the x coordinate component of the forward direction the listener is pointing in 3D Cartesian coordinate space. | <ReadOnly /> |
+| `forwardY`  | [`AudioParam`](./audio-param.mdx) |      `0`      | Sets the y coordinate component of the forward direction the listener is pointing in 3D Cartesian coordinate space. | <ReadOnly /> |
+| `forwardZ`  | [`AudioParam`](./audio-param.mdx) |     `-1`      | Sets the z coordinate component of the forward direction the listener is pointing in 3D Cartesian coordinate space. | <ReadOnly /> |
+|    `upX`    | [`AudioParam`](./audio-param.mdx) |      `0`      | Sets the x coordinate component of the up direction the listener is pointing in 3D Cartesian coordinate space.      | <ReadOnly /> |
+|    `upY`    | [`AudioParam`](./audio-param.mdx) |      `1`      | Sets the y coordinate component of the up direction the listener is pointing in 3D Cartesian coordinate space.      | <ReadOnly /> |
+|    `upZ`    | [`AudioParam`](./audio-param.mdx) |      `0`      | Sets the z coordinate component of the up direction the listener is pointing in 3D Cartesian coordinate space.      | <ReadOnly /> |
+
+## Methods
+
+### `setPosition` <Deprecated />
+
+Equivalent to setting `positionX.value`, `positionY.value` and `positionZ.value` directly with the given `x`, `y` and `z` values.
+
+:::caution
+
+This method is deprecated in the Web Audio API specification. Set [`positionX`](#properties), [`positionY`](#properties) and [`positionZ`](#properties) instead.
+
+:::
+
+| Parameter |   Type   | Description                                       |
+| :-------: | :------: | :------------------------------------------------ |
+|    `x`    | `number` | The x coordinate of the AudioListener's position. |
+|    `y`    | `number` | The y coordinate of the AudioListener's position. |
+|    `z`    | `number` | The z coordinate of the AudioListener's position. |
+
+#### Errors
+
+|     Error type      | Description                                                                                                                                                                                        |
+| :-----------------: | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NotSupportedError` | Any of the `positionX`, `positionY` or `positionZ` AudioParams has an automation curve set using [`setValueCurveAtTime`](./audio-param.mdx#setvaluecurveattime) at the time this method is called. |
+|     `TypeError`     | Any value is not a finite single-precision float.                                                                                                                                                  |
+
+#### Returns `undefined`.
+
+### `setOrientation` <Deprecated />
+
+Equivalent to setting `forwardX.value`, `forwardY.value`, `forwardZ.value`, `upX.value`, `upY.value` and `upZ.value` directly with the given argument values.
+
+:::caution
+
+This method is deprecated in the Web Audio API specification. Set the `forward*` and `up*` [properties](#properties) instead.
+
+:::
+
+| Parameter  |   Type   | Description                               |
+| :--------: | :------: | :---------------------------------------- |
+| `forwardX` | `number` | Forward x direction of the AudioListener. |
+| `forwardY` | `number` | Forward y direction of the AudioListener. |
+| `forwardZ` | `number` | Forward z direction of the AudioListener. |
+|   `upX`    | `number` | Up x direction of the AudioListener.      |
+|   `upY`    | `number` | Up y direction of the AudioListener.      |
+|   `upZ`    | `number` | Up z direction of the AudioListener.      |
+
+#### Errors
+
+|     Error type      | Description                                                                                                                                                                                                          |
+| :-----------------: | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NotSupportedError` | Any of the `forwardX`, `forwardY`, `forwardZ`, `upX`, `upY` or `upZ` AudioParams has an automation curve set using [`setValueCurveAtTime`](./audio-param.mdx#setvaluecurveattime) at the time this method is called. |
+|     `TypeError`     | Any value is not a finite single-precision float.                                                                                                                                                                    |
+
+#### Returns `undefined`.
 
 ## Remarks
 
 - Used by [`PannerNode`](../effects/panner-node.mdx) for 3D spatialization relative to the listener.
+- On the web, Firefox does not implement the listener's [`AudioParam`](./audio-param.mdx) properties (`positionX` … `upZ`). It only supports the deprecated [`setPosition`](#setposition) and [`setOrientation`](#setorientation) methods, so code that reads or automates those properties will not work there. See [browser compatibility](https://developer.mozilla.org/en-US/docs/Web/API/AudioListener#browser_compatibility) for details.
