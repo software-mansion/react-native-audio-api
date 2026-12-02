@@ -17,6 +17,7 @@ import com.facebook.imagepipeline.image.CloseableImage
 import com.facebook.imagepipeline.request.ImageRequestBuilder
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.modules.fresco.FrescoModule
+import com.swmansion.audioapi.system.LogTag
 import com.swmansion.audioapi.system.notification.ArtworkLoader
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicBoolean

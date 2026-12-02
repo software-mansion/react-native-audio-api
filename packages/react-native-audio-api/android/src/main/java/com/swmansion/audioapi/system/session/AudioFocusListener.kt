@@ -7,9 +7,9 @@ import android.os.Build
 import android.os.Handler
 import android.util.Log
 import androidx.annotation.RequiresApi
-import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.AudioEvent
 import com.swmansion.audioapi.system.AudioEventEmitter
+import com.swmansion.audioapi.system.LogTag
 import java.lang.ref.WeakReference
 
 class AudioFocusListener(

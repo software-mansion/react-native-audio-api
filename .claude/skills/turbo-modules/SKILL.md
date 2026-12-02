@@ -147,7 +147,7 @@ The platform system code under the host imports nothing from React Native either
   - `AudioSystem` and everything it builds (`ForegroundServiceManager`, `NativeFileInfo`, ...) take a plain `Context` and keep its application context.
   - Notification options arrive as `NotificationOptions` (`Map<String, Any?>`; the module passes `ReadableMap.toHashMap()`), read through accessors named like `ReadableMap`'s.
   - Results are plain maps; the module converts them with `Arguments.makeNativeMap`.
-  - Permissions need the host's current activity and result callback, so `AudioPermissions` / `PermissionRequestListener` live in the root package and the module builds them; only the `PermissionStatus` enum stays in `system/`.
+  - Permissions need the host's current activity and result callback, so `AudioPermissions` / `PermissionRequestListener` live in the root package and the module builds them; the status checks every host shares (`PermissionStatus.ofRecording` / `ofNotifications`, given the host's current activity) and the `PermissionStatus` enum stay in `system/`.
   - Playback artwork loads through the `ArtworkLoader` interface handed to `AudioSystem.initialize`; React Native's is `FrescoArtworkLoader` (shares the app's Fresco pipeline, delivers on the NativeModules queue the notification methods run on). Bundled drawables reach it as `res:/<id>`.
 
 ## iOS Native Module (`AudioAPIModule.mm` + `AudioAPIHost.mm`)

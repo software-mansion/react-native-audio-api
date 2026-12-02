@@ -63,6 +63,14 @@ checkLines(
   'React Native (or its Fresco) in Kotlin under system/ (move it to the root package)'
 );
 
+// nitro-audio-api compiles system/ through a symlink, without the root package (the RN adapter).
+checkLines(
+  filesUnder('android/src/main/java/com/swmansion/audioapi/system', ['.kt', '.java']),
+  (line) => /^\s*import\s+com\.swmansion\.audioapi\.(?!system\.)/.test(line),
+  () => false,
+  'Kotlin under system/ importing the React Native adapter package (other hosts compile system/ alone)'
+);
+
 // TypeScript: walk the import graph from the host-independent entry, resolving each relative
 // import the way Metro does for a native build (platform variants included, `.web` excluded).
 const tsCandidates = ['.native.ts', '.ios.ts', '.android.ts', '.ts', '.tsx'];

@@ -12,6 +12,7 @@ import com.facebook.react.common.annotations.FrameworkAPI
 import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.turbomodule.core.CallInvokerHolderImpl
 import com.swmansion.audioapi.system.AudioSystem
+import com.swmansion.audioapi.system.LogTag
 import com.swmansion.audioapi.system.NativeRecorderControl
 import com.swmansion.audioapi.system.session.AndroidAudioMode
 import com.swmansion.audioapi.system.session.AudioFocusType

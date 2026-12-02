@@ -1,0 +1,59 @@
+{
+  "name": "nitro-audio-api",
+  "version": "1.1.0",
+  "description": "react-native-audio-api's Web Audio API engine for NitroUI apps",
+  "type": "module",
+  "module": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./package.json": "./package.json"
+  },
+  "imports": {
+    "#nitro/*": "./nitrogen/generated/shared/javascript/*.cjs"
+  },
+  "files": [
+    "src",
+    "shared",
+    "cpp",
+    "apple",
+    "android/nitro-ui.gradle",
+    "android/nitro-ui.cmake",
+    "android/proguard-rules.pro",
+    "android/src",
+    "nitrogen/generated",
+    "Package.swift",
+    "nitro.json",
+    "!shared/android/src/main/jniLibs",
+    "!shared/common/cpp/audioapi/external/android",
+    "!shared/common/cpp/audioapi/external/include_ffmpeg",
+    "!shared/common/cpp/audioapi/external/xcframeworks",
+    "!**/.*"
+  ],
+  "scripts": {
+    "codegen": "nitrogen",
+    "link-shared": "node scripts/shared-sources.js link",
+    "prepack": "node scripts/shared-sources.js copy && nitrogen",
+    "postpack": "node scripts/shared-sources.js link"
+  },
+  "nitroUI": {
+    "android": {
+      "activityInitializer": "com.margelo.nitro.nitroaudioapi.NitroAudioAPIInitializer"
+    }
+  },
+  "dependencies": {
+    "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8"
+  },
+  "devDependencies": {
+    "nitrogen": "1.0.0-alpha.nightly.137.gd4793c40b8b8"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/software-mansion/react-native-audio-api.git",
+    "directory": "packages/nitro-audio-api"
+  },
+  "license": "MIT"
+}
