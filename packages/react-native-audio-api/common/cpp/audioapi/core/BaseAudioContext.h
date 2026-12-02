@@ -62,7 +62,9 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   [[nodiscard]] bool isClosed() const {
     return state_.load(std::memory_order_acquire) == ContextState::CLOSED;
   }
-  [[nodiscard]] float getSampleRate() const;
+  [[nodiscard]] float getSampleRate() const {
+    return sampleRate_;
+  }
   [[nodiscard]] double getCurrentTime() const;
   [[nodiscard]] std::size_t getCurrentSampleFrame() const;
 
@@ -185,7 +187,9 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   }
 
  private:
-  std::atomic<float> sampleRate_;
+  // Fixed at construction, so any thread may read it without synchronization. The check's concern,
+  // a class that cannot be assigned, does not apply: a context is never copied or moved.
+  const float sampleRate_; // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members)
   std::shared_ptr<IAudioEventHandlerRegistry> audioEventHandlerRegistry_;
   /// context's own lane into the registry's dispatch queue, shared with every node it owns.
   std::shared_ptr<AudioEventProducer> audioEventProducer_;

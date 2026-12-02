@@ -41,10 +41,6 @@ ContextState BaseAudioContext::getState() const {
   return ContextState::SUSPENDED;
 }
 
-float BaseAudioContext::getSampleRate() const {
-  return sampleRate_.load(std::memory_order_acquire);
-}
-
 std::size_t BaseAudioContext::getCurrentSampleFrame() const {
   return currentSampleFrame_.load(std::memory_order_acquire);
 }
