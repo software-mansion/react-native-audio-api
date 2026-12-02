@@ -4,11 +4,14 @@
 #include <mach/mach_time.h>
 
 #import <audioapi/core/AudioPlayer.h>
+#import <audioapi/core/inputs/ActiveRecorderHandle.h>
+#import <audioapi/core/inputs/AudioRecorder.h>
 #import <audioapi/core/utils/Constants.h>
-#import <audioapi/ios/core/NativeAudioRecorder.h>
+#import <audioapi/ios/core/IOSRecorderInput.h>
 #import <audioapi/ios/system/AudioEngine.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
 #import <audioapi/utils/AudioBuffer.hpp>
+#import <audioapi/utils/AudioRecorderOptions.h>
 
 #include <atomic>
 #include <cmath>
@@ -70,6 +73,11 @@ class IOSAudioPlayer : public AudioPlayer {
 @end
 
 @implementation FakePlayerAudioSessionManager
+
+- (NSString *)checkRecordingPermissions
+{
+  return @"Granted";
+}
 
 - (instancetype)init
 {
@@ -191,6 +199,19 @@ class IOSAudioPlayer : public AudioPlayer {
   (void)receiverBlock;
   (void)voiceProcessingEnabled;
   (void)onInputNotification;
+}
+
+- (void)detachInputNode
+{
+}
+
+- (void)restartAudioEngine
+{
+}
+
+- (AVAudioFormat *)getLiveInputFormat
+{
+  return [[AVAudioFormat alloc] initStandardFormatWithSampleRate:48000 channels:1];
 }
 
 @end
@@ -400,11 +421,12 @@ static std::unique_ptr<TestableIOSAudioPlayer> makePlayer()
   XCTAssertNil(player->sourceNodeId());
 
   self.audioEngine.startIfNecessaryResult = YES;
-  NativeAudioRecorder *recorder = [[NativeAudioRecorder alloc]
-       initWithReceiverBlock:^(const AudioBufferList *inputBuffer, int numFrames) {}
-      voiceProcessingEnabled:NO];
+  auto recorder = std::make_shared<audioapi::AudioRecorder>(
+      nullptr,
+      std::make_shared<audioapi::IOSRecorderInput>(audioapi::AudioRecorderOptions{}),
+      std::make_shared<audioapi::ActiveRecorderHandle>());
 
-  XCTAssertTrue([recorder start:nil]);
+  XCTAssertTrue(recorder->start().is_ok());
   XCTAssertEqual(self.audioEngine.attachInputNodeCallCount, 1);
   XCTAssertEqual(self.audioEngine.attachedSourceNodeIds.count, 0UL);
   XCTAssertEqual(self.audioEngine.sourceNodeIdsPresentAtLastStart.count, 0UL);

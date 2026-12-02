@@ -187,7 +187,7 @@ async function recordEcho(setup: EchoSetup): Promise<EchoResult> {
     }
 
     const chunks: Float32Array[] = [];
-    const callback = recorder.onAudioReady(
+    recorder.onAudioReady(
       {
         sampleRate: context.sampleRate,
         channelCount: 1,
@@ -195,9 +195,6 @@ async function recordEcho(setup: EchoSetup): Promise<EchoResult> {
       },
       (event) => chunks.push(event.buffer.getChannelData(0).slice())
     );
-    if (callback.status === 'error') {
-      throw new Error(callback.message);
-    }
 
     await recorder.start();
 

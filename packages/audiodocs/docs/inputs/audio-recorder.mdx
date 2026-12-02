@@ -704,6 +704,34 @@ export default MyRecorder;
         ```
       </td>
     </tr>
+    <!-- -->
+    <tr>
+      <td><div class="text-content">
+        ##### clock
+      </div></td>
+      <td>
+        <div class="text-content">
+          `RecordingClock` - the recording time, readable on the UI thread. `clock.currentDuration` is the value [getCurrentDuration()](#getcurrentduration) returns: the seconds of audio recorded in the current session.
+
+          Use it to animate from the recording time (a timer, a scrolling waveform) without a round trip through the JS thread. Capture `clock` in a UI worklet and read `currentDuration` there, for example in a Reanimated [`useFrameCallback`](https://docs.swmansion.com/react-native-reanimated/docs/advanced/useFrameCallback/), which runs on every frame, and store the result in a [shared value](https://docs.swmansion.com/react-native-reanimated/docs/core/useSharedValue/).
+
+          - The value advances one captured buffer at a time, so consecutive frames can read the same value.
+          - It holds while the recording is paused, and drops to `0` when the recording stops. The same `clock` keeps working for the next recording.
+          - The clock does not keep the recorder alive.
+        </div>
+
+        ```tsx
+          import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
+
+          const clock = audioRecorder.clock;
+          const elapsedMs = useSharedValue(0);
+
+          useFrameCallback(() => {
+            elapsedMs.value = clock.currentDuration * 1000;
+          });
+        ```
+      </td>
+    </tr>
 
   </tbody>
 </table>
@@ -767,7 +795,7 @@ export default MyRecorder;
       </div></td>
       <td>
         <div class="text-content">
-          Returns the current recording duration (`number`) when file output is enabled.
+          Returns how many seconds of audio the current session has recorded (`number`).
         </div>
 
         ```tsx
@@ -793,7 +821,9 @@ export default MyRecorder;
       </div></td>
       <td>
         <div class="text-content">
-          Registers a callback that receives raw audio buffers during an active recording session. Returns `Result<void>`.
+          Registers a callback that receives raw audio buffers during an active recording session, replacing the previous one.
+
+          Throws `InvalidStateError` when the callback cannot be prepared for the running recording; no callback is registered then.
 
           The callback is periodically invoked with audio buffers that match the preferred configuration provided in `options`. These parameters guide how audio data is chunked and delivered, though the exact values may vary depending on device capabilities.
 
@@ -852,6 +882,8 @@ export default MyRecorder;
           Routes captured audio into an audio graph through an internal adapter node, wired to `destination`. Takes the [BaseAudioContext](../core/base-audio-context.mdx) the audio graph belongs to and the destination [AudioNode](../core/audio-node.mdx) in the audio graph. Returns `destination`.
 
           The first call creates the adapter in `context`. Later calls reuse that adapter and only wire it to another `destination`, so `context` is ignored and every `destination` must belong to the first call's context. To route the recorder into a different context, call [disconnect](#disconnect) first; the next `connect` then creates a new adapter there.
+
+          Throws `InvalidStateError` when the first connection cannot be prepared for the running recording; the recorder stays disconnected.
         </div>
 
         ```tsx

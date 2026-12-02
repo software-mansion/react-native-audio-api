@@ -289,21 +289,21 @@ export async function runLoopbackLatencyTest(
   }
 
   const recordedSamples: number[] = [];
-  const callbackResult = audioRecorder.onAudioReady(
-    { sampleRate, bufferLength: 1024, channelCount: 1 },
-    (event) => {
-      if (event.buffer) {
-        appendChannelSamples(recordedSamples, event.buffer);
+  try {
+    audioRecorder.onAudioReady(
+      { sampleRate, bufferLength: 1024, channelCount: 1 },
+      (event) => {
+        if (event.buffer) {
+          appendChannelSamples(recordedSamples, event.buffer);
+        }
       }
-    }
-  );
-
-  if (callbackResult.status === 'error') {
+    );
+  } catch (error) {
     steps.push({
       id: 'loopback-callback',
       message: 'Recorder callback is available for loopback measurement',
       status: 'fail',
-      details: callbackResult.message,
+      details: (error as Error).message,
     });
     return finish();
   }

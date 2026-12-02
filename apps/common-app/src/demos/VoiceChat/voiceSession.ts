@@ -214,7 +214,7 @@ export class VoiceSession {
     }
 
     const recorder = this.audio.getRecorder();
-    const registration = recorder.onAudioReady(
+    recorder.onAudioReady(
       {
         sampleRate: SAMPLE_RATE,
         bufferLength: CAPTURE_BUFFER_LENGTH,
@@ -236,9 +236,6 @@ export class VoiceSession {
         });
       }
     );
-    if (registration.status === 'error') {
-      throw new Error(registration.message);
-    }
 
     recorder.onError(({ message }) =>
       this.fail(`Recorder error: ${message}`, attempt)

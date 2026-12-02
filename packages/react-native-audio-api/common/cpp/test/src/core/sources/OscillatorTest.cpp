@@ -6,7 +6,9 @@
 #include <test/src/MockAudioEventHandlerRegistry.h>
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <memory>
+#include <vector>
 
 using namespace audioapi;
 
@@ -40,6 +42,80 @@ TEST_F(OscillatorTest, OscillatorRendersMonoRegardlessOfChannelCountAttribute) {
 TEST_F(OscillatorTest, OscillatorCanBeCreated) {
   auto osc = std::make_shared<OscillatorNode>(context, OscillatorOptions());
   ASSERT_NE(osc, nullptr);
+}
+
+class TestableOscillatorNode : public OscillatorNode {
+ public:
+  explicit TestableOscillatorNode(std::shared_ptr<BaseAudioContext> context)
+      : OscillatorNode(context, OscillatorOptions()) {}
+
+  void processNode(int framesToProcess) override {
+    OscillatorNode::processNode(framesToProcess);
+  }
+};
+
+namespace {
+
+constexpr int kQuantumFrames = 128;
+// Table interpolation error of a 440-880 Hz sine; the same order as the WPT osc thresholds.
+constexpr float kSineTolerance = 1e-4f;
+
+/// Ideal sine that starts at `startFrame` with zero phase, the phase advancing after each sample
+/// by the frequency at that frame.
+std::vector<float>
+referenceSine(int startFrame, float sampleRate, const std::function<float(int)> &frequencyAtFrame) {
+  std::vector<float> expected(kQuantumFrames, 0.0f);
+  double cycles = 0.0;
+  for (int frame = startFrame; frame < kQuantumFrames; ++frame) {
+    expected[frame] = static_cast<float>(std::sin(2.0 * M_PI * cycles));
+    cycles += frequencyAtFrame(frame) / sampleRate;
+  }
+  return expected;
+}
+
+} // namespace
+
+class OscillatorStartInsideQuantumTest : public OscillatorTest,
+                                         public ::testing::WithParamInterface<int> {};
+
+TEST_P(OscillatorStartInsideQuantumTest, RendersFromStartFrameToQuantumEnd) {
+  const int startFrame = GetParam();
+  TestableOscillatorNode osc(context);
+  osc.start(static_cast<double>(startFrame) / sampleRate);
+
+  osc.processNode(kQuantumFrames);
+
+  const auto expected = referenceSine(
+      startFrame, sampleRate, [](int) { return OscillatorOptions::kDefaultFrequency; });
+  auto output = osc.getOutputBuffer()->getChannel(0)->span();
+  for (int frame = 0; frame < kQuantumFrames; ++frame) {
+    ASSERT_NEAR(output[frame], expected[frame], kSineTolerance) << "frame " << frame;
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    StartFrames,
+    OscillatorStartInsideQuantumTest,
+    ::testing::Values(0, 40, 100, 127));
+
+TEST_F(OscillatorTest, FrequencyAutomationIsNotShiftedByStartOffset) {
+  constexpr int startFrame = 32;
+  constexpr int stepFrame = 64;
+  constexpr float stepFrequency = 880.0f;
+  TestableOscillatorNode osc(context);
+  osc.getFrequencyParam()->setValueAtTime(
+      stepFrequency, static_cast<double>(stepFrame) / sampleRate);
+  osc.start(static_cast<double>(startFrame) / sampleRate);
+
+  osc.processNode(kQuantumFrames);
+
+  const auto expected = referenceSine(startFrame, sampleRate, [](int frame) {
+    return frame < stepFrame ? OscillatorOptions::kDefaultFrequency : stepFrequency;
+  });
+  auto output = osc.getOutputBuffer()->getChannel(0)->span();
+  for (int frame = 0; frame < kQuantumFrames; ++frame) {
+    ASSERT_NEAR(output[frame], expected[frame], kSineTolerance) << "frame " << frame;
+  }
 }
 
 // Regression tests for #1080 off-by-one in createBandLimitedTables silences high frequencies

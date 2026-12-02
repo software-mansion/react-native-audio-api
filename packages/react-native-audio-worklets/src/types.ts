@@ -29,6 +29,19 @@ export interface WorkletNodeOptions {
 export type WorkletNodeCallback = (audioData: Float32Array) => void;
 
 /**
+ * Invoked on the UI worklet runtime once a snapshot of the recorder's input is
+ * ready, like {@link WorkletNodeCallback}, with the same `audioData`.
+ *
+ * @param sampleRate - The input's sample rate for this snapshot. It depends on
+ *   the device and the input route, and changes when the route does, so read it
+ *   here rather than assuming one.
+ */
+export type RecorderWorkletCallback = (
+  audioData: Float32Array,
+  sampleRate: number
+) => void;
+
+/**
  * Invoked synchronously on the audio worklet runtime each render quantum.
  *
  * @param audioData - Stable per-channel `Float32Array` views over the output

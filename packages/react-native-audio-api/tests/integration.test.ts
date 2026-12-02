@@ -125,16 +125,16 @@ describe('Mock Integration Tests', () => {
       const recorder = new MockAPI.AudioRecorder();
       const audioDataCallback = jest.fn();
 
-      const result = recorder.onAudioReady(
-        {
-          sampleRate: 44100,
-          bufferLength: 1024,
-          channelCount: 2,
-        },
-        audioDataCallback
-      );
-
-      expect(result.status).toBe('success');
+      expect(() =>
+        recorder.onAudioReady(
+          {
+            sampleRate: 44100,
+            bufferLength: 1024,
+            channelCount: 2,
+          },
+          audioDataCallback
+        )
+      ).not.toThrow();
 
       // Simulate clearing callback
       recorder.clearOnAudioReady();
