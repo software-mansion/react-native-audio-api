@@ -189,6 +189,7 @@
     "@babel/cli": "^7.20.0",
     "@babel/core": "catalog:",
     "@babel/preset-env": "catalog:",
+    "@babel/runtime": "catalog:",
     "@babel/types": "^7.20.0",
     "@commitlint/config-conventional": "catalog:",
     "@evilmartians/lefthook": "catalog:",

@@ -70,6 +70,12 @@ its own declared dependencies, so an undeclared import fails at install-time res
 (Metro, tsc, Node) instead of working by accident through hoisting. This is deliberate:
 undeclared imports shipped in 0.13.3 (#1267) and broke users' bundling. Fix such an error
 by declaring the dependency in the package that imports it, never by adding it to the root.
+`extendNodePath: false` keeps this true for pnpm-run tools as well: by default pnpm's command
+shims add the hidden hoisting folder (`node_modules/.pnpm/node_modules`, every installed
+package) to `NODE_PATH`, so Jest, Docusaurus and `react-native bundle` started through pnpm
+resolved undeclared packages that Xcode and Gradle, which run `node …/cli.js` directly, did
+not (fabric-example's Metro config required an undeclared `react-native-nano-icons` and broke
+every device build). The setting only changes the shims, so it takes effect after `pnpm install`.
 
 **What belongs in the catalog** — anything that must move in lockstep, which is broader
 than "used more than once":

@@ -1,5 +1,8 @@
 {
   "name": "docs-theme",
   "version": "0.0.0",
-  "private": true
+  "private": true,
+  "dependencies": {
+    "prism-react-renderer": "catalog:"
+  }
 }

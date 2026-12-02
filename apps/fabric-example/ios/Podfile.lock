@@ -2502,7 +2502,7 @@ DEPENDENCIES:
   - React-mutationobservernativemodule (from `../node_modules/react-native/ReactCommon/react/nativemodule/mutationobserver`)
   - react-native-background-timer (from `../../common-app/node_modules/react-native-background-timer`)
   - "react-native-menu (from `../../common-app/node_modules/@react-native-menu/menu`)"
-  - react-native-nano-icons (from `../../common-app/node_modules/react-native-nano-icons`)
+  - react-native-nano-icons (from `../node_modules/react-native-nano-icons`)
   - react-native-safe-area-context (from `../../common-app/node_modules/react-native-safe-area-context`)
   - "react-native-segmented-control (from `../../common-app/node_modules/@react-native-segmented-control/segmented-control`)"
   - "react-native-skia (from `../../common-app/node_modules/@shopify/react-native-skia`)"
@@ -2659,7 +2659,7 @@ EXTERNAL SOURCES:
   react-native-menu:
     :path: "../../common-app/node_modules/@react-native-menu/menu"
   react-native-nano-icons:
-    :path: "../../common-app/node_modules/react-native-nano-icons"
+    :path: "../node_modules/react-native-nano-icons"
   react-native-safe-area-context:
     :path: "../../common-app/node_modules/react-native-safe-area-context"
   react-native-segmented-control:

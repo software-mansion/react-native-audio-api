@@ -45,7 +45,7 @@
     "copy-text-to-clipboard": "^3.2.2",
     "docs-theme": "workspace:*",
     "hast-util-is-element": "1.1.0",
-    "prism-react-renderer": "^2.1.0",
+    "prism-react-renderer": "catalog:",
     "raf": "^3.4.1",
     "raw-loader": "^4.0.2",
     "react": "catalog:",
@@ -76,7 +76,7 @@
     "esbuild": "^0.20.2",
     "esbuild-register": "^3.5.0",
     "typescript": "catalog:",
-    "webpack": "^5.101.3",
+    "webpack": "catalog:",
     "webpack-cli": "^5.0.1"
   },
   "browserslist": {

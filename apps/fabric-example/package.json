@@ -3,8 +3,10 @@
   "version": "0.0.1",
   "private": true,
   "scripts": {
-    "check": "bash ../../scripts/run-steps.sh lint typecheck",
+    "check": "bash ../../scripts/run-steps.sh lint typecheck bundle:ios bundle:android",
     "typecheck": "tsc --noEmit",
+    "bundle:ios": "bash scripts/check-bundle.sh ios",
+    "bundle:android": "bash scripts/check-bundle.sh android",
     "test": "exit 0",
     "android": "react-native run-android",
     "ios": "react-native run-ios",
@@ -28,7 +30,8 @@
     "@react-native/babel-preset": "catalog:",
     "@react-native/metro-config": "catalog:",
     "@types/react": "catalog:",
-    "babel-plugin-module-resolver": "^4.1.0"
+    "babel-plugin-module-resolver": "^4.1.0",
+    "react-native-nano-icons": "catalog:"
   },
   "engines": {
     "node": ">=22.11.0"
