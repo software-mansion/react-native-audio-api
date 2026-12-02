@@ -1,32 +1,63 @@
-import { NativeAudioAPIModule } from '../specs';
-import { AudioApiError } from '../errors';
+import type {
+  AudioDeviceInfo,
+  AudioDevicesInfo,
+  AudioFocusType,
+  PermissionStatus,
+} from '../system/types';
 
-class AudioAPIModule {
-  constructor() {
-    if (this.#verifyInstallation()) {
-      return;
-    }
+export type NotificationType = 'playback' | 'recording' | 'simple';
+export type NotificationOptions = {
+  [key: string]: string | boolean | number | undefined;
+};
+export type NotificationOpResponse = { success: boolean; error?: string };
 
-    if (!NativeAudioAPIModule) {
-      throw new AudioApiError(
-        `Failed to install react-native-audio-api: The native module could not be found.`
-      );
-    }
+/**
+ * The host's native module: React Native's TurboModule
+ * (`specs/NativeAudioAPIModule.ts`, which must stay assignable to this), or
+ * another framework's module with the same methods.
+ */
+export interface AudioAPINativeModule {
+  install(): boolean;
+  getDevicePreferredSampleRate(): number;
+  isFfmpegEnabled(): boolean;
 
-    NativeAudioAPIModule.install();
-  }
+  setAudioSessionActivity(enabled: boolean): Promise<void>;
+  setSystemOptions(ios: object, android: object): void;
+  disableSessionManagement(): void;
 
-  #verifyInstallation(): boolean {
-    return (
-      globalThis.createAudioContext != null &&
-      globalThis.createOfflineAudioContext != null &&
-      globalThis.createAudioRecorder != null &&
-      globalThis.createAudioBuffer != null &&
-      globalThis.createAudioDecoder != null &&
-      globalThis.createAudioFileUtils != null &&
-      globalThis.AudioEventEmitter != null
-    );
-  }
+  observeAudioInterruptions(focusType: AudioFocusType, enabled: boolean): void;
+  activelyReclaimSession(enabled: boolean): void;
+  observeVolumeChanges(enabled: boolean): void;
+  getSystemVolume(): number;
+
+  requestRecordingPermissions(): Promise<PermissionStatus>;
+  checkRecordingPermissions(): Promise<PermissionStatus>;
+  requestNotificationPermissions(): Promise<PermissionStatus>;
+  checkNotificationPermissions(): Promise<PermissionStatus>;
+
+  getDevicesInfo(): Promise<AudioDevicesInfo>;
+  setInputDevice(deviceId: string | null): Promise<void>;
+  setCommunicationDevice(device: string): Promise<void>;
+  getCommunicationDevice(): Promise<AudioDeviceInfo | null>;
+
+  showNotification(
+    type: NotificationType,
+    key: string,
+    options: NotificationOptions
+  ): Promise<NotificationOpResponse>;
+  hideNotification(key: string): Promise<NotificationOpResponse>;
+  isNotificationActive(key: string): Promise<boolean>;
+  readAndroidReleaseAssetBytesAsBase64(assetPath: string): Promise<string>;
 }
 
-export default new AudioAPIModule();
+/** Everything the core needs from the framework that hosts it. */
+export interface AudioAPIModule {
+  native: AudioAPINativeModule;
+  /** The URI of a bundled asset (the number an asset `require` returns). */
+  resolveAssetUri(asset: number): string | undefined;
+  /**
+   * Whether `path` names an asset bundled into the app binary, which only
+   * `native.readAndroidReleaseAssetBytesAsBase64` can read.
+   */
+  isBundledAsset(path: string): boolean;
+}
