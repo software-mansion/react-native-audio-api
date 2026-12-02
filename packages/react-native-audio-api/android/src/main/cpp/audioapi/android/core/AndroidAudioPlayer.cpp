@@ -208,7 +208,7 @@ AndroidAudioPlayer::onAudioReady(AudioStream *oboeStream, void *audioData, int32
     lastFramesWritten_ = framesWritten;
   }
 
-  if (pass) {
+  if (pass.isAdmitted()) {
     publishOutputAnchor(
         {.contextFrame = renderedFrames_,
          .hostTimeNs = steadyClockNowNs(),
@@ -223,7 +223,7 @@ AndroidAudioPlayer::onAudioReady(AudioStream *oboeStream, void *audioData, int32
   while (processedFrames < numFrames) {
     auto framesToProcess = std::min(numFrames - processedFrames, RENDER_QUANTUM_SIZE);
 
-    if (pass) {
+    if (pass.isAdmitted()) {
       renderNormalizedQuantum(framesToProcess);
     } else {
       renderBuffer_->zero();
