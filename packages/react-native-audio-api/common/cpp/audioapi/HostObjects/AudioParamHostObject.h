@@ -70,7 +70,9 @@ class AudioParamHostObject : public HostObject {
   friend class AudioNodeHostObject;
 
   std::shared_ptr<utils::graph::Graph> graph_;
-  HostVertex *ownerNode_ = nullptr;
+  /// The owner's vertex belongs to the owner's HostObject, which JS may release before this one,
+  /// so it is referred to by its handle and looked up when needed.
+  std::weak_ptr<utils::graph::NodeHandle> owner_;
   HostVertex *bridgeNode_ = nullptr;
   bool isConnectedToGraph_ = false;
   std::shared_ptr<AudioParam> param_;

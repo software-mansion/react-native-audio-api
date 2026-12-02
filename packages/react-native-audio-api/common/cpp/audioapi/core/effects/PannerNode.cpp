@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <memory>
+#include <utility>
 
 namespace audioapi {
 
@@ -28,10 +29,10 @@ std::shared_ptr<AudioParam> createPannerParam(
 
 PannerNode::PannerNode(
     const std::shared_ptr<BaseAudioContext> &context,
-    AudioListener *listener,
+    std::shared_ptr<AudioListener> listener,
     const PannerOptions &options)
     : AudioNode(context, options),
-      listener_(listener),
+      listener_(std::move(listener)),
       positionXParam_(createPannerParam(options.positionX, context)),
       positionYParam_(createPannerParam(options.positionY, context)),
       positionZParam_(createPannerParam(options.positionZ, context)),

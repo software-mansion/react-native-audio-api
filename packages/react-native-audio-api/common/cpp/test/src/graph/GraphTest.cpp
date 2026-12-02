@@ -127,8 +127,7 @@ inline HostGraph::HostVertex *addStereoPannerNode(Graph &graph, int channelCount
 inline HostGraph::HostVertex *addPannerNode(Graph &graph) {
   audioapi::PannerOptions options;
   auto listener = std::make_shared<audioapi::AudioListener>(getGraphTestContext());
-  auto audioNode =
-      std::make_unique<audioapi::PannerNode>(getGraphTestContext(), listener.get(), options);
+  auto audioNode = std::make_unique<audioapi::PannerNode>(getGraphTestContext(), listener, options);
   return graph.addNode(std::move(audioNode));
 }
 

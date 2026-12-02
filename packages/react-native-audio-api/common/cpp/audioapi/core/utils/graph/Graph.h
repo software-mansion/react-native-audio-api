@@ -158,6 +158,14 @@ class Graph {
   /// run through no cycle breaker.
   Res addEdge(HostVertex *from, HostVertex *to);
 
+  /// @brief The vertex of the node `handle` refers to. For a node whose vertex another object
+  /// owns: keep its handle as a `weak_ptr`, lock it, then look the vertex up. A raw vertex pointer
+  /// kept instead dangles once the owner releases the node, and its address can be reused.
+  /// @return nullptr once the vertex is collected; valid while the caller holds `handle`.
+  [[nodiscard]] HostVertex *vertexOf(const NodeHandle &handle) const {
+    return hostGraph.vertexOf(handle);
+  }
+
   /// @brief Removes a directed edge from → to.
   Res removeEdge(HostVertex *from, HostVertex *to);
 

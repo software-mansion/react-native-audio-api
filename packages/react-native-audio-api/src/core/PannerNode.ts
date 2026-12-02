@@ -28,12 +28,12 @@ export default class PannerNode extends AudioNode {
     PannerOptionsValidator.validate(options);
     const panner: IPannerNode = context.context.createPanner(options || {});
     super(context, panner);
-    this.positionX = new AudioParam(panner.positionX, context, this);
-    this.positionY = new AudioParam(panner.positionY, context, this);
-    this.positionZ = new AudioParam(panner.positionZ, context, this);
-    this.orientationX = new AudioParam(panner.orientationX, context, this);
-    this.orientationY = new AudioParam(panner.orientationY, context, this);
-    this.orientationZ = new AudioParam(panner.orientationZ, context, this);
+    this.positionX = new AudioParam(panner.positionX, context);
+    this.positionY = new AudioParam(panner.positionY, context);
+    this.positionZ = new AudioParam(panner.positionZ, context);
+    this.orientationX = new AudioParam(panner.orientationX, context);
+    this.orientationY = new AudioParam(panner.orientationY, context);
+    this.orientationZ = new AudioParam(panner.orientationZ, context);
   }
 
   public get panningModel(): PanningModelType {

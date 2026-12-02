@@ -16,7 +16,7 @@ AudioParamHostObject::AudioParamHostObject(
     HostVertex *ownerNode,
     const std::shared_ptr<AudioParam> &param)
     : graph_(std::move(graph)),
-      ownerNode_(ownerNode),
+      owner_(ownerNode->handle),
       param_(param),
       defaultValue_(param->getDefaultValue()),
       minValue_(param->getMinValue()),
@@ -45,7 +45,6 @@ AudioParamHostObject::~AudioParamHostObject() {
     // Remove the bridge node itself
     (void)graph_->removeNode(bridgeNode_);
     bridgeNode_ = nullptr;
-    ownerNode_ = nullptr;
   }
 }
 
@@ -180,8 +179,11 @@ void AudioParamHostObject::connectToGraph() {
 
   auto bridgeGraphObject = std::make_unique<utils::graph::BridgeNode>(param_);
   bridgeNode_ = graph_->addNode(std::move(bridgeGraphObject));
-  // Connect bridge → owner so topological sort orders correctly
-  (void)graph_->addEdge(bridgeNode_, ownerNode_);
+  // Connect bridge → owner so topological sort orders correctly. A released owner leaves the bridge
+  // without a consumer, so it never renders: its param belongs to a node that is gone.
+  if (const auto owner = owner_.lock()) {
+    (void)graph_->addEdge(bridgeNode_, graph_->vertexOf(*owner));
+  }
   isConnectedToGraph_ = true;
 }
 
