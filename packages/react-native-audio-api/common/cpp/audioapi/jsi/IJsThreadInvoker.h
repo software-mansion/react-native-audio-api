@@ -13,6 +13,9 @@ using JsThreadWork = std::function<void(facebook::jsi::Runtime &)>;
 /// @brief Runs work on a JS runtime's thread. Supplied by the host: React Native wraps its
 /// `CallInvoker` (`react/ReactJsThreadInvoker.h`), nitro-ui its Nitro `Dispatcher`.
 ///
+/// Outlives its runtime: the event registries, pending promises and audio-thread callbacks keep
+/// queueing work after teardown, so once the runtime is gone `invokeAsync` must stay callable and
+/// drop the work (React Native's call invokers do, behind a `weak_ptr` to their scheduler).
 /// Work may never run, for example when its runtime is torn down first, and is then destroyed on
 /// any thread. So it must hold no JS value directly; keep them in `RuntimeBound`.
 class IJsThreadInvoker {

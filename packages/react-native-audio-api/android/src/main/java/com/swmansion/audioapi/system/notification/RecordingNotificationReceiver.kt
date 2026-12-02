@@ -4,15 +4,14 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import com.swmansion.audioapi.AudioAPIModule
 import com.swmansion.audioapi.system.AudioEvent
 import com.swmansion.audioapi.system.MediaSessionManager
+import com.swmansion.audioapi.system.NativeAudioEvents
 import com.swmansion.audioapi.system.NativeRecorderControl
 import com.swmansion.audioapi.system.RecorderState
 import java.util.concurrent.Executors
 
 class RecordingNotificationReceiver(
-  private val module: AudioAPIModule,
   /** Whether the pause and resume actions act on the recorder, or only notify JS and leave it to the app. */
   private val nativePauseControl: () -> Boolean,
 ) : BroadcastReceiver() {
@@ -151,7 +150,7 @@ class RecordingNotificationReceiver(
    * dispatch can throw, and that must not undo native work that already completed. */
   private fun dispatchEventToJs(event: AudioEvent) {
     try {
-      module.invokeHandlerWithEventNameAndEventBody(event.ordinal, mapOf())
+      NativeAudioEvents.dispatch(event)
     } catch (e: Exception) {
       Log.e(TAG, "Notifying JS of ${event.name} failed: ${e.message}", e)
     }

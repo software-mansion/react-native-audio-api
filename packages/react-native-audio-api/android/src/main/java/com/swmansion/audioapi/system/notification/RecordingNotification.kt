@@ -15,13 +15,11 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
-import com.swmansion.audioapi.AudioAPIModule
 import com.swmansion.audioapi.system.notification.state.RecordingNotificationState
 import java.lang.ref.WeakReference
 
 class RecordingNotification(
   private val reactContext: WeakReference<ReactApplicationContext>,
-  private val audioAPIModule: WeakReference<AudioAPIModule>,
   private val notificationId: Int,
   private val channelId: String,
 ) : BaseNotification {
@@ -45,7 +43,7 @@ class RecordingNotification(
     }
 
     createNotificationChannel(context)
-    state.receiver = RecordingNotificationReceiver(audioAPIModule.get()!!) { state.nativePauseControl }
+    state.receiver = RecordingNotificationReceiver { state.nativePauseControl }
     val filter =
       IntentFilter().apply {
         addAction(RecordingNotificationReceiver.ACTION_PAUSE)

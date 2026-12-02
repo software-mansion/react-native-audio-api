@@ -5,8 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.view.KeyEvent
 import androidx.core.content.IntentCompat
-import com.swmansion.audioapi.AudioAPIModule
 import com.swmansion.audioapi.system.AudioEvent
+import com.swmansion.audioapi.system.NativeAudioEvents
 
 /**
  * Broadcast receiver for handling playback notification dismissal.
@@ -17,12 +17,6 @@ class PlaybackNotificationReceiver : BroadcastReceiver() {
     const val ACTION_SKIP_FORWARD = "com.swmansion.audioapi.ACTION_SKIP_FORWARD"
     const val ACTION_SKIP_BACKWARD = "com.swmansion.audioapi.ACTION_SKIP_BACKWARD"
     const val EXTRA_SKIP_INTERVAL_SECONDS = "skipIntervalSeconds"
-
-    private var audioAPIModule: AudioAPIModule? = null
-
-    fun setAudioAPIModule(module: AudioAPIModule?) {
-      audioAPIModule = module
-    }
   }
 
   override fun onReceive(
@@ -31,7 +25,7 @@ class PlaybackNotificationReceiver : BroadcastReceiver() {
   ) {
     when (intent?.action) {
       ACTION_NOTIFICATION_DISMISSED -> {
-        audioAPIModule?.invokeHandlerWithEventNameAndEventBody(AudioEvent.PLAYBACK_NOTIFICATION_DISMISSED.ordinal, mapOf())
+        NativeAudioEvents.dispatch(AudioEvent.PLAYBACK_NOTIFICATION_DISMISSED)
       }
 
       ACTION_SKIP_FORWARD -> {
@@ -41,7 +35,7 @@ class PlaybackNotificationReceiver : BroadcastReceiver() {
             PlaybackNotification.DEFAULT_SKIP_INTERVAL_SECONDS,
           )
         val body = HashMap<String, Any>().apply { put("value", skipInterval) }
-        audioAPIModule?.invokeHandlerWithEventNameAndEventBody(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_FORWARD.ordinal, body)
+        NativeAudioEvents.dispatch(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_FORWARD, body)
       }
 
       ACTION_SKIP_BACKWARD -> {
@@ -51,7 +45,7 @@ class PlaybackNotificationReceiver : BroadcastReceiver() {
             PlaybackNotification.DEFAULT_SKIP_INTERVAL_SECONDS,
           )
         val body = HashMap<String, Any>().apply { put("value", skipInterval) }
-        audioAPIModule?.invokeHandlerWithEventNameAndEventBody(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_BACKWARD.ordinal, body)
+        NativeAudioEvents.dispatch(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_BACKWARD, body)
       }
 
       PlaybackNotification.MEDIA_BUTTON -> {
@@ -65,7 +59,7 @@ class PlaybackNotificationReceiver : BroadcastReceiver() {
             KeyEvent.KEYCODE_MEDIA_PREVIOUS -> AudioEvent.PLAYBACK_NOTIFICATION_PREVIOUS_TRACK
             else -> return
           }
-        audioAPIModule?.invokeHandlerWithEventNameAndEventBody(audioEvent.ordinal, mapOf())
+        NativeAudioEvents.dispatch(audioEvent)
       }
     }
   }

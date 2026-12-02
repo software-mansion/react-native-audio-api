@@ -18,9 +18,9 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.ReadableType
 import com.facebook.react.views.imagehelper.ResourceDrawableIdHelper
-import com.swmansion.audioapi.AudioAPIModule
 import com.swmansion.audioapi.R
 import com.swmansion.audioapi.system.AudioEvent
+import com.swmansion.audioapi.system.NativeAudioEvents
 import java.io.File
 import java.lang.ref.WeakReference
 
@@ -40,7 +40,6 @@ import java.lang.ref.WeakReference
  */
 class PlaybackNotification(
   private val reactContext: WeakReference<ReactApplicationContext>,
-  private val audioAPIModule: WeakReference<AudioAPIModule>,
   private val notificationId: Int,
   private val channelId: String,
   private val artworkLoader: ArtworkLoader,
@@ -101,38 +100,38 @@ class PlaybackNotification(
     mediaSession?.setCallback(
       object : MediaSessionCompat.Callback() {
         override fun onPlay() {
-          audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.PLAYBACK_NOTIFICATION_PLAY.ordinal, mapOf())
+          NativeAudioEvents.dispatch(AudioEvent.PLAYBACK_NOTIFICATION_PLAY)
         }
 
         override fun onPause() {
-          audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.PLAYBACK_NOTIFICATION_PAUSE.ordinal, mapOf())
+          NativeAudioEvents.dispatch(AudioEvent.PLAYBACK_NOTIFICATION_PAUSE)
         }
 
         override fun onStop() {
-          audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.PLAYBACK_NOTIFICATION_STOP.ordinal, mapOf())
+          NativeAudioEvents.dispatch(AudioEvent.PLAYBACK_NOTIFICATION_STOP)
         }
 
         override fun onSkipToNext() {
-          audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.PLAYBACK_NOTIFICATION_NEXT_TRACK.ordinal, mapOf())
+          NativeAudioEvents.dispatch(AudioEvent.PLAYBACK_NOTIFICATION_NEXT_TRACK)
         }
 
         override fun onSkipToPrevious() {
-          audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.PLAYBACK_NOTIFICATION_PREVIOUS_TRACK.ordinal, mapOf())
+          NativeAudioEvents.dispatch(AudioEvent.PLAYBACK_NOTIFICATION_PREVIOUS_TRACK)
         }
 
         override fun onFastForward() {
           val body = HashMap<String, Any>().apply { put("value", skipIntervalSeconds) }
-          audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_FORWARD.ordinal, body)
+          NativeAudioEvents.dispatch(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_FORWARD, body)
         }
 
         override fun onRewind() {
           val body = HashMap<String, Any>().apply { put("value", skipIntervalSeconds) }
-          audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_BACKWARD.ordinal, body)
+          NativeAudioEvents.dispatch(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_BACKWARD, body)
         }
 
         override fun onSeekTo(pos: Long) {
           val body = HashMap<String, Any>().apply { put("value", pos / 1000.0) }
-          audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.PLAYBACK_NOTIFICATION_SEEK_TO.ordinal, body)
+          NativeAudioEvents.dispatch(AudioEvent.PLAYBACK_NOTIFICATION_SEEK_TO, body)
         }
 
         override fun onCustomAction(
