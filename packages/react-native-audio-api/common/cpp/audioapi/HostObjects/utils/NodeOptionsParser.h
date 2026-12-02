@@ -1,5 +1,6 @@
 #pragma once
 
+#include <audioapi/jsi/JsiUtils.h>
 #include <audioapi/jsi/RuntimeObserver.h>
 #include <jsi/jsi.h>
 #include <concepts>
@@ -458,20 +459,12 @@ inline std::shared_ptr<AudioArray> parseCurveSequence(
   auto curveObject = curveValue.getObject(runtime);
 
   if (curveObject.hasProperty(runtime, "buffer")) {
-    auto arrayBuffer = curveObject.getPropertyAsObject(runtime, "buffer").getArrayBuffer(runtime);
-    const auto byteOffset =
-        static_cast<size_t>(curveObject.getProperty(runtime, "byteOffset").getNumber());
-    const auto byteLength =
-        static_cast<size_t>(curveObject.getProperty(runtime, "byteLength").getNumber());
-    const auto *data = reinterpret_cast<const float *>(
-        static_cast<const uint8_t *>(arrayBuffer.data(runtime)) + byteOffset);
-
-    const auto length = byteLength / sizeof(float);
-    if (length < 2) {
+    const auto samples = jsiutils::typedArrayElements<const float>(runtime, curveValue);
+    if (samples.size() < 2) {
       return nullptr;
     }
 
-    return std::make_shared<AudioArray>(data, length);
+    return std::make_shared<AudioArray>(samples.data(), samples.size());
   }
 
   size_t length = 0;
