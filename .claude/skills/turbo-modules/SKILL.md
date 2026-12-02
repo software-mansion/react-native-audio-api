@@ -58,7 +58,7 @@ flowchart TD
   D["AudioAPIModuleInstaller::injectJSIBindings\n(runtime, jsInvoker, eventRegistry, uiRuntime?)"]
 
   subgraph globals["globalThis — set by injectJSIBindings"]
-    G["createAudioContext\ncreateOfflineAudioContext\ncreateAudioRecorder\ncreateAudioReadyConsumer\ncreateAudioBuffer\ncreateAudioDecoder\ncreateAudioFileUtils\nAudioEventEmitter HostObject"]
+    G["__createAudioContext\n__createOfflineAudioContext\n__createAudioRecorder\n__createAudioReadyConsumer\n__createAudioBuffer\n__createAudioDecoder\n__createAudioFileUtils\n__isRecordingOngoing\n__consumeLastRecordingResult\n__AudioEventEmitter HostObject"]
   end
 
   A --> ios
@@ -68,7 +68,7 @@ flowchart TD
   D --> globals
 ```
 
-After `install()` returns, TypeScript code can call `globalThis.createAudioContext(sampleRate)` and get back a HostObject — no serialization, no bridge round-trip.
+After `install()` returns, TypeScript code can call `globalThis.__createAudioContext(sampleRate)` and get back a HostObject — no serialization, no bridge round-trip.
 
 ---
 
@@ -93,6 +93,8 @@ const NativeAudioAPIModule = TurboModuleRegistry.get<Spec>('AudioAPIModule')!;
 **`install()` is synchronous** (`RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD` on iOS, `override fun install(): Boolean` on Android). It must complete before the app tries to use any audio API. It is called once, by `registerAudioAPIModule` (below), unless the JSI globals already exist.
 
 ### JS side: `AudioAPIModule` (`src/module/`)
+
+NitroUI's implementation lives in `packages/nitro-audio-api/src/NitroAudioAPIModule.ts`: its `native` adapts the Nitro `AudioSystem` HybridObject (whose spec mirrors `AudioAPINativeModule`) and `AudioAPIInstaller`. A new method on the TurboModule spec needs the same method on `AudioSystem.nitro.ts` and both its implementations (`apple/HybridAudioSystem.mm`, `android/.../HybridAudioSystem.kt`).
 
 The TS core never imports `react-native` or the spec. It reaches the host through `audioAPIModule()`, which returns the registered `AudioAPIModule` (`AudioAPIModule.ts`):
 
@@ -124,9 +126,11 @@ Shared C++ never sees React Native's `CallInvoker`: it takes `IJsThreadInvoker` 
 
 Each `get*Function()` private method creates a `jsi::Function` via `jsi::Function::createFromHostFunction()`. The lambda captures the dependencies it needs (`jsInvoker`, `audioEventHandlerRegistry`) by value (shared_ptr). The header is header-only; there is no `.cpp`.
 
-`RN_AUDIO_API_ENABLE_WORKLETS` is gone. `createAudioContext` takes sample rate, an optional latency-hint string, and an optional Android output-profile string. It does not take a worklet runtime.
+`RN_AUDIO_API_ENABLE_WORKLETS` is gone. `__createAudioContext` takes sample rate, an optional latency-hint string, and an optional Android output-profile string. It does not take a worklet runtime.
 
-**Adding a new top-level global**: add a `static jsi::Function getCreateXxxFunction(...)` private method and a `setProperty("createXxx", ...)` call in `injectJSIBindings`. This is only needed for objects that JS creates directly (not objects created as properties of another HostObject).
+**Global names** start with `__` (declared in `src/module/globals.d.ts`): they are internal, read only by the TS wrappers, and the prefix keeps them clear of top-level TS names, which a scope-hoisting bundler (NitroUI's) would turn into globals that replace them. `check:host-independence` fails on such a collision.
+
+**Adding a new top-level global**: add a `static jsi::Function getCreateXxxFunction(...)` private method and a `setProperty("__createXxx", ...)` call in `injectJSIBindings`, then declare it in `globals.d.ts`. This is only needed for objects that JS creates directly (not objects created as properties of another HostObject).
 
 **Construction-time options** (e.g. `new AudioRecorder({ androidInputPreset, iosVoiceProcessing })`) travel as positional args of these factory functions — there is no options object and no TurboModule method involved. Three rules:
 

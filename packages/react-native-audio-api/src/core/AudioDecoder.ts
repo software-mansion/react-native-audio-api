@@ -19,7 +19,7 @@ class AudioDecoder {
   protected readonly decoder: IAudioDecoder;
 
   private constructor() {
-    this.decoder = globalThis.createAudioDecoder();
+    this.decoder = globalThis.__createAudioDecoder();
   }
 
   private async decodeAudioDataImplementation(

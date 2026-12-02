@@ -10,5 +10,5 @@
     "jsx": "react-jsx",
     "lib": ["ESNext", "DOM"]
   },
-  "include": ["src", "shared/src/AudioAPIModule/globals.d.ts"]
+  "include": ["src", "shared/src/module/globals.d.ts"]
 }

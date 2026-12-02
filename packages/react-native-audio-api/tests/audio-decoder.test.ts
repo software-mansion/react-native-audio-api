@@ -37,11 +37,11 @@ const createFileUtils = (duration: number = 12.5) =>
   }) as unknown as jest.Mocked<IAudioFileUtils>;
 
 const installDecoder = (decoder: IAudioDecoder) => {
-  globalThis.createAudioDecoder = jest.fn(() => decoder);
+  globalThis.__createAudioDecoder = jest.fn(() => decoder);
 };
 
 const installFileUtils = (fileUtils: IAudioFileUtils) => {
-  globalThis.createAudioFileUtils = jest.fn(() => fileUtils);
+  globalThis.__createAudioFileUtils = jest.fn(() => fileUtils);
 };
 
 const loadAudioFileUtils = (): AudioFileUtilsExports => {

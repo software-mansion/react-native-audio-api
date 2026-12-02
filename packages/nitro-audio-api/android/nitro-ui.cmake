@@ -15,7 +15,7 @@ file(GLOB_RECURSE NITRO_AUDIO_API_SOURCES CONFIGURE_DEPENDS
 )
 list(FILTER NITRO_AUDIO_API_SOURCES EXCLUDE REGEX ".*/audioapi/external/.*")
 # React Native's module and JNI_OnLoad; NitroUI registers natives through PlatformHost.cpp.
-list(FILTER NITRO_AUDIO_API_SOURCES EXCLUDE REGEX ".*/android/(AudioAPIModule|OnLoad)\\.cpp$")
+list(FILTER NITRO_AUDIO_API_SOURCES EXCLUDE REGEX ".*/react-native/.*")
 # Debug-only: operator new/delete overrides must not ship in Release.
 list(FILTER NITRO_AUDIO_API_SOURCES EXCLUDE REGEX ".*/AudioThreadGuard\\.cpp$")
 if(NOT NITRO_AUDIO_API_FFMPEG_ENABLED)

@@ -20,17 +20,17 @@ jest.mock('../src/core/BaseAudioContext', () => {
 });
 
 describe('AudioContext options', () => {
-  const createAudioContext = globalThis.createAudioContext;
+  const createAudioContext = globalThis.__createAudioContext;
 
   afterEach(() => {
-    globalThis.createAudioContext = createAudioContext;
+    globalThis.__createAudioContext = createAudioContext;
   });
 
   it.each(['game', 'voiceCommunication'] as const)(
     'forwards the Android %s output profile to native',
     (profile) => {
       const nativeContext = {} as IAudioContext;
-      globalThis.createAudioContext = jest.fn(() => nativeContext);
+      globalThis.__createAudioContext = jest.fn(() => nativeContext);
       const AudioContext = require('../src/core/AudioContext')
         .default as typeof import('../src/core/AudioContext').default;
 
@@ -41,7 +41,7 @@ describe('AudioContext options', () => {
         })
       ).toBeInstanceOf(AudioContext);
 
-      expect(globalThis.createAudioContext).toHaveBeenCalledWith(
+      expect(globalThis.__createAudioContext).toHaveBeenCalledWith(
         24000,
         undefined,
         profile
@@ -54,7 +54,7 @@ describe('AudioContext options', () => {
     const nativeContext = {
       getOutputTimestamp: jest.fn(() => timestamp),
     } as unknown as IAudioContext;
-    globalThis.createAudioContext = jest.fn(() => nativeContext);
+    globalThis.__createAudioContext = jest.fn(() => nativeContext);
     const AudioContext = require('../src/core/AudioContext')
       .default as typeof import('../src/core/AudioContext').default;
 

@@ -102,8 +102,7 @@ var excludedInsideSources = [
   "shared/common/cpp/audioapi/utils/MiniaudioImplementation.cpp",
   "shared/common/cpp/audioapi/utils/AudioThreadGuard.cpp",
   // React Native's module.
-  "shared/ios/audioapi/ios/AudioAPIModule.h",
-  "shared/ios/audioapi/ios/AudioAPIModule.mm",
+  "shared/ios/audioapi/ios/react-native",
 ]
 
 var headerSearchPaths = [

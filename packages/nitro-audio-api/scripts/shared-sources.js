@@ -2,8 +2,10 @@
 // Places react-native-audio-api's host-independent sources inside this package, where SwiftPM,
 // Gradle and the bundler can reach them (SwiftPM rejects sources outside a package's root).
 //
-//   link  symlinks to the sibling package; the repository keeps these, so edits are shared.
-//   copy  real copies, for `npm pack` (which drops symlinks); `postpack` links them again.
+//   link          symlinks in this package to the sibling package, so edits are shared. Run by
+//                 `prepare` on install; the links are gitignored, never committed.
+//   copy <root>   real copies under another package root, for `scripts/pack.js` (npm drops
+//                 symlinks from tarballs). This package's own links are left alone.
 //
 // `shared/` mirrors react-native-audio-api's own layout, so its prebuilt-binaries script finds
 // its destinations (`common/cpp/audioapi/external`, `android/src/main/jniLibs`) unchanged.
@@ -69,13 +71,32 @@ function copy(target, source) {
   });
 }
 
-const mode = process.argv[2];
-if (mode !== 'link' && mode !== 'copy') {
-  console.error('Usage: shared-sources.js <link|copy>');
-  process.exit(1);
+export const sharedEntries = entries.map(([target]) => target);
+
+/** Links the shared sources into this package. */
+export function linkShared() {
+  for (const [target, source] of entries) {
+    link(path.join(packageDir, target), path.join(sourcePackageDir, source));
+  }
 }
 
-for (const [target, source] of entries) {
-  (mode === 'link' ? link : copy)(path.join(packageDir, target), path.join(sourcePackageDir, source));
+/** Copies the shared sources under `root`, laid out as in this package. */
+export function copyShared(root) {
+  for (const [target, source] of entries) {
+    copy(path.join(root, target), path.join(sourcePackageDir, source));
+  }
 }
-console.log(`Shared sources ${mode === 'link' ? 'linked' : 'copied'} into ${path.relative(process.cwd(), packageDir) || '.'}.`);
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [mode, root] = process.argv.slice(2);
+  if (mode === 'link') {
+    linkShared();
+    console.log('Linked the shared sources from react-native-audio-api.');
+  } else if (mode === 'copy' && root) {
+    copyShared(path.resolve(root));
+    console.log(`Copied the shared sources into ${root}.`);
+  } else {
+    console.error('Usage: shared-sources.js link | shared-sources.js copy <root>');
+    process.exit(1);
+  }
+}

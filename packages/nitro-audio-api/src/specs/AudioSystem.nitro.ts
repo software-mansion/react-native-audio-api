@@ -44,7 +44,7 @@ export interface NotificationOpResponse {
 /**
  * The system side of the audio API (session, permissions, devices, notifications), over the same
  * platform managers React Native's `AudioAPIModule` uses. Mirrors `AudioAPINativeModule` in
- * react-native-audio-api's `src/AudioAPIModule/AudioAPIModule.ts`, minus `install`.
+ * react-native-audio-api's `src/module/AudioAPIModule.ts`, minus `install`.
  */
 @iOS({
   language: 'c++',

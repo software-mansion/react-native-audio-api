@@ -1,9 +1,9 @@
 // Registers NitroUI's AudioAPIModule with the shared core, which installs the JSI bindings.
-import { registerAudioAPIModule } from '../shared/src/AudioAPIModule';
+import { registerAudioAPIModule } from '../shared/src/module';
 import type {
   AudioAPINativeModule,
   NotificationOptions,
-} from '../shared/src/AudioAPIModule';
+} from '../shared/src/module';
 import { AudioAPIInstaller } from './specs/AudioAPIInstaller.nitro';
 import { AudioSystem } from './specs/AudioSystem.nitro';
 
