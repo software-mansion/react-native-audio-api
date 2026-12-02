@@ -32,8 +32,11 @@ class AudioThreadPass {
 /// @brief Admits audio-thread callbacks only while armed; disarmAndWait() returns once none is
 /// inside. Lock-free. Known elsewhere as rundown protection (the Windows kernel's name).
 ///
-/// Each side stores one atomic and loads the other, so all four operations are seq_cst: with
-/// acquire/release both loads can miss the other's store (store-buffering).
+/// Each side stores one atomic and then loads the other: a pass increments `callbacksInFlight_`
+/// and loads `armed_`, a disarm stores `armed_` and the wait loads `callbacksInFlight_`. Those four
+/// are seq_cst: with acquire/release both loads can miss the other's store (store-buffering). The
+/// decrement when a pass ends is only a release: the wait's seq_cst load acquires it, so everything
+/// the callback did happens-before whatever the waiter does once waitForQuiescence() returns.
 class AudioThreadGate {
  public:
   /// @note Any thread, before sharing the gate with callbacks.
