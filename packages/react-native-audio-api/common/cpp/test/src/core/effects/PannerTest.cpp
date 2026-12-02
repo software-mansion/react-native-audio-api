@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
 #include <test/src/RenderQuantumTestUtils.h>
+#include <utility>
 
 #include <memory>
 
@@ -34,8 +35,10 @@ class PannerTest : public ::testing::Test {
 
 class TestablePannerNode : public PannerNode {
  public:
-  TestablePannerNode(const std::shared_ptr<BaseAudioContext> &context, AudioListener *listener)
-      : PannerNode(context, listener, PannerOptions()) {}
+  TestablePannerNode(
+      const std::shared_ptr<BaseAudioContext> &context,
+      std::shared_ptr<AudioListener> listener)
+      : PannerNode(context, std::move(listener), PannerOptions()) {}
 
   void setInputBuffer(const std::shared_ptr<DSPAudioBuffer> &input) {
     audioBuffer_ = input;
@@ -45,8 +48,23 @@ class TestablePannerNode : public PannerNode {
 };
 
 TEST_F(PannerTest, PannerCanBeCreated) {
-  auto panner = std::make_shared<PannerNode>(context, listener.get(), PannerOptions());
+  auto panner = std::make_shared<PannerNode>(context, listener, PannerOptions());
   ASSERT_NE(panner, nullptr);
+}
+
+// The listener's HostObject belongs to the context's HostObject, and JS can release both (a reload)
+// while a panner still renders. The panner must keep the listener alive for those renders; under
+// --ubasan a panner that did not shows as a use-after-free.
+TEST_F(PannerTest, PannerKeepsItsListenerAliveAfterItsOtherOwnersAreGone) {
+  static constexpr int FRAMES_TO_PROCESS = 4;
+  TestablePannerNode panNode(context, listener);
+  panNode.setInputBuffer(std::make_shared<DSPAudioBuffer>(FRAMES_TO_PROCESS, 1, sampleRate));
+  const std::weak_ptr<AudioListener> listenerStillAlive = listener;
+
+  listener.reset();
+  panNode.processNode(test::currentQuantum(*context, FRAMES_TO_PROCESS));
+
+  EXPECT_FALSE(listenerStillAlive.expired());
 }
 
 struct PannerTestParams {
@@ -66,7 +84,7 @@ TEST_P(PannerMonoParametrizedTest, PanModulatesInputMonoCorrectly) {
   const PannerTestParams &params = GetParam();
 
   static constexpr int FRAMES_TO_PROCESS = 4;
-  TestablePannerNode panNode(context, listener.get());
+  TestablePannerNode panNode(context, listener);
 
   listener->getPositionXParam()->setValue(params.listenerPosition.x);
   listener->getPositionYParam()->setValue(params.listenerPosition.y);
@@ -167,7 +185,7 @@ TEST_P(PannerStereoParametrizedTest, PanModulatesInputStereoCorrectly) {
   const PannerTestParams &params = GetParam();
 
   static constexpr int FRAMES_TO_PROCESS = 4;
-  TestablePannerNode panNode(context, listener.get());
+  TestablePannerNode panNode(context, listener);
 
   listener->getPositionXParam()->setValue(params.listenerPosition.x);
   listener->getPositionYParam()->setValue(params.listenerPosition.y);
@@ -280,7 +298,7 @@ INSTANTIATE_TEST_SUITE_P(
 
 TEST_F(PannerTest, PositionXAudioRateProcessing) {
   static constexpr int FRAMES_TO_PROCESS = 4;
-  TestablePannerNode panNode(context, listener.get());
+  TestablePannerNode panNode(context, listener);
 
   auto monoInputBuffer = std::make_shared<DSPAudioBuffer>(FRAMES_TO_PROCESS, 1, sampleRate);
   for (size_t i = 0; i < monoInputBuffer->getSize(); ++i) {
@@ -317,7 +335,7 @@ TEST_F(PannerTest, PositionXAudioRateProcessing) {
 
 TEST_F(PannerTest, ConeAngles) {
   static constexpr int FRAMES_TO_PROCESS = 4;
-  TestablePannerNode panNode(context, listener.get());
+  TestablePannerNode panNode(context, listener);
   panNode.setConeInnerAngle(60);
   panNode.setConeOuterAngle(90);
   panNode.setConeOuterGain(0.0f);

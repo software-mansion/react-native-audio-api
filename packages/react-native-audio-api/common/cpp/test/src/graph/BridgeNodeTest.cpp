@@ -433,6 +433,29 @@ TEST_F(BridgeGraphWrapperTest, BridgeKeepsItsParamAliveAfterItsOtherOwnersAreGon
   EXPECT_FALSE(paramStillAlive.expired());
 }
 
+// A param HostObject refers to its owner's vertex, which the owner's HostObject owns, by a weak
+// handle, and looks the vertex up when it connects. While the handle is held the vertex cannot be
+// collected, so the lookup never returns an address a new node reused; a ghost refuses edges.
+TEST_F(BridgeGraphWrapperTest, OwnerVertexIsFoundOnlyWhileItsHandleLives) {
+  auto *ownerVertex = graph->addNode(std::make_unique<MockNode>());
+  const std::weak_ptr<NodeHandle> owner = ownerVertex->handle;
+  EXPECT_EQ(graph->vertexOf(*owner.lock()), ownerVertex);
+
+  ASSERT_TRUE(graph->removeNode(ownerVertex).is_ok());
+  {
+    const auto held = owner.lock();
+    processAll();
+    graph->collectDisposedNodes();
+
+    auto *ghost = graph->vertexOf(*held);
+    ASSERT_EQ(ghost, ownerVertex);
+    auto *bridge = graph->addNode(std::make_unique<BridgeNode>(createParam()));
+    EXPECT_TRUE(graph->addEdge(bridge, ghost).is_err());
+  }
+  graph->collectDisposedNodes();
+  EXPECT_TRUE(owner.expired());
+}
+
 TEST_F(BridgeGraphWrapperTest, DuplicateEdgeToBridgeRejected) {
   auto *source = graph->addNode(std::make_unique<MockNode>());
   auto *owner = graph->addNode(std::make_unique<MockNode>());

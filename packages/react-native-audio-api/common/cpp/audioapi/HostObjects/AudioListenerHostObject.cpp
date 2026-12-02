@@ -20,7 +20,7 @@ class ListenerGraphAnchor final : public utils::graph::GraphObject {};
 
 AudioListenerHostObject::AudioListenerHostObject(const std::shared_ptr<BaseAudioContext> &context)
     : utils::graph::HostNode(context->getGraph(), std::make_unique<ListenerGraphAnchor>()),
-      listener_(std::make_unique<AudioListener>(context)) {
+      listener_(std::make_shared<AudioListener>(context)) {
   positionXParam_ =
       std::make_shared<AudioParamHostObject>(graph_, node_, listener_->getPositionXParam());
   positionYParam_ =

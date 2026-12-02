@@ -204,11 +204,16 @@ A connection into an `AudioParam` goes through a `BridgeNode`, an ordinary graph
 bridge is created on the first `connect()` to the param, with one edge, `bridge → owner`, to the node the param belongs to.
 
 The param has three owners: its node, its HostObject, and the bridge. The bridge owns it because the bridge writes into it on every quantum it
-renders, and nothing else can guarantee the param outlives those writes. The owner node would, but only if the bridge really feeds the owner.
-The bridge reaches the owner through a pointer to the owner's host vertex that the param HostObject keeps from construction. If JS keeps the
-param after dropping its node, that vertex is deleted and its address can be reused by a new node, so the bridge could end up feeding an
-unrelated node. Today the TypeScript `AudioParam` holds its owner, which keeps the vertex alive, so that cannot happen through the public API.
-With the bridge owning the param, the worst a wrong edge can do is feed modulation to nothing audible.
+renders, and that must not depend on the graph's removal order.
+
+JS can keep a param after releasing its node, so the param HostObject cannot keep a pointer to the owner's host vertex: that vertex belongs
+to the owner's HostObject, is deleted once the owner is released, and its address can be reused by a new node. It keeps the owner's node
+handle as a `weak_ptr` instead, and on the first `connect()` locks it and looks the vertex up (`Graph::vertexOf`). While the handle is held the
+vertex cannot be collected; a released owner leaves the bridge without a consumer, so it never renders. The same rule holds anywhere: only a
+vertex's owner keeps its `HostVertex *`.
+
+A `PannerNode` co-owns the context's `AudioListener` for the same reason: the listener's HostObject belongs to the context's HostObject,
+which JS can release while the panner still renders.
 
 ### The context
 
