@@ -1,6 +1,7 @@
 package com.swmansion.audioapi.system
 
 import android.Manifest
+import android.app.Activity
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -16,13 +17,8 @@ import androidx.annotation.RequiresPermission
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import com.facebook.react.bridge.Arguments
-import com.facebook.react.bridge.ReactApplicationContext
-import com.facebook.react.bridge.ReadableMap
-import com.facebook.react.bridge.WritableMap
-import com.facebook.react.modules.core.PermissionAwareActivity
-import com.facebook.react.modules.core.PermissionListener
-import com.swmansion.audioapi.system.PermissionRequestListener.Companion.RECORDING_REQUEST_CODE
+import com.swmansion.audioapi.system.notification.ArtworkLoader
+import com.swmansion.audioapi.system.notification.NotificationOptions
 import com.swmansion.audioapi.system.notification.NotificationRegistry
 import com.swmansion.audioapi.system.notification.PlaybackNotification
 import com.swmansion.audioapi.system.notification.PlaybackNotificationReceiver
@@ -30,7 +26,7 @@ import com.swmansion.audioapi.system.notification.RecordingNotification
 import java.lang.ref.WeakReference
 
 object MediaSessionManager {
-  private lateinit var reactContext: WeakReference<ReactApplicationContext>
+  private lateinit var context: Context
   const val CHANNEL_ID = "react-native-audio-api"
 
   private lateinit var audioManager: AudioManager
@@ -51,12 +47,18 @@ object MediaSessionManager {
   // New notification system
   private lateinit var notificationRegistry: NotificationRegistry
 
-  fun initialize(reactContext: WeakReference<ReactApplicationContext>) {
-    this.reactContext = reactContext
-    this.audioManager = reactContext.get()?.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+  /**
+   * @param context Any context of the app; the manager keeps its application context.
+   * @param artworkLoader Loads playback notification artwork; see [ArtworkLoader].
+   */
+  fun initialize(
+    context: Context,
+    artworkLoader: ArtworkLoader,
+  ) {
+    this.context = context.applicationContext
+    this.audioManager = this.context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
-    // Initialize ForegroundServiceManager
-    ForegroundServiceManager.initialize(reactContext)
+    ForegroundServiceManager.initialize(this.context)
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       createChannel()
@@ -71,10 +73,10 @@ object MediaSessionManager {
     playbackFilter.addAction(PlaybackNotificationReceiver.ACTION_SKIP_BACKWARD)
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      this.reactContext.get()!!.registerReceiver(playbackNotificationReceiver, playbackFilter, Context.RECEIVER_NOT_EXPORTED)
+      this.context.registerReceiver(playbackNotificationReceiver, playbackFilter, Context.RECEIVER_NOT_EXPORTED)
     } else {
       ContextCompat.registerReceiver(
-        this.reactContext.get()!!,
+        this.context,
         playbackNotificationReceiver,
         playbackFilter,
         ContextCompat.RECEIVER_NOT_EXPORTED,
@@ -89,12 +91,12 @@ object MediaSessionManager {
       CommunicationSession(this.audioManager, this.audioFocusListener, mainHandler, ::emitRouteChange)
     this.volumeChangeListener = VolumeChangeListener(WeakReference(this.audioManager))
     this.inputRouter =
-      AudioInputRouter(this.audioManager, BluetoothScoLink(this.audioManager, this.reactContext), ::dispatchRouteChange)
+      AudioInputRouter(this.audioManager, BluetoothScoLink(this.audioManager, WeakReference(this.context)), ::dispatchRouteChange)
     this.deviceChangeListener = DeviceChangeListener()
     this.audioManager.registerAudioDeviceCallback(deviceChangeListener, Handler(Looper.getMainLooper()))
 
     // Initialize new notification system
-    this.notificationRegistry = NotificationRegistry(this.reactContext)
+    this.notificationRegistry = NotificationRegistry(this.context, artworkLoader)
   }
 
   fun dispatchRouteChange(reason: RouteChangeReason) = emitRouteChange(reason.eventName)
@@ -161,7 +163,7 @@ object MediaSessionManager {
   }
 
   @RequiresApi(Build.VERSION_CODES.O)
-  fun getCommunicationDevice(onComplete: (ReadableMap?) -> Unit) {
+  fun getCommunicationDevice(onComplete: (Map<String, String>?) -> Unit) {
     runOnMain {
       onComplete(communicationSession.currentDevice()?.let(::describeDevice))
     }
@@ -183,7 +185,7 @@ object MediaSessionManager {
     }
 
     if (::playbackNotificationReceiver.isInitialized) {
-      reactContext.get()?.unregisterReceiver(playbackNotificationReceiver)
+      context.unregisterReceiver(playbackNotificationReceiver)
     }
 
     if (::deviceChangeListener.isInitialized) {
@@ -221,38 +223,39 @@ object MediaSessionManager {
 
     if (observe) {
       ContextCompat.registerReceiver(
-        reactContext.get()!!,
+        context,
         volumeChangeListener,
         volumeChangeListener.getIntentFilter(),
         ContextCompat.RECEIVER_NOT_EXPORTED,
       )
     } else {
-      reactContext.get()?.unregisterReceiver(volumeChangeListener)
+      context.unregisterReceiver(volumeChangeListener)
     }
 
     observesVolumeChanges = observe
   }
 
-  fun requestRecordingPermissions(permissionListener: PermissionListener) {
-    val permissionAwareActivity = reactContext.get()!!.currentActivity as PermissionAwareActivity
-    permissionAwareActivity.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), RECORDING_REQUEST_CODE, permissionListener)
-  }
+  /** @param activity The foreground activity, which tells "denied" from "never asked". */
+  fun checkRecordingPermissions(activity: Activity?): String = checkPermission(Manifest.permission.RECORD_AUDIO, activity)
 
-  fun checkRecordingPermissions(): String {
-    val context = reactContext.get()!!
+  fun checkNotificationPermissions(activity: Activity?): String =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      checkPermission(Manifest.permission.POST_NOTIFICATIONS, activity)
+    } else {
+      // Granted by default before Android 13
+      "Granted"
+    }
 
-    if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+  private fun checkPermission(
+    permission: String,
+    activity: Activity?,
+  ): String {
+    if (context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
       return "Granted"
     }
 
     // Permission not granted - check if we should show rationale
-    val activity = context.currentActivity
-    if (activity != null &&
-      ActivityCompat.shouldShowRequestPermissionRationale(
-        activity,
-        Manifest.permission.RECORD_AUDIO,
-      )
-    ) {
+    if (activity != null && ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)) {
       // User previously denied but didn't select "Don't ask again"
       return "Denied"
     }
@@ -262,57 +265,18 @@ object MediaSessionManager {
     return "Undetermined"
   }
 
-  fun requestNotificationPermissions(permissionListener: PermissionListener) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      val permissionAwareActivity = reactContext.get()!!.currentActivity as PermissionAwareActivity
-      permissionAwareActivity.requestPermissions(
-        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-        PermissionRequestListener.NOTIFICATION_REQUEST_CODE,
-        permissionListener,
-      )
-    } else {
-      // For Android < 13, permission is granted by default
-      val result = Arguments.createMap()
-      result.putString("status", "Granted")
-      permissionListener.onRequestPermissionsResult(
-        PermissionRequestListener.NOTIFICATION_REQUEST_CODE,
-        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-        intArrayOf(PackageManager.PERMISSION_GRANTED),
-      )
+  /** The status a permission request resolves with, from its grant results. */
+  fun permissionRequestStatus(grantResults: IntArray): String =
+    when {
+      grantResults.isEmpty() -> "Undetermined"
+      grantResults[0] == PackageManager.PERMISSION_GRANTED -> "Granted"
+      else -> "Denied"
     }
-  }
-
-  fun checkNotificationPermissions(): String {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      val context = reactContext.get()!!
-
-      if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-        return "Granted"
-      }
-
-      // Permission not granted - check if we should show rationale
-      val activity = context.currentActivity
-      if (activity != null &&
-        ActivityCompat.shouldShowRequestPermissionRationale(
-          activity,
-          Manifest.permission.POST_NOTIFICATIONS,
-        )
-      ) {
-        // User previously denied but didn't select "Don't ask again"
-        return "Denied"
-      }
-
-      // Either never asked OR user selected "Don't ask again"
-      return "Undetermined"
-    }
-    // For Android < 13, permission is granted by default
-    return "Granted"
-  }
 
   @RequiresApi(Build.VERSION_CODES.O)
   private fun createChannel() {
     val notificationManager =
-      reactContext.get()?.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     val mChannel =
       NotificationChannel(CHANNEL_ID, "Audio manager", NotificationManager.IMPORTANCE_LOW)
@@ -323,44 +287,25 @@ object MediaSessionManager {
   }
 
   @RequiresApi(Build.VERSION_CODES.O)
-  fun getDevicesInfo(): ReadableMap {
-    val availableInputs = Arguments.createArray()
-    val currentInputs = Arguments.createArray()
-    val availableOutputs = Arguments.createArray()
-
+  fun getDevicesInfo(): Map<String, List<Map<String, String>>> {
     val currentInputDeviceId = inputRouter.currentInputDeviceId
+    val availableInputs = inputRouter.recordableInputs()
 
-    for (inputDevice in inputRouter.recordableInputs()) {
-      availableInputs.pushMap(describeDevice(inputDevice))
-
-      if (inputDevice.id == currentInputDeviceId) {
-        currentInputs.pushMap(describeDevice(inputDevice))
-      }
-    }
-
-    for (outputDevice in this.audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
-      availableOutputs.pushMap(describeDevice(outputDevice))
-    }
-
-    val devicesInfo = Arguments.createMap()
-
-    devicesInfo.putArray("currentInputs", currentInputs)
-    devicesInfo.putArray("currentOutputs", Arguments.createArray())
-    devicesInfo.putArray("availableInputs", availableInputs)
-    devicesInfo.putArray("availableOutputs", availableOutputs)
-
-    return devicesInfo
+    return mapOf(
+      "currentInputs" to availableInputs.filter { it.id == currentInputDeviceId }.map(::describeDevice),
+      "currentOutputs" to emptyList(),
+      "availableInputs" to availableInputs.map(::describeDevice),
+      "availableOutputs" to audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map(::describeDevice),
+    )
   }
 
   @RequiresApi(Build.VERSION_CODES.O)
-  private fun describeDevice(device: AudioDeviceInfo): WritableMap {
-    val deviceInfo = Arguments.createMap()
-    deviceInfo.putString("id", device.id.toString())
-    deviceInfo.putString("name", deviceName(device))
-    deviceInfo.putString("category", parseDeviceCategory(device))
-
-    return deviceInfo
-  }
+  private fun describeDevice(device: AudioDeviceInfo): Map<String, String> =
+    mapOf(
+      "id" to device.id.toString(),
+      "name" to deviceName(device),
+      "category" to parseDeviceCategory(device),
+    )
 
   @RequiresApi(Build.VERSION_CODES.O)
   private fun deviceName(device: AudioDeviceInfo): String {
@@ -396,7 +341,7 @@ object MediaSessionManager {
   fun showNotification(
     type: String,
     key: String,
-    options: ReadableMap?,
+    options: NotificationOptions?,
   ) {
     notificationRegistry.showNotification(key, type, options)
   }
