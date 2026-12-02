@@ -137,11 +137,9 @@ JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, setValueCurveAtTime) {
   controlQueue_.purge(param_->getCurrentTime());
   controlQueue_.push(ParamEvent(ParamEventType::SET_VALUE_CURVE, startTime, startTime + duration));
 
-  auto arrayBuffer =
-      args[0].getObject(runtime).getPropertyAsObject(runtime, "buffer").getArrayBuffer(runtime);
-  auto *rawValues = reinterpret_cast<float *>(arrayBuffer.data(runtime));
-  auto length = static_cast<int>(arrayBuffer.size(runtime) / sizeof(float));
-  auto values = std::make_shared<AudioArray>(rawValues, length);
+  auto rawValues = jsiutils::typedArrayElements<float>(runtime, args[0]);
+  auto length = static_cast<int>(rawValues.size());
+  auto values = std::make_shared<AudioArray>(rawValues.data(), length);
 
   auto event = [param = param_, values, length, startTime, duration](BaseAudioContext &) {
     param->setValueCurveAtTime(values, length, startTime, duration);

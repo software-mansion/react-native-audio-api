@@ -2,6 +2,7 @@
 #include <audioapi/HostObjects/analysis/AnalyserNodeHostObject.h>
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/analysis/AnalyserNode.h>
+#include <audioapi/jsi/JsiUtils.h>
 #include <audioapi/types/NodeOptions.h>
 
 #include <memory>
@@ -68,45 +69,33 @@ JSI_PROPERTY_SETTER_IMPL(AnalyserNodeHostObject, smoothingTimeConstant) {
 }
 
 JSI_HOST_FUNCTION_IMPL(AnalyserNodeHostObject, getFloatFrequencyData) {
-  auto arrayBuffer =
-      args[0].getObject(runtime).getPropertyAsObject(runtime, "buffer").getArrayBuffer(runtime);
-  auto data = reinterpret_cast<float *>(arrayBuffer.data(runtime));
-  auto length = static_cast<int>(arrayBuffer.size(runtime) / sizeof(float));
+  auto data = jsiutils::typedArrayElements<float>(runtime, args[0]);
 
-  analyserNode_->getFloatFrequencyData(data, length);
+  analyserNode_->getFloatFrequencyData(data.data(), static_cast<int>(data.size()));
 
   return jsi::Value::undefined();
 }
 
 JSI_HOST_FUNCTION_IMPL(AnalyserNodeHostObject, getByteFrequencyData) {
-  auto arrayBuffer =
-      args[0].getObject(runtime).getPropertyAsObject(runtime, "buffer").getArrayBuffer(runtime);
-  auto data = arrayBuffer.data(runtime);
-  auto length = static_cast<int>(arrayBuffer.size(runtime));
+  auto data = jsiutils::typedArrayElements<uint8_t>(runtime, args[0]);
 
-  analyserNode_->getByteFrequencyData(data, length);
+  analyserNode_->getByteFrequencyData(data.data(), static_cast<int>(data.size()));
 
   return jsi::Value::undefined();
 }
 
 JSI_HOST_FUNCTION_IMPL(AnalyserNodeHostObject, getFloatTimeDomainData) {
-  auto arrayBuffer =
-      args[0].getObject(runtime).getPropertyAsObject(runtime, "buffer").getArrayBuffer(runtime);
-  auto data = reinterpret_cast<float *>(arrayBuffer.data(runtime));
-  auto length = static_cast<int>(arrayBuffer.size(runtime) / sizeof(float));
+  auto data = jsiutils::typedArrayElements<float>(runtime, args[0]);
 
-  analyserNode_->getFloatTimeDomainData(data, length);
+  analyserNode_->getFloatTimeDomainData(data.data(), static_cast<int>(data.size()));
 
   return jsi::Value::undefined();
 }
 
 JSI_HOST_FUNCTION_IMPL(AnalyserNodeHostObject, getByteTimeDomainData) {
-  auto arrayBuffer =
-      args[0].getObject(runtime).getPropertyAsObject(runtime, "buffer").getArrayBuffer(runtime);
-  auto data = arrayBuffer.data(runtime);
-  auto length = static_cast<int>(arrayBuffer.size(runtime));
+  auto data = jsiutils::typedArrayElements<uint8_t>(runtime, args[0]);
 
-  analyserNode_->getByteTimeDomainData(data, length);
+  analyserNode_->getByteTimeDomainData(data.data(), static_cast<int>(data.size()));
 
   return jsi::Value::undefined();
 }

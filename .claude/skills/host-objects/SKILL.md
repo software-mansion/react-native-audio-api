@@ -266,29 +266,21 @@ Use `jsiutils::argToString(runtime, args, count, index, defaultValue)` for optio
 
 ### TypedArrays (Float32Array, Uint8Array, etc.)
 
-JS typed arrays are passed as objects with a `.buffer` property:
+Read a typed-array argument with `jsiutils::typedArrayElements<T>` (`jsi/JsiUtils.h`). It returns
+a `std::span<T>` over exactly the elements the view covers:
 
 ```cpp
 JSI_HOST_FUNCTION_IMPL(AnalyserNodeHostObject, getByteFrequencyData) {
-  auto arrayBuffer = args[0]
-      .getObject(runtime)
-      .getPropertyAsObject(runtime, "buffer")
-      .getArrayBuffer(runtime);
-  auto data   = arrayBuffer.data(runtime);
-  auto length = static_cast<int>(arrayBuffer.size(runtime));
-
-  auto analyserNode = std::static_pointer_cast<AnalyserNode>(node_);
-  analyserNode->getByteFrequencyData(data, length);
+  auto data = jsiutils::typedArrayElements<uint8_t>(runtime, args[0]);
+  analyserNode_->getByteFrequencyData(data.data(), static_cast<int>(data.size()));
   return jsi::Value::undefined();
 }
 ```
 
-For Float32Arrays (reinterpret the bytes):
-
-```cpp
-auto rawValues = reinterpret_cast<float *>(arrayBuffer.data(runtime));
-auto length    = static_cast<int>(arrayBuffer.size(runtime) / sizeof(float));
-```
+Never read `.buffer` and use `arrayBuffer.data()` / `size()` directly: the buffer can be shared
+with other views, so a `subarray()` (non-zero `byteOffset`, shorter `byteLength`) would read or
+write the wrong elements. Use `const T` for inputs. The span points into JS memory — copy it
+before handing it to another thread.
 
 ### HostObject arguments (node-to-node)
 
