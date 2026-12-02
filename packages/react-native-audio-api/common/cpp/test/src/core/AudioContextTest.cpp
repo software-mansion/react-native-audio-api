@@ -112,14 +112,14 @@ class PausingNode : public AudioNode {
         timeReadAfterRelease_(timeReadAfterRelease) {}
 
  protected:
-  void processNode(const RenderQuantum &quantum) override {
+  void processNode(BaseAudioContext &context, int framesToProcess) override {
     if (paused_) {
       return;
     }
     paused_ = true;
     entered_.set_value();
     release_.wait();
-    timeReadAfterRelease_ = quantum.context->getCurrentTime();
+    timeReadAfterRelease_ = context.getCurrentTime();
   }
 
  private:

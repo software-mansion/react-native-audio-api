@@ -25,7 +25,7 @@ class ChannelSplitterOutputNode : public AudioNode {
       size_t channelIndex);
 
  protected:
-  void processNode(const RenderQuantum &quantum) override;
+  void processNode(BaseAudioContext &context, int framesToProcess) override;
 
  private:
   std::shared_ptr<DSPAudioBuffer> bus_;

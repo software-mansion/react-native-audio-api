@@ -19,7 +19,7 @@ class ConstantSourceNode : public AudioScheduledSourceNode {
   [[nodiscard]] std::shared_ptr<AudioParam> getOffsetParam() const;
 
  protected:
-  void processNode(const RenderQuantum &quantum) override;
+  void processNode(BaseAudioContext &context, int framesToProcess) override;
 
  private:
   const std::shared_ptr<AudioParam> offsetParam_;

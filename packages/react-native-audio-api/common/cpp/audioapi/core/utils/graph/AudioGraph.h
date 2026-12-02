@@ -201,7 +201,7 @@ class AudioGraph {
   /// processable set is final, and before the forward iter() pass.
   /// Allocation-free.
   /// @note Audio Thread only
-  void advanceUnpulledNodes(const RenderQuantum &quantum);
+  void advanceUnpulledNodes(BaseAudioContext &context, int framesToProcess);
 
  private:
   /// Topologically sorted, except that a node breaking a cycle

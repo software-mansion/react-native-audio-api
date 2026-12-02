@@ -103,9 +103,10 @@ bool AudioNode::isInputSilent(const std::vector<const DSPAudioBuffer *> &inputs)
 }
 
 void AudioNode::updateTailStateForQuantum(
-    const RenderQuantum &quantum,
+    BaseAudioContext &context,
+    int framesToProcess,
     const std::vector<const DSPAudioBuffer *> &inputs) {
-  const int numFrames = quantum.framesToProcess;
+  const int numFrames = framesToProcess;
   const bool silent = isInputSilent(inputs);
 
   if (!silent) {
@@ -119,7 +120,7 @@ void AudioNode::updateTailStateForQuantum(
   switch (tailState_) {
     case TailState::ACTIVE:
       tailState_ = TailState::SIGNALLED_TO_STOP;
-      tailFramesRemaining_ = computeTailFrames(quantum);
+      tailFramesRemaining_ = computeTailFrames(context, framesToProcess);
       if (tailFramesRemaining_ <= 0) {
         tailState_ = TailState::FINISHED;
       }

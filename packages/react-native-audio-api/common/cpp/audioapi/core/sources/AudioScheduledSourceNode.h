@@ -76,7 +76,7 @@ class AudioScheduledSourceNode : public AudioNode {
   /// this a stopped-then-disconnected source would stay PLAYING, never fire `ended` and
   /// never satisfy canBeDestructed().
   /// @note Audio Thread only
-  void advanceWithoutRender(const RenderQuantum &quantum) override;
+  void advanceWithoutRender(BaseAudioContext &context, int framesToProcess) override;
 
   void assignOnEndedCallbackId(uint64_t callbackId);
 
@@ -94,7 +94,7 @@ class AudioScheduledSourceNode : public AudioNode {
   void markEnded();
 
   void updatePlaybackInfo(
-      const RenderQuantum &quantum,
+      BaseAudioContext &context,
       const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
       int framesToProcess,
       size_t &startOffset,

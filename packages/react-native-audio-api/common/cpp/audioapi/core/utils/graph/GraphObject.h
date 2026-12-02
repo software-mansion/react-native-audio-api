@@ -12,7 +12,7 @@
 
 namespace audioapi {
 class AudioNode;
-struct RenderQuantum;
+class BaseAudioContext;
 } // namespace audioapi
 
 namespace audioapi::utils::graph {
@@ -62,7 +62,7 @@ class GraphObject {
   /// has passed while disconnected; otherwise they would never become destructible.
   /// Default: no-op. Must stay allocation-free.
   /// @note Audio thread only
-  virtual void advanceWithoutRender(const RenderQuantum &quantum);
+  virtual void advanceWithoutRender(BaseAudioContext &context, int framesToProcess);
 
   void setProcessableState(PROCESSABLE_STATE state);
 
@@ -87,13 +87,13 @@ class GraphObject {
   /// @param numFrames Number of audio frames to process
   template <std::ranges::input_range R>
     requires std::same_as<std::ranges::range_reference_t<R>, const GraphObject &>
-  void process(const RenderQuantum &quantum, R &&inputs) {
+  void process(BaseAudioContext &context, int framesToProcess, R &&inputs) {
     if (breaksCycle_) {
-      processReader(quantum);
+      processReader(context, framesToProcess);
       return;
     }
     collectInputBuffers(inputs);
-    processInputs(quantum, inputBuffers_);
+    processInputs(context, framesToProcess, inputBuffers_);
     returnToIdleAfterPull();
   }
 
@@ -101,9 +101,9 @@ class GraphObject {
   /// Call after every node of the graph has rendered this quantum.
   template <std::ranges::input_range R>
     requires std::same_as<std::ranges::range_reference_t<R>, const GraphObject &>
-  void processAfterGraph(const RenderQuantum &quantum, R &&inputs) {
+  void processAfterGraph(BaseAudioContext &context, int framesToProcess, R &&inputs) {
     collectInputBuffers(inputs);
-    processWriter(quantum, inputBuffers_);
+    processWriter(context, framesToProcess, inputBuffers_);
     returnToIdleAfterPull();
   }
 
@@ -139,18 +139,20 @@ class GraphObject {
   /// @param inputs Vector of pointers to valid input buffers
   /// @param numFrames Number of audio frames to process
   virtual void processInputs(
-      const RenderQuantum &quantum,
+      BaseAudioContext &context,
+      int framesToProcess,
       const std::vector<const DSPAudioBuffer *> &inputs);
 
   /// @brief The reader half of a node that breaks a cycle (the spec's DelayReader):
   /// renders this quantum's output before the node's inputs have rendered.
-  virtual void processReader(const RenderQuantum &quantum);
+  virtual void processReader(BaseAudioContext &context, int framesToProcess);
 
   /// @brief The writer half (the spec's DelayWriter): takes the inputs of the
   /// quantum whose output `processReader()` already rendered. Must not write to
   /// the output buffer: another node on the cycle may still read it.
   virtual void processWriter(
-      const RenderQuantum &quantum,
+      BaseAudioContext &context,
+      int framesToProcess,
       const std::vector<const DSPAudioBuffer *> &inputs);
 
   /// @brief Whether this node breaks a cycle right now: it lies on one and

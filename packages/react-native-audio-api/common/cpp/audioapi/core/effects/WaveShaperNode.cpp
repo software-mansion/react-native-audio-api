@@ -46,8 +46,7 @@ void WaveShaperNode::setCurve(BaseAudioContext &context, std::shared_ptr<AudioAr
   }
 }
 
-void WaveShaperNode::processNode(const RenderQuantum &quantum) {
-  const int framesToProcess = quantum.framesToProcess;
+void WaveShaperNode::processNode(BaseAudioContext & /*context*/, int framesToProcess) {
   if (curve_ == nullptr) {
     return;
   }

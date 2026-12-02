@@ -64,32 +64,31 @@ std::shared_ptr<AudioBuffer> DelayNode::exchangeNegotiatedStorage(
   return std::exchange(delayBuffer_, std::move(storage));
 }
 
-void DelayNode::processNode(const RenderQuantum &quantum) {
-  const int framesToProcess = quantum.framesToProcess;
+void DelayNode::processNode(BaseAudioContext &context, int framesToProcess) {
   // The inputs of this quantum are mixed into audioBuffer_. Write them
   // first, so a delay shorter than the quantum already reads them below.
   const DSPAudioBuffer *mixedInputs = audioBuffer_.get();
   writeQuantum(std::span(&mixedInputs, 1), framesToProcess);
-  readQuantum(quantum, 0.0);
+  readQuantum(context, framesToProcess, 0.0);
   advanceWriteIndex(framesToProcess);
 }
 
-void DelayNode::processReader(const RenderQuantum &quantum) {
+void DelayNode::processReader(BaseAudioContext &context, int framesToProcess) {
   // The writer has not stored this quantum's inputs yet, so the delay can
   // reach back no further than the previous quantum.
-  readQuantum(quantum, RENDER_QUANTUM_SIZE);
+  readQuantum(context, framesToProcess, RENDER_QUANTUM_SIZE);
 }
 
 void DelayNode::processWriter(
-    const RenderQuantum &quantum,
+    BaseAudioContext &context,
+    int framesToProcess,
     const std::vector<const DSPAudioBuffer *> &inputs) {
-  const int framesToProcess = quantum.framesToProcess;
-  updateTailStateForQuantum(quantum, inputs);
+  updateTailStateForQuantum(context, framesToProcess, inputs);
   writeQuantum(inputs, framesToProcess);
   advanceWriteIndex(framesToProcess);
 }
 
-int DelayNode::computeTailFrames(const RenderQuantum & /*quantum*/) const {
+int DelayNode::computeTailFrames(BaseAudioContext & /*context*/, int /*framesToProcess*/) const {
   return static_cast<int>(delayTimeParam_->getMaxValue() * delayBuffer_->getSampleRate());
 }
 
@@ -108,11 +107,11 @@ void DelayNode::writeQuantum(std::span<const DSPAudioBuffer *const> inputs, int 
   }
 }
 
-void DelayNode::readQuantum(const RenderQuantum &quantum, double minDelayFrames) {
-  const int framesToProcess = quantum.framesToProcess;
+void DelayNode::readQuantum(BaseAudioContext &context, int framesToProcess, double minDelayFrames) {
   audioBuffer_->zero();
-  const float sampleRate = quantum.sampleRate;
-  const auto delayTimes = delayTimeParam_->processARateParam(quantum)->getChannel(0)->span();
+  const float sampleRate = context.getSampleRate();
+  const auto delayTimes =
+      delayTimeParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
   const double maxDelayFrames =
       std::max(static_cast<double>(delayTimeParam_->getMaxValue()) * sampleRate, minDelayFrames);
 

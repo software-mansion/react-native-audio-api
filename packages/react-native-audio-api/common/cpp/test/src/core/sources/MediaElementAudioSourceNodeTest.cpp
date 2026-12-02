@@ -7,8 +7,8 @@
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
+#include <test/src/ContextClockTestUtils.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
-#include <test/src/RenderQuantumTestUtils.h>
 
 #include <algorithm>
 #include <chrono>

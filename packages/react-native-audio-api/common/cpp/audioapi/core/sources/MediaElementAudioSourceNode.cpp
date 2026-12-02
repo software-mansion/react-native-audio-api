@@ -11,6 +11,8 @@ MediaElementAudioSourceNode::MediaElementAudioSourceNode(
     : AudioNode(context, AudioNodeOptions()) {}
 
 // simple bypass
-void MediaElementAudioSourceNode::processNode(const RenderQuantum & /*quantum*/) {}
+void MediaElementAudioSourceNode::processNode(
+    BaseAudioContext & /*context*/,
+    int /*framesToProcess*/) {}
 
 } // namespace audioapi

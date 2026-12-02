@@ -60,12 +60,11 @@ void OscillatorNode::replacePeriodicWave(
   context.getDisposer()->dispose(std::exchange(periodicWave_, std::move(periodicWave)));
 }
 
-void OscillatorNode::processNode(const RenderQuantum &quantum) {
-  const int framesToProcess = quantum.framesToProcess;
+void OscillatorNode::processNode(BaseAudioContext &context, int framesToProcess) {
   size_t startOffset = 0;
   size_t offsetLength = 0;
 
-  updatePlaybackInfo(quantum, audioBuffer_, framesToProcess, startOffset, offsetLength);
+  updatePlaybackInfo(context, audioBuffer_, framesToProcess, startOffset, offsetLength);
 
   if (!isPlaying() && !isStopScheduled()) {
     audioBuffer_->zero();
@@ -73,7 +72,7 @@ void OscillatorNode::processNode(const RenderQuantum &quantum) {
   }
 
   auto computedFreqSpan =
-      computedFrequencyParam_->processARateParam(quantum)->getChannel(0)->span();
+      computedFrequencyParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
 
   const auto tableSize = static_cast<double>(periodicWave_->getPeriodicWaveSize());
   const auto invTableSize = 1.0 / tableSize;
@@ -99,7 +98,7 @@ void OscillatorNode::processNode(const RenderQuantum &quantum) {
   for (size_t ch = 1; ch < numChannels; ++ch) {
     audioBuffer_->getChannel(ch)->copy(*audioBuffer_->getChannel(0));
   }
-  handleStopScheduled(*quantum.context);
+  handleStopScheduled(context);
 }
 
 } // namespace audioapi

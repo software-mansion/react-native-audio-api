@@ -46,7 +46,7 @@ class AudioBufferQueueSourceNode : public AudioBufferBaseSourceNode {
   void resizeOutputBuffer(const BaseAudioContext &context, int outputChannelNumber);
 
  protected:
-  [[nodiscard]] double getCurrentPosition(const RenderQuantum &quantum) const override;
+  [[nodiscard]] double getCurrentPosition(BaseAudioContext &context) const override;
 
   void sendOnBufferEndedEvent(size_t bufferId, bool isLastBufferInQueue);
 
@@ -55,7 +55,7 @@ class AudioBufferQueueSourceNode : public AudioBufferBaseSourceNode {
   bool endsWhenStartedEmpty() const final;
 
   void runBufferProcessor(
-      const RenderQuantum &quantum,
+      BaseAudioContext &context,
       const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
       size_t startOffset,
       size_t offsetLength,

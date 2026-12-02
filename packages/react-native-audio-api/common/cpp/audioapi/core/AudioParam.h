@@ -96,12 +96,13 @@ class AudioParam : public GeneralizedAudioParam {
 
   /// @brief This quantum's clamped value, or nullopt unless it is constant across the quantum.
   /// @note Audio Thread only
-  [[nodiscard]] std::optional<float> settledValueAt(const RenderQuantum &quantum);
+  [[nodiscard]] std::optional<float> settledValueAt(BaseAudioContext &context, int framesToProcess);
 
   /// @note Audio Thread only
   /// @note Add BridgeNode modulation from @c inputBuffer_ on top of the automated value,
   /// clamp, cache, then zero @c inputBuffer_. Idempotent for the same args.
-  std::shared_ptr<DSPAudioBuffer> processARateParam(const RenderQuantum &quantum) final;
+  std::shared_ptr<DSPAudioBuffer> processARateParam(BaseAudioContext &context, int framesToProcess)
+      final;
 
   /// @note Audio Thread only
   /// @note Add BridgeNode modulation from @c inputBuffer_ on top of the automated value,

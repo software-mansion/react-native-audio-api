@@ -14,8 +14,8 @@
 #include <audioapi/core/utils/graph/BridgeNode.h>
 #include <audioapi/core/utils/graph/HostGraph.h>
 #include <audioapi/core/utils/graph/HostNode.h>
+#include <test/src/ContextClockTestUtils.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
-#include <test/src/RenderQuantumTestUtils.h>
 #include <atomic>
 #include <functional>
 #include <memory>
@@ -66,7 +66,7 @@ struct MockNode : AudioNode {
   }
 
  private:
-  void processNode(const RenderQuantum & /*quantum*/) override {}
+  void processNode(BaseAudioContext & /*context*/, int /*framesToProcess*/) override {}
 
   std::atomic<bool> destructible_;
 };

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <audioapi/core/AudioParam.h>
-#include <audioapi/core/utils/RenderQuantum.h>
 
 #include <cstddef>
 #include <memory>
@@ -51,7 +50,7 @@ class AudioListener {
   /// Multiple PannerNodes share these params; calling processARateParam from
   /// each panner would advance automation and zero modulation inputs repeatedly.
   /// @note Audio-thread only.
-  void processForQuantum(const RenderQuantum &quantum);
+  void processForQuantum(BaseAudioContext &context, int framesToProcess);
 
   [[nodiscard]] std::span<const float> positionXValues() const {
     return positionXValues_;

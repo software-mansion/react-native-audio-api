@@ -38,13 +38,14 @@ class ConvolverNode : public AudioNode {
   float calculateNormalizationScale(const std::shared_ptr<AudioBuffer> &buffer) const;
 
  protected:
-  void processNode(const RenderQuantum &quantum) override;
+  void processNode(BaseAudioContext &context, int framesToProcess) override;
 
   /// @brief Tail length equals the impulse-response length in frames. A
   /// freshly loaded IR makes the convolver ring for at least its own length
   /// after the input goes silent.
   /// @note Audio Thread only.
-  [[nodiscard]] int computeTailFrames(const RenderQuantum &quantum) const override;
+  [[nodiscard]] int computeTailFrames(BaseAudioContext &context, int framesToProcess)
+      const override;
 
  private:
   const float gainCalibrationSampleRate_;

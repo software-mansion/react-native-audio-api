@@ -21,8 +21,7 @@ WorkletSourceNode::~WorkletSourceNode() {
   }
 }
 
-void WorkletSourceNode::processNode(const audioapi::RenderQuantum &quantum) {
-  const int framesToProcess = quantum.framesToProcess;
+void WorkletSourceNode::processNode(audioapi::BaseAudioContext &context, int framesToProcess) {
   if (outputChannelViews_ == nullptr || framesToProcess <= 0) {
     return;
   }
@@ -35,7 +34,7 @@ void WorkletSourceNode::processNode(const audioapi::RenderQuantum &quantum) {
   size_t startOffset = 0;
   auto nonSilentFramesToProcess = static_cast<size_t>(framesToProcess);
 
-  updatePlaybackInfo(quantum, audioBuffer_, framesToProcess, startOffset, nonSilentFramesToProcess);
+  updatePlaybackInfo(context, audioBuffer_, framesToProcess, startOffset, nonSilentFramesToProcess);
 
   if ((!isPlaying() && !isStopScheduled()) || nonSilentFramesToProcess == 0) {
     audioBuffer_->zero();
@@ -53,7 +52,7 @@ void WorkletSourceNode::processNode(const audioapi::RenderQuantum &quantum) {
       *outputData,
       jsi::Value(static_cast<int>(outputChannelCount)),
       jsi::Value(static_cast<int>(nonSilentFramesToProcess)),
-      jsi::Value(quantum.time),
+      jsi::Value(context.getCurrentTime()),
       jsi::Value(static_cast<int>(startOffset)));
 
   for (size_t i = 0; i < outputChannelCount; ++i) {
@@ -61,7 +60,7 @@ void WorkletSourceNode::processNode(const audioapi::RenderQuantum &quantum) {
         *outputChannelViews_->channelBuffer(i), 0, startOffset, nonSilentFramesToProcess);
   }
 
-  handleStopScheduled(*quantum.context);
+  handleStopScheduled(context);
 }
 
 } // namespace audioworklets

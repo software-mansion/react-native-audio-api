@@ -41,10 +41,10 @@ std::optional<size_t> StereoPannerNode::getOutputChannelNumber() const {
   return kOutputChannelNumber;
 }
 
-void StereoPannerNode::processNode(const RenderQuantum &quantum) {
-  const int framesToProcess = quantum.framesToProcess;
+void StereoPannerNode::processNode(BaseAudioContext &context, int framesToProcess) {
 
-  auto panParamValues = panParam_->processARateParam(quantum)->getChannel(0)->span();
+  auto panParamValues =
+      panParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
 
   auto outputLeft = outputBuffer_->getChannelByType(ChannelType::LEFT)->span();
   auto outputRight = outputBuffer_->getChannelByType(ChannelType::RIGHT)->span();

@@ -15,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-#include <test/src/RenderQuantumTestUtils.h>
+#include <test/src/ContextClockTestUtils.h>
 #include "MockGraphProcessor.h"
 #include "TestGraphUtils.h"
 
@@ -355,7 +355,7 @@ class BridgeGraphWrapperTest : public ::testing::Test {
     graph->processEvents();
     graph->process();
     for (auto &&[node, inputs] : graph->iter()) {
-      node.process(test::currentQuantum(*getGraphTestContext()), inputs);
+      node.process(*getGraphTestContext(), RENDER_QUANTUM_SIZE, inputs);
     }
   }
 };
@@ -681,7 +681,7 @@ class BridgeFuzzTest : public ::testing::TestWithParam<uint64_t> {
     graph->processEvents();
     graph->process();
     for (auto &&[node, inputs] : graph->iter()) {
-      node.process(test::currentQuantum(*getGraphTestContext()), inputs);
+      node.process(*getGraphTestContext(), RENDER_QUANTUM_SIZE, inputs);
     }
   }
 

@@ -120,7 +120,7 @@ void AudioBufferSourceNode::assignOnLoopEndedCallbackId(uint64_t callbackId) {
   onLoopEndedEvent_.assignCallbackId(callbackId);
 }
 
-double AudioBufferSourceNode::getCurrentPosition(const RenderQuantum & /*quantum*/) const {
+double AudioBufferSourceNode::getCurrentPosition(BaseAudioContext & /*context*/) const {
   return dsp::sampleFrameToTime(static_cast<int>(vReadIndex_), buffer_->getSampleRate());
 }
 
@@ -137,7 +137,7 @@ bool AudioBufferSourceNode::isEmpty() const {
 }
 
 void AudioBufferSourceNode::runBufferProcessor(
-    const RenderQuantum &quantum,
+    BaseAudioContext &context,
     const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
     size_t startOffset,
     size_t offsetLength,
@@ -150,7 +150,7 @@ void AudioBufferSourceNode::runBufferProcessor(
   const float bufferSampleRate = buffer_->getSampleRate();
   const double startFrame = getVirtualStartFrame(bufferSampleRate);
   const double endFrame = getVirtualEndFrame(bufferSampleRate);
-  const double resampleRatio = bufferSampleRate / quantum.sampleRate;
+  const double resampleRatio = bufferSampleRate / context.getSampleRate();
 
   // start(when, offset=duration) sets vReadIndex_ to endFrame, so clamp it
   if (playbackRate < 0 && vReadIndex_ >= endFrame && endFrame > startFrame) {

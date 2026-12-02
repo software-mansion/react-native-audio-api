@@ -98,8 +98,7 @@ float ConvolverNode::calculateNormalizationScale(const std::shared_ptr<AudioBuff
 }
 
 // processing pipeline: audioBuffer_ (input) -> intermediateBuffer_ -> audioBuffer_ (output)
-void ConvolverNode::processNode(const RenderQuantum &quantum) {
-  const int framesToProcess = quantum.framesToProcess;
+void ConvolverNode::processNode(BaseAudioContext & /*context*/, int framesToProcess) {
   if (buffer_ == nullptr) {
     return;
   }
@@ -160,7 +159,8 @@ void ConvolverNode::processNode(const RenderQuantum &quantum) {
   }
 }
 
-int ConvolverNode::computeTailFrames(const RenderQuantum & /*quantum*/) const {
+int ConvolverNode::computeTailFrames(BaseAudioContext & /*context*/, int /*framesToProcess*/)
+    const {
   // The convolver's impulse response equals the IR buffer itself, so a full
   // tail equals one IR length of samples. If no IR has been set yet, there
   // is nothing to ring out.

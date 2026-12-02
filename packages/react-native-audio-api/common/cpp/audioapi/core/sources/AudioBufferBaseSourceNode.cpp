@@ -68,35 +68,35 @@ void AudioBufferBaseSourceNode::assignOnPositionChangedCallbackId(uint64_t callb
   positionChanged_.assignCallbackId(callbackId);
 }
 
-void AudioBufferBaseSourceNode::processNode(const RenderQuantum &quantum) {
-  const int framesToProcess = quantum.framesToProcess;
+void AudioBufferBaseSourceNode::processNode(BaseAudioContext &context, int framesToProcess) {
   if (isEmpty()) {
     audioBuffer_->zero();
     if (isScheduled() && endsWhenStartedEmpty()) {
       playbackState_ = PlaybackState::FINISHED;
-      disable(*quantum.context);
+      disable(context);
       return;
     }
     // Nothing to render, but a stop time can still come due.
-    advanceWithoutRender(quantum);
+    advanceWithoutRender(context, framesToProcess);
     return;
   }
 
   // apply pitch correction only if the playback rate is not 1.0
-  if (pitchCorrection_ && computedPlaybackRateParam_->processKRateParam(quantum.time) != 1.0f) {
-    processWithPitchCorrection(quantum, audioBuffer_, framesToProcess);
+  if (pitchCorrection_ &&
+      computedPlaybackRateParam_->processKRateParam(context.getCurrentTime()) != 1.0f) {
+    processWithPitchCorrection(context, audioBuffer_, framesToProcess);
   } else {
-    processWithoutPitchCorrection(quantum, audioBuffer_, framesToProcess);
+    processWithoutPitchCorrection(context, audioBuffer_, framesToProcess);
   }
 
-  handleStopScheduled(*quantum.context);
+  handleStopScheduled(context);
 }
 
 void AudioBufferBaseSourceNode::processWithPitchCorrection(
-    const RenderQuantum &quantum,
+    BaseAudioContext &context,
     const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
     int framesToProcess) {
-  const double time = quantum.time;
+  const double time = context.getCurrentTime();
   size_t startOffset = 0;
   size_t offsetLength = 0;
 
@@ -118,7 +118,7 @@ void AudioBufferBaseSourceNode::processWithPitchCorrection(
   playbackRateBuffer_->zero();
 
   updatePlaybackInfo(
-      quantum, playbackRateBuffer_, framesNeededToStretch, startOffset, offsetLength);
+      context, playbackRateBuffer_, framesNeededToStretch, startOffset, offsetLength);
 
   if (rate == 0.0f || (!isPlaying() && !isStopScheduled())) {
     processingBuffer->zero();
@@ -132,7 +132,7 @@ void AudioBufferBaseSourceNode::processWithPitchCorrection(
 
   const bool stopTimeReached = isStopScheduled();
   // WSOLA applies the speed, so the source reads forward at its natural rate.
-  runBufferProcessor(quantum, playbackRateBuffer_, startOffset, offsetLength, 1.0f, false);
+  runBufferProcessor(context, playbackRateBuffer_, startOffset, offsetLength, 1.0f, false);
 
   // The source ran dry (as opposed to stop() time arriving), but the stretcher still
   // holds audio. The processor has already zero-filled the rest of the input, so keep
@@ -153,20 +153,21 @@ void AudioBufferBaseSourceNode::processWithPitchCorrection(
       pitchFactor);
 
   if (isPlaying()) {
-    positionChanged_.advance(RENDER_QUANTUM_SIZE, getCurrentPosition(quantum));
+    positionChanged_.advance(RENDER_QUANTUM_SIZE, getCurrentPosition(context));
   }
 }
 
 void AudioBufferBaseSourceNode::processWithoutPitchCorrection(
-    const RenderQuantum &quantum,
+    BaseAudioContext &context,
     const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
     int framesToProcess) {
   size_t startOffset = 0;
   size_t offsetLength = 0;
 
-  auto computedPlaybackRate = computedPlaybackRateParam_->processKRateParam(quantum.time);
+  auto computedPlaybackRate =
+      computedPlaybackRateParam_->processKRateParam(context.getCurrentTime());
 
-  updatePlaybackInfo(quantum, processingBuffer, framesToProcess, startOffset, offsetLength);
+  updatePlaybackInfo(context, processingBuffer, framesToProcess, startOffset, offsetLength);
 
   if (computedPlaybackRate == 0.0f || (!isPlaying() && !isStopScheduled())) {
     processingBuffer->zero();
@@ -175,14 +176,14 @@ void AudioBufferBaseSourceNode::processWithoutPitchCorrection(
 
   if (std::fabs(computedPlaybackRate) == 1.0) {
     runBufferProcessor(
-        quantum, processingBuffer, startOffset, offsetLength, computedPlaybackRate, false);
+        context, processingBuffer, startOffset, offsetLength, computedPlaybackRate, false);
   } else {
     runBufferProcessor(
-        quantum, processingBuffer, startOffset, offsetLength, computedPlaybackRate, true);
+        context, processingBuffer, startOffset, offsetLength, computedPlaybackRate, true);
   }
 
   if (isPlaying()) {
-    positionChanged_.advance(RENDER_QUANTUM_SIZE, getCurrentPosition(quantum));
+    positionChanged_.advance(RENDER_QUANTUM_SIZE, getCurrentPosition(context));
   }
 }
 

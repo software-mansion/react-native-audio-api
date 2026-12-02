@@ -4,8 +4,8 @@
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
+#include <test/src/ContextClockTestUtils.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
-#include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
 #include <vector>
 
@@ -38,9 +38,10 @@ class TestableSplitterInput : public ChannelSplitterInputNode {
   }
 
   void processWith(
-      const RenderQuantum &quantum,
+      BaseAudioContext &context,
+      int framesToProcess,
       const std::vector<const DSPAudioBuffer *> &inputs) {
-    processInputs(quantum, inputs);
+    processInputs(context, framesToProcess, inputs);
   }
 };
 
@@ -52,11 +53,11 @@ class TestableSplitterOutput : public ChannelSplitterOutputNode {
     return getOutputBuffer();
   }
 
-  void process(const RenderQuantum &quantum) {
+  void process(BaseAudioContext &context, int framesToProcess) {
     // Mirror the base pipeline: the mono buffer is zeroed before the channel
     // copy so inactive outputs stay silent.
     getInputBuffer()->zero();
-    processNode(quantum);
+    processNode(context, framesToProcess);
   }
 };
 
@@ -78,7 +79,7 @@ TEST_F(ChannelSplitterTest, InputMapsSourceChannelsDiscretely) {
   }
 
   std::vector<const DSPAudioBuffer *> inputs{source.get()};
-  input.processWith(test::currentQuantum(*context, kFrames), inputs);
+  input.processWith(*context, kFrames, inputs);
 
   auto bus = input.bus();
   for (int c = 0; c < channels; ++c) {
@@ -99,7 +100,7 @@ TEST_F(ChannelSplitterTest, OutputExtractsItsChannel) {
 
   for (int c = 0; c < channels; ++c) {
     TestableSplitterOutput output(context, bus, static_cast<size_t>(c));
-    output.process(test::currentQuantum(*context, kFrames));
+    output.process(*context, kFrames);
 
     auto out = output.outputBuffer();
     EXPECT_EQ(out->getNumberOfChannels(), 1u);
@@ -118,7 +119,7 @@ TEST_F(ChannelSplitterTest, InactiveOutputIsSilent) {
   }
 
   TestableSplitterOutput output(context, bus, 3);
-  output.process(test::currentQuantum(*context, kFrames));
+  output.process(*context, kFrames);
 
   auto out = output.outputBuffer();
   for (int f = 0; f < kFrames; ++f) {

@@ -22,9 +22,10 @@ class ChannelMergerOutputNode : public AudioNode {
 
  protected:
   void processInputs(
-      const RenderQuantum &quantum,
+      BaseAudioContext &context,
+      int framesToProcess,
       const std::vector<const DSPAudioBuffer *> &inputs) override;
-  void processNode(const RenderQuantum &quantum) override;
+  void processNode(BaseAudioContext &context, int framesToProcess) override;
 };
 
 } // namespace audioapi

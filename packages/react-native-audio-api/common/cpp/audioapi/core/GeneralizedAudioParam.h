@@ -2,7 +2,6 @@
 
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/core/utils/RenderQuantum.h>
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 
@@ -58,7 +57,9 @@ class GeneralizedAudioParam {
   /// @note Audio Thread only
   /// @brief Materialize (or return cached) this quantum's a-rate values in @c outputBuffer_.
   /// @brief Materialize (or return cached) the a-rate values of the quantum in @c outputBuffer_.
-  virtual std::shared_ptr<DSPAudioBuffer> processARateParam(const RenderQuantum &quantum) = 0;
+  virtual std::shared_ptr<DSPAudioBuffer> processARateParam(
+      BaseAudioContext &context,
+      int framesToProcess) = 0;
 
  protected:
   [[nodiscard]] bool kRateCacheHit(double time) const noexcept {
@@ -84,7 +85,7 @@ class GeneralizedAudioParam {
 
  private:
   /// Null once the context is gone. Private so subclasses cannot own the context: audio-thread code
-  /// is handed it in its `RenderQuantum` instead.
+  /// is handed it as a `BaseAudioContext &` instead.
   std::weak_ptr<BaseAudioContext> context_;
 
  protected:
