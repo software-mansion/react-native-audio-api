@@ -47,18 +47,20 @@ class DelayNode : public AudioNode {
 
  protected:
   /// @note Audio Thread only
-  void processNode(const RenderQuantum &quantum) override;
+  void processNode(BaseAudioContext &context, int framesToProcess) override;
   /// @note Audio Thread only
-  void processReader(const RenderQuantum &quantum) override;
+  void processReader(BaseAudioContext &context, int framesToProcess) override;
   /// @note Audio Thread only
   void processWriter(
-      const RenderQuantum &quantum,
+      BaseAudioContext &context,
+      int framesToProcess,
       const std::vector<const DSPAudioBuffer *> &inputs) override;
 
   /// @brief One full `maxDelayTime`: the longest a frame already in the delay
   /// buffer can wait before it is played.
   /// @note Audio Thread only
-  [[nodiscard]] int computeTailFrames(const RenderQuantum &quantum) const override;
+  [[nodiscard]] int computeTailFrames(BaseAudioContext &context, int framesToProcess)
+      const override;
 
  private:
   const std::shared_ptr<AudioParam> delayTimeParam_;
@@ -80,7 +82,7 @@ class DelayNode : public AudioNode {
   /// @brief Renders the output from the ring, each frame `delayTime` at that
   /// frame behind the input it was written with, and at least `minDelayFrames`.
   /// @note Audio Thread only
-  void readQuantum(const RenderQuantum &quantum, double minDelayFrames);
+  void readQuantum(BaseAudioContext &context, int framesToProcess, double minDelayFrames);
 
   /// @note Audio Thread only
   void advanceWriteIndex(int framesToProcess);

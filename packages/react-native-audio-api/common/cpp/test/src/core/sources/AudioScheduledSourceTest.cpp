@@ -5,8 +5,8 @@
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
+#include <test/src/ContextClockTestUtils.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
-#include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
 
 using namespace audioapi;
@@ -36,7 +36,7 @@ class TestableAudioScheduledSourceNode : public AudioScheduledSourceNode {
   explicit TestableAudioScheduledSourceNode(const std::shared_ptr<BaseAudioContext> &context)
       : AudioScheduledSourceNode(context), testContext_(*context) {}
 
-  void processNode(const RenderQuantum & /*quantum*/) override {}
+  void processNode(BaseAudioContext & /*context*/, int /*framesToProcess*/) override {}
 
   PlaybackState getPlaybackState() const {
     return playbackState_;
@@ -48,11 +48,7 @@ class TestableAudioScheduledSourceNode : public AudioScheduledSourceNode {
     auto processingBuffer =
         std::make_shared<DSPAudioBuffer>(128, 2, static_cast<float>(SAMPLE_RATE));
     updatePlaybackInfo(
-        test::currentQuantum(testContext_),
-        processingBuffer,
-        frames,
-        startOffset,
-        nonSilentFramesToProcess);
+        testContext_, processingBuffer, frames, startOffset, nonSilentFramesToProcess);
     testContext_.processGraph(processingBuffer.get(), frames);
   }
 

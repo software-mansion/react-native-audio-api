@@ -81,11 +81,11 @@ GainNode::GainNode(const std::shared_ptr<BaseAudioContext> &context, const GainO
 }
 
 // processNode — audio thread, NO allocations
-void GainNode::processNode(const RenderQuantum &quantum) {
+void GainNode::processNode(BaseAudioContext &context, int framesToProcess) {
   // Already-allocated buffer reused each render quantum
-  auto gainValues = gainParam_->processARateParam(quantum);
+  auto gainValues = gainParam_->processARateParam(context, framesToProcess);
   for (size_t i = 0; i < audioBuffer_->getNumberOfChannels(); i++) {
-    audioBuffer_->getChannel(i)->multiply(*gainValues->getChannel(0), quantum.framesToProcess);
+    audioBuffer_->getChannel(i)->multiply(*gainValues->getChannel(0), framesToProcess);
   }
 }
 ```
@@ -115,7 +115,7 @@ Key invariants:
 - **Unrendered inputs are skipped, and orphaned cycles are collected.** `AudioGraph::advanceUnpulledNodes` records `rendersThisQuantum_`; `GraphObject::process` ignores inputs that do not render, because their buffers hold stale output and a tail-only consumer would otherwise never see silence. `markDeletions` assumes every orphaned node goes and withdraws the ones with a surviving input (or not destructible) until stable, which also removes a feedback loop whose nodes only wait on each other.
 - **A param's `ownerNode` must be the vertex that is processed.** `AudioParamHostObject`'s `ownerNode` gets the `bridge -> owner` edge, which pulls the bridge and orders it first, except when the owner breaks a cycle: the toposort skips a breaker's input edges, so a DelayNode in a feedback loop can read `delayTime` before its bridge rendered this quantum (open PR #1492 review item). Verify graph-dependent behavior with a graph-level render (`DelayGraphTest`), not a `processNode` unit test.
 - **Never keep another object's `HostVertex *`.** Only a vertex's owner (its `HostNode`) may hold it: the vertex is deleted once that owner is released, and a new vertex can reuse the address. Anything else keeps the node's `NodeHandle` as a `weak_ptr`, locks it when needed and calls `Graph::vertexOf` (a held handle keeps the vertex from being collected). `AudioParamHostObject::owner_` works this way, because JS may keep `node.gain` after dropping `node`; the TS `AudioParam` does not hold its owner.
-- **A node co-owns what it reads while rendering, unless the context owns it.** `BridgeNode` holds its `AudioParam` and `PannerNode` holds its `AudioListener` as `shared_ptr`s: their other owners are HostObjects that JS releases in any order, possibly mid-render. Render-only access to the context goes through the `RenderQuantum` instead.
+- **A node co-owns what it reads while rendering, unless the context owns it.** `BridgeNode` holds its `AudioParam` and `PannerNode` holds its `AudioListener` as `shared_ptr`s: their other owners are HostObjects that JS releases in any order, possibly mid-render. Render-only access to the context goes through the `BaseAudioContext &` a render hook is handed instead.
 - **An audio-thread setter never assigns over a heap-owning member.** JS may already have released the old value, so the swap can hold its last reference: hand it to the disposer (`context.getDisposer()->dispose(std::exchange(member_, std::move(value)))`, or the `Disposer &` the setter is given), and make the event lambda `mutable` and move its capture in, so the lambda holds nothing when it is destroyed. `OscillatorNode::replacePeriodicWave`, `WaveShaperNode::setCurve` and `ConvolverNode::setBuffer` follow this; cover a new one with an `AudioThreadGuard::Scope` test expecting zero violations (skipped under sanitizers, where the guard is off).
 - **Anything a setter needs that must be built or looked up on the context happens on the JS thread, before the event.** `BaseAudioContext::getBasicWaveForm` builds a wave on first use and its cache is unsynchronized, so the `type` setter of `OscillatorNodeHostObject` fetches the wave and the event only installs it (`OscillatorNode::setType(context, type, wave)`).
 
@@ -214,11 +214,12 @@ Pitfalls:
 ```cpp
 protected:
   /// @note Audio Thread only
-  virtual void processNode(const RenderQuantum &quantum) = 0;
+  virtual void processNode(BaseAudioContext &context, int framesToProcess) = 0;
 ```
 
 - `audioBuffer_` — already contains the mixed input from all connected input nodes. Modify it in place.
-- `quantum` (`core/utils/RenderQuantum.h`) — built once per quantum on the stack by `BaseAudioContext::processGraph` and passed by `const &`: `context` (borrowed pointer, never null), `time`, `sampleFrame`, `sampleRate`, and `framesToProcess` (samples per channel, at most `RENDER_QUANTUM_SIZE`).
+- `context` — the context rendering this quantum, borrowed for the call and never owned. Read the clock from it (`getCurrentTime()`, `getCurrentSampleFrame()`, `getSampleRate()`): `processGraph` advances the frame counter only after every node has rendered, so the clock is the same for the whole quantum.
+- `framesToProcess` — samples per channel, at most `RENDER_QUANTUM_SIZE`.
 - Called by `AudioNode::processAudio()` which handles input mixing, channel count modes, and deduplication (via `lastRenderedFrame_`).
 
 ---
@@ -236,7 +237,7 @@ class MyNode : public AudioNode {
 
  protected:
   /// @note Audio Thread only
-  void processNode(const RenderQuantum &quantum) override;
+  void processNode(BaseAudioContext &context, int framesToProcess) override;
 };
 ```
 
@@ -249,7 +250,7 @@ void setValue(float value);
 void setValueAtTime(float value, double startTime);
 
 /// Audio-Thread only methods (idempotent per quantum — see below)
-std::shared_ptr<DSPAudioBuffer> processARateParam(const RenderQuantum &quantum);
+std::shared_ptr<DSPAudioBuffer> processARateParam(BaseAudioContext &context, int framesToProcess);
 float processKRateParam(double time); // k-rate is quantum-wide
 ```
 
@@ -300,10 +301,10 @@ clamping via `finalizeKRate` / `finalizeARate`.
   and returning float; its arity is deduced. It processes each child, folds `Fn` over them,
   and clamps to its own nominal range. No `inputBuffer_`.
 
-`processKRateParam(time)` / `processARateParam(quantum)` are **idempotent**: a repeat
+`processKRateParam(time)` / `processARateParam(context, framesToProcess)` are **idempotent**: a repeat
 call with the same arguments returns the cached result and does **not** re-consume modulation.
 This is why a composite and a node can both read the same child param in one quantum. It also
-means every param read in `processNode()` uses the quantum's `RenderQuantum::time`, so the cache
+means every param read in `processNode()` uses the context's `getCurrentTime()`, so the cache
 keys match (the context clock is constant within a quantum). Consequently, unit tests that re-process the same node must advance the clock (e.g.
 `context->processGraph(buffer.get(), frames)`) between renders.
 
@@ -427,9 +428,9 @@ Do **not** gate `GraphObject::process()` on `isProcessable()` of inputs: CONDITI
    - Preallocate any DSP state buffers (IIR delay lines, ring buffers, etc.)
    - Do NOT call anything on the context in `processNode()` that could block
 
-4. **processNode(const RenderQuantum &quantum)** (runs on audio thread)
-   - The quantum (`core/utils/RenderQuantum.h`) carries the rendering context (borrowed pointer, never owned) and its clock: `time`, `sampleFrame`, `sampleRate`, `framesToProcess`. Nodes cannot own their context: `AudioNode::context_` is private (see `thread-safety-itc`, Driver synchronization). Audio events get the context as their `BaseAudioContext &` argument; pass it on to node methods they call (`stop`, `setBuffer`, …)
-   - Use `quantum.time` for automation timing, never `getContextSampleRate()` (control thread only)
+4. **processNode(BaseAudioContext &context, int framesToProcess)** (runs on audio thread)
+   - `context` is the rendering context (borrowed, never owned); read the clock from it (`getCurrentTime()`, `getCurrentSampleFrame()`, `getSampleRate()`). Nodes cannot own their context: `AudioNode::context_` is private (see `thread-safety-itc`, Driver synchronization). Audio events get the context as their `BaseAudioContext &` argument; pass it on to node methods they call (`stop`, `setBuffer`, …)
+   - Use `context.getCurrentTime()` for automation timing, never `getContextSampleRate()` (control thread only)
    - Use `processARateParam()` or `processKRateParam()` to read param values
    - Process samples in-place on `processingBuffer`
    - No allocations, no locks, no blocking I/O

@@ -118,13 +118,13 @@ std::optional<size_t> AudioScheduledSourceNode::getOutputChannelNumber() const {
 }
 
 void AudioScheduledSourceNode::updatePlaybackInfo(
-    const RenderQuantum &quantum,
+    BaseAudioContext &context,
     const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
     int framesToProcess,
     size_t &startOffset,
     size_t &nonSilentFramesToProcess) {
-  const float sampleRate = quantum.sampleRate;
-  auto firstFrame = quantum.sampleFrame;
+  const float sampleRate = context.getSampleRate();
+  auto firstFrame = context.getCurrentSampleFrame();
   size_t lastFrame = firstFrame + framesToProcess - 1;
   size_t startFrame = startTime_
       ? std::max(dsp::timeToSampleFrame(*startTime_, sampleRate), firstFrame)
@@ -140,7 +140,7 @@ void AudioScheduledSourceNode::updatePlaybackInfo(
   if (isPaused()) {
     startOffset = 0;
     nonSilentFramesToProcess = 0;
-    finishIfStopFrameReached(*quantum.context, stopFrame, lastFrame);
+    finishIfStopFrameReached(context, stopFrame, lastFrame);
     return;
   }
 
@@ -196,7 +196,7 @@ void AudioScheduledSourceNode::updatePlaybackInfo(
     nonSilentFramesToProcess = 0;
 
     playbackState_ = PlaybackState::STOP_SCHEDULED;
-    handleStopScheduled(*quantum.context);
+    handleStopScheduled(context);
     return;
   }
 
@@ -217,18 +217,20 @@ void AudioScheduledSourceNode::disable(BaseAudioContext &context) {
   AudioNode::disable(context);
 }
 
-void AudioScheduledSourceNode::advanceWithoutRender(const RenderQuantum &quantum) {
+void AudioScheduledSourceNode::advanceWithoutRender(
+    BaseAudioContext &context,
+    int /*framesToProcess*/) {
   if (isUnscheduled() || isFinished() || !stopTime_) {
     return;
   }
 
-  const auto stopFrame = dsp::timeToSampleFrame(*stopTime_, quantum.sampleRate);
-  if (stopFrame >= quantum.sampleFrame) {
+  const auto stopFrame = dsp::timeToSampleFrame(*stopTime_, context.getSampleRate());
+  if (stopFrame >= context.getCurrentSampleFrame()) {
     return;
   }
 
   playbackState_ = PlaybackState::STOP_SCHEDULED;
-  handleStopScheduled(*quantum.context);
+  handleStopScheduled(context);
 }
 
 void AudioScheduledSourceNode::assignOnEndedCallbackId(uint64_t callbackId) {

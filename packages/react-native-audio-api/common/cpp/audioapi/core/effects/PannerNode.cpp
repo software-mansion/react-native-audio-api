@@ -53,8 +53,7 @@ PannerNode::PannerNode(
               kOutputChannelNumber,
               context->getSampleRate())) {}
 
-void PannerNode::processNode(const RenderQuantum &quantum) {
-  const int framesToProcess = quantum.framesToProcess;
+void PannerNode::processNode(BaseAudioContext &context, int framesToProcess) {
   if (audioBuffer_ == nullptr || listener_ == nullptr) {
     outputBuffer_->zero();
     return;
@@ -62,14 +61,20 @@ void PannerNode::processNode(const RenderQuantum &quantum) {
 
   const bool monoInput = audioBuffer_->getNumberOfChannels() == 1;
 
-  listener_->processForQuantum(quantum);
+  listener_->processForQuantum(context, framesToProcess);
 
-  const auto posX = positionXParam_->processARateParam(quantum)->getChannel(0)->span();
-  const auto posY = positionYParam_->processARateParam(quantum)->getChannel(0)->span();
-  const auto posZ = positionZParam_->processARateParam(quantum)->getChannel(0)->span();
-  const auto orientX = orientationXParam_->processARateParam(quantum)->getChannel(0)->span();
-  const auto orientY = orientationYParam_->processARateParam(quantum)->getChannel(0)->span();
-  const auto orientZ = orientationZParam_->processARateParam(quantum)->getChannel(0)->span();
+  const auto posX =
+      positionXParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
+  const auto posY =
+      positionYParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
+  const auto posZ =
+      positionZParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
+  const auto orientX =
+      orientationXParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
+  const auto orientY =
+      orientationYParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
+  const auto orientZ =
+      orientationZParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
 
   const auto listenerPosX = listener_->positionXValues();
   const auto listenerPosY = listener_->positionYValues();

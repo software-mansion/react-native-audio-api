@@ -416,9 +416,8 @@ BiquadFilterNode::FilterCoefficients BiquadFilterNode::applyFilter(
   return coeffs;
 }
 
-void BiquadFilterNode::processNode(const RenderQuantum &quantum) {
-  const int framesToProcess = quantum.framesToProcess;
-  const auto currentTime = quantum.time;
+void BiquadFilterNode::processNode(BaseAudioContext &context, int framesToProcess) {
+  const auto currentTime = context.getCurrentTime();
 
   // k-rate: sample the parameters once per render quantum and reuse the
   // resulting coefficients for every frame in the block.
@@ -426,7 +425,7 @@ void BiquadFilterNode::processNode(const RenderQuantum &quantum) {
   const float Q = QParam_->processKRateParam(currentTime);
   const float gain = gainParam_->processKRateParam(currentTime);
 
-  const auto coeffs = applyFilter(computedFrequency, Q, gain, type_, quantum.sampleRate);
+  const auto coeffs = applyFilter(computedFrequency, Q, gain, type_, context.getSampleRate());
 
   lastA2_ = coeffs.a2;
 
@@ -467,7 +466,7 @@ void BiquadFilterNode::processNode(const RenderQuantum &quantum) {
   }
 }
 
-int BiquadFilterNode::computeTailFrames(const RenderQuantum &quantum) const {
+int BiquadFilterNode::computeTailFrames(BaseAudioContext &context, int /*framesToProcess*/) const {
   // some ai math slop, but it matches web audio api, so I think it's correct
   // Two safety bounds:
   //   1. `r` is clamped to `1 - kPoleRadiusEpsilon` so that `log(r)` stays
@@ -484,7 +483,7 @@ int BiquadFilterNode::computeTailFrames(const RenderQuantum &quantum) const {
   if (!std::isfinite(frames) || frames <= 0.0) {
     return 0;
   }
-  const int cap = static_cast<int>(kMaxTailSeconds * quantum.sampleRate);
+  const int cap = static_cast<int>(kMaxTailSeconds * context.getSampleRate());
   return std::min(static_cast<int>(frames), cap);
 }
 

@@ -23,9 +23,8 @@ std::shared_ptr<AudioParam> GainNode::getGainParam() const {
   return gainParam_;
 }
 
-void GainNode::processNode(const RenderQuantum &quantum) {
-  const int framesToProcess = quantum.framesToProcess;
-  if (std::optional<float> gain = gainParam_->settledValueAt(quantum)) {
+void GainNode::processNode(BaseAudioContext &context, int framesToProcess) {
+  if (std::optional<float> gain = gainParam_->settledValueAt(context, framesToProcess)) {
     if (*gain == 1.0f) {
       return;
     }
@@ -37,7 +36,7 @@ void GainNode::processNode(const RenderQuantum &quantum) {
     return;
   }
 
-  auto gainParamValues = gainParam_->processARateParam(quantum);
+  auto gainParamValues = gainParam_->processARateParam(context, framesToProcess);
   auto *gainValues = gainParamValues->getChannel(0);
 
   for (size_t i = 0; i < audioBuffer_->getNumberOfChannels(); i++) {

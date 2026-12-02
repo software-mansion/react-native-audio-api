@@ -50,12 +50,12 @@ class AudioBufferSourceNode : public AudioBufferBaseSourceNode {
   void assignOnLoopEndedCallbackId(uint64_t callbackId);
 
  protected:
-  [[nodiscard]] double getCurrentPosition(const RenderQuantum &quantum) const final;
+  [[nodiscard]] double getCurrentPosition(BaseAudioContext &context) const final;
 
   bool isEmpty() const final;
 
   void runBufferProcessor(
-      const RenderQuantum &quantum,
+      BaseAudioContext &context,
       const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
       size_t startOffset,
       size_t offsetLength,

@@ -30,7 +30,7 @@ class ChannelMergerInputNode : public AudioNode {
   }
 
  protected:
-  void processNode(const RenderQuantum &quantum) override;
+  void processNode(BaseAudioContext &context, int framesToProcess) override;
 
  private:
   std::shared_ptr<DSPAudioBuffer> bus_;

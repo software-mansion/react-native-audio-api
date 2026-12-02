@@ -6,8 +6,8 @@
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
+#include <test/src/ContextClockTestUtils.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
-#include <test/src/RenderQuantumTestUtils.h>
 
 #include <cmath>
 #include <memory>
@@ -47,8 +47,11 @@ class ConvolverHarness : public ConvolverNode {
  public:
   using ConvolverNode::ConvolverNode;
 
-  void runQuantum(const RenderQuantum &quantum, const std::vector<const DSPAudioBuffer *> &inputs) {
-    this->processInputs(quantum, inputs);
+  void runQuantum(
+      BaseAudioContext &context,
+      int framesToProcess,
+      const std::vector<const DSPAudioBuffer *> &inputs) {
+    this->processInputs(context, framesToProcess, inputs);
   }
 };
 
@@ -98,7 +101,7 @@ class ConvolverTrueStereoTest : public ::testing::Test {
         (*input->getChannel(0))[i] = kInputLeft;
         (*input->getChannel(busChannels - 1))[i] = busChannels == 1 ? kInputLeft : kInputRight;
       }
-      convolver.runQuantum(test::currentQuantum(*context), {input.get()});
+      convolver.runQuantum(*context, RENDER_QUANTUM_SIZE, {input.get()});
     }
 
     const auto *output = convolver.getOutput();

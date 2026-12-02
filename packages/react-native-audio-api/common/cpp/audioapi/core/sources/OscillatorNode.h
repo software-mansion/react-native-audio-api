@@ -38,7 +38,7 @@ class OscillatorNode : public AudioScheduledSourceNode {
   void setPeriodicWave(BaseAudioContext &context, std::shared_ptr<PeriodicWave> periodicWave);
 
  protected:
-  void processNode(const RenderQuantum &quantum) override;
+  void processNode(BaseAudioContext &context, int framesToProcess) override;
 
  private:
   std::shared_ptr<AudioParam> frequencyParam_;

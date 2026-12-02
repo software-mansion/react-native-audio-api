@@ -64,14 +64,15 @@ void AudioParam::cancelAndHoldAtTime(double cancelTime) {
   eventRenderQueue_.cancelAndHoldAtTime(cancelTime);
 }
 
-std::shared_ptr<DSPAudioBuffer> AudioParam::processARateParam(const RenderQuantum &quantum) {
-  const int framesToProcess = quantum.framesToProcess;
-  const double time = quantum.time;
+std::shared_ptr<DSPAudioBuffer> AudioParam::processARateParam(
+    BaseAudioContext &context,
+    int framesToProcess) {
+  const double time = context.getCurrentTime();
   if (aRateCacheHit(framesToProcess, time)) {
     return outputBuffer_;
   }
 
-  const float sampleRate = quantum.sampleRate;
+  const float sampleRate = context.getSampleRate();
   auto quantumStartFrame = static_cast<int>(dsp::timeToSampleFrame(time, sampleRate));
 
   // Read modulation from input buffer (filled by BridgeNode if connected, otherwise zeros)
@@ -102,9 +103,8 @@ std::shared_ptr<DSPAudioBuffer> AudioParam::processARateParam(const RenderQuantu
   return outputBuffer_;
 }
 
-std::optional<float> AudioParam::settledValueAt(const RenderQuantum &quantum) {
-  const int framesToProcess = quantum.framesToProcess;
-  const double time = quantum.time;
+std::optional<float> AudioParam::settledValueAt(BaseAudioContext &context, int framesToProcess) {
+  const double time = context.getCurrentTime();
   // A processARateParam already run at this time consumed the modulation flag.
   bool aRateProcessedThisQuantum =
       processedARateKey_.has_value() && processedARateKey_->second == time;
@@ -112,7 +112,7 @@ std::optional<float> AudioParam::settledValueAt(const RenderQuantum &quantum) {
     return std::nullopt;
   }
 
-  const float sampleRate = quantum.sampleRate;
+  const float sampleRate = context.getSampleRate();
   auto quantumStartFrame = static_cast<int>(dsp::timeToSampleFrame(time, sampleRate));
   double quantumStartTime = dsp::sampleFrameToTime(quantumStartFrame, sampleRate);
   double quantumEndTime = dsp::sampleFrameToTime(quantumStartFrame + framesToProcess, sampleRate);

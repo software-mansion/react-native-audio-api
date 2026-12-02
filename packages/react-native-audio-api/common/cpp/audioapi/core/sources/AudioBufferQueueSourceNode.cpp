@@ -127,8 +127,8 @@ void AudioBufferQueueSourceNode::resizeOutputBuffer(
   }
 }
 
-double AudioBufferQueueSourceNode::getCurrentPosition(const RenderQuantum &quantum) const {
-  return dsp::sampleFrameToTime(static_cast<int>(vReadIndex_), quantum.sampleRate) +
+double AudioBufferQueueSourceNode::getCurrentPosition(BaseAudioContext &context) const {
+  return dsp::sampleFrameToTime(static_cast<int>(vReadIndex_), context.getSampleRate()) +
       playedBuffersDuration_;
 }
 
@@ -151,7 +151,7 @@ bool AudioBufferQueueSourceNode::endsWhenStartedEmpty() const {
 }
 
 void AudioBufferQueueSourceNode::runBufferProcessor(
-    const RenderQuantum & /*quantum*/,
+    BaseAudioContext & /*context*/,
     const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
     size_t startOffset,
     size_t offsetLength,

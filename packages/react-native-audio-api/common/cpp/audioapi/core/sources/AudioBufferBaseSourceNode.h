@@ -45,9 +45,9 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
   // internal helper
   double vReadIndex_;
 
-  void processNode(const RenderQuantum &quantum) final;
+  void processNode(BaseAudioContext &context, int framesToProcess) final;
 
-  [[nodiscard]] virtual double getCurrentPosition(const RenderQuantum &quantum) const = 0;
+  [[nodiscard]] virtual double getCurrentPosition(BaseAudioContext &context) const = 0;
 
   virtual bool isEmpty() const = 0;
 
@@ -58,7 +58,7 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
   }
 
   virtual void runBufferProcessor(
-      const RenderQuantum &quantum,
+      BaseAudioContext &context,
       const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
       size_t startOffset,
       size_t offsetLength,
@@ -85,12 +85,12 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
   PositionChangedDispatcher positionChanged_;
 
   void processWithPitchCorrection(
-      const RenderQuantum &quantum,
+      BaseAudioContext &context,
       const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
       int framesToProcess);
 
   void processWithoutPitchCorrection(
-      const RenderQuantum &quantum,
+      BaseAudioContext &context,
       const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
       int framesToProcess);
 };

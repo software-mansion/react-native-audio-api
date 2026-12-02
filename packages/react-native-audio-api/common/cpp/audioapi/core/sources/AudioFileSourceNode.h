@@ -110,7 +110,7 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   }
 
  protected:
-  void processNode(const RenderQuantum &quantum) override;
+  void processNode(BaseAudioContext &context, int framesToProcess) override;
 
  private:
   std::shared_ptr<AudioFileDecoderState> decoderState_;
@@ -118,7 +118,7 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   /// @return a finished output buffer when the render should bail out early, std::nullopt otherwise.
   /// @note Audio thread only.
   std::optional<std::shared_ptr<DSPAudioBuffer>> renderPreflight(
-      const RenderQuantum &quantum,
+      BaseAudioContext &context,
       const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
       int framesToProcess);
 

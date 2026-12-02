@@ -23,8 +23,7 @@ WorkletNode::WorkletNode(
   setProcessableState(GraphObject::PROCESSABLE_STATE::ALWAYS_PROCESSABLE);
 }
 
-void WorkletNode::processNode(const audioapi::RenderQuantum &quantum) {
-  const int framesToProcess = quantum.framesToProcess;
+void WorkletNode::processNode(audioapi::BaseAudioContext & /*context*/, int framesToProcess) {
   if (framesToProcess <= 0) {
     return;
   }
@@ -34,16 +33,17 @@ void WorkletNode::processNode(const audioapi::RenderQuantum &quantum) {
 }
 
 void WorkletNode::processInputs(
-    const audioapi::RenderQuantum &quantum,
+    audioapi::BaseAudioContext &context,
+    int framesToProcess,
     const std::vector<const audioapi::DSPAudioBuffer *> &inputs) {
-  const int numFrames = quantum.framesToProcess;
+  const int numFrames = framesToProcess;
   if (inputs.empty()) {
     getInputBuffer()->zero(0, static_cast<size_t>(numFrames));
     snapshots_.resetWindow();
     return;
   }
 
-  audioapi::AudioNode::processInputs(quantum, inputs);
+  audioapi::AudioNode::processInputs(context, framesToProcess, inputs);
 }
 
 } // namespace audioworklets

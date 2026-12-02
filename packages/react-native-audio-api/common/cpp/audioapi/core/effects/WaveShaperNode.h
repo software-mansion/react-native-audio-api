@@ -42,7 +42,7 @@ class WaveShaperNode : public AudioNode {
   void setCurve(BaseAudioContext &context, std::shared_ptr<AudioArray> curve);
 
  protected:
-  void processNode(const RenderQuantum &quantum) override;
+  void processNode(BaseAudioContext &context, int framesToProcess) override;
 
  private:
   OverSampleType oversample_;

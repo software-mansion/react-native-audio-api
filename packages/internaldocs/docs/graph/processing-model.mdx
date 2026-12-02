@@ -224,10 +224,11 @@ The context is the one object the audio thread must never own, not even for a mo
 last reference, the destructor would run inside the render it waits for, and never return. A node that locked its `weak_ptr` to the context
 during a render would be exactly that last owner whenever JS dropped the context mid-render (a reload while a source plays).
 
-So render code is handed the context instead of reaching for it. `BaseAudioContext::processGraph` builds one `RenderQuantum` on its stack
-(`context` pointer, `time`, `sampleFrame`, `sampleRate`, `framesToProcess`) and passes it by reference to every node and param it renders. Audio
-events receive the context as an argument too. A node's own `weak_ptr` to the context is private and used only from the JS thread. The pointer
-in the quantum is safe for the reason above: the context cannot finish destroying itself while the render that carries it is running.
+So render code is handed the context instead of reaching for it. `BaseAudioContext::processGraph` passes itself by reference, with the
+number of frames to render, to every node and param it renders, and they read the clock from it: the frame counter advances only after the
+whole quantum, so every node sees the same time. Audio events receive the context as an argument too. A node's own `weak_ptr` to the context is
+private and used only from the JS thread. The reference is safe for the reason above: the context cannot finish destroying itself while the
+render it is passed to is running.
 
 ### Objects destroyed by the garbage collector
 

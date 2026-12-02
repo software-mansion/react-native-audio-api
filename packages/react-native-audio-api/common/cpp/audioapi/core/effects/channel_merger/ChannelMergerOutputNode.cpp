@@ -13,13 +13,15 @@ ChannelMergerOutputNode::ChannelMergerOutputNode(
     : AudioNode(context, ChannelMergerOutputOptions(numberOfChannels)) {}
 
 void ChannelMergerOutputNode::processInputs(
-    const RenderQuantum & /*quantum*/,
+    BaseAudioContext & /*context*/,
+    int /*framesToProcess*/,
     const std::vector<const DSPAudioBuffer *> & /*inputs*/) {
   // Intentionally empty: the bus (this node's output buffer) is filled by the
   // input nodes, which are guaranteed to run earlier in the topological order.
   // Zeroing or summing here would clobber that data.
 }
 
-void ChannelMergerOutputNode::processNode(const RenderQuantum & /*quantum*/) {}
+void ChannelMergerOutputNode::processNode(BaseAudioContext & /*context*/, int /*framesToProcess*/) {
+}
 
 } // namespace audioapi

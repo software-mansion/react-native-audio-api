@@ -11,8 +11,8 @@
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
+#include <test/src/ContextClockTestUtils.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
-#include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
 
 using namespace audioapi;
@@ -158,8 +158,7 @@ TEST_F(
   constexpr double EXPECTED_POSITION = 2.0 * RENDERED_SECONDS;
   constexpr double TOLERANCE = 2.0 * QUANTUM / static_cast<double>(SAMPLE_RATE);
 
-  EXPECT_NEAR(
-      node->getCurrentPosition(test::currentQuantum(*context)), EXPECTED_POSITION, TOLERANCE)
+  EXPECT_NEAR(node->getCurrentPosition(*context), EXPECTED_POSITION, TOLERANCE)
       << "Expected ~2x source consumption when pitchCorrection is on and playbackRate "
          "is modulated via inputBuffer_ (BridgeNode path). ~1x means the first "
          "processKRateParam call zeroed modulation before the stretch branch read it.";
@@ -179,8 +178,7 @@ TEST_F(AudioBufferSourceNodeTest, WithoutPitchCorrectionPlaybackRateModulationAd
   constexpr double EXPECTED_POSITION = 2.0 * RENDERED_SECONDS;
   constexpr double TOLERANCE = 2.0 * QUANTUM / static_cast<double>(SAMPLE_RATE);
 
-  EXPECT_NEAR(
-      node->getCurrentPosition(test::currentQuantum(*context)), EXPECTED_POSITION, TOLERANCE);
+  EXPECT_NEAR(node->getCurrentPosition(*context), EXPECTED_POSITION, TOLERANCE);
 }
 
 /// Spec ("Playback of AudioBuffer Contents"): a null buffer forces the stop time to
@@ -312,7 +310,7 @@ TEST_F(AudioBufferSourceNodeTest, PitchCorrectedSourceDrainsStretcherTailAfterBu
     renderQuantumWithModulation(*node, MODULATION);
     ++quantaUntilEnded;
     if (node->isPlaying()) {
-      EXPECT_LE(node->getCurrentPosition(test::currentQuantum(*context)), bufferDuration)
+      EXPECT_LE(node->getCurrentPosition(*context), bufferDuration)
           << "the reported position must not run past the real buffer into the tail";
     }
   }
@@ -500,8 +498,7 @@ TEST_F(AudioBufferSourceNodeTest, StartDurationCountsBufferTimeWithPitchCorrecti
   }
 
   EXPECT_DOUBLE_EQ(
-      node->getCurrentPosition(test::currentQuantum(*context)),
-      static_cast<double>(DURATION_FRAMES) / SAMPLE_RATE);
+      node->getCurrentPosition(*context), static_cast<double>(DURATION_FRAMES) / SAMPLE_RATE);
 }
 
 /// Spec: start() keeps `duration` for a buffer assigned later, and counts that buffer's content.
@@ -587,7 +584,7 @@ TEST_F(AudioBufferSourceNodeTest, PitchCorrectionReadsBufferAtItsOwnSampleRate) 
 
   // Each quantum stretches 2 * QUANTUM output-rate frames, which is QUANTUM buffer frames.
   EXPECT_DOUBLE_EQ(
-      node->getCurrentPosition(test::currentQuantum(*context)),
+      node->getCurrentPosition(*context),
       static_cast<double>(QUANTA * QUANTUM) / BUFFER_SAMPLE_RATE);
 }
 
@@ -609,7 +606,7 @@ TEST_F(AudioBufferSourceNodeTest, LoopPointsUseBufferSampleRate) {
   // One quantum reads QUANTUM / 2 buffer frames, wrapping once past the loop end.
   constexpr size_t EXPECTED_FRAMES = QUANTUM / 2 - LOOP_END_FRAMES;
   EXPECT_DOUBLE_EQ(
-      node->getCurrentPosition(test::currentQuantum(*context)),
+      node->getCurrentPosition(*context),
       static_cast<double>(EXPECTED_FRAMES) / BUFFER_SAMPLE_RATE);
 }
 
@@ -626,8 +623,7 @@ TEST_F(AudioBufferSourceNodeTest, StartOffsetAppliesToBufferAssignedAfterStart) 
       makeOutputBuffer());
 
   EXPECT_DOUBLE_EQ(
-      node->getCurrentPosition(test::currentQuantum(*context)),
-      static_cast<double>(OFFSET_FRAMES) / BUFFER_SAMPLE_RATE);
+      node->getCurrentPosition(*context), static_cast<double>(OFFSET_FRAMES) / BUFFER_SAMPLE_RATE);
 }
 
 /// Spec: a `duration` of zero plays no buffer content.

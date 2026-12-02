@@ -6,8 +6,8 @@
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
+#include <test/src/ContextClockTestUtils.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
-#include <test/src/RenderQuantumTestUtils.h>
 #include <utility>
 
 #include <memory>
@@ -62,7 +62,7 @@ TEST_F(PannerTest, PannerKeepsItsListenerAliveAfterItsOtherOwnersAreGone) {
   const std::weak_ptr<AudioListener> listenerStillAlive = listener;
 
   listener.reset();
-  panNode.processNode(test::currentQuantum(*context, FRAMES_TO_PROCESS));
+  panNode.processNode(*context, FRAMES_TO_PROCESS);
 
   EXPECT_FALSE(listenerStillAlive.expired());
 }
@@ -113,7 +113,7 @@ TEST_P(PannerMonoParametrizedTest, PanModulatesInputMonoCorrectly) {
   }
 
   panNode.setInputBuffer(monoInputBuffer);
-  panNode.processNode(test::currentQuantum(*context, FRAMES_TO_PROCESS));
+  panNode.processNode(*context, FRAMES_TO_PROCESS);
 
   auto resultBuffer = panNode.getOutputBuffer();
 
@@ -216,7 +216,7 @@ TEST_P(PannerStereoParametrizedTest, PanModulatesInputStereoCorrectly) {
   const auto inputRightSpan = inputBuffer->getChannelByType(ChannelType::RIGHT)->span();
 
   panNode.setInputBuffer(inputBuffer);
-  panNode.processNode(test::currentQuantum(*context, FRAMES_TO_PROCESS));
+  panNode.processNode(*context, FRAMES_TO_PROCESS);
 
   auto resultBuffer = panNode.getOutputBuffer();
 
@@ -318,7 +318,7 @@ TEST_F(PannerTest, PositionXAudioRateProcessing) {
   posXparam->setValueAtTime(-1.0f, startTime);
   posXparam->linearRampToValueAtTime(1.0f, endTime);
 
-  panNode.processNode(test::currentQuantum(*context, FRAMES_TO_PROCESS));
+  panNode.processNode(*context, FRAMES_TO_PROCESS);
 
   auto resultBuffer = panNode.getOutputBuffer();
   const auto outLeft = resultBuffer->getChannelByType(ChannelType::LEFT)->span();
@@ -355,7 +355,7 @@ TEST_F(PannerTest, ConeAngles) {
   panNode.getOrientationYParam()->setValue(0.0f);
   panNode.getOrientationZParam()->setValue(ORIENTATION_Z_BEHIND);
 
-  panNode.processNode(test::currentQuantum(*context, FRAMES_TO_PROCESS));
+  panNode.processNode(*context, FRAMES_TO_PROCESS);
 
   auto resultBuffer = panNode.getOutputBuffer();
 

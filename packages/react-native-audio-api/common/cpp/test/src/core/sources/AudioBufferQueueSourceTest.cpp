@@ -8,8 +8,8 @@
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
+#include <test/src/ContextClockTestUtils.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
-#include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
 #include <span>
 #include <vector>
@@ -106,7 +106,7 @@ class AudioBufferQueueSourceTest : public ::testing::Test {
   /// (process first, then advance currentSampleFrame). The node is exercised
   /// in isolation here, so processGraph only serves to tick the clock.
   std::shared_ptr<DSPAudioBuffer> renderQuantum(TestableQueueSourceNode &node) {
-    node.processNode(test::currentQuantum(*context, QUANTUM));
+    node.processNode(*context, QUANTUM);
     auto clockBuffer = std::make_shared<DSPAudioBuffer>(QUANTUM, 1, (float)SAMPLE_RATE);
     context->processGraph(clockBuffer.get(), QUANTUM);
     return node.getOutputBuffer();
@@ -146,9 +146,7 @@ TEST_F(AudioBufferQueueSourceTest, ConsumesExactlyOneFramePerRenderedFrame) {
   // Position must track rendered time 1:1 (the #1064 report measured ~3x).
   const double expectedPosition = static_cast<double>(expected) / SAMPLE_RATE;
   EXPECT_NEAR(
-      node.getCurrentPosition(test::currentQuantum(*context)),
-      expectedPosition,
-      2.0 * QUANTUM / (double)SAMPLE_RATE);
+      node.getCurrentPosition(*context), expectedPosition, 2.0 * QUANTUM / (double)SAMPLE_RATE);
 }
 
 /// Streaming pattern from the #1064 report: chunks are enqueued while the
@@ -189,9 +187,7 @@ TEST_F(AudioBufferQueueSourceTest, StreamingEnqueueKeepsPaceAndContinuity) {
 
   const double expectedPosition = static_cast<double>(expected) / SAMPLE_RATE;
   EXPECT_NEAR(
-      node.getCurrentPosition(test::currentQuantum(*context)),
-      expectedPosition,
-      2.0 * QUANTUM / (double)SAMPLE_RATE);
+      node.getCurrentPosition(*context), expectedPosition, 2.0 * QUANTUM / (double)SAMPLE_RATE);
 }
 
 /// Full-graph variant: a mono queue source added to the graph and connected

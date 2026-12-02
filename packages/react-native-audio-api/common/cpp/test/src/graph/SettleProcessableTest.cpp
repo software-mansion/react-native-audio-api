@@ -8,7 +8,7 @@
 #include <memory>
 #include <utility>
 
-#include <test/src/RenderQuantumTestUtils.h>
+#include <test/src/ContextClockTestUtils.h>
 #include "TestGraphUtils.h"
 
 namespace audioapi::utils::graph {
@@ -74,7 +74,7 @@ class SettleProcessableTest : public ::testing::Test {
   void runQuantum() {
     settleOnly();
     for (auto &&[node, inputs] : audioGraph.iter()) {
-      node.process(test::currentQuantum(*getGraphTestContext()), inputs);
+      node.process(*getGraphTestContext(), RENDER_QUANTUM_SIZE, inputs);
     }
   }
 
@@ -161,19 +161,16 @@ class SettleLinkTest : public ::testing::Test {
   void processAll() {
     graph->processEvents();
     graph->process();
-    BaseAudioContext &context = *getGraphTestContext();
-    const RenderQuantum quantum{
-        .context = &context,
-        .time = static_cast<double>(currentSampleFrame_) / context.getSampleRate(),
-        .sampleFrame = currentSampleFrame_,
-        .sampleRate = context.getSampleRate(),
-        .framesToProcess = audioapi::RENDER_QUANTUM_SIZE};
-    graph->advanceUnpulledNodes(quantum);
+    BaseAudioContext &context = test::contextAt(
+        *getGraphTestContext(),
+        static_cast<double>(currentSampleFrame_) / getGraphTestContext()->getSampleRate());
+    constexpr int framesToProcess = audioapi::RENDER_QUANTUM_SIZE;
+    graph->advanceUnpulledNodes(context, framesToProcess);
     for (auto &&[node, inputs] : graph->iter()) {
-      node.process(quantum, inputs);
+      node.process(context, framesToProcess, inputs);
     }
     for (auto &&[node, inputs] : graph->iterCycleBreaking()) {
-      node.processAfterGraph(quantum, inputs);
+      node.processAfterGraph(context, framesToProcess, inputs);
     }
     currentSampleFrame_ += audioapi::RENDER_QUANTUM_SIZE;
   }

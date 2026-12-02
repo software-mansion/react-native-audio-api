@@ -77,8 +77,8 @@ void Graph::process() {
   audioGraph.settleProcessableState();
 }
 
-void Graph::advanceUnpulledNodes(const RenderQuantum &quantum) {
-  audioGraph.advanceUnpulledNodes(quantum);
+void Graph::advanceUnpulledNodes(BaseAudioContext &context, int framesToProcess) {
+  audioGraph.advanceUnpulledNodes(context, framesToProcess);
 }
 
 Graph::HostVertex *Graph::addNode(std::unique_ptr<GraphObject> audioNode) {
