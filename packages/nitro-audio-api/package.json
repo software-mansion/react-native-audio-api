@@ -34,10 +34,11 @@
     "!**/.*"
   ],
   "scripts": {
+    "prepare": "node scripts/shared-sources.js link",
     "codegen": "nitrogen",
-    "link-shared": "node scripts/shared-sources.js link",
-    "prepack": "node scripts/shared-sources.js copy && nitrogen",
-    "postpack": "node scripts/shared-sources.js link"
+    "pack:staged": "node scripts/pack.js",
+    "prepack": "echo 'nitro-audio-api: pack with \"pnpm pack:staged\" (a plain pack drops the linked shared sources), then publish that tarball.' >&2 && exit 1",
+    "prepublishOnly": "echo 'nitro-audio-api: pack with \"pnpm pack:staged\" (a plain pack drops the linked shared sources), then publish that tarball.' >&2 && exit 1"
   },
   "nitroUI": {
     "android": {
