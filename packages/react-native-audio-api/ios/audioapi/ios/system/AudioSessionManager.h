@@ -2,7 +2,11 @@
 
 #import <AVFoundation/AVFoundation.h>
 #import <Foundation/Foundation.h>
-#import <React/RCTBridgeModule.h>
+
+/// Settles an async session request. Same shapes as React Native's promise blocks, so its module
+/// passes them through; another host adapts its own promise.
+using AudioAPIResolveBlock = void (^)(id result);
+using AudioAPIRejectBlock = void (^)(NSString *code, NSString *message, NSError *error);
 
 @interface AudioSessionManager : NSObject
 
@@ -50,24 +54,23 @@
 - (NSNumber *)getSystemVolume;
 - (NSString *)inputDiagnosticsSnapshot;
 
-- (void)requestRecordingPermissions:(RCTPromiseResolveBlock)resolve
-                             reject:(RCTPromiseRejectBlock)reject;
+- (void)requestRecordingPermissions:(AudioAPIResolveBlock)resolve
+                             reject:(AudioAPIRejectBlock)reject;
 #ifndef RN_AUDIO_API_AUDIO_RECORDER_DISABLED
 - (NSString *)requestRecordingPermissions;
 #endif
 
-- (void)checkRecordingPermissions:(RCTPromiseResolveBlock)resolve
-                           reject:(RCTPromiseRejectBlock)reject;
+- (void)checkRecordingPermissions:(AudioAPIResolveBlock)resolve reject:(AudioAPIRejectBlock)reject;
 #ifndef RN_AUDIO_API_AUDIO_RECORDER_DISABLED
 - (NSString *)checkRecordingPermissions;
 #endif
 
-- (void)getDevicesInfo:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject;
+- (void)getDevicesInfo:(AudioAPIResolveBlock)resolve reject:(AudioAPIRejectBlock)reject;
 - (NSArray<NSDictionary *> *)parseDeviceList:(NSArray<AVAudioSessionPortDescription *> *)devices;
 /// A nil @p deviceId clears the preferred input, so the system chooses again.
 - (void)setInputDevice:(NSString *)deviceId
-               resolve:(RCTPromiseResolveBlock)resolve
-                reject:(RCTPromiseRejectBlock)reject;
+               resolve:(AudioAPIResolveBlock)resolve
+                reject:(AudioAPIRejectBlock)reject;
 
 - (double)outputLatencySeconds;
 - (double)inputLatencySeconds;
