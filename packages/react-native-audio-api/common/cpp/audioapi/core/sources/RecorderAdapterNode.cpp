@@ -74,7 +74,7 @@ Result<NoneType, std::string> RecorderAdapterConsumer::consume(
 void RecorderAdapterConsumer::render(DSPAudioBuffer &output, int framesToProcess) {
   const auto pass = renderGate_.enter();
 
-  if (!pass) {
+  if (!pass.isAdmitted()) {
     output.zero();
     return;
   }

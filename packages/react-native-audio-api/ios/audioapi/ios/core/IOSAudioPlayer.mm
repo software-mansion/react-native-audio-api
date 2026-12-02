@@ -102,7 +102,7 @@ IOSAudioPlayer::IOSAudioPlayer(
     }
 
     const auto pass = renderGate->enter();
-    if (!pass) {
+    if (!pass.isAdmitted()) {
       zeroOutput(outputData, static_cast<int>(frameCount));
       return kAudioServicesNoError;
     }
