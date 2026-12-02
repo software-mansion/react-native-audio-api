@@ -138,7 +138,7 @@ Each `get*Function()` private method creates a `jsi::Function` via `jsi::Functio
 
 ## Host-independent bootstrap (`AudioAPIHost`)
 
-Each platform splits its bootstrap in two: an `AudioAPIHost` that imports nothing from React Native, and React Native's `AudioAPIModule`, a thin adapter that unwraps the runtime and `CallInvoker`, wraps it in `ReactJsThreadInvoker`, and hands both to the host. Another host (nitro-ui) does the same with its own invoker. Keep new system state in the host or the managers it owns, never on the module.
+`check:host-independence` (in `check`) enforces the split below on every layer (see post-work-checks). Each platform splits its bootstrap in two: an `AudioAPIHost` that imports nothing from React Native, and React Native's `AudioAPIModule`, a thin adapter that unwraps the runtime and `CallInvoker`, wraps it in `ReactJsThreadInvoker`, and hands both to the host. Another host (nitro-ui) does the same with its own invoker. Keep new system state in the host or the managers it owns, never on the module.
 
 The platform system code under the host imports nothing from React Native either; whatever needs React stays in the adapter:
 
