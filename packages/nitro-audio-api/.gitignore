@@ -1,0 +1,4 @@
+nitrogen/generated/
+shared/android/src/main/jniLibs/
+.build/
+.swiftpm/

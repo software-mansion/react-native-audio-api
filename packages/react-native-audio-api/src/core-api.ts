@@ -46,7 +46,7 @@ export {
 
 export { default as AudioManager } from './system';
 
-export {
+export type {
   NotificationManager,
   PlaybackControlName,
   PlaybackNotificationEventName,

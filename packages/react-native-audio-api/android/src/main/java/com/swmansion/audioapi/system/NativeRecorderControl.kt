@@ -4,12 +4,10 @@ package com.swmansion.audioapi.system
  * Direct access to the active C++ recorder, independent of the JS runtime.
  * This is what allows the recording-notification stop action to end a recording
  * after the app task has been removed.
+ *
+ * Its natives are registered by the host's native library (`registerSystemNatives`).
  */
 object NativeRecorderControl {
-  init {
-    System.loadLibrary("react-native-audio-api")
-  }
-
   /**
    * The file info is stashed natively for
    * `AudioRecorder.consumeLastRecordingResult()` on the JS side.

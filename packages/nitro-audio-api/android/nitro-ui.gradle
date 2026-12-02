@@ -1,0 +1,68 @@
+// Applied by NitroUI to its runtime library, which compiles this package's Kotlin
+// (android/src/main/java) and links its C++ (cpp/, android/src/main/cpp/, nitro-ui.cmake).
+// NitroUI prefers this file over build.gradle, which stays free for other tooling.
+
+def nitroAudioApiDir = buildscript.sourceFile.parentFile.parentFile
+def nitroAudioApiShared = new File(nitroAudioApiDir, "shared")
+
+// Build options come from the app's package.json, as in react-native-audio-api:
+// "nitro-audio-api": { "enableFFmpeg": true, "disableStaticExternalLibs": false, "disableAudioRecorder": false }.
+// The Gradle root project is the app's android/, so the app root is its parent.
+def nitroAudioApiOptions = {
+  def packageJsonFile = new File(rootProject.projectDir.parentFile, "package.json")
+  if (!packageJsonFile.exists()) {
+    return [:]
+  }
+  return new groovy.json.JsonSlurper().parse(packageJsonFile)["nitro-audio-api"] ?: [:]
+}()
+
+def nitroAudioApiOption = { String key ->
+  def value = nitroAudioApiOptions[key]
+  if (value == null) {
+    return false
+  }
+  if (!(value instanceof Boolean)) {
+    throw new GradleException("[nitro-audio-api] \"${key}\" must be true or false, got ${value}")
+  }
+  return value
+}
+
+def nitroAudioApiFFmpegEnabled = nitroAudioApiOption("enableFFmpeg")
+def nitroAudioApiStaticLibsDisabled = nitroAudioApiOption("disableStaticExternalLibs")
+def nitroAudioApiRecorderDisabled = nitroAudioApiOption("disableAudioRecorder")
+
+dependencies {
+  implementation "com.google.oboe:oboe:1.9.3"
+  implementation "androidx.media:media:1.7.0"
+  implementation "androidx.core:core-ktx:1.13.1"
+}
+
+android {
+  sourceSets.main.res.srcDirs += new File(nitroAudioApiShared, "android/src/main/res")
+  if (nitroAudioApiFFmpegEnabled) {
+    sourceSets.main.jniLibs.srcDirs += new File(nitroAudioApiShared, "android/src/main/jniLibs")
+  }
+  defaultConfig {
+    consumerProguardFiles new File(nitroAudioApiDir, "android/proguard-rules.pro")
+    buildConfigField "boolean", "NITRO_AUDIO_API_FFMPEG_ENABLED", nitroAudioApiFFmpegEnabled.toString()
+    buildConfigField "boolean", "NITRO_AUDIO_API_RECORDER_DISABLED", nitroAudioApiRecorderDisabled.toString()
+    externalNativeBuild {
+      cmake {
+        arguments "-DNITRO_AUDIO_API_FFMPEG_ENABLED=${nitroAudioApiFFmpegEnabled}",
+          "-DNITRO_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED=${nitroAudioApiStaticLibsDisabled}",
+          "-DNITRO_AUDIO_API_AUDIO_RECORDER_DISABLED=${nitroAudioApiRecorderDisabled}"
+      }
+    }
+  }
+}
+
+// The same download react-native-audio-api runs: Opus/Vorbis static libraries and FFmpeg, into
+// shared/common/cpp/audioapi/external and shared/android/src/main/jniLibs. Present files are kept.
+def downloadNitroAudioApiPrebuilts = tasks.register("downloadNitroAudioApiPrebuilts", Exec) {
+  commandLine "bash", new File(nitroAudioApiShared, "scripts/download-prebuilt-binaries.sh").absolutePath,
+    "android", nitroAudioApiFFmpegEnabled ? "" : "skipffmpeg"
+  if (nitroAudioApiStaticLibsDisabled) {
+    environment "DISABLE_AUDIOAPI_STATIC_EXTERNAL_LIBS", "1"
+  }
+}
+tasks.named("preBuild") { dependsOn downloadNitroAudioApiPrebuilts }

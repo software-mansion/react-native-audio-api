@@ -1,0 +1,13 @@
+{
+  "$schema": "https://nitro.margelo.com/nitro.schema.json",
+  "environment": "bare",
+  "cxxNamespace": ["nitroaudioapi"],
+  "apple": {
+    "moduleName": "NitroAudioAPI"
+  },
+  "android": {
+    "namespace": ["nitroaudioapi"],
+    "cxxLibName": "NitroAudioAPI"
+  },
+  "ignorePaths": ["**/node_modules", "**/.build", "**/.swiftpm", "shared"]
+}
