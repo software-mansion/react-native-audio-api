@@ -222,16 +222,18 @@ TEST_F(AudioContextTest, AnyTeardownOrderIsSafeWhileTheAudioThreadRenders) {
           std::make_unique<utils::graph::HostNode>(context->getGraph(), std::move(node)));
     };
     add(std::make_unique<AudioDestinationNode>(context));
+    add(std::make_unique<GainNode>(context, GainOptions()));
+    add(std::make_unique<DelayNode>(context, DelayOptions()));
+    add(std::make_unique<BiquadFilterNode>(context, BiquadFilterOptions()));
+    add(std::make_unique<StereoPannerNode>(context, StereoPannerOptions()));
+    // Sources come last: they have no inputs, so nothing may connect to a node from here on.
+    const size_t firstSource = nodes.size();
     auto oscillator = std::make_unique<OscillatorNode>(context, OscillatorOptions());
     oscillator->start(0.0);
     add(std::move(oscillator));
     auto constant = std::make_unique<ConstantSourceNode>(context, ConstantSourceOptions());
     constant->start(0.0);
     add(std::move(constant));
-    add(std::make_unique<GainNode>(context, GainOptions()));
-    add(std::make_unique<DelayNode>(context, DelayOptions()));
-    add(std::make_unique<BiquadFilterNode>(context, BiquadFilterOptions()));
-    add(std::make_unique<StereoPannerNode>(context, StereoPannerOptions()));
 
     std::atomic<bool> rendering{true};
     std::thread audioThread([&rendering, player] {
@@ -240,10 +242,10 @@ TEST_F(AudioContextTest, AnyTeardownOrderIsSafeWhileTheAudioThreadRenders) {
       }
     });
 
-    // Each node feeds a random earlier one, which keeps the graph acyclic and ends at the
-    // destination (index 0).
+    // Each node feeds a random earlier one that has inputs, which keeps the graph acyclic and ends
+    // at the destination (index 0).
     for (size_t node = 1; node < nodes.size(); ++node) {
-      std::uniform_int_distribution<size_t> earlier(0, node - 1);
+      std::uniform_int_distribution<size_t> earlier(0, std::min(node, firstSource) - 1);
       (void)nodes[node]->connect(*nodes[earlier(random)]);
     }
 
@@ -259,15 +261,15 @@ TEST_F(AudioContextTest, AnyTeardownOrderIsSafeWhileTheAudioThreadRenders) {
         nodes[released].reset();
       }
 
-      std::vector<utils::graph::HostNode *> survivors;
-      for (auto &node : nodes) {
-        if (node != nullptr) {
-          survivors.push_back(node.get());
+      std::vector<size_t> survivors;
+      for (size_t node = 0; node < nodes.size(); ++node) {
+        if (nodes[node] != nullptr) {
+          survivors.push_back(node);
         }
       }
-      if (survivors.size() >= 2) {
-        (void)survivors[1]->connect(*survivors[0]);
-        (void)survivors[1]->disconnect(*survivors[0]);
+      if (survivors.size() >= 2 && survivors[0] < firstSource) {
+        (void)nodes[survivors[1]]->connect(*nodes[survivors[0]]);
+        (void)nodes[survivors[1]]->disconnect(*nodes[survivors[0]]);
       }
     }
 
