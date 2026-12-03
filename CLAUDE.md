@@ -16,6 +16,7 @@ packages/react-native-audio-worklets/ # Worklet nodes extension (builds on Stabl
 packages/nitro-audio-api/          # The same engine for NitroUI apps (links the library's shared sources)
 apps/common-app/                   # Example RN app
 apps/fabric-example/               # New Architecture example app
+apps/nitro-example/                # Rhythm game on NitroUI over nitro-audio-api
 packages/audiodocs/                # Public API documentation
 packages/internaldocs/             # Local engine-internal docs (not published)
 packages/custom-node-generator/    # Code generation tooling
@@ -32,7 +33,7 @@ packages/custom-node-generator/    # Code generation tooling
 
 - **JSI**: Audio nodes are exposed as C++ JSI HostObjects — no bridge serialization
 - **Audio Thread Safety**: Real-time audio processing happens on a dedicated audio thread; JS-side calls must not block it
-- **NitroUI package** (`packages/nitro-audio-api`): ships the library's host-independent code to NitroUI. `shared/` and its Kotlin `system` directory are gitignored symlinks into `react-native-audio-api`, created on install by `prepare` (`scripts/shared-sources.js link`); `pnpm pack:staged` packs from a staging copy (`scripts/pack.js`), and plain pack/publish is refused. Its Nitro `AudioAPIInstaller` (C++, raw `install`) calls the platform `AudioAPIHost`; its `AudioSystem` (C++ `.mm` on iOS, Kotlin on Android) mirrors `AudioAPINativeModule` over the same managers; `src/NitroAudioAPIModule.ts` registers it. NitroUI's bundler scope-hoists every module into one script, which turns a top-level TS name into a global; the installer's JSI globals carry a `__` prefix so none collides (`check:host-independence` enforces it)
+- **NitroUI package** (`packages/nitro-audio-api`): ships the library's host-independent code to NitroUI. `shared/` and its Kotlin `system` directory are gitignored symlinks into `react-native-audio-api`, created on install by `prepare` (`scripts/shared-sources.js link`); `prepare` also builds its type declarations into `lib/typescript` (`pnpm build`); `pnpm pack:staged` packs from a staging copy (`scripts/pack.js`), and plain pack/publish is refused. It exports the library's hooks too: they reach the engine only through `src/hooks/AudioManager.ts` (`.web.ts` on web), never `../api`, which `check:host-independence` enforces. Its Nitro `AudioAPIInstaller` (C++, raw `install`) calls the platform `AudioAPIHost`; its `AudioSystem` (C++ `.mm` on iOS, Kotlin on Android) mirrors `AudioAPINativeModule` over the same managers; `src/NitroAudioAPIModule.ts` registers it. NitroUI's bundler scope-hoists every module into one script, which turns a top-level TS name into a global; the installer's JSI globals carry a `__` prefix so none collides (`check:host-independence` enforces it)
 - **Dual Platform**: TypeScript code has separate paths for React Native (native engine) and Web (delegates to browser Web Audio API)
 - **New Architecture Ready**: Supports both old Bridge and new TurboModules/Fabric
 - **Optional FFmpeg**: Audio decoding via FFmpeg can be conditionally compiled out

@@ -1,0 +1,16 @@
+{
+  // Declarations for consumers (`lib/typescript`), so an app's tsc reads .d.ts files instead of
+  // checking the shared sources under its own settings. Built by `prepare` and `pack:staged`.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "outDir": "lib/typescript",
+    "rootDir": ".",
+    // `shared/` links into react-native-audio-api: keep its files under this package's root.
+    "preserveSymlinks": true,
+    "stripInternal": true,
+    "removeComments": false
+  }
+}

@@ -32,10 +32,12 @@ const ownEntries = [
   'android/proguard-rules.pro',
   'android/src',
   'nitrogen/generated',
+  'lib',
 ];
 
 // One file per kind of content a broken pack would lose.
 const requiredFiles = [
+  'LICENSE',
   'shared/common/cpp/audioapi/AudioAPIModuleInstaller.h',
   'shared/ios/audioapi/ios/AudioAPIHost.mm',
   'shared/android/src/main/cpp/audioapi/android/AudioAPIHost.cpp',
@@ -45,12 +47,16 @@ const requiredFiles = [
   'android/src/main/java/com/swmansion/audioapi/system/MediaSessionManager.kt',
   'nitrogen/generated/shared/javascript/AudioSystem.cjs',
   'Package.swift',
+  'lib/typescript/src/index.d.ts',
+  'lib/typescript/shared/src/hooks/useAudioInput.d.ts',
 ];
 
 execFileSync(path.join(packageDir, 'node_modules/.bin/nitrogen'), {
   cwd: packageDir,
   stdio: ['ignore', 'ignore', 'inherit'],
 });
+// The consumers' type declarations (`lib/typescript`), from the current shared sources.
+execFileSync('pnpm', ['build'], { cwd: packageDir, stdio: ['ignore', 'ignore', 'inherit'] });
 
 const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'nitro-audio-api-'));
 try {
@@ -62,6 +68,7 @@ try {
     });
   }
   copyShared(stage);
+  fs.copyFileSync(path.resolve(packageDir, '../../LICENSE'), path.join(stage, 'LICENSE'));
 
   // The published manifest carries no scripts: they only work inside the repository.
   const manifestPath = path.join(stage, 'package.json');

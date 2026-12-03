@@ -7,9 +7,9 @@
 //   - Android C++: only `AudioAPIModule.{h,cpp}` includes React headers.
 //   - Android Kotlin: nothing under `com.swmansion.audioapi.system` imports `com.facebook.*`
 //     beyond fbjni and ProGuard annotations; React Native's side sits in the root package.
-//   - TypeScript: nothing reachable from `src/core-api.ts` imports `react-native` or reads
+//   - TypeScript: nothing reachable from `src/core-api.ts` or `src/hooks` imports `react-native` or reads
 //     Metro's `__DEV__`; React Native's side is `src/AudioAPIModule/reactNative.ts`.
-//   - TypeScript: no top-level declaration reachable from `src/core-api.ts` is named like a JSI
+//   - TypeScript: no top-level declaration reachable from those entries is named like a JSI
 //     global (`src/AudioAPIModule/globals.d.ts`). A bundler that scope-hoists modules into one
 //     script (NitroUI's) turns it into a global that replaces the native one.
 //
@@ -113,7 +113,9 @@ const topLevelDeclaration =
 
 const importPattern = /(?:import|export)\s[^'"]*?from\s+['"]([^'"]+)['"]|import\s*\(?\s*['"]([^'"]+)['"]|require\(\s*['"]([^'"]+)['"]\s*\)/g;
 const visited = new Set();
-const pending = [path.join(packageDir, 'src/core-api.ts')];
+// The shared core, and the React hooks that NitroUI's package exports next to it.
+const entries = ['src/core-api.ts', 'src/hooks/index.ts'];
+const pending = entries.map((entry) => path.join(packageDir, entry));
 
 while (pending.length > 0) {
   const file = pending.pop();
@@ -131,7 +133,7 @@ while (pending.length > 0) {
     } else if (specifier === 'react-native' || specifier.startsWith('react-native/')) {
       const line = source.slice(0, match.index).split('\n').length;
       violations.push(
-        `${relativeFile}:${line}: imports '${specifier}', reachable from src/core-api.ts\n    ${match[0]}`
+        `${relativeFile}:${line}: imports '${specifier}', reachable from ${entries.join(' or ')}\n    ${match[0]}`
       );
     }
   }
@@ -144,7 +146,7 @@ while (pending.length > 0) {
     }
     if (/\b__DEV__\b/.test(line) && !/^\s*(\/\/|\*)/.test(line)) {
       violations.push(
-        `${relativeFile}:${index + 1}: reads Metro's __DEV__, reachable from src/core-api.ts\n    ${line.trim()}`
+        `${relativeFile}:${index + 1}: reads Metro's __DEV__, reachable from ${entries.join(' or ')}\n    ${line.trim()}`
       );
     }
   });
@@ -160,5 +162,5 @@ if (violations.length > 0) {
 }
 
 console.log(
-  `✅ Shared code is host-independent (${visited.size} TS files reachable from src/core-api.ts).`
+  `✅ Shared code is host-independent (${visited.size} TS files reachable from ${entries.join(' and ')}).`
 );
