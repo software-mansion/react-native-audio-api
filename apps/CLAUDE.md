@@ -2,6 +2,8 @@
 
 The main example app is `fabric-example` — it uses the New Architecture (TurboModules/Fabric) and serves as the primary manual smoke-test environment for new features.
 
+`nitro-example` is a separate app: a rhythm game on NitroUI over `nitro-audio-api`. It shares no screens with common-app. Its README covers how it works and NitroUI's pitfalls.
+
 ## Architecture
 
 `fabric-example` is a **thin wrapper**. Almost all code lives in the shared `common-app` workspace:
@@ -376,6 +378,8 @@ Liquid glass (`LiquidGlassView` from `@callstack/liquid-glass`) stops rendering 
 pnpm --filter react-native-audio-api --filter react-native-audio-worklets build
 pnpm exec tsc --noEmit -p apps/common-app
 ```
+
+`nitro-example` reads `nitro-audio-api`'s types the same way, from its `lib/typescript`: `pnpm --filter nitro-audio-api build`, then `cd apps/nitro-example && npx tsc --noEmit`.
 
 `common-app/tsconfig.json` overrides the root `NodeNext` resolution with `Bundler`, which is how Metro resolves imports. Under `NodeNext`, packages that ship extensionless ESM `.d.ts` re-exports, such as Reanimated, resolve every export to `any`. The root `skipLibCheck` hides those errors, so the only symptom is missing types.
 
