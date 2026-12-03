@@ -67,12 +67,8 @@ JSI_PROPERTY_SETTER_IMPL(OscillatorNodeHostObject, type) {
   auto type = js_enum_parser::oscillatorTypeFromString(value.asString(runtime).utf8(runtime));
 
   type_ = type;
-  auto context = context_.lock();
-  if (context == nullptr) {
-    return;
-  }
 
-  auto event = [handle, node = oscillatorNode_, type, wave = context->getBasicWaveForm(type)](
+  auto event = [handle, node = oscillatorNode_, type, wave = context_->getBasicWaveForm(type)](
                    BaseAudioContext &context) mutable {
     node->setType(context, type, std::move(wave));
   };

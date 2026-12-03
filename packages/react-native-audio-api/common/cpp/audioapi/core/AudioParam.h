@@ -75,11 +75,7 @@ class AudioParam : public GeneralizedAudioParam {
   bool scheduleAudioEvent(F &&event) noexcept
     requires(std::is_invocable_r_v<void, std::decay_t<F>, BaseAudioContext &>)
   {
-    if (std::shared_ptr<BaseAudioContext> context = lockContext()) {
-      return context->scheduleAudioEvent(std::forward<F>(event));
-    }
-
-    return false;
+    return context_.scheduleAudioEvent(std::forward<F>(event));
   }
 
   /// @brief Returns the input buffer where BridgeNode stores mixed modulation signals.

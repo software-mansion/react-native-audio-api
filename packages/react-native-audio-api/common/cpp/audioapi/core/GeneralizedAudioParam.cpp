@@ -11,7 +11,7 @@ GeneralizedAudioParam::GeneralizedAudioParam(
     float minValue,
     float maxValue,
     const std::shared_ptr<BaseAudioContext> &context)
-    : context_(context),
+    : context_(*context),
       minValue_(minValue),
       maxValue_(maxValue),
       outputBuffer_(

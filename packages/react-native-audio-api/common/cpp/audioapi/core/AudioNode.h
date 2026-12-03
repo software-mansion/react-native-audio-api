@@ -80,13 +80,8 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
     channelInterpretation_ = channelInterpretation;
   }
 
-  /// @note Control thread only: render code reads the sample rate from the context it is handed.
   [[nodiscard]] float getContextSampleRate() const {
-    if (std::shared_ptr<BaseAudioContext> context = lockContext()) {
-      return context->getSampleRate();
-    }
-
-    return DEFAULT_SAMPLE_RATE;
+    return context_.getSampleRate();
   }
 
   /// @brief Returns the output buffer for this node.
@@ -190,11 +185,7 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
 
   template <typename F>
   bool scheduleAudioEvent(F &&event) noexcept {
-    if (std::shared_ptr<BaseAudioContext> context = lockContext()) {
-      return context->scheduleAudioEvent(std::forward<F>(event));
-    }
-
-    return false;
+    return context_.scheduleAudioEvent(std::forward<F>(event));
   }
 
   /// @brief Schedule an audio event from the JS runtime's finalizer (GC)
@@ -203,11 +194,7 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
   /// thread.
   template <typename F>
   bool scheduleGCEvent(F &&event) noexcept {
-    if (std::shared_ptr<BaseAudioContext> context = lockContext()) {
-      return context->scheduleGCEvent(std::forward<F>(event));
-    }
-
-    return false;
+    return context_.scheduleGCEvent(std::forward<F>(event));
   }
 
   bool canBeDestructed() const override;
@@ -221,15 +208,12 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
   }
 
  private:
-  /// Null once the context is gone: node HostObjects keep the graph, and so the node, alive after
-  /// their context. Private so subclasses cannot own the context: audio-thread code is handed it
-  /// (a render hook's or an audio event's `BaseAudioContext &`) instead.
-  std::weak_ptr<BaseAudioContext> context_;
-
-  /// @note Control thread only.
-  [[nodiscard]] std::shared_ptr<BaseAudioContext> lockContext() const {
-    return context_.lock();
-  }
+  /// The context this node was created in, valid for as long as the node can be called: the
+  /// context owns the graph that owns the node, and every HostObject that reaches the node keeps
+  /// the context alive (see `BaseAudioContext::getGraph()`). The node's destructor must not use
+  /// it: nodes are destroyed while their context is.
+  /// Private so that render code keeps reading the context it is handed.
+  BaseAudioContext &context_;
 
  protected:
   friend class DelayNodeHostObject;
