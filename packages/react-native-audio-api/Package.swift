@@ -159,6 +159,7 @@ let package = Package(
         .linkedFramework("AVFoundation"),
         .linkedFramework("AudioToolbox"),
         .linkedFramework("CoreGraphics"),
+        .linkedFramework("CoreMedia"),
         .linkedFramework("Foundation"),
         .linkedFramework("ImageIO"),
         .linkedFramework("MediaPlayer"),
