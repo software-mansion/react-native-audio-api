@@ -2,3 +2,4 @@
 import './NitroAudioAPIModule';
 
 export * from '../shared/src/core-api';
+export * from '../shared/src/hooks';
