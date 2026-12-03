@@ -32,7 +32,7 @@ Set them in the app's `package.json`, then rebuild. All default to `false`.
 }
 ```
 
-- `enableFFmpeg`: decodes and streams through FFmpeg (remote URLs, HLS). Adds the FFmpeg libraries to the app.
+- `enableFFmpeg`: lets `getAudioDuration` read remote URLs. `decodeAudioData` handles them without it. Adds the FFmpeg libraries to the app.
 - `disableStaticExternalLibs`: leaves out Opus and Vorbis (Ogg) support.
 - `disableAudioRecorder`: leaves out `AudioRecorder` and the microphone code.
 
@@ -77,7 +77,7 @@ List only the `foregroundServiceType` values the app uses (`mediaPlayback`, `mic
 
 ## Development
 
-This package lives in react-native-audio-api's repository. `shared/` and `android/src/main/java/com/swmansion/audioapi/system` are symlinks to react-native-audio-api's sources, created by `pnpm install` (`prepare` runs `scripts/shared-sources.js link`) and gitignored. `prepare` then runs `pnpm build`, which writes the consumers' type declarations to `lib/typescript` (`tsconfig.build.json`; also gitignored), so apps type-check against `.d.ts` files rather than the shared sources. JS edits reach the dev server live, but the declarations change only on the next `pnpm build`, as with react-native-audio-api's `lib`. After changing a spec in `src/specs/`, run `pnpm codegen`.
+This package lives in react-native-audio-api's repository. `shared/` and `android/src/main/java/com/swmansion/audioapi/system` are symlinks to react-native-audio-api's sources, created by `pnpm install` (`prepare` runs `scripts/shared-sources.js link`) and gitignored. `prepare` then runs `pnpm codegen` (the build type-checks against Nitrogen's output) and `pnpm build`, which writes the consumers' type declarations to `lib/typescript` (`tsconfig.build.json`; also gitignored), so apps type-check against `.d.ts` files rather than the shared sources. JS edits reach the dev server live, but the declarations change only on the next `pnpm build`, as with react-native-audio-api's `lib`. After changing a spec in `src/specs/`, run `pnpm codegen`.
 
 To publish, run `pnpm pack:staged [output directory]` and publish the tarball it writes (`npm publish <tarball>`). It assembles the package in a temporary directory with the shared sources copied in (npm drops symlinks), checks the tarball contains them, and leaves the working tree untouched. A plain `pnpm pack` or `npm publish` in this directory is refused.
 
