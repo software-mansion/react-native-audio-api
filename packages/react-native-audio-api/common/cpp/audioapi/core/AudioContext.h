@@ -55,9 +55,6 @@ class AudioContext : public BaseAudioContext {
   AudioContextLatencyHint latencyHint_;
   AndroidOutputProfile androidOutputProfile_;
   std::atomic<bool> isInitialized_{false};
-  /// Audio I/O callback thread increments around each platform render callback;
-  /// control thread waits on suspend/close.
-  std::atomic<uint32_t> currentRenders_{0};
   std::shared_ptr<AudioPlayer> audioPlayer_;
   /// Whether `audioPlayer_` holds this context for stream-failure reporting. Guarded by
   /// `driverMutex_`.

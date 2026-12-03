@@ -114,8 +114,9 @@ Result<NoneType, std::string> IOSRecorderInput::open(
     const auto pass = gate->enter();
     std::array<const float *, MAX_CHANNEL_COUNT> channels{};
     int channelCount = 0;
-    if (pass && collectChannels(input, static_cast<int>(frameCount), channels, channelCount)) {
-      pass.deliver(channels.data(), channelCount, static_cast<int>(frameCount));
+    if (pass.isAdmitted() &&
+        collectChannels(input, static_cast<int>(frameCount), channels, channelCount)) {
+      gate->deliver(pass, channels.data(), channelCount, static_cast<int>(frameCount));
     }
     return noErr;
   };
