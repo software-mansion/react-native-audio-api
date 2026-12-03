@@ -782,6 +782,9 @@ importers:
       nitro-core:
         specifier: 1.0.0-alpha.nightly.137.gd4793c40b8b8
         version: 1.0.0-alpha.nightly.137.gd4793c40b8b8
+      react:
+        specifier: '*'
+        version: 19.3.0
     devDependencies:
       '@types/react':
         specifier: 'catalog:'

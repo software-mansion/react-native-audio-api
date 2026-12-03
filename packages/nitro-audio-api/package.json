@@ -1,6 +1,6 @@
 {
   "name": "nitro-audio-api",
-  "version": "1.1.0",
+  "version": "1.0.0-alpha",
   "description": "react-native-audio-api's Web Audio API engine for NitroUI apps",
   "type": "module",
   "module": "./src/index.ts",
@@ -49,6 +49,9 @@
   },
   "dependencies": {
     "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8"
+  },
+  "peerDependencies": {
+    "react": "*"
   },
   "devDependencies": {
     "@types/react": "catalog:",
