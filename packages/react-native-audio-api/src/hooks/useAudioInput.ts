@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { AudioManager } from '../api';
+import { AudioManager } from './AudioManager';
 import { OnRouteChangeEventType, RouteChangeReason } from '../events/types';
 import {
   AudioDeviceInfo,
