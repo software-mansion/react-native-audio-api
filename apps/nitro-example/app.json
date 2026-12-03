@@ -1,0 +1,6 @@
+{
+  "name": "NitroExample",
+  "modules": [
+    "Modules/*"
+  ]
+}
