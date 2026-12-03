@@ -1,6 +1,5 @@
 export * from './api';
 
-// Note: hooks are (and always should!) rely only on imports from './api'
-// to be able to use them both in RN and Web environments.
-// Thus they can/have to be exported here.
+// Hooks reach the engine only through `hooks/AudioManager` (`.web` on web), so React Native, web
+// and NitroUI (nitro-audio-api) can all export them; `check:host-independence` keeps them so.
 export * from './hooks';

@@ -1,7 +1,7 @@
 import AudioNode from './AudioNode';
 import type BaseAudioContext from './BaseAudioContext';
 import { IWaveShaperNode } from '../jsi-interfaces';
-import { WaveShaperOptions } from '../types';
+import { OverSampleType, WaveShaperOptions } from '../types';
 import { toFloat32Array } from '../utils';
 import { validateWaveShaperCurve } from '../utils/validation';
 

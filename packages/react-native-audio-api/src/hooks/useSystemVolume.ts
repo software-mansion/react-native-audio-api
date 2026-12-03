@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { AudioManager } from '../api';
+import { AudioManager } from './AudioManager';
 
 export default function useSystemVolume() {
   const [volume, setVolume] = useState(0);

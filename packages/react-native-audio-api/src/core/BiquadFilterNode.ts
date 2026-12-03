@@ -3,7 +3,7 @@ import { IBiquadFilterNode } from '../jsi-interfaces';
 import AudioNode from './AudioNode';
 import AudioParam from './AudioParam';
 import type BaseAudioContext from './BaseAudioContext';
-import { BiquadFilterOptions } from '../types';
+import { BiquadFilterOptions, BiquadFilterType } from '../types';
 
 export default class BiquadFilterNode extends AudioNode {
   readonly frequency: AudioParam;

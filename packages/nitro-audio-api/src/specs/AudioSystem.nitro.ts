@@ -1,4 +1,5 @@
-import { Android, iOS, type HybridObject } from 'nitro-core';
+import { Android, iOS } from 'nitro-core';
+import type { HybridObject } from 'nitro-core';
 
 export * from '#nitro/AudioSystem';
 
@@ -42,9 +43,11 @@ export interface NotificationOpResponse {
 }
 
 /**
- * The system side of the audio API (session, permissions, devices, notifications), over the same
- * platform managers React Native's `AudioAPIModule` uses. Mirrors `AudioAPINativeModule` in
- * react-native-audio-api's `src/AudioAPIModule/AudioAPIModule.ts`, minus `install`.
+ * The system side of the audio API (session, permissions, devices,
+ * notifications), over the same platform managers React Native's
+ * `AudioAPIModule` uses. Mirrors `AudioAPINativeModule` in
+ * react-native-audio-api's `src/AudioAPIModule/AudioAPIModule.ts`, minus
+ * `install`.
  */
 @iOS({
   language: 'c++',
@@ -53,7 +56,10 @@ export interface NotificationOpResponse {
     include: '<NitroAudioAPI/HybridAudioSystem.hpp>',
   },
 })
-@Android({ language: 'kotlin', implementation: { className: 'HybridAudioSystem' } })
+@Android({
+  language: 'kotlin',
+  implementation: { className: 'HybridAudioSystem' },
+})
 export declare class AudioSystem extends HybridObject {
   public constructor();
 
@@ -61,7 +67,10 @@ export declare class AudioSystem extends HybridObject {
   isFfmpegEnabled(): boolean;
 
   setAudioSessionActivity(enabled: boolean): Promise<void>;
-  setSystemOptions(ios: IOSSessionOptions, android: AndroidSessionOptions): void;
+  setSystemOptions(
+    ios: IOSSessionOptions,
+    android: AndroidSessionOptions
+  ): void;
   disableSessionManagement(): void;
 
   observeAudioInterruptions(focusType: AudioFocusType, enabled: boolean): void;
