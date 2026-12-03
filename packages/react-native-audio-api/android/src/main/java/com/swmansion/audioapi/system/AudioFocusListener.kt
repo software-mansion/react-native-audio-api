@@ -7,13 +7,11 @@ import android.os.Build
 import android.os.Handler
 import android.util.Log
 import androidx.annotation.RequiresApi
-import com.swmansion.audioapi.AudioAPIModule
 import java.lang.ref.WeakReference
 import java.util.HashMap
 
 class AudioFocusListener(
   private val audioManager: WeakReference<AudioManager>,
-  private val audioAPIModule: WeakReference<AudioAPIModule>,
   private val mainHandler: Handler,
   private val isCommunicationSessionActive: () -> Boolean,
 ) : AudioManager.OnAudioFocusChangeListener {
@@ -40,7 +38,7 @@ class AudioFocusListener(
             put("shouldResume", false)
             isTransientLoss = false
           }
-        audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.INTERRUPTION.ordinal, body)
+        NativeAudioEvents.dispatch(AudioEvent.INTERRUPTION, body)
       }
 
       AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
@@ -50,7 +48,7 @@ class AudioFocusListener(
             put("shouldResume", false)
             isTransientLoss = true
           }
-        audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.INTERRUPTION.ordinal, body)
+        NativeAudioEvents.dispatch(AudioEvent.INTERRUPTION, body)
       }
 
       AudioManager.AUDIOFOCUS_GAIN -> {
@@ -60,12 +58,12 @@ class AudioFocusListener(
             put("shouldResume", isTransientLoss)
             isTransientLoss = false
           }
-        audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.INTERRUPTION.ordinal, body)
+        NativeAudioEvents.dispatch(AudioEvent.INTERRUPTION, body)
       }
 
       AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
         isTransientLoss = communicationFocusRequest != null
-        audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.DUCK.ordinal, emptyMap())
+        NativeAudioEvents.dispatch(AudioEvent.DUCK)
       }
     }
   }

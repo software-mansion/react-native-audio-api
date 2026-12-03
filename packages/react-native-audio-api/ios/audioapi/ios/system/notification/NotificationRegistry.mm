@@ -1,4 +1,4 @@
-#import <audioapi/ios/AudioAPIModule.h>
+#import <audioapi/ios/AudioAPIHost.h>
 #import <audioapi/ios/system/notification/ArtworkLoader.h>
 #import <audioapi/ios/system/notification/NotificationQueueAssertions.h>
 #import <audioapi/ios/system/notification/NotificationRegistry.h>
@@ -11,10 +11,10 @@
   ArtworkLoader *_artworkLoader;
 }
 
-- (instancetype)initWithAudioAPIModule:(AudioAPIModule *)audioAPIModule
+- (instancetype)initWithAudioAPIHost:(AudioAPIHost *)audioAPIHost
 {
   if (self = [super init]) {
-    self.audioAPIModule = audioAPIModule;
+    self.audioAPIHost = audioAPIHost;
     _notifications = [[NSMutableDictionary alloc] init];
     _artworkLoader = [[ArtworkLoader alloc] init];
   }
@@ -134,12 +134,12 @@
 - (id<BaseNotification>)createNotificationForType:(NSString *)type
 {
   if ([type isEqualToString:@"playback"]) {
-    return [[PlaybackNotification alloc] initWithAudioAPIModule:self.audioAPIModule
-                                                  artworkLoader:_artworkLoader];
+    return [[PlaybackNotification alloc] initWithAudioAPIHost:self.audioAPIHost
+                                                artworkLoader:_artworkLoader];
   }
   // Future: Add more notification types here
   // else if ([type isEqualToString:@"recording"]) {
-  //   return [[RecordingNotification alloc] initWithAudioAPIModule:self.audioAPIModule];
+  //   return [[RecordingNotification alloc] initWithAudioAPIHost:self.audioAPIHost];
   // }
 
   return nil;

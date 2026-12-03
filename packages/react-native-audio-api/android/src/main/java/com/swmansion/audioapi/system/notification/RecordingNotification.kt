@@ -13,15 +13,10 @@ import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import com.facebook.react.bridge.ReactApplicationContext
-import com.facebook.react.bridge.ReadableMap
-import com.swmansion.audioapi.AudioAPIModule
 import com.swmansion.audioapi.system.notification.state.RecordingNotificationState
-import java.lang.ref.WeakReference
 
 class RecordingNotification(
-  private val reactContext: WeakReference<ReactApplicationContext>,
-  private val audioAPIModule: WeakReference<AudioAPIModule>,
+  private val context: Context,
   private val notificationId: Int,
   private val channelId: String,
 ) : BaseNotification {
@@ -39,13 +34,12 @@ class RecordingNotification(
   private val state = RecordingNotificationState()
 
   private fun initializeNotification() {
-    val context = reactContext.get() ?: throw IllegalStateException("React context is null")
     if (state.initialized) {
       return
     }
 
     createNotificationChannel(context)
-    state.receiver = RecordingNotificationReceiver(audioAPIModule.get()!!) { state.nativePauseControl }
+    state.receiver = RecordingNotificationReceiver { state.nativePauseControl }
     val filter =
       IntentFilter().apply {
         addAction(RecordingNotificationReceiver.ACTION_PAUSE)
@@ -62,9 +56,8 @@ class RecordingNotification(
     state.initialized = true
   }
 
-  override fun show(options: ReadableMap?): Notification {
+  override fun show(options: NotificationOptions?): Notification {
     initializeNotification()
-    val context = reactContext.get() ?: throw IllegalStateException("React context is null")
     if (options !== state.cachedRNOptions) {
       state.cachedRNOptions = options
       parseMapFromRN(options)
@@ -76,12 +69,11 @@ class RecordingNotification(
    * Rebuilds with an updated paused flag, leaving the sticky RN options untouched.
    */
   fun rebuildWithPausedState(paused: Boolean): Notification {
-    val context = reactContext.get() ?: throw IllegalStateException("React context is null")
     state.paused = paused
     return buildNotification(context)
   }
 
-  private fun buildNotification(context: ReactApplicationContext): Notification {
+  private fun buildNotification(context: Context): Notification {
     val builder =
       NotificationCompat
         .Builder(context, channelId)
@@ -230,7 +222,7 @@ class RecordingNotification(
     return if (resourceId != 0) resourceId else null
   }
 
-  private fun parseMapFromRN(options: ReadableMap?) {
+  private fun parseMapFromRN(options: NotificationOptions?) {
     state.title = options.stringOr("title", state.title ?: "Recording Audio")
     state.contentText = options.stringOr("contentText", state.contentText ?: "Audio recording is in progress/paused")
     state.smallIconResourceName = options.stringOr("smallIconResourceName", state.smallIconResourceName)
@@ -247,22 +239,22 @@ class RecordingNotification(
     state.paused = options.boolOr("paused", state.paused)
   }
 
-  private fun ReadableMap?.stringOr(
+  private fun NotificationOptions?.stringOr(
     key: String,
     fallback: String?,
   ): String? = if (this?.hasKey(key) == true) getString(key) else fallback
 
-  private fun ReadableMap?.boolOr(
+  private fun NotificationOptions?.boolOr(
     key: String,
     fallback: Boolean,
   ): Boolean = if (this?.hasKey(key) == true) getBoolean(key) else fallback
 
-  private fun ReadableMap?.intOr(
+  private fun NotificationOptions?.intOr(
     key: String,
     fallback: Int?,
   ): Int? = if (this?.hasKey(key) == true) getInt(key) else fallback
 
-  private fun createNotificationChannel(context: ReactApplicationContext) {
+  private fun createNotificationChannel(context: Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val channel =
         NotificationChannel(
@@ -282,7 +274,6 @@ class RecordingNotification(
 
   override fun hide() {
     try {
-      val context = reactContext.get() ?: throw IllegalStateException("React context is null")
       state.receiver?.let {
         context.unregisterReceiver(it)
         state.receiver = null

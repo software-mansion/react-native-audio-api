@@ -1,7 +1,7 @@
-#include <ReactCommon/CallInvoker.h>
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/events/AudioEventHandlerRegistry.h>
 #include <audioapi/events/AudioEventProducer.h>
+#include <audioapi/jsi/IJsThreadInvoker.h>
 #include <gtest/gtest.h>
 #include <latch>
 #include <memory>
@@ -13,10 +13,9 @@ using namespace audioapi;
 namespace {
 
 /// Drops every hop to the JS thread: these tests only care whether the queue accepts events.
-class DiscardingCallInvoker : public facebook::react::CallInvoker {
+class DiscardingJsInvoker : public IJsThreadInvoker {
  public:
-  void invokeAsync(facebook::react::CallFunc && /*func*/) noexcept override {}
-  void invokeSync(facebook::react::CallFunc && /*func*/) override {}
+  void invokeAsync(JsThreadWork && /*work*/) noexcept override {}
 };
 
 // More than the queue's preallocated block count, so a leak of one block per producer or
@@ -31,7 +30,7 @@ constexpr int kMoreProducersThanPreallocatedBlocks = 64;
 class AudioEventHandlerRegistryTest : public ::testing::Test {
  protected:
   std::shared_ptr<AudioEventHandlerRegistry> registry_ =
-      std::make_shared<AudioEventHandlerRegistry>(std::make_shared<DiscardingCallInvoker>());
+      std::make_shared<AudioEventHandlerRegistry>(std::make_shared<DiscardingJsInvoker>());
 
   bool dispatchFromAudioThread(AudioEventProducer &producer) {
     return registry_->dispatchEventFromAudioThread(

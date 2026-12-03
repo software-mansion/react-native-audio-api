@@ -1,4 +1,4 @@
-import { NativeAudioAPIModule } from '../specs';
+import { audioAPIModule } from '../AudioAPIModule';
 
 /**
  * Internal: whether the native build includes FFmpeg (the `enableFFmpeg` build
@@ -7,5 +7,5 @@ import { NativeAudioAPIModule } from '../specs';
  * Not exported from the package.
  */
 export function isFfmpegEnabled(): boolean {
-  return NativeAudioAPIModule.isFfmpegEnabled();
+  return audioAPIModule().native.isFfmpegEnabled();
 }

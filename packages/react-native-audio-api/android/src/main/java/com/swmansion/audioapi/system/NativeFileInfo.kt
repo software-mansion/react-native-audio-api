@@ -1,18 +1,18 @@
 package com.swmansion.audioapi.system
 
-import com.facebook.react.bridge.ReactApplicationContext
-import java.lang.ref.WeakReference
+import android.content.Context
 
 object NativeFileInfo {
-  private lateinit var reactContext: WeakReference<ReactApplicationContext>
+  private lateinit var context: Context
 
-  fun initialize(reactContext: WeakReference<ReactApplicationContext>) {
-    this.reactContext = reactContext
+  /** @param context Any context of the app; keeps its application context. */
+  fun initialize(context: Context) {
+    this.context = context.applicationContext
   }
 
   @JvmStatic
-  fun getFilesDir(): String = reactContext.get()?.filesDir?.absolutePath ?: ""
+  fun getFilesDir(): String = context.filesDir.absolutePath
 
   @JvmStatic
-  fun getCacheDir(): String = reactContext.get()?.cacheDir?.absolutePath ?: ""
+  fun getCacheDir(): String = context.cacheDir.absolutePath
 }
