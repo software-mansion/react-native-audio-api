@@ -89,12 +89,6 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
     return DEFAULT_SAMPLE_RATE;
   }
 
-  /// @note Control thread only, like `getContextSampleRate()`.
-  [[nodiscard]] float getNyquistFrequency() const {
-    constexpr float kNyquistDivisor = 2.0f;
-    return getContextSampleRate() / kNyquistDivisor;
-  }
-
   /// @brief Returns the output buffer for this node.
   /// @note Audio Thread only.
   [[nodiscard]] const DSPAudioBuffer *getOutput() const override {

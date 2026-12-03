@@ -8,6 +8,7 @@
 #include <audioapi/jsi/JsiUtils.h>
 #include <audioapi/types/NodeOptions.h>
 
+#include <algorithm>
 #include <memory>
 #include <utility>
 
@@ -90,7 +91,7 @@ JSI_HOST_FUNCTION_IMPL(BiquadFilterNodeHostObject, getFrequencyResponse) {
       frequencies.data(),
       magResponseOut.data(),
       phaseResponseOut.data(),
-      frequencies.size(),
+      std::min({frequencies.size(), magResponseOut.size(), phaseResponseOut.size()}),
       type_);
 
   return jsi::Value::undefined();

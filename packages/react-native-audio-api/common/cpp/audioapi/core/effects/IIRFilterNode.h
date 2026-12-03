@@ -78,6 +78,8 @@ class IIRFilterNode : public AudioNode {
   /// the unit circle.
   static constexpr double kPoleRadiusEpsilon = 1e-5;
 
+  const float nyquistFrequency_;
+
   const AudioArray feedforward_;
   const AudioArray feedback_;
 

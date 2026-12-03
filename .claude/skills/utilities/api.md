@@ -261,6 +261,7 @@ using namespace audioapi::dsp;
 
 size_t frame = timeToSampleFrame(time, sampleRate);   // double → size_t
 double t     = sampleFrameToTime(frame, sampleRate);  // int → double
+float nyquist = getNyquistFrequency(sampleRate);      // sampleRate / 2
 
 // Linear interpolation with edge-case handling (extrapolates at end of array)
 float v = linearInterpolate(span, firstIndex, secondIndex, factor);

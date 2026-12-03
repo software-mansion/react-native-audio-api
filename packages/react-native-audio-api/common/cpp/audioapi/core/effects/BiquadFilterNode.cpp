@@ -29,6 +29,7 @@
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/effects/BiquadFilterNode.h>
 #include <audioapi/core/utils/Constants.h>
+#include <audioapi/dsp/AudioUtils.h>
 #include <audioapi/types/NodeOptions.h>
 
 #include <algorithm>
@@ -53,8 +54,9 @@ BiquadFilterNode::BiquadFilterNode(
     const std::shared_ptr<BaseAudioContext> &context,
     const BiquadFilterOptions &options)
     : AudioNode(context, options),
+      nyquistFrequency_(dsp::getNyquistFrequency(context->getSampleRate())),
       frequencyParam_(
-          std::make_shared<AudioParam>(options.frequency, 0.0f, getNyquistFrequency(), context)),
+          std::make_shared<AudioParam>(options.frequency, 0.0f, nyquistFrequency_, context)),
       detuneParam_(
           std::make_shared<AudioParam>(
               options.detune,
@@ -76,7 +78,7 @@ BiquadFilterNode::BiquadFilterNode(
       computedFrequencyParam_(
           std::make_shared<CompositeAudioParam<combineBiquadFrequency>>(
               0.0f,
-              getNyquistFrequency(),
+              nyquistFrequency_,
               context,
               frequencyParam_,
               detuneParam_)),
@@ -132,15 +134,11 @@ void BiquadFilterNode::getFrequencyResponse(
   const double gain = gainParam_->getValue();
   const float detune = detuneParam_->getValue();
 
-  const float sampleRate = getContextSampleRate();
-  const auto coeffs =
-      applyFilter(combineBiquadFrequency(frequency, detune), Q, gain, type, sampleRate);
-
-  const double nyquist = sampleRate / 2.0;
+  const auto coeffs = applyFilter(combineBiquadFrequency(frequency, detune), Q, gain, type);
 
   for (size_t i = 0; i < length; i++) {
     // Convert from frequency in Hz to normalized frequency [0, 1]
-    const double normalizedFreq = static_cast<double>(frequencyArray[i]) / nyquist;
+    const double normalizedFreq = static_cast<double>(frequencyArray[i]) / nyquistFrequency_;
 
     if (normalizedFreq < 0.0 || normalizedFreq > 1.0) {
       // Web Audio requires NaN for frequencies outside [0, Nyquist].
@@ -374,13 +372,12 @@ BiquadFilterNode::FilterCoefficients BiquadFilterNode::applyFilter(
     double computedFrequency,
     double Q,
     double gain,
-    BiquadFilterType type,
-    float sampleRate) {
+    BiquadFilterType type) {
   // `computedFrequency` already folds in detune (see `combineBiquadFrequency`).
   // NyquistFrequency is half of the sample rate.
   // Normalized frequency is therefore:
   // frequency / (sampleRate / 2) = (2 * frequency) / sampleRate
-  double normalizedFrequency = computedFrequency / (sampleRate / 2.0);
+  double normalizedFrequency = computedFrequency / nyquistFrequency_;
 
   FilterCoefficients coeffs = {.b0 = 1.0, .b1 = 0.0, .b2 = 0.0, .a1 = 0.0, .a2 = 0.0};
 
@@ -425,7 +422,7 @@ void BiquadFilterNode::processNode(BaseAudioContext &context, int framesToProces
   const float Q = QParam_->processKRateParam(currentTime);
   const float gain = gainParam_->processKRateParam(currentTime);
 
-  const auto coeffs = applyFilter(computedFrequency, Q, gain, type_, context.getSampleRate());
+  const auto coeffs = applyFilter(computedFrequency, Q, gain, type_);
 
   lastA2_ = coeffs.a2;
 
