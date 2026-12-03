@@ -37,6 +37,7 @@ const ownEntries = [
 
 // One file per kind of content a broken pack would lose.
 const requiredFiles = [
+  'LICENSE',
   'shared/common/cpp/audioapi/AudioAPIModuleInstaller.h',
   'shared/ios/audioapi/ios/AudioAPIHost.mm',
   'shared/android/src/main/cpp/audioapi/android/AudioAPIHost.cpp',
@@ -67,6 +68,7 @@ try {
     });
   }
   copyShared(stage);
+  fs.copyFileSync(path.resolve(packageDir, '../../LICENSE'), path.join(stage, 'LICENSE'));
 
   // The published manifest carries no scripts: they only work inside the repository.
   const manifestPath = path.join(stage, 'package.json');
