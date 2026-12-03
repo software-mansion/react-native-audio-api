@@ -36,7 +36,7 @@ class RuntimeBoundStore {
   static std::shared_ptr<RuntimeBoundStore> of(facebook::jsi::Runtime &runtime);
 
   /// Destroys every value still held and refuses new ones. Called while the runtime is being
-  /// destroyed, before its heap is.
+  /// destroyed, when its heap is finalized.
   void releaseAll() noexcept;
 
   /// @return false if the runtime has already released its values. Takes `mutex()` itself.
@@ -92,8 +92,8 @@ class RuntimeBoundSlot final : public RuntimeBoundSlotBase {
 /// @brief A JS value (`jsi::Function`, `jsi::Object`, ...) that C++ keeps past the call that handed
 /// it over, without ever outliving its runtime.
 ///
-/// The value belongs to its runtime: it lives in a store in the runtime's data, which the runtime
-/// releases while it is being destroyed, before its heap. Every value still held is destroyed then
+/// The value belongs to its runtime: it lives in a store that the runtime's global object owns, and
+/// that is released while the runtime is being destroyed. Every value still held is destroyed then
 /// and every handle to it turns empty. So a handle may be copied, kept in a task that is never run,
 /// and destroyed on any thread at any time; destroying it never touches a runtime that is gone,
 /// which a plain `jsi::Function` held by C++ would.

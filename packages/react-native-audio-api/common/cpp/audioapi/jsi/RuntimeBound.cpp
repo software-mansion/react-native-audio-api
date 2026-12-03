@@ -8,12 +8,15 @@ namespace audioapi::detail {
 
 namespace {
 
-/// Runtime data that releases the store when the runtime releases its data, which both Hermes and
-/// JSI's default implementation do while the runtime still exists.
-class StoreReleaser {
+namespace jsi = facebook::jsi;
+
+/// Releases the store when the runtime finalizes its heap. Newer Hermes versions do so on a
+/// background thread, which the runtime's destructor joins before it frees the storage of JS values,
+/// so destroying them here is safe.
+class StoreReleaser final : public jsi::NativeState {
  public:
   explicit StoreReleaser(std::shared_ptr<RuntimeBoundStore> store) : store_(std::move(store)) {}
-  ~StoreReleaser() {
+  ~StoreReleaser() override {
     store_->releaseAll();
   }
   DELETE_COPY_AND_MOVE(StoreReleaser);
@@ -26,18 +29,30 @@ class StoreReleaser {
   std::shared_ptr<RuntimeBoundStore> store_;
 };
 
-// Generated with `uuidgen`; never change it or reuse it for other runtime data.
-constexpr facebook::jsi::UUID kStoreUuid{0x0f35ac2b, 0x2da5, 0x4669, 0x8ba2, 0xf0e19fd19134};
+constexpr auto STORE_PROPERTY = "__audioapiRuntimeBoundStore";
 
 } // namespace
 
-std::shared_ptr<RuntimeBoundStore> RuntimeBoundStore::of(facebook::jsi::Runtime &runtime) {
-  if (auto data = runtime.getRuntimeData(kStoreUuid)) {
-    return std::static_pointer_cast<StoreReleaser>(data)->store();
+// `jsi::Runtime::setRuntimeData` is made for this, but only exists since React Native 0.81.
+std::shared_ptr<RuntimeBoundStore> RuntimeBoundStore::of(jsi::Runtime &runtime) {
+  auto global = runtime.global();
+  auto existingHolder = global.getProperty(runtime, STORE_PROPERTY);
+  if (existingHolder.isObject()) {
+    return existingHolder.getObject(runtime).getNativeState<StoreReleaser>(runtime)->store();
   }
-  auto releaser = std::make_shared<StoreReleaser>(std::make_shared<RuntimeBoundStore>());
-  runtime.setRuntimeData(kStoreUuid, releaser);
-  return releaser->store();
+
+  auto store = std::make_shared<RuntimeBoundStore>();
+  jsi::Object holder(runtime);
+  holder.setNativeState(runtime, std::make_shared<StoreReleaser>(store));
+
+  // `defineProperty` makes the property read-only and permanent by default, so the holder is
+  // collected only with the runtime.
+  jsi::Object descriptor(runtime);
+  descriptor.setProperty(runtime, "value", holder);
+  global.getPropertyAsObject(runtime, "Object")
+      .getPropertyAsFunction(runtime, "defineProperty")
+      .call(runtime, global, jsi::String::createFromAscii(runtime, STORE_PROPERTY), descriptor);
+  return store;
 }
 
 void RuntimeBoundStore::releaseAll() noexcept {
