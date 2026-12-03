@@ -35,8 +35,11 @@ void renderQuantum(BaseAudioContext &context) {
   context.processGraph(&out, RENDER_QUANTUM_SIZE);
 }
 
-/// One node HostObject of each kind a test graph mixes: started sources, effects with params,
-/// tail-bearing nodes, and the destination.
+constexpr size_t SOURCE_COUNT = 2;
+
+/// One node HostObject of each kind a test graph mixes: the destination, effects with params,
+/// tail-bearing nodes, and started sources. The sources are the last `SOURCE_COUNT` nodes; they
+/// have no inputs, so nothing may connect to them.
 std::vector<std::unique_ptr<utils::graph::HostNode>> makeNodes(
     const std::shared_ptr<OfflineAudioContext> &context) {
   std::vector<std::unique_ptr<utils::graph::HostNode>> nodes;
@@ -44,16 +47,16 @@ std::vector<std::unique_ptr<utils::graph::HostNode>> makeNodes(
     nodes.push_back(std::make_unique<utils::graph::HostNode>(context->getGraph(), std::move(node)));
   };
   add(std::make_unique<AudioDestinationNode>(context));
+  add(std::make_unique<GainNode>(context, GainOptions()));
+  add(std::make_unique<DelayNode>(context, DelayOptions()));
+  add(std::make_unique<BiquadFilterNode>(context, BiquadFilterOptions()));
+  add(std::make_unique<StereoPannerNode>(context, StereoPannerOptions()));
   auto oscillator = std::make_unique<OscillatorNode>(context, OscillatorOptions());
   oscillator->start(0.0);
   add(std::move(oscillator));
   auto constant = std::make_unique<ConstantSourceNode>(context, ConstantSourceOptions());
   constant->start(0.0);
   add(std::move(constant));
-  add(std::make_unique<GainNode>(context, GainOptions()));
-  add(std::make_unique<DelayNode>(context, DelayOptions()));
-  add(std::make_unique<BiquadFilterNode>(context, BiquadFilterOptions()));
-  add(std::make_unique<StereoPannerNode>(context, StereoPannerOptions()));
   return nodes;
 }
 
@@ -83,11 +86,12 @@ TEST(ContextLifetimeTest, AnyTeardownOrderOfContextAndNodesIsSafe) {
     std::mt19937 random(seed);
     auto context = makeContext();
     auto nodes = makeNodes(context);
+    const size_t firstSource = nodes.size() - SOURCE_COUNT;
 
-    // Each node feeds a random earlier one, which keeps the graph acyclic and ends at the
-    // destination (index 0).
+    // Each node feeds a random earlier one that has inputs, which keeps the graph acyclic and ends
+    // at the destination (index 0).
     for (size_t node = 1; node < nodes.size(); ++node) {
-      std::uniform_int_distribution<size_t> earlier(0, node - 1);
+      std::uniform_int_distribution<size_t> earlier(0, std::min(node, firstSource) - 1);
       (void)nodes[node]->connect(*nodes[earlier(random)]);
     }
     for (int quantum = 0; quantum < 3; ++quantum) {
@@ -109,15 +113,15 @@ TEST(ContextLifetimeTest, AnyTeardownOrderOfContextAndNodesIsSafe) {
         renderQuantum(*context);
         continue;
       }
-      std::vector<utils::graph::HostNode *> survivors;
-      for (auto &node : nodes) {
-        if (node != nullptr) {
-          survivors.push_back(node.get());
+      std::vector<size_t> survivors;
+      for (size_t node = 0; node < nodes.size(); ++node) {
+        if (nodes[node] != nullptr) {
+          survivors.push_back(node);
         }
       }
-      if (survivors.size() >= 2) {
-        (void)survivors[1]->connect(*survivors[0]);
-        (void)survivors[1]->disconnect(*survivors[0]);
+      if (survivors.size() >= 2 && survivors[0] < firstSource) {
+        (void)nodes[survivors[1]]->connect(*nodes[survivors[0]]);
+        (void)nodes[survivors[1]]->disconnect(*nodes[survivors[0]]);
       }
     }
   }
