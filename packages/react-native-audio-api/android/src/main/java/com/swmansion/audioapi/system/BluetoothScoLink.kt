@@ -27,18 +27,20 @@ import java.lang.ref.WeakReference
  * output is pinned through [NativeOutputRouting]:
  * - when the platform reports SCO audio up on a link this instance requested, to the link's
  *   SCO output;
- * - when it then reports SCO audio down, to that headset's A2DP output, because after a stream
- *   was routed to the SCO output explicitly the platform's own routing can keep sending media
- *   there, where it plays nothing. The next output device change hands the choice back to the
- *   platform; until then the restored streams stay on the headset even if the user picks
- *   another output in the system switcher.
+ * - when it then reports SCO audio down, to the A2DP output of the headset whose SCO output was
+ *   pinned (unpinned if that headset has none), because after a stream was routed to the SCO
+ *   output explicitly the platform's own routing can keep sending media there, where it plays
+ *   nothing. The next output device change hands the choice back to the platform; until then
+ *   the restored streams stay on the headset even if the user picks another output in the
+ *   system switcher.
  *
  * The pin follows the SCO audio state broadcast, never [bringUp] or [tearDown] and never the
  * communication-device listener: the communication route changes well before SCO audio comes
  * up or goes down, and a stream reopened in between lands on a device about to go silent.
  * Pins are only taken between [startObserving] and [stopObserving], so the unpin in
- * [stopObserving] is final. The pin moves AAudio streams only (Android 8.1+); OpenSL ES
- * streams ignore it and stay on the platform's choice.
+ * [stopObserving] is final. The pin moves AAudio streams only (Android 8.1+, where Oboe can
+ * still fall back to OpenSL ES); OpenSL ES streams ignore it, and a stream whose pinned open
+ * fails reopens on the platform's choice.
  *
  * On Android 12 (API 31), a link this process requested is released even if the process dies
  * before [tearDown]. Android drops a dead process's communication device, but Android 12 before
@@ -76,13 +78,25 @@ class BluetoothScoLink(
    */
   private var connected = false
 
-  /** The mic the link was requested for; picks the matching SCO and A2DP outputs. */
+  /** The mic the link was requested for; picks the matching SCO output. */
   private var headsetMicAddress: String? = null
 
   /** The output pin this instance holds; a SCO-down report only restores after its own SCO pin. */
-  private var pinnedOutput = PinnedOutput.NONE
+  private var pinnedOutput: PinnedOutput = PinnedOutput.None
 
-  private enum class PinnedOutput { NONE, SCO, HEADSET_MEDIA }
+  private sealed interface PinnedOutput {
+    object None : PinnedOutput
+
+    /**
+     * Carries the address of the headset whose SCO output was pinned, so its SCO-down restores
+     * that headset even while a request for another one is pending.
+     */
+    data class Sco(
+      val headsetAddress: String?,
+    ) : PinnedOutput
+
+    object HeadsetMedia : PinnedOutput
+  }
 
   /** Between [startObserving] and [stopObserving]; no output is pinned outside it. */
   private var observing = false
@@ -164,7 +178,7 @@ class BluetoothScoLink(
     // No SCO-down report or device change can arrive any more to unpin the output.
     synchronized(linkLock) {
       observing = false
-      pinnedOutput = PinnedOutput.NONE
+      pinnedOutput = PinnedOutput.None
       NativeOutputRouting.pinOutputDevice(null)
     }
   }
@@ -172,11 +186,11 @@ class BluetoothScoLink(
   /** Drops the A2DP restore pin, if held; called on any output device added or removed. */
   fun clearRestorePin() {
     synchronized(linkLock) {
-      if (pinnedOutput != PinnedOutput.HEADSET_MEDIA) {
+      if (pinnedOutput != PinnedOutput.HeadsetMedia) {
         return
       }
 
-      pinnedOutput = PinnedOutput.NONE
+      pinnedOutput = PinnedOutput.None
       NativeOutputRouting.pinOutputDevice(null)
     }
   }
@@ -209,17 +223,19 @@ class BluetoothScoLink(
       }
 
       // Another app's link going down leaves output as it is.
-      if (pinnedOutput != PinnedOutput.SCO) {
-        return
-      }
+      val scoPin = pinnedOutput as? PinnedOutput.Sco ?: return
 
+      // Before Android 9 no address is known, so any A2DP output is taken. Otherwise only the
+      // pinned headset's own: another headset's output would hold playback until the next
+      // device change, and a missing one hands the choice back to the platform.
       val headsetMediaOutput =
         outputFor(
           AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
           audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).asIterable(),
-          headsetMicAddress,
+          scoPin.headsetAddress,
+          anyIfUnmatched = scoPin.headsetAddress == null,
         )
-      pinnedOutput = if (headsetMediaOutput != null) PinnedOutput.HEADSET_MEDIA else PinnedOutput.NONE
+      pinnedOutput = if (headsetMediaOutput != null) PinnedOutput.HeadsetMedia else PinnedOutput.None
       NativeOutputRouting.pinOutputDevice(headsetMediaOutput?.id)
     }
   }
@@ -230,8 +246,14 @@ class BluetoothScoLink(
       return
     }
 
-    pinnedOutput = PinnedOutput.SCO
-    NativeOutputRouting.pinOutputDevice(scoOutputDeviceId())
+    val scoOutput =
+      outputFor(
+        AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+        audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).asIterable(),
+        headsetMicAddress,
+      )
+    pinnedOutput = PinnedOutput.Sco(scoOutput?.addressOrNull ?: headsetMicAddress)
+    NativeOutputRouting.pinOutputDevice(scoOutput?.id)
   }
 
   /**
@@ -339,27 +361,24 @@ class BluetoothScoLink(
     return true
   }
 
-  /** The output of [type] for [headsetAddress] among [devices], else any output of [type]. */
+  /**
+   * The output of [type] for [headsetAddress] among [devices]; when none matches, any output of
+   * [type] if [anyIfUnmatched], else null.
+   */
   private fun outputFor(
     type: Int,
     devices: Iterable<AudioDeviceInfo>,
     headsetAddress: String?,
+    anyIfUnmatched: Boolean = true,
   ): AudioDeviceInfo? {
     val outputs = devices.filter { it.type == type }
-    return outputs.firstOrNull { headsetAddress != null && it.addressOrNull == headsetAddress } ?: outputs.firstOrNull()
+    return outputs.firstOrNull { headsetAddress != null && it.addressOrNull == headsetAddress }
+      ?: outputs.firstOrNull().takeIf { anyIfUnmatched }
   }
 
   /** The device's address, or null before Android 9, which has no API to read it. */
   private val AudioDeviceInfo.addressOrNull: String?
     get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) address else null
-
-  /** Requires [linkLock]. */
-  private fun scoOutputDeviceId(): Int? =
-    outputFor(
-      AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
-      audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).asIterable(),
-      headsetMicAddress,
-    )?.id
 
   private fun awaitConnected(): Boolean {
     val deadline = SystemClock.elapsedRealtime() + CONNECT_TIMEOUT_MS
