@@ -22,7 +22,7 @@ AudioEventHandlerRegistry::AudioEventHandlerRegistry(
       }
 
       DispatchEvent item;
-      if (!dispatchQueue_.try_dequeue(item) || isInvalidated_.load(std::memory_order_acquire)) {
+      if (!dispatchQueue_.try_dequeue(item)) {
         continue;
       }
 
@@ -49,13 +49,10 @@ AudioEventHandlerRegistry::~AudioEventHandlerRegistry() {
 
 uint64_t AudioEventHandlerRegistry::registerHandler(
     AudioEvent eventName,
-    const std::shared_ptr<jsi::Function> &handler) {
-  std::scoped_lock lock(eventHandlersMutex_);
-  if (isInvalidated_.load(std::memory_order_relaxed)) {
-    return 0;
-  }
+    RuntimeBound<jsi::Function> handler) {
   auto listenerId = listenerIdCounter_.fetch_add(1, std::memory_order_relaxed);
-  eventHandlers_[eventName][listenerId] = handler;
+  std::scoped_lock lock(eventHandlersMutex_);
+  eventHandlers_[eventName][listenerId] = std::move(handler);
   return listenerId;
 }
 
@@ -71,9 +68,6 @@ bool AudioEventHandlerRegistry::dispatchEvent(
     AudioEvent eventName,
     uint64_t listenerId,
     AudioEventPayload &&payload) noexcept {
-  if (isInvalidated_.load(std::memory_order_acquire)) {
-    return false;
-  }
   {
     std::scoped_lock lock(nonAudioProducerMutex_);
     if (!dispatchQueue_.enqueue(
@@ -97,7 +91,7 @@ bool AudioEventHandlerRegistry::dispatchEventFromAudioThread(
     uint64_t listenerId,
     AudioEventPayload &&payload) noexcept {
   auto &token = producer.token();
-  if (isInvalidated_.load(std::memory_order_acquire) || !token.has_value()) {
+  if (!token.has_value()) {
     return false;
   }
   if (!dispatchQueue_.try_enqueue(
@@ -110,12 +104,6 @@ bool AudioEventHandlerRegistry::dispatchEventFromAudioThread(
   return true;
 }
 
-void AudioEventHandlerRegistry::invalidate() {
-  std::scoped_lock lock(eventHandlersMutex_);
-  isInvalidated_.store(true, std::memory_order_release);
-  eventHandlers_.clear();
-}
-
 void AudioEventHandlerRegistry::handleEventOnJSThread(
     jsi::Runtime &runtime,
     AudioEvent eventName,
@@ -125,7 +113,7 @@ void AudioEventHandlerRegistry::handleEventOnJSThread(
   // Collect the matching handlers under the lock, then release it before
   // invoking. invokeHandler() calls into JS, which may re-enter
   // register/unregister; holding the lock across that would deadlock.
-  std::vector<std::shared_ptr<jsi::Function>> handlers;
+  std::vector<RuntimeBound<jsi::Function>> handlers;
   {
     std::scoped_lock lock(eventHandlersMutex_);
     auto it = eventHandlers_.find(eventName);
@@ -153,15 +141,16 @@ void AudioEventHandlerRegistry::handleEventOnJSThread(
 
 void AudioEventHandlerRegistry::invokeHandler(
     jsi::Runtime &runtime,
-    const std::shared_ptr<jsi::Function> &handler,
+    const RuntimeBound<jsi::Function> &handler,
     const AudioEventPayload &payload) {
-  if (!handler || !handler->isFunction(runtime)) {
+  auto *function = handler.get();
+  if (function == nullptr || !function->isFunction(runtime)) {
     return;
   }
   try {
     auto eventObject =
         std::visit([&runtime](auto &&p) -> jsi::Object { return p.toJsiObject(runtime); }, payload);
-    handler->call(runtime, eventObject);
+    function->call(runtime, eventObject);
   } catch (const jsi::JSError &) {
     fprintf(stderr, "JSError while invoking audio event handler\n");
   } catch (const std::exception &e) {
