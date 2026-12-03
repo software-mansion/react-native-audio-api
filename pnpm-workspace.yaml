@@ -1,5 +1,6 @@
 packages:
   - packages/react-native-audio-api
+  - packages/nitro-audio-api
   - packages/react-native-audio-worklets
   - packages/custom-node-generator
   - packages/audiodocs

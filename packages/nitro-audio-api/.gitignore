@@ -1,0 +1,6 @@
+# Created by `prepare` (scripts/shared-sources.js link); never committed.
+shared/
+android/src/main/java/com/swmansion/audioapi/system
+nitrogen/generated/
+.build/
+.swiftpm/

@@ -64,22 +64,22 @@ export default class AudioRecorder {
   private readonly consumers = new Set<AudioConsumer>();
 
   protected readonly audioEventEmitter = new AudioEventEmitter(
-    globalThis.AudioEventEmitter
+    globalThis.__AudioEventEmitter
   );
 
   private readonly durationClock: RecordingClock;
 
   constructor(options?: AudioRecorderOptions) {
-    this.recorder = globalThis.createAudioRecorder(options ?? {});
+    this.recorder = globalThis.__createAudioRecorder(options ?? {});
     this.durationClock = this.recorder.clock;
   }
 
   static isRecordingOngoing(): boolean {
-    return globalThis.isRecordingOngoing?.() ?? false;
+    return globalThis.__isRecordingOngoing?.() ?? false;
   }
 
   static consumeLastRecordingResult(): FileInfo | null {
-    return globalThis.consumeLastRecordingResult?.() ?? null;
+    return globalThis.__consumeLastRecordingResult?.() ?? null;
   }
 
   /**

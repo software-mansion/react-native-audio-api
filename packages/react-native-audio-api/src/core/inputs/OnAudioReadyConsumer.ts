@@ -26,7 +26,7 @@ export default class OnAudioReadyConsumer extends AudioConsumer {
       }
     );
     super(
-      globalThis.createAudioReadyConsumer({
+      globalThis.__createAudioReadyConsumer({
         sampleRate: options.sampleRate,
         bufferLength: options.bufferLength,
         channelCount: options.channelCount,

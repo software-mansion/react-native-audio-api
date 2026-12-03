@@ -3,13 +3,13 @@ package com.swmansion.audioapi.system
 import android.os.Build
 import android.util.Log
 
-/** Both directions of the input-routing bridge to the native recorder, see `NativeInputRouting.h`. */
+/**
+ * Both directions of the input-routing bridge to the native recorder, see `NativeInputRouting.h`.
+ *
+ * Its natives are registered by the host's native library (`registerSystemNatives`).
+ */
 object NativeInputRouting {
   private const val TAG = "NativeInputRouting"
-
-  init {
-    System.loadLibrary("react-native-audio-api")
-  }
 
   /**
    * Moves the active recording, if any, onto the input [AudioInputRouter.acquireInputRoute]

@@ -24,7 +24,7 @@ function createBuffer(numberOfChannels: number, sampleRate: number) {
 }
 
 beforeAll(() => {
-  globalThis.createAudioBuffer = jest.fn(
+  globalThis.__createAudioBuffer = jest.fn(
     (numberOfChannels: number, length: number, sampleRate: number) => ({
       length,
       duration: length / sampleRate,
