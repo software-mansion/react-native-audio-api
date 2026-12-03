@@ -35,7 +35,7 @@
     "!**/.*"
   ],
   "scripts": {
-    "prepare": "node scripts/shared-sources.js link && pnpm build",
+    "prepare": "node scripts/shared-sources.js link && pnpm codegen && pnpm build",
     "build": "rm -rf lib && tsc -p tsconfig.build.json",
     "codegen": "nitrogen",
     "pack:staged": "node scripts/pack.js",
@@ -51,6 +51,7 @@
     "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8"
   },
   "devDependencies": {
+    "@types/react": "catalog:",
     "nitrogen": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
     "typescript": "catalog:"
   },

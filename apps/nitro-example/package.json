@@ -1,0 +1,25 @@
+{
+  "name": "nitro-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "postinstall": "nitro-ui prepare",
+    "start": "nitro-ui start",
+    "ios": "nitro-ui ios",
+    "android": "nitro-ui android",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "nitro-ui-core": "0.2.1",
+    "nitro-ui-renderer": "0.2.1",
+    "nitro-ui-navigation": "0.2.1",
+    "nitro-ui-cli": "0.2.1",
+    "react": "catalog:",
+    "nitro-audio-api": "workspace:*",
+    "app-shaderbackdrop": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "typescript": "catalog:"
+  }
+}
