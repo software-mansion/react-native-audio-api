@@ -64,30 +64,31 @@ std::shared_ptr<AudioBuffer> DelayNode::exchangeNegotiatedStorage(
   return std::exchange(delayBuffer_, std::move(storage));
 }
 
-void DelayNode::processNode(int framesToProcess) {
+void DelayNode::processNode(BaseAudioContext &context, int framesToProcess) {
   // The inputs of this quantum are mixed into audioBuffer_. Write them
   // first, so a delay shorter than the quantum already reads them below.
   const DSPAudioBuffer *mixedInputs = audioBuffer_.get();
   writeQuantum(std::span(&mixedInputs, 1), framesToProcess);
-  readQuantum(framesToProcess, 0.0);
+  readQuantum(context, framesToProcess, 0.0);
   advanceWriteIndex(framesToProcess);
 }
 
-void DelayNode::processReader(int framesToProcess) {
+void DelayNode::processReader(BaseAudioContext &context, int framesToProcess) {
   // The writer has not stored this quantum's inputs yet, so the delay can
   // reach back no further than the previous quantum.
-  readQuantum(framesToProcess, RENDER_QUANTUM_SIZE);
+  readQuantum(context, framesToProcess, RENDER_QUANTUM_SIZE);
 }
 
 void DelayNode::processWriter(
-    const std::vector<const DSPAudioBuffer *> &inputs,
-    int framesToProcess) {
-  updateTailStateForQuantum(inputs, framesToProcess);
+    BaseAudioContext &context,
+    int framesToProcess,
+    const std::vector<const DSPAudioBuffer *> &inputs) {
+  updateTailStateForQuantum(context, framesToProcess, inputs);
   writeQuantum(inputs, framesToProcess);
   advanceWriteIndex(framesToProcess);
 }
 
-int DelayNode::computeTailFrames() const {
+int DelayNode::computeTailFrames(BaseAudioContext & /*context*/, int /*framesToProcess*/) const {
   return static_cast<int>(delayTimeParam_->getMaxValue() * delayBuffer_->getSampleRate());
 }
 
@@ -106,18 +107,11 @@ void DelayNode::writeQuantum(std::span<const DSPAudioBuffer *const> inputs, int 
   }
 }
 
-void DelayNode::readQuantum(int framesToProcess, double minDelayFrames) {
+void DelayNode::readQuantum(BaseAudioContext &context, int framesToProcess, double minDelayFrames) {
   audioBuffer_->zero();
-  auto context = context_.lock();
-  if (context == nullptr) {
-    return;
-  }
-
-  const float sampleRate = context->getSampleRate();
+  const float sampleRate = context.getSampleRate();
   const auto delayTimes =
-      delayTimeParam_->processARateParam(framesToProcess, context->getCurrentTime())
-          ->getChannel(0)
-          ->span();
+      delayTimeParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
   const double maxDelayFrames =
       std::max(static_cast<double>(delayTimeParam_->getMaxValue()) * sampleRate, minDelayFrames);
 

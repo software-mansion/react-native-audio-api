@@ -54,7 +54,7 @@ class IIRFilterNode : public AudioNode {
       size_t length) const;
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(BaseAudioContext &context, int framesToProcess) override;
 
   /// @brief IIR tail length, derived from the dominant pole magnitude of the
   /// (normalized) feedback polynomial. `r` is clamped to
@@ -62,7 +62,8 @@ class IIRFilterNode : public AudioNode {
   /// unit circle, and the result is capped at `kMaxTailSeconds * sampleRate`
   /// for pathological coefficient sets.
   /// @note Audio Thread only.
-  [[nodiscard]] int computeTailFrames() const override;
+  [[nodiscard]] int computeTailFrames(BaseAudioContext &context, int framesToProcess)
+      const override;
 
  private:
   static constexpr size_t BUFFER_LENGTH = 32;
@@ -76,6 +77,8 @@ class IIRFilterNode : public AudioNode {
   /// Keeps `log(r)` bounded away from zero when the pole sits on or outside
   /// the unit circle.
   static constexpr double kPoleRadiusEpsilon = 1e-5;
+
+  const float nyquistFrequency_;
 
   const AudioArray feedforward_;
   const AudioArray feedback_;

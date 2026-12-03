@@ -66,10 +66,10 @@ JSI_HOST_FUNCTION_IMPL(AudioBufferQueueSourceNodeHostObject, pause) {
 
 JSI_HOST_FUNCTION_IMPL(AudioBufferQueueSourceNodeHostObject, resume) {
   auto handle = node_->handle;
-  auto event =
-      [handle, node = bufferQueueSourceNode_, when = args[0].getNumber()](BaseAudioContext &) {
-        node->resume(when);
-      };
+  auto event = [handle, node = bufferQueueSourceNode_, when = args[0].getNumber()](
+                   BaseAudioContext &context) {
+    node->resume(context, when);
+  };
   bufferQueueSourceNode_->scheduleAudioEvent(std::move(event));
   return jsi::Value::undefined();
 }
@@ -112,8 +112,8 @@ JSI_HOST_FUNCTION_IMPL(AudioBufferQueueSourceNodeHostObject, enqueueBuffer) {
                 node = bufferQueueSourceNode_,
                 content,
                 bufferId = bufferId_,
-                tailBuffer](BaseAudioContext &) {
-    node->resizeOutputBuffer(content->getNumberOfChannels());
+                tailBuffer](BaseAudioContext &context) {
+    node->resizeOutputBuffer(context, content->getNumberOfChannels());
     node->enqueueBuffer(content, bufferId, tailBuffer);
   };
   bufferQueueSourceNode_->scheduleAudioEvent(std::move(event));
@@ -125,8 +125,8 @@ JSI_HOST_FUNCTION_IMPL(AudioBufferQueueSourceNodeHostObject, dequeueBuffer) {
   auto handle = node_->handle;
   auto event = [handle,
                 node = bufferQueueSourceNode_,
-                bufferId = static_cast<size_t>(args[0].getNumber())](BaseAudioContext &) {
-    node->dequeueBuffer(bufferId);
+                bufferId = static_cast<size_t>(args[0].getNumber())](BaseAudioContext &context) {
+    node->dequeueBuffer(context, bufferId);
   };
   bufferQueueSourceNode_->scheduleAudioEvent(std::move(event));
 
@@ -135,8 +135,8 @@ JSI_HOST_FUNCTION_IMPL(AudioBufferQueueSourceNodeHostObject, dequeueBuffer) {
 
 JSI_HOST_FUNCTION_IMPL(AudioBufferQueueSourceNodeHostObject, clearBuffers) {
   auto handle = node_->handle;
-  auto event = [handle, node = bufferQueueSourceNode_](BaseAudioContext &) {
-    node->clearBuffers();
+  auto event = [handle, node = bufferQueueSourceNode_](BaseAudioContext &context) {
+    node->clearBuffers(context);
   };
   bufferQueueSourceNode_->scheduleAudioEvent(std::move(event));
 

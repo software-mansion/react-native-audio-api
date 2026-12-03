@@ -23,14 +23,8 @@ std::shared_ptr<AudioParam> GainNode::getGainParam() const {
   return gainParam_;
 }
 
-void GainNode::processNode(int framesToProcess) {
-  std::shared_ptr<BaseAudioContext> context = context_.lock();
-  if (context == nullptr) {
-    return;
-  }
-  double time = context->getCurrentTime();
-
-  if (std::optional<float> gain = gainParam_->settledValueAt(framesToProcess, time)) {
+void GainNode::processNode(BaseAudioContext &context, int framesToProcess) {
+  if (std::optional<float> gain = gainParam_->settledValueAt(context, framesToProcess)) {
     if (*gain == 1.0f) {
       return;
     }
@@ -42,7 +36,7 @@ void GainNode::processNode(int framesToProcess) {
     return;
   }
 
-  auto gainParamValues = gainParam_->processARateParam(framesToProcess, time);
+  auto gainParamValues = gainParam_->processARateParam(context, framesToProcess);
   auto *gainValues = gainParamValues->getChannel(0);
 
   for (size_t i = 0; i < audioBuffer_->getNumberOfChannels(); i++) {

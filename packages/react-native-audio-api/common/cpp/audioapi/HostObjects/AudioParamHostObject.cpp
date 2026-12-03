@@ -16,7 +16,7 @@ AudioParamHostObject::AudioParamHostObject(
     HostVertex *ownerNode,
     const std::shared_ptr<AudioParam> &param)
     : graph_(std::move(graph)),
-      ownerNode_(ownerNode),
+      owner_(ownerNode->handle),
       param_(param),
       defaultValue_(param->getDefaultValue()),
       minValue_(param->getMinValue()),
@@ -45,7 +45,6 @@ AudioParamHostObject::~AudioParamHostObject() {
     // Remove the bridge node itself
     (void)graph_->removeNode(bridgeNode_);
     bridgeNode_ = nullptr;
-    ownerNode_ = nullptr;
   }
 }
 
@@ -137,11 +136,9 @@ JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, setValueCurveAtTime) {
   controlQueue_.purge(param_->getCurrentTime());
   controlQueue_.push(ParamEvent(ParamEventType::SET_VALUE_CURVE, startTime, startTime + duration));
 
-  auto arrayBuffer =
-      args[0].getObject(runtime).getPropertyAsObject(runtime, "buffer").getArrayBuffer(runtime);
-  auto *rawValues = reinterpret_cast<float *>(arrayBuffer.data(runtime));
-  auto length = static_cast<int>(arrayBuffer.size(runtime) / sizeof(float));
-  auto values = std::make_shared<AudioArray>(rawValues, length);
+  auto rawValues = jsiutils::typedArrayElements<float>(runtime, args[0]);
+  auto length = static_cast<int>(rawValues.size());
+  auto values = std::make_shared<AudioArray>(rawValues.data(), length);
 
   auto event = [param = param_, values, length, startTime, duration](BaseAudioContext &) {
     param->setValueCurveAtTime(values, length, startTime, duration);
@@ -180,10 +177,13 @@ void AudioParamHostObject::connectToGraph() {
     return;
   }
 
-  auto bridgeGraphObject = std::make_unique<utils::graph::BridgeNode>(param_.get());
+  auto bridgeGraphObject = std::make_unique<utils::graph::BridgeNode>(param_);
   bridgeNode_ = graph_->addNode(std::move(bridgeGraphObject));
-  // Connect bridge → owner so topological sort orders correctly
-  (void)graph_->addEdge(bridgeNode_, ownerNode_);
+  // Connect bridge → owner so topological sort orders correctly. A released owner leaves the bridge
+  // without a consumer, so it never renders: its param belongs to a node that is gone.
+  if (const auto owner = owner_.lock()) {
+    (void)graph_->addEdge(bridgeNode_, graph_->vertexOf(*owner));
+  }
   isConnectedToGraph_ = true;
 }
 

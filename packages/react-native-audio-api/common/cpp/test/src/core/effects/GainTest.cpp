@@ -5,6 +5,7 @@
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
+#include <test/src/ContextClockTestUtils.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
 #include <cmath>
 #include <memory>
@@ -40,8 +41,8 @@ class TestableGainNode : public GainNode {
     audioBuffer_ = input;
   }
 
-  void processNode(int framesToProcess) override {
-    GainNode::processNode(framesToProcess);
+  void processNode(BaseAudioContext &context, int framesToProcess) override {
+    GainNode::processNode(context, framesToProcess);
   }
 };
 
@@ -62,7 +63,7 @@ TEST_F(GainTest, GainModulatesVolumeCorrectly) {
   }
 
   gainNode.setInputBuffer(buffer);
-  gainNode.processNode(FRAMES_TO_PROCESS);
+  gainNode.processNode(*context, FRAMES_TO_PROCESS);
   auto resultBuffer = gainNode.getOutputBuffer();
   for (size_t i = 0; i < FRAMES_TO_PROCESS; ++i) {
     EXPECT_FLOAT_EQ((*resultBuffer->getChannel(0))[i], (i + 1) * GAIN_VALUE);
@@ -82,7 +83,7 @@ TEST_F(GainTest, GainModulatesVolumeCorrectlyMultiChannel) {
   }
 
   gainNode.setInputBuffer(buffer);
-  gainNode.processNode(FRAMES_TO_PROCESS);
+  gainNode.processNode(*context, FRAMES_TO_PROCESS);
   auto resultBuffer = gainNode.getOutputBuffer();
   for (size_t i = 0; i < FRAMES_TO_PROCESS; ++i) {
     EXPECT_FLOAT_EQ((*resultBuffer->getChannel(0))[i], (i + 1) * GAIN_VALUE);
@@ -100,7 +101,7 @@ TEST_F(GainTest, UnityGainLeavesInputUntouched) {
   }
 
   gainNode.setInputBuffer(buffer);
-  gainNode.processNode(FRAMES_TO_PROCESS);
+  gainNode.processNode(*context, FRAMES_TO_PROCESS);
   for (size_t i = 0; i < FRAMES_TO_PROCESS; ++i) {
     EXPECT_EQ((*buffer->getChannel(0))[i], 0.1f * static_cast<float>(i + 1));
   }
@@ -124,7 +125,7 @@ TEST_F(GainTest, SettledGainStillAppliesModulation) {
   }
 
   gainNode.setInputBuffer(buffer);
-  gainNode.processNode(FRAMES_TO_PROCESS);
+  gainNode.processNode(*context, FRAMES_TO_PROCESS);
   for (size_t i = 0; i < FRAMES_TO_PROCESS; ++i) {
     EXPECT_FLOAT_EQ((*buffer->getChannel(0))[i], (i + 1) * 0.5f);
   }
@@ -142,12 +143,10 @@ TEST_F(GainTest, AutomatedGainMatchesBeforeAndAfterSettling) {
       (*buffer->getChannel(0))[i] = i + 1;
     }
     if (quantum == 1) {
-      ASSERT_TRUE(gainNode.getGainParam()
-                      ->settledValueAt(FRAMES_TO_PROCESS, context->getCurrentTime())
-                      .has_value());
+      ASSERT_TRUE(gainNode.getGainParam()->settledValueAt(*context, FRAMES_TO_PROCESS).has_value());
     }
     gainNode.setInputBuffer(buffer);
-    gainNode.processNode(FRAMES_TO_PROCESS);
+    gainNode.processNode(*context, FRAMES_TO_PROCESS);
     for (size_t i = 0; i < FRAMES_TO_PROCESS; ++i) {
       EXPECT_EQ((*buffer->getChannel(0))[i], (i + 1) * 0.25f);
     }
@@ -169,7 +168,7 @@ TEST_F(GainTest, SettledNegativeZeroGainMatchesARatePath) {
   }
 
   gainNode.setInputBuffer(buffer);
-  gainNode.processNode(FRAMES_TO_PROCESS);
+  gainNode.processNode(*context, FRAMES_TO_PROCESS);
   for (size_t i = 0; i < FRAMES_TO_PROCESS; ++i) {
     EXPECT_FALSE(std::signbit((*buffer->getChannel(0))[i]));
   }

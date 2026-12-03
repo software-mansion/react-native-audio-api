@@ -26,17 +26,15 @@ class BasicAudioNode : public audioapi::AudioNode {
       const audioapi::AudioNodeOptions &options)
       : AudioNode(context, options) {}
 
-  void processNode(int /*framesToProcess*/) override {}
+  void processNode(BaseAudioContext & /*context*/, int /*framesToProcess*/) override {}
 };
 
 class GraphTest : public ::testing::Test {
  protected:
-  static constexpr size_t kPayloadSize = audioapi::DISPOSER_PAYLOAD_SIZE;
-  DisposerImpl<kPayloadSize> disposer_{64};
   std::unique_ptr<Graph> graph;
 
   void SetUp() override {
-    graph = std::make_unique<Graph>(4096, &disposer_);
+    graph = std::make_unique<Graph>(4096);
   }
 
   const AudioGraph &getAudioGraph() {
@@ -58,7 +56,7 @@ class ChannelCountTestNode : public audioapi::AudioNode {
       const audioapi::AudioNodeOptions &options)
       : AudioNode(context, options) {}
 
-  void processNode(int /*framesToProcess*/) override {}
+  void processNode(BaseAudioContext & /*context*/, int /*framesToProcess*/) override {}
 };
 
 /// Source stand-in: presents its output channel number regardless of
@@ -74,7 +72,7 @@ class SourceTestNode : public audioapi::AudioNode {
     return outputChannelNumber_.load(std::memory_order_acquire);
   }
 
-  void processNode(int /*framesToProcess*/) override {}
+  void processNode(BaseAudioContext & /*context*/, int /*framesToProcess*/) override {}
 };
 
 struct ChannelOpts {
@@ -129,8 +127,7 @@ inline HostGraph::HostVertex *addStereoPannerNode(Graph &graph, int channelCount
 inline HostGraph::HostVertex *addPannerNode(Graph &graph) {
   audioapi::PannerOptions options;
   auto listener = std::make_shared<audioapi::AudioListener>(getGraphTestContext());
-  auto audioNode =
-      std::make_unique<audioapi::PannerNode>(getGraphTestContext(), listener.get(), options);
+  auto audioNode = std::make_unique<audioapi::PannerNode>(getGraphTestContext(), listener, options);
   return graph.addNode(std::move(audioNode));
 }
 

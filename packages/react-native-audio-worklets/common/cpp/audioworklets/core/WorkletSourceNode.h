@@ -25,7 +25,7 @@ class WorkletSourceNode : public audioapi::AudioScheduledSourceNode {
   DELETE_COPY_AND_MOVE(WorkletSourceNode);
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(audioapi::BaseAudioContext &context, int framesToProcess) override;
 
  private:
   AudioWorkletsRunner workletRunner_;

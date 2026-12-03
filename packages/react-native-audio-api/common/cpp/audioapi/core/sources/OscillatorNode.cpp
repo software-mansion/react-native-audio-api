@@ -7,6 +7,7 @@
 
 #include <cmath>
 #include <memory>
+#include <utility>
 
 namespace audioapi {
 
@@ -14,15 +15,16 @@ OscillatorNode::OscillatorNode(
     const std::shared_ptr<BaseAudioContext> &context,
     const OscillatorOptions &options)
     : AudioScheduledSourceNode(context, options), type_(options.type) {
-  frequencyParam_ = std::make_shared<AudioParam>(
-      options.frequency, -getNyquistFrequency(), getNyquistFrequency(), context);
+  const float nyquistFrequency = dsp::getNyquistFrequency(context->getSampleRate());
+  frequencyParam_ =
+      std::make_shared<AudioParam>(options.frequency, -nyquistFrequency, nyquistFrequency, context);
   detuneParam_ = std::make_shared<AudioParam>(
       options.detune,
       -static_cast<float>(OCTAVE_RANGE) * LOG2_MOST_POSITIVE_SINGLE_FLOAT,
       static_cast<float>(OCTAVE_RANGE) * LOG2_MOST_POSITIVE_SINGLE_FLOAT,
       context);
   computedFrequencyParam_ = std::make_shared<CompositeAudioParam<combineOscFrequency>>(
-      -getNyquistFrequency(), getNyquistFrequency(), context, frequencyParam_, detuneParam_);
+      -nyquistFrequency, nyquistFrequency, context, frequencyParam_, detuneParam_);
   if (options.periodicWave) {
     periodicWave_ = options.periodicWave;
   } else {
@@ -38,35 +40,32 @@ std::shared_ptr<AudioParam> OscillatorNode::getDetuneParam() const {
   return detuneParam_;
 }
 
-void OscillatorNode::setType(OscillatorType type) {
-  if (std::shared_ptr<BaseAudioContext> context = context_.lock()) {
-    type_ = type;
-    periodicWave_ = context->getBasicWaveForm(type_);
-  }
+void OscillatorNode::setType(
+    BaseAudioContext &context,
+    OscillatorType type,
+    std::shared_ptr<PeriodicWave> basicWave) {
+  type_ = type;
+  replacePeriodicWave(context, std::move(basicWave));
 }
 
-void OscillatorNode::setPeriodicWave(const std::shared_ptr<PeriodicWave> &periodicWave) {
-  periodicWave_ = periodicWave;
+void OscillatorNode::setPeriodicWave(
+    BaseAudioContext &context,
+    std::shared_ptr<PeriodicWave> periodicWave) {
+  replacePeriodicWave(context, std::move(periodicWave));
   type_ = OscillatorType::CUSTOM;
 }
 
-void OscillatorNode::processNode(int framesToProcess) {
+void OscillatorNode::replacePeriodicWave(
+    BaseAudioContext &context,
+    std::shared_ptr<PeriodicWave> periodicWave) {
+  context.getDisposer()->dispose(std::exchange(periodicWave_, std::move(periodicWave)));
+}
+
+void OscillatorNode::processNode(BaseAudioContext &context, int framesToProcess) {
   size_t startOffset = 0;
   size_t offsetLength = 0;
 
-  std::shared_ptr<BaseAudioContext> context = context_.lock();
-  if (context == nullptr) {
-    audioBuffer_->zero();
-    return;
-  }
-
-  updatePlaybackInfo(
-      audioBuffer_,
-      framesToProcess,
-      startOffset,
-      offsetLength,
-      context->getSampleRate(),
-      context->getCurrentSampleFrame());
+  updatePlaybackInfo(context, audioBuffer_, framesToProcess, startOffset, offsetLength);
 
   if (!isPlaying() && !isStopScheduled()) {
     audioBuffer_->zero();
@@ -74,9 +73,7 @@ void OscillatorNode::processNode(int framesToProcess) {
   }
 
   auto computedFreqSpan =
-      computedFrequencyParam_->processARateParam(framesToProcess, context->getCurrentTime())
-          ->getChannel(0)
-          ->span();
+      computedFrequencyParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
 
   const auto tableSize = static_cast<double>(periodicWave_->getPeriodicWaveSize());
   const auto invTableSize = 1.0 / tableSize;
@@ -102,7 +99,7 @@ void OscillatorNode::processNode(int framesToProcess) {
   for (size_t ch = 1; ch < numChannels; ++ch) {
     audioBuffer_->getChannel(ch)->copy(*audioBuffer_->getChannel(0));
   }
-  handleStopScheduled();
+  handleStopScheduled(context);
 }
 
 } // namespace audioapi

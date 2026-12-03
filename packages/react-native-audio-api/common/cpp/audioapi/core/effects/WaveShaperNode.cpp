@@ -12,13 +12,12 @@ namespace audioapi {
 WaveShaperNode::WaveShaperNode(
     const std::shared_ptr<BaseAudioContext> &context,
     const WaveShaperOptions &options)
-    : AudioNode(context, options), oversample_(options.oversample) {
+    : AudioNode(context, options), oversample_(options.oversample), curve_(options.curve) {
 
   waveShapers_.reserve(6);
   for (int i = 0; i < channelCount_; i++) {
-    waveShapers_.emplace_back(std::make_unique<WaveShaper>(nullptr, context->getSampleRate()));
+    waveShapers_.emplace_back(std::make_unique<WaveShaper>(curve_, context->getSampleRate()));
   }
-  setCurve(options.curve);
 }
 
 void WaveShaperNode::setOversample(
@@ -37,15 +36,17 @@ void WaveShaperNode::setOversample(
   disposer.dispose(std::move(update));
 }
 
-void WaveShaperNode::setCurve(const std::shared_ptr<AudioArray> &curve) {
-  curve_ = curve;
-
-  for (int i = 0; i < waveShapers_.size(); i++) {
-    waveShapers_[i]->setCurve(curve);
+void WaveShaperNode::setCurve(BaseAudioContext &context, std::shared_ptr<AudioArray> curve) {
+  for (auto &waveShaper : waveShapers_) {
+    waveShaper->setCurve(curve);
+  }
+  // Last, so that the old curve's final reference is this one, not a shaper's.
+  if (auto oldCurve = std::exchange(curve_, std::move(curve))) {
+    context.getDisposer()->dispose(std::move(oldCurve));
   }
 }
 
-void WaveShaperNode::processNode(int framesToProcess) {
+void WaveShaperNode::processNode(BaseAudioContext & /*context*/, int framesToProcess) {
   if (curve_ == nullptr) {
     return;
   }

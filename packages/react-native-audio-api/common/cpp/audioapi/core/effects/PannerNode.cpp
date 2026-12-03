@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <memory>
+#include <utility>
 
 namespace audioapi {
 
@@ -28,10 +29,10 @@ std::shared_ptr<AudioParam> createPannerParam(
 
 PannerNode::PannerNode(
     const std::shared_ptr<BaseAudioContext> &context,
-    AudioListener *listener,
+    std::shared_ptr<AudioListener> listener,
     const PannerOptions &options)
     : AudioNode(context, options),
-      listener_(listener),
+      listener_(std::move(listener)),
       positionXParam_(createPannerParam(options.positionX, context)),
       positionYParam_(createPannerParam(options.positionY, context)),
       positionZParam_(createPannerParam(options.positionZ, context)),
@@ -52,30 +53,28 @@ PannerNode::PannerNode(
               kOutputChannelNumber,
               context->getSampleRate())) {}
 
-void PannerNode::processNode(int framesToProcess) {
-  std::shared_ptr<BaseAudioContext> context = context_.lock();
-  if (context == nullptr || audioBuffer_ == nullptr || listener_ == nullptr) {
+void PannerNode::processNode(BaseAudioContext &context, int framesToProcess) {
+  if (audioBuffer_ == nullptr || listener_ == nullptr) {
     outputBuffer_->zero();
     return;
   }
 
-  const double time = context->getCurrentTime();
   const bool monoInput = audioBuffer_->getNumberOfChannels() == 1;
 
-  listener_->processForQuantum(framesToProcess, time, context->getCurrentSampleFrame());
+  listener_->processForQuantum(context, framesToProcess);
 
   const auto posX =
-      positionXParam_->processARateParam(framesToProcess, time)->getChannel(0)->span();
+      positionXParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
   const auto posY =
-      positionYParam_->processARateParam(framesToProcess, time)->getChannel(0)->span();
+      positionYParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
   const auto posZ =
-      positionZParam_->processARateParam(framesToProcess, time)->getChannel(0)->span();
+      positionZParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
   const auto orientX =
-      orientationXParam_->processARateParam(framesToProcess, time)->getChannel(0)->span();
+      orientationXParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
   const auto orientY =
-      orientationYParam_->processARateParam(framesToProcess, time)->getChannel(0)->span();
+      orientationYParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
   const auto orientZ =
-      orientationZParam_->processARateParam(framesToProcess, time)->getChannel(0)->span();
+      orientationZParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
 
   const auto listenerPosX = listener_->positionXValues();
   const auto listenerPosY = listener_->positionYValues();

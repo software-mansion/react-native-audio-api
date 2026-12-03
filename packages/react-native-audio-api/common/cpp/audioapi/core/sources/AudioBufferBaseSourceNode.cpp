@@ -68,48 +68,39 @@ void AudioBufferBaseSourceNode::assignOnPositionChangedCallbackId(uint64_t callb
   positionChanged_.assignCallbackId(callbackId);
 }
 
-void AudioBufferBaseSourceNode::processNode(int framesToProcess) {
-  std::shared_ptr<BaseAudioContext> context = context_.lock();
-  if (context == nullptr) {
-    audioBuffer_->zero();
-    return;
-  }
-
+void AudioBufferBaseSourceNode::processNode(BaseAudioContext &context, int framesToProcess) {
   if (isEmpty()) {
     audioBuffer_->zero();
     if (isScheduled() && endsWhenStartedEmpty()) {
       playbackState_ = PlaybackState::FINISHED;
-      disable();
+      disable(context);
       return;
     }
     // Nothing to render, but a stop time can still come due.
-    advanceWithoutRender(context->getCurrentSampleFrame());
+    advanceWithoutRender(context, framesToProcess);
     return;
   }
 
-  // Param caches include time in their key, so every read in this quantum must
-  // use the same value.
-  const double time = context->getCurrentTime();
-
   // apply pitch correction only if the playback rate is not 1.0
-  if (pitchCorrection_ && computedPlaybackRateParam_->processKRateParam(time) != 1.0f) {
-    processWithPitchCorrection(audioBuffer_, framesToProcess, time);
+  if (pitchCorrection_ &&
+      computedPlaybackRateParam_->processKRateParam(context.getCurrentTime()) != 1.0f) {
+    processWithPitchCorrection(context, audioBuffer_, framesToProcess);
   } else {
-    processWithoutPitchCorrection(audioBuffer_, framesToProcess, time);
+    processWithoutPitchCorrection(context, audioBuffer_, framesToProcess);
   }
 
-  handleStopScheduled();
+  handleStopScheduled(context);
 }
 
 void AudioBufferBaseSourceNode::processWithPitchCorrection(
+    BaseAudioContext &context,
     const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-    int framesToProcess,
-    double time) {
+    int framesToProcess) {
+  const double time = context.getCurrentTime();
   size_t startOffset = 0;
   size_t offsetLength = 0;
 
-  std::shared_ptr<BaseAudioContext> context = context_.lock();
-  if (context == nullptr || playbackRateBuffer_ == nullptr) {
+  if (playbackRateBuffer_ == nullptr) {
     processingBuffer->zero();
     return;
   }
@@ -127,12 +118,7 @@ void AudioBufferBaseSourceNode::processWithPitchCorrection(
   playbackRateBuffer_->zero();
 
   updatePlaybackInfo(
-      playbackRateBuffer_,
-      framesNeededToStretch,
-      startOffset,
-      offsetLength,
-      context->getSampleRate(),
-      context->getCurrentSampleFrame());
+      context, playbackRateBuffer_, framesNeededToStretch, startOffset, offsetLength);
 
   if (rate == 0.0f || (!isPlaying() && !isStopScheduled())) {
     processingBuffer->zero();
@@ -146,7 +132,7 @@ void AudioBufferBaseSourceNode::processWithPitchCorrection(
 
   const bool stopTimeReached = isStopScheduled();
   // WSOLA applies the speed, so the source reads forward at its natural rate.
-  runBufferProcessor(playbackRateBuffer_, startOffset, offsetLength, 1.0f, false);
+  runBufferProcessor(context, playbackRateBuffer_, startOffset, offsetLength, 1.0f, false);
 
   // The source ran dry (as opposed to stop() time arriving), but the stretcher still
   // holds audio. The processor has already zero-filled the rest of the input, so keep
@@ -167,32 +153,21 @@ void AudioBufferBaseSourceNode::processWithPitchCorrection(
       pitchFactor);
 
   if (isPlaying()) {
-    positionChanged_.advance(RENDER_QUANTUM_SIZE, getCurrentPosition());
+    positionChanged_.advance(RENDER_QUANTUM_SIZE, getCurrentPosition(context));
   }
 }
 
 void AudioBufferBaseSourceNode::processWithoutPitchCorrection(
+    BaseAudioContext &context,
     const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-    int framesToProcess,
-    double time) {
+    int framesToProcess) {
   size_t startOffset = 0;
   size_t offsetLength = 0;
 
-  std::shared_ptr<BaseAudioContext> context = context_.lock();
-  if (context == nullptr) {
-    processingBuffer->zero();
-    return;
-  }
+  auto computedPlaybackRate =
+      computedPlaybackRateParam_->processKRateParam(context.getCurrentTime());
 
-  auto computedPlaybackRate = computedPlaybackRateParam_->processKRateParam(time);
-
-  updatePlaybackInfo(
-      processingBuffer,
-      framesToProcess,
-      startOffset,
-      offsetLength,
-      context->getSampleRate(),
-      context->getCurrentSampleFrame());
+  updatePlaybackInfo(context, processingBuffer, framesToProcess, startOffset, offsetLength);
 
   if (computedPlaybackRate == 0.0f || (!isPlaying() && !isStopScheduled())) {
     processingBuffer->zero();
@@ -200,13 +175,15 @@ void AudioBufferBaseSourceNode::processWithoutPitchCorrection(
   }
 
   if (std::fabs(computedPlaybackRate) == 1.0) {
-    runBufferProcessor(processingBuffer, startOffset, offsetLength, computedPlaybackRate, false);
+    runBufferProcessor(
+        context, processingBuffer, startOffset, offsetLength, computedPlaybackRate, false);
   } else {
-    runBufferProcessor(processingBuffer, startOffset, offsetLength, computedPlaybackRate, true);
+    runBufferProcessor(
+        context, processingBuffer, startOffset, offsetLength, computedPlaybackRate, true);
   }
 
   if (isPlaying()) {
-    positionChanged_.advance(RENDER_QUANTUM_SIZE, getCurrentPosition());
+    positionChanged_.advance(RENDER_QUANTUM_SIZE, getCurrentPosition(context));
   }
 }
 

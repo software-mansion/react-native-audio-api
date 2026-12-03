@@ -21,7 +21,7 @@ WorkletSourceNode::~WorkletSourceNode() {
   }
 }
 
-void WorkletSourceNode::processNode(int framesToProcess) {
+void WorkletSourceNode::processNode(audioapi::BaseAudioContext &context, int framesToProcess) {
   if (outputChannelViews_ == nullptr || framesToProcess <= 0) {
     return;
   }
@@ -34,19 +34,7 @@ void WorkletSourceNode::processNode(int framesToProcess) {
   size_t startOffset = 0;
   auto nonSilentFramesToProcess = static_cast<size_t>(framesToProcess);
 
-  std::shared_ptr<audioapi::BaseAudioContext> context = context_.lock();
-  if (context == nullptr) {
-    audioBuffer_->zero();
-    return;
-  }
-
-  updatePlaybackInfo(
-      audioBuffer_,
-      framesToProcess,
-      startOffset,
-      nonSilentFramesToProcess,
-      context->getSampleRate(),
-      context->getCurrentSampleFrame());
+  updatePlaybackInfo(context, audioBuffer_, framesToProcess, startOffset, nonSilentFramesToProcess);
 
   if ((!isPlaying() && !isStopScheduled()) || nonSilentFramesToProcess == 0) {
     audioBuffer_->zero();
@@ -64,7 +52,7 @@ void WorkletSourceNode::processNode(int framesToProcess) {
       *outputData,
       jsi::Value(static_cast<int>(outputChannelCount)),
       jsi::Value(static_cast<int>(nonSilentFramesToProcess)),
-      jsi::Value(context->getCurrentTime()),
+      jsi::Value(context.getCurrentTime()),
       jsi::Value(static_cast<int>(startOffset)));
 
   for (size_t i = 0; i < outputChannelCount; ++i) {
@@ -72,7 +60,7 @@ void WorkletSourceNode::processNode(int framesToProcess) {
         *outputChannelViews_->channelBuffer(i), 0, startOffset, nonSilentFramesToProcess);
   }
 
-  handleStopScheduled();
+  handleStopScheduled(context);
 }
 
 } // namespace audioworklets

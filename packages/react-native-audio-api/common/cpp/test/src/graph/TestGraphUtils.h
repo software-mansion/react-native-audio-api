@@ -14,6 +14,7 @@
 #include <audioapi/core/utils/graph/BridgeNode.h>
 #include <audioapi/core/utils/graph/HostGraph.h>
 #include <audioapi/core/utils/graph/HostNode.h>
+#include <test/src/ContextClockTestUtils.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
 #include <atomic>
 #include <functional>
@@ -65,7 +66,7 @@ struct MockNode : AudioNode {
   }
 
  private:
-  void processNode(int) override {}
+  void processNode(BaseAudioContext & /*context*/, int /*framesToProcess*/) override {}
 
   std::atomic<bool> destructible_;
 };

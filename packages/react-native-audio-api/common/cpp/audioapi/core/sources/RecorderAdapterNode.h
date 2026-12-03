@@ -94,7 +94,7 @@ class RecorderAdapterNode : public AudioNode {
   [[nodiscard]] std::optional<size_t> getOutputChannelNumber() const override;
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(BaseAudioContext &context, int framesToProcess) override;
 
  private:
   std::shared_ptr<RecorderAdapterConsumer> consumer_;

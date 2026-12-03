@@ -195,12 +195,12 @@ void AudioGraph::settleProcessableState() {
   }
 }
 
-void AudioGraph::advanceUnpulledNodes(std::size_t currentSampleFrame) {
+void AudioGraph::advanceUnpulledNodes(BaseAudioContext &context, int framesToProcess) {
   for (auto &node : nodes) {
     auto &graphObject = *node.handle->audioNode;
     graphObject.rendersThisQuantum_ = graphObject.isProcessable();
     if (!graphObject.rendersThisQuantum_) {
-      graphObject.advanceWithoutRender(currentSampleFrame);
+      graphObject.advanceWithoutRender(context, framesToProcess);
     }
   }
 }

@@ -31,22 +31,22 @@ class AudioBufferQueueSourceNode : public AudioBufferBaseSourceNode {
       const std::shared_ptr<AudioBuffer> &tailBuffer);
 
   /// @note Audio Thread only
-  void dequeueBuffer(size_t bufferId);
+  void dequeueBuffer(BaseAudioContext &context, size_t bufferId);
   /// @note Audio Thread only
-  void clearBuffers();
+  void clearBuffers(BaseAudioContext &context);
 
   /// @note Audio Thread only
-  void disable() override;
+  void disable(BaseAudioContext &context) override;
 
   void assignOnBufferEndedCallbackId(uint64_t callbackId);
 
   /// @brief Replaces the output buffer with one of `outputChannelNumber`
   /// channels. Happens once, when the first buffer is enqueued.
   /// @note Audio Thread only
-  void resizeOutputBuffer(int outputChannelNumber);
+  void resizeOutputBuffer(const BaseAudioContext &context, int outputChannelNumber);
 
  protected:
-  double getCurrentPosition() const override;
+  [[nodiscard]] double getCurrentPosition(BaseAudioContext &context) const override;
 
   void sendOnBufferEndedEvent(size_t bufferId, bool isLastBufferInQueue);
 
@@ -55,6 +55,7 @@ class AudioBufferQueueSourceNode : public AudioBufferBaseSourceNode {
   bool endsWhenStartedEmpty() const final;
 
   void runBufferProcessor(
+      BaseAudioContext &context,
       const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
       size_t startOffset,
       size_t offsetLength,

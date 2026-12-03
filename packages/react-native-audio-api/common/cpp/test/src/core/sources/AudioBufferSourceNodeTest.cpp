@@ -11,6 +11,7 @@
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
+#include <test/src/ContextClockTestUtils.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
 #include <memory>
 
@@ -115,7 +116,7 @@ class AudioBufferSourceNodeTest : public ::testing::Test {
       node->initStretch(1, static_cast<float>(SAMPLE_RATE), playbackRateBuffer);
     }
 
-    node->setBuffer(buffer, makeOutputBuffer());
+    node->setBuffer(*context, buffer, makeOutputBuffer());
     node->start(0.0);
     return node;
   }
@@ -157,7 +158,7 @@ TEST_F(
   constexpr double EXPECTED_POSITION = 2.0 * RENDERED_SECONDS;
   constexpr double TOLERANCE = 2.0 * QUANTUM / static_cast<double>(SAMPLE_RATE);
 
-  EXPECT_NEAR(node->getCurrentPosition(), EXPECTED_POSITION, TOLERANCE)
+  EXPECT_NEAR(node->getCurrentPosition(*context), EXPECTED_POSITION, TOLERANCE)
       << "Expected ~2x source consumption when pitchCorrection is on and playbackRate "
          "is modulated via inputBuffer_ (BridgeNode path). ~1x means the first "
          "processKRateParam call zeroed modulation before the stretch branch read it.";
@@ -177,7 +178,7 @@ TEST_F(AudioBufferSourceNodeTest, WithoutPitchCorrectionPlaybackRateModulationAd
   constexpr double EXPECTED_POSITION = 2.0 * RENDERED_SECONDS;
   constexpr double TOLERANCE = 2.0 * QUANTUM / static_cast<double>(SAMPLE_RATE);
 
-  EXPECT_NEAR(node->getCurrentPosition(), EXPECTED_POSITION, TOLERANCE);
+  EXPECT_NEAR(node->getCurrentPosition(*context), EXPECTED_POSITION, TOLERANCE);
 }
 
 /// Spec ("Playback of AudioBuffer Contents"): a null buffer forces the stop time to
@@ -221,7 +222,7 @@ TEST_F(AudioBufferSourceNodeTest, BufferAssignedAfterStartButBeforeFirstRenderIs
       .Times(0);
 
   node->start(/*when=*/0.0, /*offset=*/0.0);
-  node->setBuffer(makeSilentBuffer(NUM_QUANTA * QUANTUM), makeOutputBuffer());
+  node->setBuffer(*context, makeSilentBuffer(NUM_QUANTA * QUANTUM), makeOutputBuffer());
 
   processGraph();
   EXPECT_TRUE(node->isPlaying());
@@ -246,7 +247,7 @@ TEST_F(AudioBufferSourceNodeTest, BufferAssignedAfterNullBufferSourceEndedIsIgno
   processGraph();
   EXPECT_TRUE(node->isFinished());
 
-  node->setBuffer(makeSilentBuffer(NUM_QUANTA * QUANTUM), makeOutputBuffer());
+  node->setBuffer(*context, makeSilentBuffer(NUM_QUANTA * QUANTUM), makeOutputBuffer());
   EXPECT_TRUE(node->isEmpty());
 
   for (size_t q = 0; q < NUM_QUANTA; ++q) {
@@ -267,6 +268,7 @@ TEST_F(AudioBufferSourceNodeTest, BufferSwapKeepsHostPublishedOutputChannelNumbe
   auto olderStereoBuffer =
       std::make_shared<AudioBuffer>(QUANTUM, 2, static_cast<float>(SAMPLE_RATE));
   node->setBuffer(
+      *context,
       olderStereoBuffer,
       std::make_shared<DSPAudioBuffer>(QUANTUM, 2, static_cast<float>(SAMPLE_RATE)));
 
@@ -308,7 +310,7 @@ TEST_F(AudioBufferSourceNodeTest, PitchCorrectedSourceDrainsStretcherTailAfterBu
     renderQuantumWithModulation(*node, MODULATION);
     ++quantaUntilEnded;
     if (node->isPlaying()) {
-      EXPECT_LE(node->getCurrentPosition(), bufferDuration)
+      EXPECT_LE(node->getCurrentPosition(*context), bufferDuration)
           << "the reported position must not run past the real buffer into the tail";
     }
   }
@@ -365,7 +367,7 @@ TEST_F(AudioBufferSourceNodeTest, SourceDisconnectedBeforeStopFrameStillEndsAndI
   ASSERT_TRUE(node->isPlaying());
 
   // Same JS tick as the stop: the node loses its consumer before the stop frame renders.
-  node->stop(context->getCurrentTime());
+  node->stop(*context, context->getCurrentTime());
   ASSERT_TRUE(graph->removeAllEdges(hostNode).is_ok());
   ASSERT_TRUE(graph->removeNode(hostNode).is_ok());
 
@@ -404,7 +406,7 @@ TEST_F(AudioBufferSourceNodeTest, ConnectedSourceStillEndsThroughRenderPath) {
   processGraph();
   ASSERT_TRUE(node->isPlaying());
 
-  node->stop(context->getCurrentTime() + 0.5 * QUANTUM / SAMPLE_RATE);
+  node->stop(*context, context->getCurrentTime() + 0.5 * QUANTUM / SAMPLE_RATE);
   processGraph();
   EXPECT_TRUE(node->isFinished());
   processGraph(); // `ended` must not fire a second time
@@ -422,7 +424,7 @@ TEST_F(AudioBufferSourceNodeTest, StartDurationCountsBufferTimeAtPlaybackRate) {
   for (auto &sample : buffer->getChannel(0)->span()) {
     sample = 1.0f;
   }
-  node->setBuffer(buffer, makeOutputBuffer());
+  node->setBuffer(*context, buffer, makeOutputBuffer());
 
   // 3.5 quanta of buffer content: 1.75 quanta of output at 2x.
   constexpr size_t DURATION_FRAMES = 3 * QUANTUM + QUANTUM / 2;
@@ -454,7 +456,7 @@ TEST_F(AudioBufferSourceNodeTest, StartDurationCountsBufferTimeAcrossLoops) {
   for (auto &sample : buffer->getChannel(0)->span()) {
     sample = 1.0f;
   }
-  node->setBuffer(buffer, makeOutputBuffer());
+  node->setBuffer(*context, buffer, makeOutputBuffer());
 
   // Three and a half passes over the one-quantum buffer: 1.75 quanta of output at 2x.
   constexpr size_t DURATION_FRAMES = 3 * QUANTUM + QUANTUM / 2;
@@ -486,7 +488,7 @@ TEST_F(AudioBufferSourceNodeTest, StartDurationCountsBufferTimeWithPitchCorrecti
       1,
       static_cast<float>(SAMPLE_RATE));
   node->initStretch(1, static_cast<float>(SAMPLE_RATE), playbackRateBuffer);
-  node->setBuffer(makeSilentBuffer(8 * QUANTUM), makeOutputBuffer());
+  node->setBuffer(*context, makeSilentBuffer(8 * QUANTUM), makeOutputBuffer());
 
   constexpr size_t DURATION_FRAMES = 3 * QUANTUM + QUANTUM / 2;
   node->start(0.0, 0.0, static_cast<double>(DURATION_FRAMES) / SAMPLE_RATE);
@@ -495,7 +497,8 @@ TEST_F(AudioBufferSourceNodeTest, StartDurationCountsBufferTimeWithPitchCorrecti
     processGraph();
   }
 
-  EXPECT_DOUBLE_EQ(node->getCurrentPosition(), static_cast<double>(DURATION_FRAMES) / SAMPLE_RATE);
+  EXPECT_DOUBLE_EQ(
+      node->getCurrentPosition(*context), static_cast<double>(DURATION_FRAMES) / SAMPLE_RATE);
 }
 
 /// Spec: start() keeps `duration` for a buffer assigned later, and counts that buffer's content.
@@ -511,7 +514,7 @@ TEST_F(AudioBufferSourceNodeTest, StartDurationCountsContentOfBufferAssignedAfte
   for (auto &sample : buffer->getChannel(0)->span()) {
     sample = 1.0f;
   }
-  node->setBuffer(buffer, makeOutputBuffer());
+  node->setBuffer(*context, buffer, makeOutputBuffer());
 
   auto out = std::make_shared<DSPAudioBuffer>(QUANTUM, 1, static_cast<float>(SAMPLE_RATE));
   size_t played = 0;
@@ -539,7 +542,7 @@ TEST_F(AudioBufferSourceNodeTest, StartDurationKeepsFractionalBufferFrames) {
   for (auto &sample : buffer->getChannel(0)->span()) {
     sample = 1.0f;
   }
-  node->setBuffer(buffer, makeOutputBuffer());
+  node->setBuffer(*context, buffer, makeOutputBuffer());
 
   constexpr double DURATION_FRAMES = 1.5;
   node->start(0.0, 0.0, DURATION_FRAMES / SAMPLE_RATE);
@@ -569,6 +572,7 @@ TEST_F(AudioBufferSourceNodeTest, PitchCorrectionReadsBufferAtItsOwnSampleRate) 
       static_cast<float>(SAMPLE_RATE));
   node->initStretch(1, static_cast<float>(SAMPLE_RATE), playbackRateBuffer);
   node->setBuffer(
+      *context,
       std::make_shared<AudioBuffer>(8 * QUANTUM, 1, static_cast<float>(BUFFER_SAMPLE_RATE)),
       makeOutputBuffer());
   node->start(0.0);
@@ -580,7 +584,8 @@ TEST_F(AudioBufferSourceNodeTest, PitchCorrectionReadsBufferAtItsOwnSampleRate) 
 
   // Each quantum stretches 2 * QUANTUM output-rate frames, which is QUANTUM buffer frames.
   EXPECT_DOUBLE_EQ(
-      node->getCurrentPosition(), static_cast<double>(QUANTA * QUANTUM) / BUFFER_SAMPLE_RATE);
+      node->getCurrentPosition(*context),
+      static_cast<double>(QUANTA * QUANTUM) / BUFFER_SAMPLE_RATE);
 }
 
 /// Spec: loop points are buffer time, so they become frames at the buffer's sample rate.
@@ -591,6 +596,7 @@ TEST_F(AudioBufferSourceNodeTest, LoopPointsUseBufferSampleRate) {
   constexpr size_t LOOP_END_FRAMES = 3 * QUANTUM / 8;
   node->setLoopEnd(static_cast<double>(LOOP_END_FRAMES) / BUFFER_SAMPLE_RATE);
   node->setBuffer(
+      *context,
       std::make_shared<AudioBuffer>(8 * QUANTUM, 1, static_cast<float>(BUFFER_SAMPLE_RATE)),
       makeOutputBuffer());
   node->start(0.0);
@@ -600,7 +606,8 @@ TEST_F(AudioBufferSourceNodeTest, LoopPointsUseBufferSampleRate) {
   // One quantum reads QUANTUM / 2 buffer frames, wrapping once past the loop end.
   constexpr size_t EXPECTED_FRAMES = QUANTUM / 2 - LOOP_END_FRAMES;
   EXPECT_DOUBLE_EQ(
-      node->getCurrentPosition(), static_cast<double>(EXPECTED_FRAMES) / BUFFER_SAMPLE_RATE);
+      node->getCurrentPosition(*context),
+      static_cast<double>(EXPECTED_FRAMES) / BUFFER_SAMPLE_RATE);
 }
 
 /// Spec: start() keeps `offset` for a buffer assigned later, and counts it in that buffer's time.
@@ -611,11 +618,12 @@ TEST_F(AudioBufferSourceNodeTest, StartOffsetAppliesToBufferAssignedAfterStart) 
   constexpr size_t OFFSET_FRAMES = 2 * QUANTUM;
   node->start(0.0, static_cast<double>(OFFSET_FRAMES) / BUFFER_SAMPLE_RATE);
   node->setBuffer(
+      *context,
       std::make_shared<AudioBuffer>(8 * QUANTUM, 1, static_cast<float>(BUFFER_SAMPLE_RATE)),
       makeOutputBuffer());
 
   EXPECT_DOUBLE_EQ(
-      node->getCurrentPosition(), static_cast<double>(OFFSET_FRAMES) / BUFFER_SAMPLE_RATE);
+      node->getCurrentPosition(*context), static_cast<double>(OFFSET_FRAMES) / BUFFER_SAMPLE_RATE);
 }
 
 /// Spec: a `duration` of zero plays no buffer content.
@@ -625,7 +633,7 @@ TEST_F(AudioBufferSourceNodeTest, StartWithZeroDurationPlaysNothing) {
   for (auto &sample : buffer->getChannel(0)->span()) {
     sample = 1.0f;
   }
-  node->setBuffer(buffer, makeOutputBuffer());
+  node->setBuffer(*context, buffer, makeOutputBuffer());
   node->start(0.0, 0.0, 0.0);
 
   auto out = std::make_shared<DSPAudioBuffer>(QUANTUM, 1, static_cast<float>(SAMPLE_RATE));
@@ -641,7 +649,7 @@ TEST_F(AudioBufferSourceNodeTest, LoopFromConstructorOptionsKeepsPlayingPastBuff
   AudioBufferSourceOptions options{BaseAudioBufferSourceOptions()};
   options.loop = true;
   auto *node = addNode(std::make_unique<TestableAudioBufferSourceNode>(context, options));
-  node->setBuffer(makeSilentBuffer(2 * QUANTUM), makeOutputBuffer());
+  node->setBuffer(*context, makeSilentBuffer(2 * QUANTUM), makeOutputBuffer());
   node->start(0.0);
 
   for (size_t q = 0; q < NUM_QUANTA; ++q) {

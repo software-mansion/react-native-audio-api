@@ -52,7 +52,7 @@ bool AudioNode::requiresTailProcessing() const {
   return requiresTailProcessing_;
 }
 
-void AudioNode::disable() {
+void AudioNode::disable(BaseAudioContext & /*context*/) {
   // schedule clearing up node buffers in the next quantum
   pendingDisable_ = true;
 }
@@ -103,8 +103,10 @@ bool AudioNode::isInputSilent(const std::vector<const DSPAudioBuffer *> &inputs)
 }
 
 void AudioNode::updateTailStateForQuantum(
-    const std::vector<const DSPAudioBuffer *> &inputs,
-    int numFrames) {
+    BaseAudioContext &context,
+    int framesToProcess,
+    const std::vector<const DSPAudioBuffer *> &inputs) {
+  const int numFrames = framesToProcess;
   const bool silent = isInputSilent(inputs);
 
   if (!silent) {
@@ -118,7 +120,7 @@ void AudioNode::updateTailStateForQuantum(
   switch (tailState_) {
     case TailState::ACTIVE:
       tailState_ = TailState::SIGNALLED_TO_STOP;
-      tailFramesRemaining_ = computeTailFrames();
+      tailFramesRemaining_ = computeTailFrames(context, framesToProcess);
       if (tailFramesRemaining_ <= 0) {
         tailState_ = TailState::FINISHED;
       }

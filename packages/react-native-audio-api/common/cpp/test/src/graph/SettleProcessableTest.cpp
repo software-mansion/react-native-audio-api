@@ -8,6 +8,7 @@
 #include <memory>
 #include <utility>
 
+#include <test/src/ContextClockTestUtils.h>
 #include "TestGraphUtils.h"
 
 namespace audioapi::utils::graph {
@@ -26,7 +27,7 @@ struct TailMockNode : MockNode {
 // Exposes the protected disable() hook so tests can drive the sticky-idle path.
 struct DisableMockNode : MockNode {
   void doDisable() {
-    disable();
+    disable(*getGraphTestContext());
   }
 };
 
@@ -73,7 +74,7 @@ class SettleProcessableTest : public ::testing::Test {
   void runQuantum() {
     settleOnly();
     for (auto &&[node, inputs] : audioGraph.iter()) {
-      node.process(inputs, audioapi::RENDER_QUANTUM_SIZE);
+      node.process(*getGraphTestContext(), RENDER_QUANTUM_SIZE, inputs);
     }
   }
 
@@ -150,23 +151,26 @@ class SettleLinkTest : public ::testing::Test {
  protected:
   using HostVertex = HostGraph::HostVertex;
   static constexpr size_t kPayloadSize = audioapi::DISPOSER_PAYLOAD_SIZE;
-  DisposerImpl<kPayloadSize> disposer_{64};
   std::shared_ptr<Graph> graph;
 
   void SetUp() override {
-    graph = std::make_shared<Graph>(4096, &disposer_);
+    graph = std::make_shared<Graph>(4096);
   }
 
   /// Mirrors BaseAudioContext::processGraph.
   void processAll() {
     graph->processEvents();
     graph->process();
-    graph->advanceUnpulledNodes(currentSampleFrame_);
+    BaseAudioContext &context = test::contextAt(
+        *getGraphTestContext(),
+        static_cast<double>(currentSampleFrame_) / getGraphTestContext()->getSampleRate());
+    constexpr int framesToProcess = audioapi::RENDER_QUANTUM_SIZE;
+    graph->advanceUnpulledNodes(context, framesToProcess);
     for (auto &&[node, inputs] : graph->iter()) {
-      node.process(inputs, audioapi::RENDER_QUANTUM_SIZE);
+      node.process(context, framesToProcess, inputs);
     }
     for (auto &&[node, inputs] : graph->iterCycleBreaking()) {
-      node.processAfterGraph(inputs, audioapi::RENDER_QUANTUM_SIZE);
+      node.processAfterGraph(context, framesToProcess, inputs);
     }
     currentSampleFrame_ += audioapi::RENDER_QUANTUM_SIZE;
   }

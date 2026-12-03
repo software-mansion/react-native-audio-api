@@ -45,9 +45,9 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
   // internal helper
   double vReadIndex_;
 
-  void processNode(int framesToProcess) final;
+  void processNode(BaseAudioContext &context, int framesToProcess) final;
 
-  virtual double getCurrentPosition() const = 0;
+  [[nodiscard]] virtual double getCurrentPosition(BaseAudioContext &context) const = 0;
 
   virtual bool isEmpty() const = 0;
 
@@ -58,6 +58,7 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
   }
 
   virtual void runBufferProcessor(
+      BaseAudioContext &context,
       const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
       size_t startOffset,
       size_t offsetLength,
@@ -84,14 +85,14 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
   PositionChangedDispatcher positionChanged_;
 
   void processWithPitchCorrection(
+      BaseAudioContext &context,
       const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-      int framesToProcess,
-      double time);
+      int framesToProcess);
 
   void processWithoutPitchCorrection(
+      BaseAudioContext &context,
       const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-      int framesToProcess,
-      double time);
+      int framesToProcess);
 };
 
 } // namespace audioapi

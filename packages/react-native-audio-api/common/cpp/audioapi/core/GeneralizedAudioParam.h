@@ -44,7 +44,7 @@ class GeneralizedAudioParam {
 
   /// @note JS Thread only
   [[nodiscard]] double getCurrentTime() const noexcept {
-    if (auto context = context_.lock()) {
+    if (auto context = lockContext()) {
       return context->getCurrentTime();
     }
     return 0.0;
@@ -56,7 +56,10 @@ class GeneralizedAudioParam {
 
   /// @note Audio Thread only
   /// @brief Materialize (or return cached) this quantum's a-rate values in @c outputBuffer_.
-  virtual std::shared_ptr<DSPAudioBuffer> processARateParam(int framesToProcess, double time) = 0;
+  /// @brief Materialize (or return cached) the a-rate values of the quantum in @c outputBuffer_.
+  virtual std::shared_ptr<DSPAudioBuffer> processARateParam(
+      BaseAudioContext &context,
+      int framesToProcess) = 0;
 
  protected:
   [[nodiscard]] bool kRateCacheHit(double time) const noexcept {
@@ -80,7 +83,17 @@ class GeneralizedAudioParam {
 
   void finalizeARate(int framesToProcess, double time);
 
+ private:
+  /// Null once the context is gone. Private so subclasses cannot own the context: audio-thread code
+  /// is handed it as a `BaseAudioContext &` instead.
   std::weak_ptr<BaseAudioContext> context_;
+
+ protected:
+  /// @note Control thread only.
+  [[nodiscard]] std::shared_ptr<BaseAudioContext> lockContext() const {
+    return context_.lock();
+  }
+
   float minValue_;
   float maxValue_;
   float cachedKRateValue_ = 0.0f;

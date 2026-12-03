@@ -17,7 +17,7 @@ class GainNode : public AudioNode {
   [[nodiscard]] std::shared_ptr<AudioParam> getGainParam() const;
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(BaseAudioContext &context, int framesToProcess) override;
 
  private:
   const std::shared_ptr<AudioParam> gainParam_;

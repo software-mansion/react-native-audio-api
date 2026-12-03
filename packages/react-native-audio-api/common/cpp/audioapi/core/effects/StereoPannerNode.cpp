@@ -41,16 +41,10 @@ std::optional<size_t> StereoPannerNode::getOutputChannelNumber() const {
   return kOutputChannelNumber;
 }
 
-void StereoPannerNode::processNode(int framesToProcess) {
-  std::shared_ptr<BaseAudioContext> context = context_.lock();
-  if (context == nullptr) {
-    return;
-  }
+void StereoPannerNode::processNode(BaseAudioContext &context, int framesToProcess) {
 
-  double time = context->getCurrentTime();
-  double deltaTime = 1.0 / context->getSampleRate();
-
-  auto panParamValues = panParam_->processARateParam(framesToProcess, time)->getChannel(0)->span();
+  auto panParamValues =
+      panParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
 
   auto outputLeft = outputBuffer_->getChannelByType(ChannelType::LEFT)->span();
   auto outputRight = outputBuffer_->getChannelByType(ChannelType::RIGHT)->span();
@@ -67,7 +61,6 @@ void StereoPannerNode::processNode(int framesToProcess) {
 
       outputLeft[i] = input * std::cos(angle);
       outputRight[i] = input * std::sin(angle);
-      time += deltaTime;
     }
   } else { // Input is stereo
     auto inputLeft = audioBuffer_->getChannelByType(ChannelType::LEFT)->span();
@@ -88,8 +81,6 @@ void StereoPannerNode::processNode(int framesToProcess) {
         outputLeft[i] = inputL * gainL;
         outputRight[i] = inputR + inputL * gainR;
       }
-
-      time += deltaTime;
     }
   }
 }

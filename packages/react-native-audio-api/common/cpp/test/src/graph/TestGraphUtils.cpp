@@ -14,7 +14,7 @@ class BasicAudioNode : public audioapi::AudioNode {
       const audioapi::AudioNodeOptions &options)
       : AudioNode(context, options) {}
 
-  void processNode(int /*framesToProcess*/) override {}
+  void processNode(BaseAudioContext & /*context*/, int /*framesToProcess*/) override {}
 };
 
 std::pair<AudioGraph, HostGraph> TestGraphUtils::createTestGraph(

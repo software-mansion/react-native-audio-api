@@ -27,7 +27,7 @@ class ChannelSplitterInputNode : public AudioNode {
   }
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(BaseAudioContext &context, int framesToProcess) override;
 };
 
 } // namespace audioapi

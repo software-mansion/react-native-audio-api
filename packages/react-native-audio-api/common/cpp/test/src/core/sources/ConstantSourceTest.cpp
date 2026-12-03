@@ -5,6 +5,7 @@
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
+#include <test/src/ContextClockTestUtils.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
 #include <memory>
 
@@ -35,8 +36,8 @@ class TestableConstantSourceNode : public ConstantSourceNode {
     getOffsetParam()->setValue(value);
   }
 
-  void processNode(int framesToProcess) override {
-    ConstantSourceNode::processNode(framesToProcess);
+  void processNode(BaseAudioContext &context, int framesToProcess) override {
+    ConstantSourceNode::processNode(context, framesToProcess);
   }
 };
 
@@ -64,7 +65,7 @@ TEST_F(ConstantSourceTest, ConstantSourceOutputsConstantValue) {
   auto buffer = std::make_shared<audioapi::DSPAudioBuffer>(FRAMES_TO_PROCESS, 2, sampleRate);
   auto constantSource = TestableConstantSourceNode(context);
   constantSource.start(context->getCurrentTime());
-  constantSource.processNode(FRAMES_TO_PROCESS);
+  constantSource.processNode(*context, FRAMES_TO_PROCESS);
   auto resultBuffer = constantSource.getOutputBuffer();
 
   for (int i = 0; i < FRAMES_TO_PROCESS; ++i) {
@@ -75,7 +76,7 @@ TEST_F(ConstantSourceTest, ConstantSourceOutputsConstantValue) {
   context->processGraph(buffer.get(), FRAMES_TO_PROCESS);
 
   constantSource.setOffsetParam(0.5f);
-  constantSource.processNode(FRAMES_TO_PROCESS);
+  constantSource.processNode(*context, FRAMES_TO_PROCESS);
   resultBuffer = constantSource.getOutputBuffer();
   for (int i = 0; i < FRAMES_TO_PROCESS; ++i) {
     EXPECT_FLOAT_EQ((*resultBuffer->getChannel(0))[i], 0.5f);

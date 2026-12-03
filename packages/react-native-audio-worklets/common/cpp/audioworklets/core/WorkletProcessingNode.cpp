@@ -27,7 +27,7 @@ WorkletProcessingNode::~WorkletProcessingNode() {
   }
 }
 
-void WorkletProcessingNode::processNode(int framesToProcess) {
+void WorkletProcessingNode::processNode(audioapi::BaseAudioContext &context, int framesToProcess) {
   if (inputChannelViews_ == nullptr || outputChannelViews_ == nullptr || framesToProcess <= 0) {
     return;
   }
@@ -42,11 +42,6 @@ void WorkletProcessingNode::processNode(int framesToProcess) {
   for (size_t ch = 0; ch < inputChannelCount; ++ch) {
     inputChannelViews_->channelBuffer(ch)->copy(
         *getInputBuffer()->getChannel(ch), 0, 0, framesToProcess);
-  }
-
-  double time = 0.0;
-  if (std::shared_ptr<audioapi::BaseAudioContext> context = context_.lock()) {
-    time = context->getCurrentTime();
   }
 
   const jsi::Value *inputData = inputChannelViews_->channelsArray(inputChannelCount);
@@ -64,7 +59,7 @@ void WorkletProcessingNode::processNode(int framesToProcess) {
       jsi::Value(static_cast<int>(inputChannelCount)),
       jsi::Value(static_cast<int>(outputChannelCount)),
       jsi::Value(framesToProcess),
-      jsi::Value(time));
+      jsi::Value(context.getCurrentTime()));
 
   for (size_t ch = 0; ch < outputChannelCount; ++ch) {
     getOutputBuffer()->getChannel(ch)->copy(

@@ -50,7 +50,7 @@ class AudioListener {
   /// Multiple PannerNodes share these params; calling processARateParam from
   /// each panner would advance automation and zero modulation inputs repeatedly.
   /// @note Audio-thread only.
-  void processForQuantum(int framesToProcess, double time, std::size_t sampleFrame);
+  void processForQuantum(BaseAudioContext &context, int framesToProcess);
 
   [[nodiscard]] std::span<const float> positionXValues() const {
     return positionXValues_;

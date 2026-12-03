@@ -63,7 +63,9 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   [[nodiscard]] bool isClosed() const {
     return state_.load(std::memory_order_acquire) == ContextState::CLOSED;
   }
-  [[nodiscard]] float getSampleRate() const;
+  [[nodiscard]] float getSampleRate() const {
+    return sampleRate_;
+  }
   [[nodiscard]] double getCurrentTime() const;
   [[nodiscard]] std::size_t getCurrentSampleFrame() const;
 
@@ -91,6 +93,9 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
       bool disableNormalization,
       int length) const;
 
+  /// @brief The shared wave of a basic oscillator type, built the first time it is asked for.
+  /// @note JS thread only: building a wave allocates its tables, and the cache is unsynchronized.
+  /// An audio-thread change of type gets the wave fetched here, on the JS thread.
   std::shared_ptr<PeriodicWave> getBasicWaveForm(OscillatorType type);
   std::shared_ptr<utils::graph::Graph> getGraph() const;
   std::shared_ptr<IAudioEventHandlerRegistry> getAudioEventHandlerRegistry() const;
@@ -192,7 +197,7 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   }
 
  private:
-  std::atomic<float> sampleRate_;
+  const float sampleRate_;
   std::shared_ptr<IAudioEventHandlerRegistry> audioEventHandlerRegistry_;
   /// context's own lane into the registry's dispatch queue, shared with every node it owns.
   std::shared_ptr<AudioEventProducer> audioEventProducer_;
@@ -214,8 +219,6 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   /// JS runtime's finalizer (GC) thread. Keeps `audioEventScheduler_`
   /// single-producer (JS thread) and avoids the MPSC-on-SPSC data race.
   CrossThreadEventScheduler<BaseAudioContext> gcAudioEventScheduler_;
-
-  std::unique_ptr<utils::DisposerImpl<DISPOSER_PAYLOAD_SIZE>> disposer_;
 
   std::shared_ptr<ConvolverThreadPool> convolverThreadPool_;
   std::shared_ptr<utils::graph::Graph> graph_;

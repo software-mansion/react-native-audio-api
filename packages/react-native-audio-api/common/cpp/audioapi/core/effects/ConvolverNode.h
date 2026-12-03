@@ -27,6 +27,7 @@ class ConvolverNode : public AudioNode {
   /// @param threadPool The context-owned pool
   /// @note Audio Thread only
   void setBuffer(
+      BaseAudioContext &context,
       const std::shared_ptr<AudioBuffer> &buffer,
       std::vector<std::shared_ptr<Convolver>> convolvers,
       const std::shared_ptr<ConvolverThreadPool> &threadPool,
@@ -37,13 +38,14 @@ class ConvolverNode : public AudioNode {
   float calculateNormalizationScale(const std::shared_ptr<AudioBuffer> &buffer) const;
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(BaseAudioContext &context, int framesToProcess) override;
 
   /// @brief Tail length equals the impulse-response length in frames. A
   /// freshly loaded IR makes the convolver ring for at least its own length
   /// after the input goes silent.
   /// @note Audio Thread only.
-  [[nodiscard]] int computeTailFrames() const override;
+  [[nodiscard]] int computeTailFrames(BaseAudioContext &context, int framesToProcess)
+      const override;
 
  private:
   const float gainCalibrationSampleRate_;

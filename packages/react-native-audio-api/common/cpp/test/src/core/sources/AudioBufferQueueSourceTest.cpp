@@ -8,6 +8,7 @@
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
+#include <test/src/ContextClockTestUtils.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
 #include <memory>
 #include <span>
@@ -105,7 +106,7 @@ class AudioBufferQueueSourceTest : public ::testing::Test {
   /// (process first, then advance currentSampleFrame). The node is exercised
   /// in isolation here, so processGraph only serves to tick the clock.
   std::shared_ptr<DSPAudioBuffer> renderQuantum(TestableQueueSourceNode &node) {
-    node.processNode(QUANTUM);
+    node.processNode(*context, QUANTUM);
     auto clockBuffer = std::make_shared<DSPAudioBuffer>(QUANTUM, 1, (float)SAMPLE_RATE);
     context->processGraph(clockBuffer.get(), QUANTUM);
     return node.getOutputBuffer();
@@ -144,7 +145,8 @@ TEST_F(AudioBufferQueueSourceTest, ConsumesExactlyOneFramePerRenderedFrame) {
 
   // Position must track rendered time 1:1 (the #1064 report measured ~3x).
   const double expectedPosition = static_cast<double>(expected) / SAMPLE_RATE;
-  EXPECT_NEAR(node.getCurrentPosition(), expectedPosition, 2.0 * QUANTUM / (double)SAMPLE_RATE);
+  EXPECT_NEAR(
+      node.getCurrentPosition(*context), expectedPosition, 2.0 * QUANTUM / (double)SAMPLE_RATE);
 }
 
 /// Streaming pattern from the #1064 report: chunks are enqueued while the
@@ -184,7 +186,8 @@ TEST_F(AudioBufferQueueSourceTest, StreamingEnqueueKeepsPaceAndContinuity) {
   }
 
   const double expectedPosition = static_cast<double>(expected) / SAMPLE_RATE;
-  EXPECT_NEAR(node.getCurrentPosition(), expectedPosition, 2.0 * QUANTUM / (double)SAMPLE_RATE);
+  EXPECT_NEAR(
+      node.getCurrentPosition(*context), expectedPosition, 2.0 * QUANTUM / (double)SAMPLE_RATE);
 }
 
 /// Full-graph variant: a mono queue source added to the graph and connected
@@ -286,7 +289,7 @@ TEST_F(AudioBufferQueueSourceTest, PauseThenResumeContinuesFromPausedFrame) {
     }
   }
 
-  source.node->resume(0.0);
+  source.node->resume(*source.context, 0.0);
   auto channel = source.render();
   ASSERT_NEAR(channel[0], lastPlayed + 1e-6f, 1e-9f)
       << "Resumed node did not continue from the frame it was paused at";
@@ -309,7 +312,7 @@ TEST_F(AudioBufferQueueSourceTest, PauseBeforeFirstQuantumThenResumePlaysFromSta
     }
   }
 
-  source.node->resume(0.0);
+  source.node->resume(*source.context, 0.0);
   auto channel = source.render();
   ASSERT_NEAR(channel[0], 1e-6f, 1e-9f) << "Resumed node did not start at the first frame";
 }
@@ -367,9 +370,10 @@ TEST_F(AudioBufferQueueSourceTest, StopWhilePausedStaysSilentAndEndsOnce) {
     for (int q = 0; q < testCase.quantaBetweenPauseAndStop; ++q) {
       source.render();
     }
-    source.node->stop(source.context->getCurrentTime() + testCase.stopTimeAfterNow);
+    source.node->stop(
+        *source.context, source.context->getCurrentTime() + testCase.stopTimeAfterNow);
     // JS does not guard a second stop(); it must not end the node again.
-    source.node->stop(0.0);
+    source.node->stop(*source.context, 0.0);
 
     const int quantaUntilStop =
         static_cast<int>(testCase.stopTimeAfterNow * SAMPLE_RATE / QUANTUM) + 3;
@@ -426,11 +430,11 @@ TEST_F(AudioBufferQueueSourceTest, ResumeBeforeQueuedStopPlaysUntilStopTime) {
       lastPlayed = source.render()[QUANTUM - 1];
     }
     if (isStoppedBeforePause) {
-      source.node->stop(quantaToTime(STOP_QUANTUM));
+      source.node->stop(*source.context, quantaToTime(STOP_QUANTUM));
       source.node->pause();
     } else {
       source.node->pause();
-      source.node->stop(quantaToTime(STOP_QUANTUM));
+      source.node->stop(*source.context, quantaToTime(STOP_QUANTUM));
     }
 
     for (int q = PAUSE_QUANTUM; q < RESUME_QUANTUM; ++q) {
@@ -438,7 +442,7 @@ TEST_F(AudioBufferQueueSourceTest, ResumeBeforeQueuedStopPlaysUntilStopTime) {
     }
     EXPECT_FALSE(source.node->hasEnded()) << "a paused node reported itself ended";
 
-    source.node->resume(0.0);
+    source.node->resume(*source.context, 0.0);
     for (int q = RESUME_QUANTUM; q < STOP_QUANTUM; ++q) {
       auto channel = source.render();
       ASSERT_NEAR(channel[0], lastPlayed + 1e-6f, 1e-9f)
@@ -494,9 +498,9 @@ TEST_F(AudioBufferQueueSourceTest, PausedNodeEndsAtQueuedStopTime) {
     }
 
     source.node->pause();
-    source.node->stop(quantaToTime(STOP_QUANTUM));
+    source.node->stop(*source.context, quantaToTime(STOP_QUANTUM));
     if (testCase.isResumedAfterStopTime) {
-      source.node->resume(quantaToTime(STOP_QUANTUM + 4));
+      source.node->resume(*source.context, quantaToTime(STOP_QUANTUM + 4));
     }
 
     for (int q = PAUSE_QUANTUM; q < STOP_QUANTUM; ++q) {
@@ -512,7 +516,7 @@ TEST_F(AudioBufferQueueSourceTest, PausedNodeEndsAtQueuedStopTime) {
     EXPECT_TRUE(hasEndedAtDispatch) << "JS handling ended must already read hasEnded";
 
     // The node has ended: a late resume() must not bring it back.
-    source.node->resume(0.0);
+    source.node->resume(*source.context, 0.0);
     expectSilent(source.render());
     EXPECT_EQ(endedCount, 1);
   }

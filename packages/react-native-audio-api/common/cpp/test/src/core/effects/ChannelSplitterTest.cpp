@@ -4,6 +4,7 @@
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
+#include <test/src/ContextClockTestUtils.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
 #include <memory>
 #include <vector>
@@ -36,8 +37,11 @@ class TestableSplitterInput : public ChannelSplitterInputNode {
     return getOutputBuffer();
   }
 
-  void processWith(const std::vector<const DSPAudioBuffer *> &inputs, int frames) {
-    processInputs(inputs, frames);
+  void processWith(
+      BaseAudioContext &context,
+      int framesToProcess,
+      const std::vector<const DSPAudioBuffer *> &inputs) {
+    processInputs(context, framesToProcess, inputs);
   }
 };
 
@@ -49,11 +53,11 @@ class TestableSplitterOutput : public ChannelSplitterOutputNode {
     return getOutputBuffer();
   }
 
-  void process(int frames) {
+  void process(BaseAudioContext &context, int framesToProcess) {
     // Mirror the base pipeline: the mono buffer is zeroed before the channel
     // copy so inactive outputs stay silent.
     getInputBuffer()->zero();
-    processNode(frames);
+    processNode(context, framesToProcess);
   }
 };
 
@@ -75,7 +79,7 @@ TEST_F(ChannelSplitterTest, InputMapsSourceChannelsDiscretely) {
   }
 
   std::vector<const DSPAudioBuffer *> inputs{source.get()};
-  input.processWith(inputs, kFrames);
+  input.processWith(*context, kFrames, inputs);
 
   auto bus = input.bus();
   for (int c = 0; c < channels; ++c) {
@@ -96,7 +100,7 @@ TEST_F(ChannelSplitterTest, OutputExtractsItsChannel) {
 
   for (int c = 0; c < channels; ++c) {
     TestableSplitterOutput output(context, bus, static_cast<size_t>(c));
-    output.process(kFrames);
+    output.process(*context, kFrames);
 
     auto out = output.outputBuffer();
     EXPECT_EQ(out->getNumberOfChannels(), 1u);
@@ -115,7 +119,7 @@ TEST_F(ChannelSplitterTest, InactiveOutputIsSilent) {
   }
 
   TestableSplitterOutput output(context, bus, 3);
-  output.process(kFrames);
+  output.process(*context, kFrames);
 
   auto out = output.outputBuffer();
   for (int f = 0; f < kFrames; ++f) {

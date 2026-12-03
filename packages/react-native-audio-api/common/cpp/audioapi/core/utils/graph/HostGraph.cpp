@@ -566,6 +566,13 @@ size_t HostGraph::nodeCount() const {
   return nodes.size();
 }
 
+auto HostGraph::vertexOf(const NodeHandle &handle) const -> HostVertex * {
+  std::scoped_lock lock(nodesMutex_);
+  const auto it =
+      std::ranges::find(nodes, &handle, [](const HostVertex *node) { return node->handle.get(); });
+  return it == nodes.end() ? nullptr : *it;
+}
+
 void HostGraph::collectDisposedNodes() {
   std::scoped_lock lock(nodesMutex_);
   for (auto it = nodes.begin(); it != nodes.end();) {

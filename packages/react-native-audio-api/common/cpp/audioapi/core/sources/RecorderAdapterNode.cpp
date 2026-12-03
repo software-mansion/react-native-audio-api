@@ -150,7 +150,7 @@ std::optional<size_t> RecorderAdapterNode::getOutputChannelNumber() const {
   return consumer_->outputChannelCount();
 }
 
-void RecorderAdapterNode::processNode(int framesToProcess) {
+void RecorderAdapterNode::processNode(BaseAudioContext & /*context*/, int framesToProcess) {
   consumer_->render(*audioBuffer_, framesToProcess);
 }
 

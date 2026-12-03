@@ -22,38 +22,25 @@ std::shared_ptr<AudioParam> ConstantSourceNode::getOffsetParam() const {
   return offsetParam_;
 }
 
-void ConstantSourceNode::processNode(int framesToProcess) {
+void ConstantSourceNode::processNode(BaseAudioContext &context, int framesToProcess) {
   size_t startOffset = 0;
   size_t offsetLength = 0;
 
-  std::shared_ptr<BaseAudioContext> context = context_.lock();
-  if (context == nullptr) {
-    audioBuffer_->zero();
-    return;
-  }
-
-  updatePlaybackInfo(
-      audioBuffer_,
-      framesToProcess,
-      startOffset,
-      offsetLength,
-      context->getSampleRate(),
-      context->getCurrentSampleFrame());
+  updatePlaybackInfo(context, audioBuffer_, framesToProcess, startOffset, offsetLength);
 
   if (!isPlaying() && !isStopScheduled()) {
     audioBuffer_->zero();
     return;
   }
 
-  auto *offsetChannel =
-      offsetParam_->processARateParam(framesToProcess, context->getCurrentTime())->getChannel(0);
+  auto *offsetChannel = offsetParam_->processARateParam(context, framesToProcess)->getChannel(0);
 
   for (size_t channel = 0; channel < audioBuffer_->getNumberOfChannels(); ++channel) {
     audioBuffer_->getChannel(channel)->copy(*offsetChannel, startOffset, startOffset, offsetLength);
   }
 
   if (isStopScheduled()) {
-    handleStopScheduled();
+    handleStopScheduled(context);
   }
 }
 } // namespace audioapi

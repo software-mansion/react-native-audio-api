@@ -15,7 +15,7 @@ class MediaElementAudioSourceNode : public AudioNode {
   explicit MediaElementAudioSourceNode(const std::shared_ptr<BaseAudioContext> &context);
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(BaseAudioContext &context, int framesToProcess) override;
 };
 
 } // namespace audioapi
