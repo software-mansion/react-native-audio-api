@@ -26,6 +26,7 @@
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/effects/IIRFilterNode.h>
 #include <audioapi/core/utils/Constants.h>
+#include <audioapi/dsp/AudioUtils.h>
 #include <audioapi/types/NodeOptions.h>
 
 #include <algorithm>
@@ -39,6 +40,7 @@ IIRFilterNode::IIRFilterNode(
     const std::shared_ptr<BaseAudioContext> &context,
     const IIRFilterOptions &options)
     : AudioNode(context, options),
+      nyquistFrequency_(dsp::getNyquistFrequency(context->getSampleRate())),
       feedforward_(createNormalizedArray(options.feedforward, options.feedback[0])),
       feedback_(createNormalizedArray(options.feedback, options.feedback[0])),
       xBuffers_(BUFFER_LENGTH, MAX_CHANNEL_COUNT, context->getSampleRate()),
@@ -67,10 +69,8 @@ void IIRFilterNode::getFrequencyResponse(
     float *magResponseOutput,
     float *phaseResponseOutput,
     size_t length) const {
-  float nyquist = getNyquistFrequency();
-
   for (size_t k = 0; k < length; ++k) {
-    float normalizedFreq = frequencyArray[k] / nyquist;
+    float normalizedFreq = frequencyArray[k] / nyquistFrequency_;
 
     if (normalizedFreq < 0.0f || normalizedFreq > 1.0f) {
       // Out-of-bounds frequencies should return NaN.

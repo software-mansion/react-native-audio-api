@@ -28,6 +28,7 @@
 #include <audioapi/jsi/JsiUtils.h>
 #include <audioapi/utils/SerialTaskExecutor.hpp>
 
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <vector>
@@ -267,7 +268,7 @@ JSI_HOST_FUNCTION_IMPL(BaseAudioContextHostObject, createBufferQueueSource) {
 JSI_HOST_FUNCTION_IMPL(BaseAudioContextHostObject, createPeriodicWave) {
   auto real = jsiutils::typedArrayElements<float>(runtime, args[0]);
   auto imag = jsiutils::typedArrayElements<float>(runtime, args[1]);
-  auto length = static_cast<int>(real.size());
+  auto length = static_cast<int>(std::min(real.size(), imag.size()));
 
   auto disableNormalization = args[2].getBool();
 

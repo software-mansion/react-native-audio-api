@@ -181,8 +181,7 @@ on the calling thread instead. That is a violation, but a silent leak would be w
 
 Every place where the audio thread replaces or drops an object goes through this path: a source node swapping buffers or finishing, a convolver
 replacing its impulse response, an oscillator replacing its periodic wave, a wave shaper replacing its curve, the graph adopting a bigger
-storage and letting go of the old one. One case still does not: an `AudioParam` curve (`setValueCurveAtTime`) is freed on the audio thread
-when the next event replaces it or a cancel drops it.
+storage and letting go of the old one.
 
 ### Nodes
 

@@ -101,6 +101,8 @@ class BiquadFilterNode : public AudioNode {
   /// `eps = 1e-5` (≈ 20 s at 44.1 kHz) before `kMaxTailSeconds` takes over.
   static constexpr double kPoleRadiusEpsilon = 1e-5;
 
+  const float nyquistFrequency_;
+
   const std::shared_ptr<AudioParam> frequencyParam_;
   const std::shared_ptr<AudioParam> detuneParam_;
   const std::shared_ptr<AudioParam> QParam_;
@@ -135,13 +137,8 @@ class BiquadFilterNode : public AudioNode {
   static FilterCoefficients
   getNormalizedCoefficients(double b0, double b1, double b2, double a0, double a1, double a2);
   /// @param computedFrequency Result of @c combineBiquadFrequency (Hz).
-  /// @param sampleRate the context's sample rate.
-  FilterCoefficients applyFilter(
-      double computedFrequency,
-      double Q,
-      double gain,
-      BiquadFilterType type,
-      float sampleRate);
+  FilterCoefficients
+  applyFilter(double computedFrequency, double Q, double gain, BiquadFilterType type);
 };
 
 } // namespace audioapi

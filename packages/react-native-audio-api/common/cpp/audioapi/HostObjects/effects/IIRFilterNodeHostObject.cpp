@@ -4,6 +4,7 @@
 #include <audioapi/core/effects/IIRFilterNode.h>
 #include <audioapi/jsi/JsiUtils.h>
 #include <audioapi/types/NodeOptions.h>
+#include <algorithm>
 #include <memory>
 
 namespace audioapi {
@@ -26,7 +27,10 @@ JSI_HOST_FUNCTION_IMPL(IIRFilterNodeHostObject, getFrequencyResponse) {
   auto phaseResponseOut = jsiutils::typedArrayElements<float>(runtime, args[2]);
 
   iirFilterNode_->getFrequencyResponse(
-      frequencies.data(), magResponseOut.data(), phaseResponseOut.data(), frequencies.size());
+      frequencies.data(),
+      magResponseOut.data(),
+      phaseResponseOut.data(),
+      std::min({frequencies.size(), magResponseOut.size(), phaseResponseOut.size()}));
 
   return jsi::Value::undefined();
 }
