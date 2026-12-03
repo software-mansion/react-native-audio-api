@@ -275,7 +275,7 @@ gainParam_ = std::make_shared<AudioParam>(
 
   ```cpp
   // Call processARateParam() for per-sample values — returns AudioBuffer, no allocation
-  auto gainValues = gainParam_->processARateParam(quantum);
+  auto gainValues = gainParam_->processARateParam(context, framesToProcess);
   float *values = gainValues->getChannel(0)->getData();
   // values[i] is the gain for frame i
   ```

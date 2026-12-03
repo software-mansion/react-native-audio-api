@@ -23,14 +23,28 @@ throwException(jsi::Runtime &runtime, const char *name, const std::string &messa
 /// The `Result` shape the TS layer reads: `{status: 'success'}` or `{status: 'error', message}`.
 jsi::Object toJsResult(jsi::Runtime &runtime, const Result<NoneType, std::string> &result);
 
+/// @throws jsi::JSError when the view does not lie entirely inside its buffer. JS can shadow the
+/// built-in `buffer`, `byteOffset` and `byteLength` getters with own properties of any value.
 template <typename Element>
 std::span<Element> typedArrayElements(jsi::Runtime &runtime, const jsi::Value &typedArray) {
   auto view = typedArray.getObject(runtime);
-  auto buffer = view.getPropertyAsObject(runtime, "buffer").getArrayBuffer(runtime);
-  auto byteOffset = static_cast<size_t>(view.getProperty(runtime, "byteOffset").getNumber());
-  auto byteLength = static_cast<size_t>(view.getProperty(runtime, "byteLength").getNumber());
+  auto bufferObject = view.getPropertyAsObject(runtime, "buffer");
+  auto byteOffset = view.getProperty(runtime, "byteOffset").asNumber();
+  auto byteLength = view.getProperty(runtime, "byteLength").asNumber();
+  if (!bufferObject.isArrayBuffer(runtime)) {
+    throwException(runtime, "TypeError", "Typed array is not backed by an ArrayBuffer");
+  }
+
+  auto buffer = bufferObject.getArrayBuffer(runtime);
+  bool liesInsideBuffer = byteOffset >= 0 && byteLength >= 0 &&
+      byteOffset + byteLength <= static_cast<double>(buffer.size(runtime));
+  if (!liesInsideBuffer) {
+    throwException(runtime, "RangeError", "Typed array exceeds the bounds of its buffer");
+  }
+
   return {
-      reinterpret_cast<Element *>(buffer.data(runtime) + byteOffset), byteLength / sizeof(Element)};
+      reinterpret_cast<Element *>(buffer.data(runtime) + static_cast<size_t>(byteOffset)),
+      static_cast<size_t>(byteLength) / sizeof(Element)};
 }
 
 } // namespace audioapi::jsiutils
