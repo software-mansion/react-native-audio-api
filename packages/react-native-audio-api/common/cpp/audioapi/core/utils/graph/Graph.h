@@ -89,8 +89,7 @@ class Graph {
       std::uint32_t initialEdgeCapacity = AUDIO_GRAPH_INITIAL_CAPACITY);
 
   /// @brief Destroys audio-thread garbage (old pool buffers, released node buffers) on a worker
-  /// thread. Owned by the graph, not its context: node HostObjects keep the graph alive after the
-  /// context is gone, and graph events still dispose through it.
+  /// thread.
   [[nodiscard]] DisposerImpl<audioapi::DISPOSER_PAYLOAD_SIZE> *getDisposer() const {
     return disposer_.get();
   }

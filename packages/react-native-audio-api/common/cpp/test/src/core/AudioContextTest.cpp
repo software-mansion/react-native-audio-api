@@ -249,7 +249,8 @@ TEST_F(AudioContextTest, AnyTeardownOrderIsSafeWhileTheAudioThreadRenders) {
       (void)nodes[node]->connect(*nodes[earlier(random)]);
     }
 
-    // Index nodes.size() stands for the context's last owner.
+    // Index nodes.size() stands for the context HostObject's reference; whichever release comes
+    // last destroys the context.
     std::vector<size_t> releaseOrder(nodes.size() + 1);
     std::iota(releaseOrder.begin(), releaseOrder.end(), 0);
     std::shuffle(releaseOrder.begin(), releaseOrder.end(), random);

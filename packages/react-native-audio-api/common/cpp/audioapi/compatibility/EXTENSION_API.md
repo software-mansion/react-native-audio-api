@@ -143,6 +143,10 @@ obvious in the podspec:
    auto graph = context->getGraph();
    ```
 
+   The graph pointer owns the context. Pass it to your HostObject's `AudioNodeHostObject` base and
+   do not store it (or `context`) in the node itself or in a queued audio event: the context owns
+   its nodes, so that would keep the context alive forever or destroy it on the audio thread.
+
 6. **Build a custom node** by subclassing `audioapi::AudioNode` and wrapping it in a
    HostObject that extends `audioapi::AudioNodeHostObject`, then connect it through the
    graph like built-in nodes.

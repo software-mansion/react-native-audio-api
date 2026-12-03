@@ -30,7 +30,7 @@ OfflineAudioContext::OfflineAudioContext(
       resultBuffer_(std::make_shared<AudioBuffer>(length, numberOfChannels, sampleRate)) {
   // The graph is built entirely before startRendering() spawns the render
   // (consumer) thread. Until then there is no consumer draining the bounded graph-event channel.
-  getGraph()->enableProducerSelfDrain();
+  ownGraph().enableProducerSelfDrain();
 }
 
 OfflineAudioContext::~OfflineAudioContext() {
@@ -72,7 +72,7 @@ void OfflineAudioContext::resume(std::unique_ptr<ContextStateResolver> promise) 
     return;
   }
 
-  getGraph()->disableProducerSelfDrain();
+  ownGraph().disableProducerSelfDrain();
   pendingResume_ = std::move(promise);
   resumed_.notify_one();
 }
@@ -106,7 +106,7 @@ void OfflineAudioContext::startRendering(std::unique_ptr<ContextRenderResolver> 
 
   renderingStarted_ = true;
   resultPromise_ = std::move(promise);
-  getGraph()->disableProducerSelfDrain();
+  ownGraph().disableProducerSelfDrain();
   // startRendering's promise settles only when rendering completes, so the transition to
   // RUNNING is acknowledged here. Done before `driverMutex_` is released, so a resume()
   // queued right behind is rejected instead of leaving a stale resume request.
@@ -136,7 +136,7 @@ void OfflineAudioContext::renderUntilFinished() {
     processAudioEvents();
     // Nothing consumes graph events while suspended, so let the producer self-drain the
     // mutations made from the suspend callback until resume() hands draining back.
-    getGraph()->enableProducerSelfDrain();
+    ownGraph().enableProducerSelfDrain();
     // Resolved under `driverMutex_`, so a resume() answering this suspend cannot run until
     // the suspended state and its `statechange` are both out.
     suspendPromise->resolve();

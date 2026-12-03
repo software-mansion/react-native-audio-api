@@ -43,6 +43,8 @@ Equivalent: `./scripts/validate.sh --fast` (etc.)
 | `ios/audioapi/`                             | `--fast` + `--ios`               |
 | `CMakeLists.txt`, `build.gradle`, `podspec` | `--full`                         |
 
+The C++ test binary does not compile the node HostObjects (`AudioNodeHostObject.cpp` and its subclasses), so `--fast` says nothing about them. The quickest local build that does is the WPT addon: `pnpm --filter react-native-audio-api node:build`, then `wpt:filter <pattern>` to exercise them through the TS layer.
+
 Graph changes under `common/cpp/audioapi/core/utils/graph/` → also run `pnpm validate:cpp-extended` or `pnpm --filter react-native-audio-api test:cpp:extended -- graph`.
 
 ---

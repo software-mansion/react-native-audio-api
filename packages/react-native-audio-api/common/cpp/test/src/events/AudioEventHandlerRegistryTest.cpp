@@ -94,7 +94,6 @@ TEST_F(AudioEventHandlerRegistryTest, InvalidatedRegistryRefusesEventsAndHandler
 
 TEST_F(AudioEventHandlerRegistryTest, DestroyedContextReleasesItsProducer) {
   auto context = std::make_shared<OfflineAudioContext>(1, 128, 44100.0F, registry_);
-  // Held the way a node outliving its context holds it.
   auto producer = context->getAudioEventProducer();
   context.reset();
 

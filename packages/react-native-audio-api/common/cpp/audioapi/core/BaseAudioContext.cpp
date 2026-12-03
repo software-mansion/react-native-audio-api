@@ -24,7 +24,7 @@ BaseAudioContext::BaseAudioContext(
       stateChangeEvent_(audioEventHandlerRegistry),
       audioEventScheduler_(AUDIO_SCHEDULER_CAPACITY),
       gcAudioEventScheduler_(GC_AUDIO_SCHEDULER_CAPACITY),
-      graph_(std::make_shared<utils::graph::Graph>(AUDIO_SCHEDULER_CAPACITY)),
+      graph_(std::make_unique<utils::graph::Graph>(AUDIO_SCHEDULER_CAPACITY)),
       deferredEvents_(audioEventHandlerRegistry, audioEventProducer_) {}
 
 BaseAudioContext::~BaseAudioContext() {
@@ -102,7 +102,7 @@ std::shared_ptr<PeriodicWave> BaseAudioContext::getBasicWaveForm(OscillatorType 
 }
 
 std::shared_ptr<utils::graph::Graph> BaseAudioContext::getGraph() const {
-  return graph_;
+  return {shared_from_this(), graph_.get()};
 }
 
 std::shared_ptr<IAudioEventHandlerRegistry> BaseAudioContext::getAudioEventHandlerRegistry() const {
@@ -134,8 +134,7 @@ void BaseAudioContext::processGraph(DSPAudioBuffer *buffer, int numFrames) {
   // sorting, deleting, and deciding which to process
   graph_->process();
   // Nodes read the clock from this context, so it must not move until the quantum is rendered;
-  // the frame counter advances only at the end. A node is handed this context instead of owning it:
-  // see the note on `AudioNode::context_`.
+  // the frame counter advances only at the end.
   // nodes left out of this quantum still get to see the clock (unpulled sources finish)
   graph_->advanceUnpulledNodes(*this, numFrames);
 

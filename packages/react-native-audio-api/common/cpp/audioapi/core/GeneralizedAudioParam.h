@@ -44,10 +44,7 @@ class GeneralizedAudioParam {
 
   /// @note JS Thread only
   [[nodiscard]] double getCurrentTime() const noexcept {
-    if (auto context = lockContext()) {
-      return context->getCurrentTime();
-    }
-    return 0.0;
+    return context_.getCurrentTime();
   }
 
   /// @note Audio Thread only
@@ -83,16 +80,11 @@ class GeneralizedAudioParam {
 
   void finalizeARate(int framesToProcess, double time);
 
- private:
-  /// Null once the context is gone. Private so subclasses cannot own the context: audio-thread code
-  /// is handed it as a `BaseAudioContext &` instead.
-  std::weak_ptr<BaseAudioContext> context_;
-
  protected:
-  /// @note Control thread only.
-  [[nodiscard]] std::shared_ptr<BaseAudioContext> lockContext() const {
-    return context_.lock();
-  }
+  /// The context this param was created in, valid for as long as the param can be called: its
+  /// HostObject keeps the context alive (see `BaseAudioContext::getGraph()`). The destructor must
+  /// not use it. Render code reads the context it is handed instead.
+  BaseAudioContext &context_;
 
   float minValue_;
   float maxValue_;

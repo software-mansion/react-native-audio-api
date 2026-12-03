@@ -46,7 +46,6 @@ export interface IBaseAudioContext {
   readonly listener: IAudioListener;
   readonly sampleRate: number;
   readonly currentTime: number;
-  readonly decoder: IAudioDecoder;
 
   readonly state: string;
   // passing subscriptionId(uint_64 in cpp, string in js) to the cpp
@@ -110,7 +109,6 @@ export interface IOfflineAudioContext extends IBaseAudioContext {
 }
 
 export interface IAudioNode {
-  readonly context: BaseAudioContext;
   readonly numberOfInputs: number;
   readonly numberOfOutputs: number;
   channelCount: number;
@@ -131,7 +129,6 @@ export interface IAudioNode {
 
 export interface IDelayNode extends IAudioNode {
   readonly delayTime: IAudioParam;
-  maxDelayTime: number;
 }
 
 export interface IGainNode extends IAudioNode {
@@ -235,7 +232,6 @@ export interface IConstantSourceNode extends IAudioScheduledSourceNode {
 }
 
 export interface IAudioBufferSourceNode extends IAudioBufferBaseSourceNode {
-  buffer: IAudioBuffer | null;
   loop: boolean;
   loopSkip: boolean;
   loopStart: number;
@@ -280,7 +276,6 @@ export interface IAudioFileSourceNode extends IAudioScheduledSourceNode {
 export interface IMediaElementAudioSourceNode extends IAudioNode {}
 
 export interface IConvolverNode extends IAudioNode {
-  readonly buffer: IAudioBuffer | null;
   normalize: boolean;
 
   setBuffer: (audioBuffer: IAudioBuffer | null) => void;
@@ -333,7 +328,6 @@ export interface IPeriodicWave {}
 
 export interface IAnalyserNode extends IAudioNode {
   fftSize: number;
-  readonly frequencyBinCount: number;
   minDecibels: number;
   maxDecibels: number;
   smoothingTimeConstant: number;
@@ -380,8 +374,6 @@ export interface IAudioRecorder {
 
   setOnError: (options: { callbackId: string }) => void;
   clearOnError: () => void;
-
-  getFilePath: () => string | null;
 
   readonly inputLatency: number;
   readonly clock: RecordingClock;

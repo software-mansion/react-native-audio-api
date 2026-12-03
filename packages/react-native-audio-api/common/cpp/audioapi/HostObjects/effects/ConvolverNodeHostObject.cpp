@@ -65,11 +65,6 @@ void ConvolverNodeHostObject::setBuffer(const std::shared_ptr<const AudioBuffer>
 
   irBytes_ = buffer->getSize() * buffer->getNumberOfChannels() * sizeof(float);
 
-  auto context = context_.lock();
-  if (context == nullptr) {
-    return;
-  }
-
   auto copiedBuffer = std::make_shared<AudioBuffer>(*buffer);
 
   float scaleFactor = 1.0f;
@@ -77,7 +72,7 @@ void ConvolverNodeHostObject::setBuffer(const std::shared_ptr<const AudioBuffer>
     scaleFactor = convolverNode_->calculateNormalizationScale(copiedBuffer);
   }
 
-  auto threadPool = context->getConvolverThreadPool();
+  auto threadPool = context_->getConvolverThreadPool();
   std::vector<std::shared_ptr<Convolver>> convolvers;
   for (size_t i = 0; i < copiedBuffer->getNumberOfChannels(); ++i) {
     AudioArray channelData(*copiedBuffer->getChannel(i));

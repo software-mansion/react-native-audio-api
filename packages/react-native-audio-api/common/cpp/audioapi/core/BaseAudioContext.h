@@ -97,6 +97,12 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   /// @note JS thread only: building a wave allocates its tables, and the cache is unsynchronized.
   /// An audio-thread change of type gets the wave fetched here, on the JS thread.
   std::shared_ptr<PeriodicWave> getBasicWaveForm(OscillatorType type);
+
+  /// @brief The graph, sharing ownership of this context: whoever holds the returned pointer keeps
+  /// the context alive. Node and param HostObjects hold it, so a context is destroyed only after
+  /// the last HostObject that can reach one of its nodes.
+  /// @note Not callable while the context is being constructed or destroyed; the context itself
+  /// uses `ownGraph()`.
   std::shared_ptr<utils::graph::Graph> getGraph() const;
   std::shared_ptr<IAudioEventHandlerRegistry> getAudioEventHandlerRegistry() const;
   utils::DisposerImpl<DISPOSER_PAYLOAD_SIZE> *getDisposer() const;
@@ -186,6 +192,11 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   mutable std::mutex driverMutex_;
   std::atomic<ContextState> state_;
 
+  /// @brief The graph for the context's own use, which must not extend its own lifetime.
+  [[nodiscard]] utils::graph::Graph &ownGraph() const {
+    return *graph_;
+  }
+
   /// Debug-only: `driverMutex_` must already be held by the calling thread.
   void assertDriverMutexHeld() const {
 #ifndef NDEBUG
@@ -221,7 +232,9 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   CrossThreadEventScheduler<BaseAudioContext> gcAudioEventScheduler_;
 
   std::shared_ptr<ConvolverThreadPool> convolverThreadPool_;
-  std::shared_ptr<utils::graph::Graph> graph_;
+  /// Solely owned: `getGraph()` hands out pointers that own the whole context instead, so the
+  /// graph and its nodes cannot outlive it.
+  std::unique_ptr<utils::graph::Graph> graph_;
 
   DeferredEventQueue deferredEvents_;
 

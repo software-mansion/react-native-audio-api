@@ -289,6 +289,8 @@ JSI_HOST_FUNCTION_IMPL(AudioNodeHostObject, connect) {
 }
 ```
 
+`connect` / `disconnect` trust their destination argument: the TS `AudioNode` rejects a destination from another context (`this.context !== destination.context`, `InvalidAccessError`) before it unwraps `destination.node`, and that comparison is also what stops a non-node value from reaching `getObject`, which asserts on a non-object. Keep such checks in TS for any new method that takes a node or param; the HostObject does not repeat them.
+
 ### Extracting a HostObject's inner C++ object
 
 ```cpp

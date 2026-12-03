@@ -62,29 +62,37 @@ std::vector<std::unique_ptr<utils::graph::HostNode>> makeNodes(
 
 } // namespace
 
-// Node HostObjects keep the graph alive (`HostNode` holds it), so a graph and its nodes can
-// outlive their context; graph events after that must not reach anything the context owned.
-TEST(ContextLifetimeTest, NodesThatOutliveTheirContextCanStillBeConnected) {
+// A node HostObject holds the pointer `BaseAudioContext::getGraph()` hands out, which owns the
+// context, so the context stays usable for as long as JS can reach one of its nodes.
+TEST(ContextLifetimeTest, ContextLivesUntilItsLastNodeIsReleased) {
   auto context = makeContext();
-  utils::graph::HostNode source(
+  std::weak_ptr<BaseAudioContext> observedContext = context;
+  auto source = std::make_unique<utils::graph::HostNode>(
       context->getGraph(), std::make_unique<GainNode>(context, GainOptions()));
-  utils::graph::HostNode destination(
+  auto destination = std::make_unique<utils::graph::HostNode>(
       context->getGraph(), std::make_unique<AudioDestinationNode>(context));
 
   context.reset();
 
-  EXPECT_TRUE(source.connect(destination).is_ok());
-  EXPECT_TRUE(source.disconnect(destination).is_ok());
+  ASSERT_FALSE(observedContext.expired());
+  EXPECT_TRUE(source->connect(*destination).is_ok());
+  renderQuantum(*observedContext.lock());
+
+  source.reset();
+  EXPECT_FALSE(observedContext.expired());
+  destination.reset();
+  EXPECT_TRUE(observedContext.expired());
 }
 
-// A JS runtime finalizes a context and its node HostObjects in no particular order, so every order
-// must be safe: rendering while the context lives, and graph edits on surviving nodes after it is
-// gone. Run under --ubasan, where an unsafe order shows as a use-after-free.
+// A JS runtime finalizes a context HostObject and its node HostObjects in no particular order, so
+// every order must be safe, and whichever is released last must destroy the context. Run under
+// --ubasan, where an unsafe order shows as a use-after-free.
 TEST(ContextLifetimeTest, AnyTeardownOrderOfContextAndNodesIsSafe) {
   constexpr unsigned kSeeds = 200;
   for (unsigned seed = 0; seed < kSeeds; ++seed) {
     std::mt19937 random(seed);
     auto context = makeContext();
+    std::weak_ptr<OfflineAudioContext> observedContext = context;
     auto nodes = makeNodes(context);
     const size_t firstSource = nodes.size() - SOURCE_COUNT;
 
@@ -98,7 +106,7 @@ TEST(ContextLifetimeTest, AnyTeardownOrderOfContextAndNodesIsSafe) {
       renderQuantum(*context);
     }
 
-    // Index nodes.size() stands for the context's last owner.
+    // Index nodes.size() stands for the context HostObject's reference.
     std::vector<size_t> releaseOrder(nodes.size() + 1);
     std::iota(releaseOrder.begin(), releaseOrder.end(), 0);
     std::shuffle(releaseOrder.begin(), releaseOrder.end(), random);
@@ -109,9 +117,8 @@ TEST(ContextLifetimeTest, AnyTeardownOrderOfContextAndNodesIsSafe) {
         nodes[released].reset();
       }
 
-      if (context != nullptr) {
-        renderQuantum(*context);
-        continue;
+      if (auto livingContext = observedContext.lock()) {
+        renderQuantum(*livingContext);
       }
       std::vector<size_t> survivors;
       for (size_t node = 0; node < nodes.size(); ++node) {
@@ -124,6 +131,7 @@ TEST(ContextLifetimeTest, AnyTeardownOrderOfContextAndNodesIsSafe) {
         (void)nodes[survivors[1]]->disconnect(*nodes[survivors[0]]);
       }
     }
+    EXPECT_TRUE(observedContext.expired());
   }
 }
 
