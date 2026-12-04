@@ -39,7 +39,7 @@ class AudioPlayer {
 
   /// @brief Hands over the owning context, which stream-failure callbacks lock. The context calls
   /// this once, in `tryStartDriver()`, before the first stream opens.
-  void bindContext(const std::weak_ptr<AudioContext> &context) {
+  virtual void bindContext(const std::weak_ptr<AudioContext> &context) {
     context_ = context;
   }
 

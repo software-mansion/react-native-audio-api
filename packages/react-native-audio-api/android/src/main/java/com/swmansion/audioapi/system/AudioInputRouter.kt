@@ -4,9 +4,6 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
 import androidx.annotation.RequiresApi
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.ThreadPoolExecutor
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -59,15 +56,8 @@ class AudioInputRouter(
   /** Set while a Bluetooth link is being re-established after it dropped. */
   private val linkRecoveryInFlight = AtomicBoolean(false)
 
-  /**
-   * Runs the reroutes the router starts itself, one at a time. Its one thread exits when idle,
-   * so the executor needs no shutdown, which a device callback arriving after [cleanup] would
-   * otherwise hit.
-   */
-  private val rerouteExecutor = ThreadPoolExecutor(0, 1, REROUTE_THREAD_KEEP_ALIVE_S, TimeUnit.SECONDS, LinkedBlockingQueue())
-
-  /** Set while a reroute waits in [rerouteExecutor]; it covers any request made meanwhile. */
-  private val reroutePending = AtomicBoolean(false)
+  /** Runs the reroutes the router starts itself. */
+  private val rerouteWorker = CoalescingWorker()
 
   /** The input `getDevicesInfo().currentInputs` reports: the capturing device, else the selection. */
   val currentInputDeviceId: Int?
@@ -234,19 +224,17 @@ class AudioInputRouter(
    * can wait for a Bluetooth headset's link.
    */
   private fun rerouteActiveCaptureOffMainThread(onFinished: () -> Unit = {}) {
-    if (reroutePending.getAndSet(true)) {
-      onFinished()
-      return
-    }
-
-    rerouteExecutor.execute {
-      // Cleared before rerouting, so a request made from here on queues a reroute of its own.
-      reroutePending.set(false)
-      try {
-        NativeInputRouting.rerouteActiveCapture()
-      } finally {
-        onFinished()
+    val queued =
+      rerouteWorker.request {
+        try {
+          NativeInputRouting.rerouteActiveCapture()
+        } finally {
+          onFinished()
+        }
       }
+
+    if (!queued) {
+      onFinished()
     }
   }
 
@@ -284,10 +272,18 @@ class AudioInputRouter(
     bluetoothScoLink.tearDown()
   }
 
+  /** Lets the platform pick the output again once an output device comes or goes. */
+  fun followOutputDevicesChanged(devices: Array<out AudioDeviceInfo>) {
+    if (devices.any { it.isSink }) {
+      bluetoothScoLink.clearRestorePin()
+    }
+  }
+
   /** Tears down any routing still up, for when the module goes away mid-recording. */
   fun cleanup() {
-    bluetoothScoLink.stopObserving()
+    // Torn down first, so a capture starting meanwhile cannot pin the output after the final unpin.
     bluetoothScoLink.tearDown()
+    bluetoothScoLink.stopObserving()
   }
 
   /**
@@ -351,9 +347,5 @@ class AudioInputRouter(
     }
 
     return bluetoothScoLink.bringUp(input)
-  }
-
-  private companion object {
-    const val REROUTE_THREAD_KEEP_ALIVE_S = 15L
   }
 }

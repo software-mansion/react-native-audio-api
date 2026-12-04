@@ -1,5 +1,6 @@
 #include <android/log.h>
 #include <audioapi/android/core/AndroidAudioPlayer.h>
+#include <audioapi/android/system/NativeOutputRouting.h>
 #include <audioapi/core/AudioContext.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/core/utils/CurrentRenderScope.h>
@@ -73,11 +74,19 @@ bool AndroidAudioPlayer::openAudioStreamLocked() {
       ->setErrorCallback(shared_from_this())
       ->setSampleRate(static_cast<int>(sampleRate_));
 
+  streamPinnedDeviceId_ = oboe::kUnspecified;
   if (outputProfile_ == AndroidOutputProfile::VoiceCommunication) {
     builder.setUsage(Usage::VoiceCommunication)->setContentType(ContentType::Speech);
+  } else {
+    streamPinnedDeviceId_ = NativeOutputRouting::pinnedOutputDevice();
+    builder.setDeviceId(streamPinnedDeviceId_);
   }
 
   auto result = builder.openStream(mStream_);
+  if (result != oboe::Result::OK && streamPinnedDeviceId_ != oboe::kUnspecified) {
+    // The pinned device can vanish before its pin is cleared.
+    result = builder.setDeviceId(oboe::kUnspecified)->openStream(mStream_);
+  }
   if (result != oboe::Result::OK || mStream_ == nullptr) {
     __android_log_print(
         ANDROID_LOG_ERROR,
@@ -312,15 +321,66 @@ void AndroidAudioPlayer::onErrorAfterClose(oboe::AudioStream *stream, oboe::Resu
     return;
   }
 
-  // Check if the stream was expected to be running when the error occurred
-  const bool wasRunning = isRunning_->load(std::memory_order_acquire);
-
-  // Best effort rebuild; a suspended context keeps the rebuilt stream paused until resume().
-  if (error == oboe::Result::ErrorDisconnected && rebuildStreamLocked() &&
-      (!wasRunning || startStreamLocked())) {
+  if (error == oboe::Result::ErrorDisconnected) {
+    reopenStreamOrFailLocked(streamLock, *context);
     return;
   }
 
+  failStreamLocked(streamLock, *context, isRunning_->load(std::memory_order_acquire));
+}
+
+void AndroidAudioPlayer::bindContext(const std::weak_ptr<AudioContext> &context) {
+  AudioPlayer::bindContext(context);
+  // Listed only now, so the follow worker, which copies the list under the same lock, never
+  // reads context_ before it is set.
+  NativeOutputRouting::registerPlayer(shared_from_this());
+}
+
+void AndroidAudioPlayer::followPinnedOutputDevice() {
+  if (outputProfile_ == AndroidOutputProfile::VoiceCommunication || driverMutex_ == nullptr) {
+    return;
+  }
+
+  // Locked first: driverMutex_ is a member of the context, which must outlive the locks, and the
+  // reference is dropped after them, so the context's destructor never runs under them.
+  auto context = context_.lock();
+  if (context == nullptr) {
+    return;
+  }
+
+  std::scoped_lock driverLock(*driverMutex_);
+  std::unique_lock streamLock(streamMutex_);
+
+  // Checked under streamMutex_, which every open holds: a stream still opening finishes first
+  // and is compared here, and a player without a stream opens on the current pin when it
+  // resumes. OpenSL ES streams ignore the device id, so reopening one would not move it.
+  if (context->isClosed() || mStream_ == nullptr ||
+      !isInitialized_.load(std::memory_order_acquire) ||
+      mStream_->getAudioApi() != oboe::AudioApi::AAudio ||
+      streamPinnedDeviceId_ == NativeOutputRouting::pinnedOutputDevice()) {
+    return;
+  }
+
+  reopenStreamOrFailLocked(streamLock, *context);
+}
+
+void AndroidAudioPlayer::reopenStreamOrFailLocked(
+    std::unique_lock<std::mutex> &streamLock,
+    AudioContext &context) {
+  const bool wasRunning = isRunning_->load(std::memory_order_acquire);
+
+  // A suspended context keeps the rebuilt stream paused until resume().
+  if (rebuildStreamLocked() && (!wasRunning || startStreamLocked())) {
+    return;
+  }
+
+  failStreamLocked(streamLock, context, wasRunning);
+}
+
+void AndroidAudioPlayer::failStreamLocked(
+    std::unique_lock<std::mutex> &streamLock,
+    AudioContext &context,
+    bool wasRunning) {
   isRunning_->store(false, std::memory_order_release);
 
   if (!wasRunning) {
@@ -332,7 +392,7 @@ void AndroidAudioPlayer::onErrorAfterClose(oboe::AudioStream *stream, oboe::Resu
 
   // onStreamFail() stops the player through the public stop(), which takes streamMutex_.
   streamLock.unlock();
-  context->onStreamFail();
+  context.onStreamFail();
 }
 
 double AndroidAudioPlayer::getBaseLatency() const {

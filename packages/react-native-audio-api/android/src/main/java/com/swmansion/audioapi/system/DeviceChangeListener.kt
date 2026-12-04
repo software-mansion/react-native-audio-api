@@ -14,11 +14,13 @@ class DeviceChangeListener : AudioDeviceCallback() {
     }
 
     MediaSessionManager.inputRouter.followAddedInputDevices(addedDevices)
+    MediaSessionManager.inputRouter.followOutputDevicesChanged(addedDevices)
     MediaSessionManager.dispatchRouteChange(RouteChangeReason.NEW_DEVICE_AVAILABLE)
   }
 
   override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
     MediaSessionManager.inputRouter.forgetPreferredInputDeviceIfRemoved(removedDevices)
+    MediaSessionManager.inputRouter.followOutputDevicesChanged(removedDevices)
     MediaSessionManager.dispatchRouteChange(RouteChangeReason.OLD_DEVICE_UNAVAILABLE)
   }
 }
