@@ -17,7 +17,6 @@ import java.lang.ref.WeakReference
  * lifetime, and releases everything in [cleanup].
  */
 object AudioSystem {
-  private lateinit var audioAPIModule: WeakReference<AudioAPIModule>
   private val mainHandler = Handler(Looper.getMainLooper())
 
   /** Every lifetime subscription of the components; [cleanup] unregisters them all. */
@@ -43,14 +42,14 @@ object AudioSystem {
     audioAPIModule: WeakReference<AudioAPIModule>,
     reactContext: WeakReference<ReactApplicationContext>,
   ) {
-    this.audioAPIModule = audioAPIModule
+    val emitter = AudioEventEmitter(audioAPIModule)
     val context = reactContext.get()!!.applicationContext
     val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
     permissions = AudioPermissions(reactContext)
-    notifications = AudioNotifications(reactContext, audioAPIModule, context)
-    session = AudioSession(audioManager, audioAPIModule, mainHandler, context, ::emitRouteChange)
-    routing = AudioRouting(audioManager, reactContext, context, mainHandler, session, ::emitRouteChange)
+    notifications = AudioNotifications(reactContext, emitter, context)
+    session = AudioSession(audioManager, emitter, mainHandler, context)
+    routing = AudioRouting(audioManager, reactContext, context, mainHandler, session, emitter)
 
     // Last: route events reach the routing and the session as soon as they are registered.
     (notifications.subscriptions + routing.subscriptions).forEach { subscription ->
@@ -70,12 +69,5 @@ object AudioSystem {
     if (::routing.isInitialized) {
       routing.release()
     }
-  }
-
-  private fun emitRouteChange(reason: String) {
-    audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(
-      AudioEvent.ROUTE_CHANGE.ordinal,
-      mapOf("reason" to reason),
-    )
   }
 }

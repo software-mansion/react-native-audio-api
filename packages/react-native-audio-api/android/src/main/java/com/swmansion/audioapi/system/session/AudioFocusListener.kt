@@ -7,14 +7,14 @@ import android.os.Build
 import android.os.Handler
 import android.util.Log
 import androidx.annotation.RequiresApi
-import com.swmansion.audioapi.AudioAPIModule
 import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.AudioEvent
+import com.swmansion.audioapi.system.AudioEventEmitter
 import java.lang.ref.WeakReference
 
 class AudioFocusListener(
   private val audioManager: WeakReference<AudioManager>,
-  private val audioAPIModule: WeakReference<AudioAPIModule>,
+  private val emitter: AudioEventEmitter,
   private val mainHandler: Handler,
   private val isCommunicationSessionActive: () -> Boolean,
 ) : AudioManager.OnAudioFocusChangeListener {
@@ -52,7 +52,7 @@ class AudioFocusListener(
 
       AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
         isTransientLoss = communicationFocusRequest != null
-        audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.DUCK.ordinal, emptyMap())
+        emitter.emit(AudioEvent.DUCK)
       }
     }
   }
@@ -61,10 +61,7 @@ class AudioFocusListener(
     type: String,
     shouldResume: Boolean,
   ) {
-    audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(
-      AudioEvent.INTERRUPTION.ordinal,
-      mapOf("type" to type, "shouldResume" to shouldResume),
-    )
+    emitter.emit(AudioEvent.INTERRUPTION, mapOf("type" to type, "shouldResume" to shouldResume))
   }
 
   fun requestAudioFocus(focus: Int) {

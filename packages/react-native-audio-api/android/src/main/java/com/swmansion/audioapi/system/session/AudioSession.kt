@@ -7,8 +7,8 @@ import android.os.Handler
 import android.os.Looper
 import androidx.annotation.RequiresApi
 import com.facebook.react.bridge.ReadableMap
-import com.swmansion.audioapi.AudioAPIModule
 import com.swmansion.audioapi.system.AudioDeviceDescriptions
+import com.swmansion.audioapi.system.AudioEventEmitter
 import com.swmansion.audioapi.system.BroadcastSubscription
 import com.swmansion.audioapi.system.SystemSubscription
 import java.lang.ref.WeakReference
@@ -20,20 +20,19 @@ import java.lang.ref.WeakReference
  */
 class AudioSession(
   private val audioManager: AudioManager,
-  audioAPIModule: WeakReference<AudioAPIModule>,
+  emitter: AudioEventEmitter,
   private val mainHandler: Handler,
   context: Context,
-  emitRouteChange: (String) -> Unit,
 ) {
   private val focusListener: AudioFocusListener =
-    AudioFocusListener(WeakReference(audioManager), audioAPIModule, mainHandler) {
+    AudioFocusListener(WeakReference(audioManager), emitter, mainHandler) {
       communicationSession.isActive
     }
-  private val communicationSession: CommunicationSession = CommunicationSession(audioManager, focusListener, emitRouteChange)
+  private val communicationSession: CommunicationSession = CommunicationSession(audioManager, focusListener, emitter::emitRouteChange)
 
   /** Registered only while JS observes volume, see [observeVolumeChanges]. */
   private val volumeChanges: SystemSubscription =
-    VolumeChangeListener(audioAPIModule, ::systemVolume).let { listener ->
+    VolumeChangeListener(emitter, ::systemVolume).let { listener ->
       BroadcastSubscription(context, listener, listener.getIntentFilter(), exported = false)
     }
 

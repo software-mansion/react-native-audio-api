@@ -11,7 +11,7 @@ import androidx.annotation.RequiresPermission
 import androidx.core.app.NotificationCompat
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
-import com.swmansion.audioapi.AudioAPIModule
+import com.swmansion.audioapi.system.AudioEventEmitter
 import com.swmansion.audioapi.system.BroadcastSubscription
 import com.swmansion.audioapi.system.ForegroundServiceManager
 import com.swmansion.audioapi.system.SystemSubscription
@@ -20,7 +20,7 @@ import java.lang.ref.WeakReference
 /** The playback and recording notifications, their channel, and the foreground service they keep up. */
 class AudioNotifications(
   reactContext: WeakReference<ReactApplicationContext>,
-  audioAPIModule: WeakReference<AudioAPIModule>,
+  emitter: AudioEventEmitter,
   context: Context,
 ) {
   companion object {
@@ -37,16 +37,15 @@ class AudioNotifications(
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       createChannel(context)
     }
-    registry = NotificationRegistry(reactContext, audioAPIModule)
+    registry = NotificationRegistry(reactContext, emitter)
 
-    PlaybackNotificationReceiver.setAudioAPIModule(audioAPIModule.get())
     val playbackFilter =
       IntentFilter(PlaybackNotification.MEDIA_BUTTON).apply {
         addAction(PlaybackNotificationReceiver.ACTION_NOTIFICATION_DISMISSED)
         addAction(PlaybackNotificationReceiver.ACTION_SKIP_FORWARD)
         addAction(PlaybackNotificationReceiver.ACTION_SKIP_BACKWARD)
       }
-    subscriptions = listOf(BroadcastSubscription(context, PlaybackNotificationReceiver(), playbackFilter, exported = false))
+    subscriptions = listOf(BroadcastSubscription(context, PlaybackNotificationReceiver(emitter), playbackFilter, exported = false))
   }
 
   @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)

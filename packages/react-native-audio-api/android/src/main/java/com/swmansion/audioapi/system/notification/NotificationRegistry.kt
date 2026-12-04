@@ -7,8 +7,8 @@ import androidx.annotation.RequiresPermission
 import androidx.core.app.NotificationManagerCompat
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
-import com.swmansion.audioapi.AudioAPIModule
 import com.swmansion.audioapi.LogTag
+import com.swmansion.audioapi.system.AudioEventEmitter
 import com.swmansion.audioapi.system.ForegroundServiceManager
 import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
@@ -27,7 +27,7 @@ fun interface NotificationRedisplay {
  */
 class NotificationRegistry(
   private val reactContext: WeakReference<ReactApplicationContext>,
-  private val audioAPIModule: WeakReference<AudioAPIModule>,
+  private val emitter: AudioEventEmitter,
 ) {
   companion object {
     private const val TAG = LogTag.PREFIX + "NotificationRegistry"
@@ -138,7 +138,7 @@ class NotificationRegistry(
         "playback" -> {
           PlaybackNotification(
             reactContext,
-            audioAPIModule,
+            emitter,
             PlaybackNotification.ID,
             "audio_playback",
             ArtworkLoader(reactContext),
@@ -148,7 +148,7 @@ class NotificationRegistry(
         "recording" -> {
           RecordingNotification(
             reactContext,
-            audioAPIModule,
+            emitter,
             RecordingNotification.ID,
             "audio_recording4",
           )

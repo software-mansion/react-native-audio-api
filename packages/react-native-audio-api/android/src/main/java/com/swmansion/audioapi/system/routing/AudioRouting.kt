@@ -10,6 +10,7 @@ import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
 import com.swmansion.audioapi.system.AudioDeviceDescriptions
+import com.swmansion.audioapi.system.AudioEventEmitter
 import com.swmansion.audioapi.system.SystemSubscription
 import com.swmansion.audioapi.system.session.AudioSession
 import java.lang.ref.WeakReference
@@ -24,7 +25,7 @@ class AudioRouting(
   context: Context,
   mainHandler: Handler,
   private val session: AudioSession,
-  private val emitRouteChange: (String) -> Unit,
+  private val emitter: AudioEventEmitter,
 ) {
   val inputRouter = AudioInputRouter(audioManager, BluetoothScoLink(audioManager, reactContext), ::dispatchRouteChange)
 
@@ -49,7 +50,7 @@ class AudioRouting(
   /** Tears down routing still up, for when the module goes away mid-recording. */
   fun release() = inputRouter.cleanup()
 
-  private fun dispatchRouteChange(reason: RouteChangeReason) = emitRouteChange(reason.eventName)
+  private fun dispatchRouteChange(reason: RouteChangeReason) = emitter.emitRouteChange(reason.eventName)
 
   /** Hands each system route event to the components that act on it, on the main thread. */
   private inner class RouteEventDispatch : AudioRouteEvents.Listener {
