@@ -32,14 +32,15 @@ inline constexpr auto ON_BUFFERING_STATE_DEBOUNCE_INTERVAL = 0.15f;
 /// @note When routed through MediaElementAudioSourceNode, this node outputs silence and the media node pulls decoded audio.
 class AudioFileSourceNode : public AudioScheduledSourceNode {
   friend class MediaElementAudioSourceNode;
+  friend class AudioFileSourceNodeTest;
 
  public:
   explicit AudioFileSourceNode(
       const std::shared_ptr<BaseAudioContext> &context,
       AudioFileSourceOptions &options);
 
-  /// @brief Signals the decoding daemon to wind down and clears playback state.
-  /// The daemon itself is joined and torn down by the destructor.
+  /// @brief Signals the decoding daemon to wind down, releases the decoder
+  /// (see releaseDecoder()) and clears playback state.
   /// @note Audio thread only.
   void disable() override;
 
@@ -194,8 +195,19 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
 
   /// @brief Attempts to read the next chunk of decoded frames from the daemon.
   /// @param outData decoded frames and metadata; only valid if return value is true.
-  /// @return false if no decoded frames are available; true if @p outData is filled and ready to process.
+  /// @return false if no decoded frames are available, which is always the case after releaseDecoder();
+  /// true if @p outData is filled and ready to process.
   [[nodiscard]] bool readNextFrameChunk(DecoderData &outData);
+
+  /// @brief Hands the decoder daemon and the frame channel to the context's disposer.
+  /// A disabled source never decodes again, while the frame channel holds
+  /// FRAME_CHANNEL_CAPACITY chunks of decoded audio (about 4 MB) that would otherwise stay
+  /// allocated until JS garbage-collects this node; the `<Audio>` tag replaces its file
+  /// source after every end. `~SeekDecoderDaemon` joins the decoding thread, so the
+  /// disposer's thread waits for the decoder's current read to return (a network read for
+  /// a remote source). Once the context is gone this does nothing, and both go with the node.
+  /// @note Audio thread only.
+  void releaseDecoder();
 
   /// @brief Clears decoded chunks generated with stale playback settings.
   /// @note Audio thread only. Used when toggling pitch-preservation mode.
@@ -263,14 +275,15 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
       float playbackRate);
 
   /// @brief Owns the decoding thread. `~SeekDecoderDaemon` requests a stop and
-  /// joins, which is safe here because audio nodes are destroyed on the JS
-  /// runtime's GC thread, never on the audio thread.
+  /// joins, so it must not run on the audio thread: releaseDecoder() hands it to
+  /// the disposer, and otherwise it goes with this node, off the audio thread.
   std::unique_ptr<SeekDecoderDaemon> seekDecoderDaemon_;
 
   /// @brief SPSC for JS -> Daemon thread communication (seek event)
   CommandSender commandSender_;
 
-  /// @brief SPSC for Daemon thread -> Audio thread communication (decoded frames)
+  /// @brief SPSC for Daemon thread -> Audio thread communication (decoded frames).
+  /// Null once releaseDecoder() released it.
   std::shared_ptr<FrameReceiver> frameReceiver_;
 
   /// @brief Tail of a decoder chunk not yet consumed (needed when playbackRate < 1.0).
