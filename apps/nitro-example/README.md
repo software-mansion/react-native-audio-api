@@ -17,7 +17,7 @@ Restart the dev server after deleting source files: it keeps the old module grap
 ## How it works
 
 - **`src/App.tsx`** is a stack of two screens, the menu and the game. The game's screen also shows the results. Leaving it unmounts the game, which stops the music.
-- **`src/game/Band.ts`** plays the backing track on the audio clock. `sounds.ts` computes every instrument once as a short buffer, so a hit costs one buffer source. Don't set `onended` on those sources: the handler's subscription keeps a finished source in the audio graph, and after a few songs the audio thread starts to crackle.
+- **`src/game/Band.ts`** plays the backing track on the audio clock. `sounds.ts` computes eve`ry instrument once as a short buffer, so a hit costs one buffer source. Don't set `onended` on those sources: the handler's subscription keeps a finished source in the audio graph, and after a few songs the audio thread starts to crackle.
 - **`src/game/songs.ts`** holds the charts. A song is bars of eight steps (`'E5 D#5 . …'`) with a chord each; lanes follow the melody. A remix is a tempo, a drum groove and colours over the same bars.
 - **`src/game/Match.ts`** judges taps and keeps score, without UI or audio.
 - **`src/ui/motion.tsx`** runs animations on the platform (`view.animate`), including the falling tiles, which are placed by the audio clock when they appear. Taps are read per lane, because iOS hit-tests a moving view at its final position.
