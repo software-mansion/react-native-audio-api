@@ -44,7 +44,7 @@ class TestableMergerInput : public ChannelMergerInputNode {
 
 TEST_F(ChannelMergerTest, InputIsNotMixable) {
   auto bus = std::make_shared<DSPAudioBuffer>(kFrames, 4, kSampleRate);
-  TestableMergerInput input(context, bus, 0);
+  TestableMergerInput input(context->getSampleRate(), bus, 0);
   EXPECT_EQ(input.getOutput(), nullptr);
 }
 
@@ -54,7 +54,8 @@ TEST_F(ChannelMergerTest, PacksEachInputIntoItsOwnChannel) {
 
   std::vector<std::unique_ptr<TestableMergerInput>> inputs;
   for (int i = 0; i < channels; ++i) {
-    auto input = std::make_unique<TestableMergerInput>(context, bus, static_cast<size_t>(i));
+    auto input = std::make_unique<TestableMergerInput>(
+        context->getSampleRate(), bus, static_cast<size_t>(i));
 
     auto mono = std::make_shared<DSPAudioBuffer>(kFrames, 1, kSampleRate);
     for (int f = 0; f < kFrames; ++f) {
@@ -77,7 +78,7 @@ TEST_F(ChannelMergerTest, PacksEachInputIntoItsOwnChannel) {
 
 TEST_F(ChannelMergerTest, OutputBufferHasNumberOfInputsChannels) {
   constexpr int channels = 6;
-  ChannelMergerOutputNode output(context, channels);
+  ChannelMergerOutputNode output(context->getSampleRate(), channels);
   EXPECT_EQ(output.getOutputBuffer()->getNumberOfChannels(), static_cast<size_t>(channels));
 }
 

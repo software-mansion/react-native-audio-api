@@ -35,7 +35,7 @@ class CompositeAudioParamTest : public ::testing::Test {
   }
 
   std::shared_ptr<AudioParam> makeParam(float value) {
-    return std::make_shared<AudioParam>(value, -100.0f, 100.0f, context);
+    return std::make_shared<AudioParam>(value, -100.0f, 100.0f, context->getSampleRate());
   }
 };
 
@@ -43,14 +43,14 @@ class CompositeAudioParamTest : public ::testing::Test {
 
 TEST_F(CompositeAudioParamTest, KRateCombine) {
   auto composite = std::make_shared<CompositeAudioParam<combineProduct>>(
-      -1000.0f, 1000.0f, context, makeParam(3.0f), makeParam(4.0f));
+      -1000.0f, 1000.0f, context->getSampleRate(), makeParam(3.0f), makeParam(4.0f));
 
   EXPECT_FLOAT_EQ(composite->processKRateParam(0.0), 12.0f);
 }
 
 TEST_F(CompositeAudioParamTest, ARateCombine) {
   auto composite = std::make_shared<CompositeAudioParam<combineProduct>>(
-      -1000.0f, 1000.0f, context, makeParam(3.0f), makeParam(4.0f));
+      -1000.0f, 1000.0f, context->getSampleRate(), makeParam(3.0f), makeParam(4.0f));
 
   auto out = composite->processARateParam(test::contextAt(*context, 0.0), 8)->getChannel(0)->span();
   for (int i = 0; i < 8; ++i) {
@@ -60,7 +60,7 @@ TEST_F(CompositeAudioParamTest, ARateCombine) {
 
 TEST_F(CompositeAudioParamTest, AmplitudeUsesAbsoluteValue) {
   auto composite = std::make_shared<CompositeAudioParam<combineAmplitude>>(
-      -1000.0f, 1000.0f, context, makeParam(2.0f), makeParam(-3.0f));
+      -1000.0f, 1000.0f, context->getSampleRate(), makeParam(2.0f), makeParam(-3.0f));
 
   EXPECT_FLOAT_EQ(composite->processKRateParam(0.0), 6.0f);
 }
@@ -69,7 +69,7 @@ TEST_F(CompositeAudioParamTest, AmplitudeUsesAbsoluteValue) {
 
 TEST_F(CompositeAudioParamTest, ClampsToNominalRange) {
   auto composite = std::make_shared<CompositeAudioParam<combineProduct>>(
-      0.0f, 10.0f, context, makeParam(3.0f), makeParam(4.0f));
+      0.0f, 10.0f, context->getSampleRate(), makeParam(3.0f), makeParam(4.0f));
 
   EXPECT_FLOAT_EQ(composite->processKRateParam(0.0), 10.0f);
 
@@ -86,8 +86,8 @@ TEST_F(CompositeAudioParamTest, ClampsToNominalRange) {
 TEST_F(CompositeAudioParamTest, ChildrenProcessedInAnyOrderShareCache) {
   auto a = makeParam(2.0f);
   auto b = makeParam(5.0f);
-  auto composite =
-      std::make_shared<CompositeAudioParam<combineProduct>>(-1000.0f, 1000.0f, context, a, b);
+  auto composite = std::make_shared<CompositeAudioParam<combineProduct>>(
+      -1000.0f, 1000.0f, context->getSampleRate(), a, b);
 
   // Inject BridgeNode-style modulation into child a.
   a->getInputBuffer()->getChannel(0)->span()[0] = 1.0f;
@@ -102,8 +102,8 @@ TEST_F(CompositeAudioParamTest, ChildrenProcessedInAnyOrderShareCache) {
 TEST_F(CompositeAudioParamTest, KRateIsIdempotent) {
   auto a = makeParam(2.0f);
   auto b = makeParam(5.0f);
-  auto composite =
-      std::make_shared<CompositeAudioParam<combineProduct>>(-1000.0f, 1000.0f, context, a, b);
+  auto composite = std::make_shared<CompositeAudioParam<combineProduct>>(
+      -1000.0f, 1000.0f, context->getSampleRate(), a, b);
 
   a->getInputBuffer()->getChannel(0)->span()[0] = 1.0f;
   // Repeat call - cache hit, modulation not re-consumed.
@@ -114,8 +114,8 @@ TEST_F(CompositeAudioParamTest, KRateIsIdempotent) {
 TEST_F(CompositeAudioParamTest, ARateIsIdempotent) {
   auto a = makeParam(2.0f);
   auto b = makeParam(5.0f);
-  auto composite =
-      std::make_shared<CompositeAudioParam<combineProduct>>(-1000.0f, 1000.0f, context, a, b);
+  auto composite = std::make_shared<CompositeAudioParam<combineProduct>>(
+      -1000.0f, 1000.0f, context->getSampleRate(), a, b);
 
   auto aInput = a->getInputBuffer()->getChannel(0)->span();
   for (int i = 0; i < 4; ++i) {

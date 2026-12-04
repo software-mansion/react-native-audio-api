@@ -23,7 +23,6 @@ BaseAudioContext::BaseAudioContext(
       audioEventProducer_(audioEventHandlerRegistry->createAudioEventProducer()),
       stateChangeEvent_(audioEventHandlerRegistry),
       audioEventScheduler_(AUDIO_SCHEDULER_CAPACITY),
-      gcAudioEventScheduler_(GC_AUDIO_SCHEDULER_CAPACITY),
       graph_(std::make_unique<utils::graph::Graph>(AUDIO_SCHEDULER_CAPACITY)),
       deferredEvents_(audioEventHandlerRegistry, audioEventProducer_) {}
 

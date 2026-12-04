@@ -91,7 +91,6 @@ class AudioWorkletsInstaller {
     const auto parsed = jsiutils::parseUIWorkletArgs(runtime, args + 1);
 
     auto hostObject = std::make_shared<WorkletNodeHostObject>(
-        context->getGraph(),
         context,
         parsed.uiRuntime,
         parsed.uiScheduler,
@@ -135,8 +134,8 @@ class AudioWorkletsInstaller {
     auto serializableWorklet = jsiutils::getSerializableWorkletOrThrow(runtime, args[1]);
     const auto workletRuntime = getAudioRuntimeOrThrow(runtime, args[2]);
 
-    auto hostObject = std::make_shared<WorkletSourceNodeHostObject>(
-        context->getGraph(), context, workletRuntime, serializableWorklet);
+    auto hostObject =
+        std::make_shared<WorkletSourceNodeHostObject>(context, workletRuntime, serializableWorklet);
 
     return jsi::Object::createFromHostObject(runtime, hostObject);
   }
@@ -156,7 +155,7 @@ class AudioWorkletsInstaller {
     const auto workletRuntime = getAudioRuntimeOrThrow(runtime, args[2]);
 
     auto hostObject = std::make_shared<WorkletProcessingNodeHostObject>(
-        context->getGraph(), context, workletRuntime, serializableWorklet);
+        context, workletRuntime, serializableWorklet);
 
     auto object = jsi::Object::createFromHostObject(runtime, hostObject);
     object.setExternalMemoryPressure(runtime, hostObject->getMemoryPressure());

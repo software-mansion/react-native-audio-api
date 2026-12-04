@@ -27,9 +27,7 @@ struct OversampleUpdate {
 
 class WaveShaperNode : public AudioNode {
  public:
-  explicit WaveShaperNode(
-      const std::shared_ptr<BaseAudioContext> &context,
-      const WaveShaperOptions &options);
+  explicit WaveShaperNode(float sampleRate, const WaveShaperOptions &options);
 
   /// @note Audio Thread only. Takes ownership of pre-built resamplers and
   /// disposes any previous ones via the supplied disposer.

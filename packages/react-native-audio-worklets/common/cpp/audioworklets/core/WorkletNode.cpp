@@ -12,7 +12,7 @@ WorkletNode::WorkletNode(
     UIWorkletsRunner workletRunner,
     WorkletNodeDomain domain,
     const WorkletNodeOptions &options)
-    : audioapi::AudioNode(context),
+    : audioapi::AudioNode(context->getSampleRate()),
       downMixBuffer_(
           std::make_unique<audioapi::DSPAudioBuffer>(
               audioapi::RENDER_QUANTUM_SIZE,

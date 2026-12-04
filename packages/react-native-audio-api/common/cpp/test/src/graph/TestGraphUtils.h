@@ -42,12 +42,12 @@ inline std::shared_ptr<BaseAudioContext> getGraphTestContext() {
 // Real AudioParam for use in graph tests that need valid param pointers.
 
 inline std::shared_ptr<AudioParam> createMockAudioParam() {
-  return std::make_shared<AudioParam>(0.0f, -1.0f, 1.0f, getGraphTestContext());
+  return std::make_shared<AudioParam>(0.0f, -1.0f, 1.0f, getGraphTestContext()->getSampleRate());
 }
 
 struct MockNode : AudioNode {
   explicit MockNode(bool destructible = true)
-      : AudioNode(getGraphTestContext()), destructible_(destructible) {}
+      : AudioNode(getGraphTestContext()->getSampleRate()), destructible_(destructible) {}
 
   [[nodiscard]] bool canBeDestructed() const override {
     return destructible_.load(std::memory_order_acquire);

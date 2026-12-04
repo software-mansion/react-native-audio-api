@@ -42,9 +42,7 @@ struct IIRFilterOptions;
 class IIRFilterNode : public AudioNode {
 
  public:
-  explicit IIRFilterNode(
-      const std::shared_ptr<BaseAudioContext> &context,
-      const IIRFilterOptions &options);
+  explicit IIRFilterNode(float sampleRate, const IIRFilterOptions &options);
 
   /// @note Audio Thread only
   void getFrequencyResponse(

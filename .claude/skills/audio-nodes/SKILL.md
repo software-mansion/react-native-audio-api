@@ -70,14 +70,11 @@ common/cpp/audioapi/core/
 
 ```cpp
 // Constructor — JS thread, allocations OK
-GainNode::GainNode(const std::shared_ptr<BaseAudioContext> &context, const GainOptions &options)
-    : AudioNode(context, options) {
-  // Preallocate the AudioBuffer used during processing
-  audioBuffer_ = std::make_shared<AudioBuffer>(channelCount_, context->getBufferSize());
-
+GainNode::GainNode(float sampleRate, const GainOptions &options)
+    : AudioNode(sampleRate, options) {
   // Preallocate params — they own their internal AudioBuffer too
   gainParam_ = std::make_shared<AudioParam>(
-      options.gain, -3.4028234663852886e+38f, 3.4028234663852886e+38f, context);
+      options.gain, -3.4028234663852886e+38f, 3.4028234663852886e+38f, sampleRate);
 }
 
 // processNode — audio thread, NO allocations
@@ -115,7 +112,7 @@ Key invariants:
 - **Unrendered inputs are skipped, and orphaned cycles are collected.** `AudioGraph::advanceUnpulledNodes` records `rendersThisQuantum_`; `GraphObject::process` ignores inputs that do not render, because their buffers hold stale output and a tail-only consumer would otherwise never see silence. `markDeletions` assumes every orphaned node goes and withdraws the ones with a surviving input (or not destructible) until stable, which also removes a feedback loop whose nodes only wait on each other.
 - **A param's `ownerNode` must be the vertex that is processed.** `AudioParamHostObject`'s `ownerNode` gets the `bridge -> owner` edge, which pulls the bridge and orders it first, except when the owner breaks a cycle: the toposort skips a breaker's input edges, so a DelayNode in a feedback loop can read `delayTime` before its bridge rendered this quantum (open PR #1492 review item). Verify graph-dependent behavior with a graph-level render (`DelayGraphTest`), not a `processNode` unit test.
 - **Never keep another object's `HostVertex *`.** Only a vertex's owner (its `HostNode`) may hold it: the vertex is deleted once that owner is released, and a new vertex can reuse the address. Anything else keeps the node's `NodeHandle` as a `weak_ptr`, locks it when needed and calls `Graph::vertexOf` (a held handle keeps the vertex from being collected). `AudioParamHostObject::owner_` works this way, because JS may keep `node.gain` after dropping `node`; the TS `AudioParam` does not hold its owner.
-- **A node co-owns what it reads while rendering, unless the context owns it.** `BridgeNode` holds its `AudioParam` and `PannerNode` holds its `AudioListener` as `shared_ptr`s: their other owners are HostObjects that JS releases in any order, possibly mid-render. The context needs no co-owner: it owns the graph that owns the node, and every HostObject that reaches a node keeps the context alive (`BaseAudioContext::getGraph()` returns a pointer that owns the context), so `AudioNode::context_` and `GeneralizedAudioParam::context_` are plain references. A node or param destructor must not use that reference (nodes are destroyed while their context is). Render code reads the `BaseAudioContext &` a render hook is handed.
+- **A node co-owns what it reads while rendering, unless the context owns it.** `BridgeNode` holds its `AudioParam` and `PannerNode` holds its `AudioListener` as `shared_ptr`s: their other owners are HostObjects that JS releases in any order, possibly mid-render. The context needs no co-owner: it owns the graph that owns the node, and every HostObject that reaches a node keeps the context alive (`BaseAudioContext::getGraph()` returns a pointer that owns the context). Nodes and params do not store the context at all: their constructors take what they need from it while being built (`AudioNode` and every `AudioParam` take the immutable sample rate as a `float`), render code reads the `BaseAudioContext &` a render hook is handed, and HostObjects reach the context through their own `context_` for anything on the control thread (scheduling, `getCurrentTime()`).
 - **An audio-thread setter never assigns over a heap-owning member.** JS may already have released the old value, so the swap can hold its last reference: hand it to the disposer (`context.getDisposer()->dispose(std::exchange(member_, std::move(value)))`, or the `Disposer &` the setter is given), and make the event lambda `mutable` and move its capture in, so the lambda holds nothing when it is destroyed. `OscillatorNode::replacePeriodicWave`, `WaveShaperNode::setCurve` and `ConvolverNode::setBuffer` follow this; cover a new one with an `AudioThreadGuard::Scope` test expecting zero violations (skipped under sanitizers, where the guard is off).
 - **Anything a setter needs that must be built or looked up on the context happens on the JS thread, before the event.** `BaseAudioContext::getBasicWaveForm` builds a wave on first use and its cache is unsynchronized, so the `type` setter of `OscillatorNodeHostObject` fetches the wave and the event only installs it (`OscillatorNode::setType(context, type, wave)`).
 
@@ -265,7 +262,7 @@ gainParam_ = std::make_shared<AudioParam>(
     defaultValue,
     minValue,
     maxValue,
-    context
+    context->getSampleRate()
 );
 ```
 
@@ -423,14 +420,15 @@ Do **not** gate `GraphObject::process()` on `isProcessable()` of inputs: CONDITI
    - Preallocate all buffers you'll need in `private:` state
 
 3. **Constructor** (runs on JS thread)
-   - Call `AudioNode(context, options)` base constructor with correct `numberOfInputs`, `numberOfOutputs`
+   - Take `float sampleRate` instead of the context when the sample rate is all the constructor reads (every effect, analysis and destination node); only scheduled sources, which also need the event registry, producer or disposer, take `const std::shared_ptr<BaseAudioContext> &`
+   - Call `AudioNode(sampleRate, options)` base constructor with correct `numberOfInputs`, `numberOfOutputs`
    - Create all `AudioParam` instances with correct default/min/max values from the Web Audio spec
    - Preallocate any DSP state buffers (IIR delay lines, ring buffers, etc.)
    - Do NOT call anything on the context in `processNode()` that could block
 
 4. **processNode(BaseAudioContext &context, int framesToProcess)** (runs on audio thread)
-   - `context` is the rendering context (borrowed, never owned); read the clock from it (`getCurrentTime()`, `getCurrentSampleFrame()`, `getSampleRate()`). Nothing inside the engine owns the context: `AudioNode::context_` is a private plain reference (see `thread-safety-itc`, Driver synchronization). Audio events get the context as their `BaseAudioContext &` argument; pass it on to node methods they call (`stop`, `setBuffer`, …)
-   - Use `context.getCurrentTime()` for automation timing, never `getContextSampleRate()` (control thread only)
+   - `context` is the rendering context (borrowed, never owned); read the clock from it (`getCurrentTime()`, `getCurrentSampleFrame()`, `getSampleRate()`). Nothing inside the engine owns or stores the context (see `thread-safety-itc`, Driver synchronization); a node that needs something from it beyond the render hooks takes it as a constructor argument. Audio events get the context as their `BaseAudioContext &` argument; pass it on to node methods they call (`stop`, `setBuffer`, …)
+   - Use `context.getCurrentTime()` for automation timing; `getSampleRate()` is the node's copy of the context's sample rate
    - Use `processARateParam()` or `processKRateParam()` to read param values
    - Process samples in-place on `processingBuffer`
    - No allocations, no locks, no blocking I/O

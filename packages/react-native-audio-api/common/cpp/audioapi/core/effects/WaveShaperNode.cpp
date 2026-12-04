@@ -9,14 +9,12 @@
 
 namespace audioapi {
 
-WaveShaperNode::WaveShaperNode(
-    const std::shared_ptr<BaseAudioContext> &context,
-    const WaveShaperOptions &options)
-    : AudioNode(context, options), oversample_(options.oversample), curve_(options.curve) {
+WaveShaperNode::WaveShaperNode(float sampleRate, const WaveShaperOptions &options)
+    : AudioNode(sampleRate, options), oversample_(options.oversample), curve_(options.curve) {
 
   waveShapers_.reserve(6);
   for (int i = 0; i < channelCount_; i++) {
-    waveShapers_.emplace_back(std::make_unique<WaveShaper>(curve_, context->getSampleRate()));
+    waveShapers_.emplace_back(std::make_unique<WaveShaper>(curve_, sampleRate));
   }
 }
 

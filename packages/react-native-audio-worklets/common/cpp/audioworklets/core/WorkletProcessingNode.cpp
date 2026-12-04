@@ -10,7 +10,7 @@ namespace audioworklets {
 WorkletProcessingNode::WorkletProcessingNode(
     const std::shared_ptr<audioapi::BaseAudioContext> &context,
     AudioWorkletsRunner &&workletRunner)
-    : audioapi::AudioNode(context), workletRunner_(std::move(workletRunner)) {
+    : audioapi::AudioNode(context->getSampleRate()), workletRunner_(std::move(workletRunner)) {
   const auto frameCount = audioapi::RENDER_QUANTUM_SIZE;
   const auto channelCount = static_cast<size_t>(audioapi::MAX_CHANNEL_COUNT);
 

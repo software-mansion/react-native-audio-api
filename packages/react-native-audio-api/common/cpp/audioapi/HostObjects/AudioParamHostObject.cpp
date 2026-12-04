@@ -1,5 +1,6 @@
 #include <audioapi/HostObjects/AudioParamHostObject.h>
 #include <audioapi/core/AudioParam.h>
+#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/utils/graph/BridgeNode.h>
 #include <audioapi/core/utils/param/ParamEvent.h>
 #include <audioapi/jsi/HostObject.h>
@@ -12,10 +13,11 @@
 namespace audioapi {
 
 AudioParamHostObject::AudioParamHostObject(
-    std::shared_ptr<utils::graph::Graph> graph,
+    const std::shared_ptr<BaseAudioContext> &context,
     HostVertex *ownerNode,
     const std::shared_ptr<AudioParam> &param)
-    : graph_(std::move(graph)),
+    : graph_(context->getGraph()),
+      context_(context),
       owner_(ownerNode->handle),
       param_(param),
       defaultValue_(param->getDefaultValue()),
@@ -69,12 +71,12 @@ JSI_PROPERTY_SETTER_IMPL(AudioParamHostObject, value) {
     param->setValue(value);
   };
 
-  param_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, setValueAtTime) {
   auto startTime = args[1].getNumber();
-  controlQueue_.purge(param_->getCurrentTime());
+  controlQueue_.purge(context_->getCurrentTime());
   controlQueue_.push(ParamEvent(ParamEventType::SET_VALUE, startTime));
 
   auto event = [param = param_, value = static_cast<float>(args[0].getNumber()), startTime](
@@ -82,13 +84,13 @@ JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, setValueAtTime) {
     param->setValueAtTime(value, startTime);
   };
 
-  param_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
   return jsi::Value::undefined();
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, linearRampToValueAtTime) {
   auto endTime = args[1].getNumber();
-  controlQueue_.purge(param_->getCurrentTime());
+  controlQueue_.purge(context_->getCurrentTime());
   controlQueue_.push(ParamEvent(ParamEventType::LINEAR_RAMP, endTime));
 
   auto event = [param = param_, value = static_cast<float>(args[0].getNumber()), endTime](
@@ -96,13 +98,13 @@ JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, linearRampToValueAtTime) {
     param->linearRampToValueAtTime(value, endTime);
   };
 
-  param_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
   return jsi::Value::undefined();
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, exponentialRampToValueAtTime) {
   auto endTime = args[1].getNumber();
-  controlQueue_.purge(param_->getCurrentTime());
+  controlQueue_.purge(context_->getCurrentTime());
   controlQueue_.push(ParamEvent(ParamEventType::EXPONENTIAL_RAMP, endTime));
 
   auto event = [param = param_, value = static_cast<float>(args[0].getNumber()), endTime](
@@ -110,13 +112,13 @@ JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, exponentialRampToValueAtTime) {
     param->exponentialRampToValueAtTime(value, endTime);
   };
 
-  param_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
   return jsi::Value::undefined();
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, setTargetAtTime) {
   auto startTime = args[1].getNumber();
-  controlQueue_.purge(param_->getCurrentTime());
+  controlQueue_.purge(context_->getCurrentTime());
   controlQueue_.push(ParamEvent(ParamEventType::SET_TARGET, startTime));
 
   auto event = [param = param_,
@@ -126,14 +128,14 @@ JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, setTargetAtTime) {
     param->setTargetAtTime(target, startTime, timeConstant);
   };
 
-  param_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
   return jsi::Value::undefined();
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, setValueCurveAtTime) {
   auto startTime = args[1].getNumber();
   auto duration = args[2].getNumber();
-  controlQueue_.purge(param_->getCurrentTime());
+  controlQueue_.purge(context_->getCurrentTime());
   controlQueue_.push(ParamEvent(ParamEventType::SET_VALUE_CURVE, startTime, startTime + duration));
 
   auto rawValues = jsiutils::typedArrayElements<float>(runtime, args[0]);
@@ -144,7 +146,7 @@ JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, setValueCurveAtTime) {
     param->setValueCurveAtTime(values, length, startTime, duration);
   };
 
-  param_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
   return jsi::Value::undefined();
 }
 
@@ -156,7 +158,7 @@ JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, cancelScheduledValues) {
     param->cancelScheduledValues(cancelTime);
   };
 
-  param_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
   return jsi::Value::undefined();
 }
 
@@ -168,7 +170,7 @@ JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, cancelAndHoldAtTime) {
     param->cancelAndHoldAtTime(cancelTime);
   };
 
-  param_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
   return jsi::Value::undefined();
 }
 

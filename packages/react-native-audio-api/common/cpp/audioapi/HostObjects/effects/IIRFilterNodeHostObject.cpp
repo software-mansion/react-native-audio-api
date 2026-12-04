@@ -13,8 +13,8 @@ IIRFilterNodeHostObject::IIRFilterNodeHostObject(
     const std::shared_ptr<BaseAudioContext> &context,
     const IIRFilterOptions &options)
     : AudioNodeHostObject(
-          context->getGraph(),
-          std::make_unique<IIRFilterNode>(context, options),
+          context,
+          std::make_unique<IIRFilterNode>(context->getSampleRate(), options),
           options),
       iirFilterNode_(typedAudioNode<IIRFilterNode>(node_)) {
 

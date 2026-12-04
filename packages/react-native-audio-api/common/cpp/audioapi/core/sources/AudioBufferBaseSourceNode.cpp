@@ -22,18 +22,18 @@ AudioBufferBaseSourceNode::AudioBufferBaseSourceNode(
               options.detune,
               MOST_NEGATIVE_SINGLE_FLOAT,
               MOST_POSITIVE_SINGLE_FLOAT,
-              context)),
+              context->getSampleRate())),
       playbackRateParam_(
           std::make_shared<AudioParam>(
               options.playbackRate,
               MOST_NEGATIVE_SINGLE_FLOAT,
               MOST_POSITIVE_SINGLE_FLOAT,
-              context)),
+              context->getSampleRate())),
       computedPlaybackRateParam_(
           std::make_shared<CompositeAudioParam<combineComputedPlaybackRate>>(
               MOST_NEGATIVE_SINGLE_FLOAT,
               MOST_POSITIVE_SINGLE_FLOAT,
-              context,
+              context->getSampleRate(),
               playbackRateParam_,
               detuneParam_)),
       positionChanged_(
@@ -61,7 +61,7 @@ std::shared_ptr<AudioParam> AudioBufferBaseSourceNode::getPlaybackRateParam() co
 }
 
 void AudioBufferBaseSourceNode::setOnPositionChangedInterval(int interval) {
-  positionChanged_.setIntervalMs(interval, getContextSampleRate());
+  positionChanged_.setIntervalMs(interval, getSampleRate());
 }
 
 void AudioBufferBaseSourceNode::assignOnPositionChangedCallbackId(uint64_t callbackId) {

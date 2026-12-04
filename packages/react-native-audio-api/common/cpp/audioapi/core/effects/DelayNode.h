@@ -15,7 +15,7 @@ struct DelayOptions;
 
 class DelayNode : public AudioNode {
  public:
-  explicit DelayNode(const std::shared_ptr<BaseAudioContext> &context, const DelayOptions &options);
+  explicit DelayNode(float sampleRate, const DelayOptions &options);
 
   /// @note Any thread
   [[nodiscard]] std::shared_ptr<AudioParam> getDelayTimeParam() const;

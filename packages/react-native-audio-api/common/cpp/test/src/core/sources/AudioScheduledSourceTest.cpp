@@ -27,7 +27,7 @@ class AudioScheduledSourceTest : public ::testing::Test {
   void SetUp() override {
     eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
     context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventRegistry);
-    destination = std::make_shared<AudioDestinationNode>(context);
+    destination = std::make_shared<AudioDestinationNode>(context->getSampleRate());
   }
 };
 

@@ -24,14 +24,14 @@ class GainTest : public ::testing::Test {
   void SetUp() override {
     eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
     context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventRegistry);
-    destination = std::make_shared<AudioDestinationNode>(context);
+    destination = std::make_shared<AudioDestinationNode>(context->getSampleRate());
   }
 };
 
 class TestableGainNode : public GainNode {
  public:
   explicit TestableGainNode(std::shared_ptr<BaseAudioContext> context)
-      : GainNode(context, GainOptions()) {}
+      : GainNode(context->getSampleRate(), GainOptions()) {}
 
   void setGainParam(float value) {
     getGainParam()->setValue(value);
@@ -47,7 +47,7 @@ class TestableGainNode : public GainNode {
 };
 
 TEST_F(GainTest, GainCanBeCreated) {
-  auto gain = std::make_shared<GainNode>(context, GainOptions());
+  auto gain = std::make_shared<GainNode>(context->getSampleRate(), GainOptions());
   ASSERT_NE(gain, nullptr);
 }
 

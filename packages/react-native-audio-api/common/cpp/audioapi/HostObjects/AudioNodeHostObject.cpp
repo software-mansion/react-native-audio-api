@@ -48,10 +48,11 @@ void disconnectMatchingEdges(jsi::Runtime &runtime, TryRemove &&tryRemove) {
 } // namespace
 
 AudioNodeHostObject::AudioNodeHostObject(
-    const std::shared_ptr<utils::graph::Graph> &graph,
+    const std::shared_ptr<BaseAudioContext> &context,
     std::unique_ptr<AudioNode> node,
     const AudioNodeOptions &options)
-    : utils::graph::HostNode(graph, std::move(node)),
+    : utils::graph::HostNode(context->getGraph(), std::move(node)),
+      context_(context),
       audioNode_(typedAudioNode<AudioNode>(node_)),
       numberOfInputs_(options.numberOfInputs),
       numberOfOutputs_(options.numberOfOutputs),
@@ -167,7 +168,7 @@ JSI_PROPERTY_SETTER_IMPL(AudioNodeHostObject, channelInterpretation) {
   // processInputs), so apply it there via a scheduled event. It does not change
   // the channel count, so no renegotiation is needed. Capture the NodeHandle to
   // keep the payload alive until the deferred event runs.
-  audioNode_->scheduleAudioEvent(
+  context_->scheduleAudioEvent(
       [handle = node_->handle, node = audioNode_, parsedInterpretation](BaseAudioContext &) {
         node->setChannelInterpretation(parsedInterpretation);
       });

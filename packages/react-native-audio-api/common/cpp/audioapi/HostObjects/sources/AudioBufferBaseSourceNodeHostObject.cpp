@@ -13,17 +13,17 @@
 namespace audioapi {
 
 AudioBufferBaseSourceNodeHostObject::AudioBufferBaseSourceNodeHostObject(
-    const std::shared_ptr<utils::graph::Graph> &graph,
+    const std::shared_ptr<BaseAudioContext> &context,
     std::unique_ptr<AudioNode> node,
     const BaseAudioBufferSourceOptions &options)
-    : AudioScheduledSourceNodeHostObject(graph, std::move(node), options),
+    : AudioScheduledSourceNodeHostObject(context, std::move(node), options),
       bufferBaseSourceNode_(typedAudioNode<AudioBufferBaseSourceNode>(node_)),
       onpositionchangedInterval_(options.onpositionchangedInterval),
       pitchCorrection_(options.pitchCorrection) {
   detuneParam_ = std::make_shared<AudioParamHostObject>(
-      graph_, node_, bufferBaseSourceNode_->getDetuneParam());
+      context_, node_, bufferBaseSourceNode_->getDetuneParam());
   playbackRateParam_ = std::make_shared<AudioParamHostObject>(
-      graph_, node_, bufferBaseSourceNode_->getPlaybackRateParam());
+      context_, node_, bufferBaseSourceNode_->getPlaybackRateParam());
 
   addGetters(
       JSI_EXPORT_PROPERTY_GETTER(AudioBufferBaseSourceNodeHostObject, detune),
@@ -68,7 +68,7 @@ JSI_PROPERTY_SETTER_IMPL(AudioBufferBaseSourceNodeHostObject, onpositionchangedI
     node->setOnPositionChangedInterval(interval);
   };
 
-  bufferBaseSourceNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
   onpositionchangedInterval_ = interval;
 }
 

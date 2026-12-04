@@ -20,9 +20,7 @@ struct ConvolverOptions;
 
 class ConvolverNode : public AudioNode {
  public:
-  explicit ConvolverNode(
-      const std::shared_ptr<BaseAudioContext> &context,
-      const ConvolverOptions &options);
+  explicit ConvolverNode(float sampleRate, const ConvolverOptions &options);
 
   /// @param threadPool The context-owned pool
   /// @note Audio Thread only

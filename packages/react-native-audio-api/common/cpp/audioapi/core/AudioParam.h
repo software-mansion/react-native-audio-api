@@ -25,11 +25,7 @@ namespace audioapi {
 /// Calls served from the base-class cache return before consuming the buffer.
 class AudioParam : public GeneralizedAudioParam {
  public:
-  explicit AudioParam(
-      float defaultValue,
-      float minValue,
-      float maxValue,
-      const std::shared_ptr<BaseAudioContext> &context);
+  explicit AudioParam(float defaultValue, float minValue, float maxValue, float sampleRate);
 
   /// @note JS Thread only
   /// @return the cached value from last @c processKRateParam() / last sample of last
@@ -70,13 +66,6 @@ class AudioParam : public GeneralizedAudioParam {
 
   /// @note Audio Thread only
   void cancelAndHoldAtTime(double cancelTime);
-
-  template <typename F>
-  bool scheduleAudioEvent(F &&event) noexcept
-    requires(std::is_invocable_r_v<void, std::decay_t<F>, BaseAudioContext &>)
-  {
-    return context_.scheduleAudioEvent(std::forward<F>(event));
-  }
 
   /// @brief Returns the input buffer where BridgeNode stores mixed modulation signals.
   /// @note Audio Thread only

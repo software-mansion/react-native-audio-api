@@ -12,7 +12,7 @@ struct GainOptions;
 
 class GainNode : public AudioNode {
  public:
-  explicit GainNode(const std::shared_ptr<BaseAudioContext> &context, const GainOptions &options);
+  explicit GainNode(float sampleRate, const GainOptions &options);
 
   [[nodiscard]] std::shared_ptr<AudioParam> getGainParam() const;
 

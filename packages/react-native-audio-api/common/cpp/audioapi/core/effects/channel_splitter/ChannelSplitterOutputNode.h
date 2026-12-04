@@ -20,7 +20,7 @@ class BaseAudioContext;
 class ChannelSplitterOutputNode : public AudioNode {
  public:
   ChannelSplitterOutputNode(
-      const std::shared_ptr<BaseAudioContext> &context,
+      float sampleRate,
       std::shared_ptr<DSPAudioBuffer> bus,
       size_t channelIndex);
 

@@ -28,8 +28,8 @@ class PannerTest : public ::testing::Test {
   void SetUp() override {
     eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
     context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventRegistry);
-    destination = std::make_shared<AudioDestinationNode>(context);
-    listener = std::make_shared<AudioListener>(context);
+    destination = std::make_shared<AudioDestinationNode>(context->getSampleRate());
+    listener = std::make_shared<AudioListener>(context->getSampleRate());
   }
 };
 
@@ -38,7 +38,7 @@ class TestablePannerNode : public PannerNode {
   TestablePannerNode(
       const std::shared_ptr<BaseAudioContext> &context,
       std::shared_ptr<AudioListener> listener)
-      : PannerNode(context, std::move(listener), PannerOptions()) {}
+      : PannerNode(context->getSampleRate(), std::move(listener), PannerOptions()) {}
 
   void setInputBuffer(const std::shared_ptr<DSPAudioBuffer> &input) {
     audioBuffer_ = input;
@@ -48,7 +48,7 @@ class TestablePannerNode : public PannerNode {
 };
 
 TEST_F(PannerTest, PannerCanBeCreated) {
-  auto panner = std::make_shared<PannerNode>(context, listener, PannerOptions());
+  auto panner = std::make_shared<PannerNode>(context->getSampleRate(), listener, PannerOptions());
   ASSERT_NE(panner, nullptr);
 }
 

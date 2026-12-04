@@ -18,27 +18,25 @@ using panner::DEG_180;
 using panner::DEG_90;
 using panner::Vec3;
 
-std::shared_ptr<AudioParam> createPannerParam(
-    float defaultValue,
-    const std::shared_ptr<BaseAudioContext> &context) {
+std::shared_ptr<AudioParam> createPannerParam(float defaultValue, float sampleRate) {
   return std::make_shared<AudioParam>(
-      defaultValue, MOST_NEGATIVE_SINGLE_FLOAT, MOST_POSITIVE_SINGLE_FLOAT, context);
+      defaultValue, MOST_NEGATIVE_SINGLE_FLOAT, MOST_POSITIVE_SINGLE_FLOAT, sampleRate);
 }
 
 } // namespace
 
 PannerNode::PannerNode(
-    const std::shared_ptr<BaseAudioContext> &context,
+    float sampleRate,
     std::shared_ptr<AudioListener> listener,
     const PannerOptions &options)
-    : AudioNode(context, options),
+    : AudioNode(sampleRate, options),
       listener_(std::move(listener)),
-      positionXParam_(createPannerParam(options.positionX, context)),
-      positionYParam_(createPannerParam(options.positionY, context)),
-      positionZParam_(createPannerParam(options.positionZ, context)),
-      orientationXParam_(createPannerParam(options.orientationX, context)),
-      orientationYParam_(createPannerParam(options.orientationY, context)),
-      orientationZParam_(createPannerParam(options.orientationZ, context)),
+      positionXParam_(createPannerParam(options.positionX, sampleRate)),
+      positionYParam_(createPannerParam(options.positionY, sampleRate)),
+      positionZParam_(createPannerParam(options.positionZ, sampleRate)),
+      orientationXParam_(createPannerParam(options.orientationX, sampleRate)),
+      orientationYParam_(createPannerParam(options.orientationY, sampleRate)),
+      orientationZParam_(createPannerParam(options.orientationZ, sampleRate)),
       panningModel_(options.panningModel),
       distanceModel_(options.distanceModel),
       refDistance_(options.refDistance),
@@ -48,10 +46,8 @@ PannerNode::PannerNode(
       coneOuterAngle_(options.coneOuterAngle),
       coneOuterGain_(options.coneOuterGain),
       outputBuffer_(
-          std::make_shared<DSPAudioBuffer>(
-              RENDER_QUANTUM_SIZE,
-              kOutputChannelNumber,
-              context->getSampleRate())) {}
+          std::make_shared<DSPAudioBuffer>(RENDER_QUANTUM_SIZE, kOutputChannelNumber, sampleRate)) {
+}
 
 void PannerNode::processNode(BaseAudioContext &context, int framesToProcess) {
   if (audioBuffer_ == nullptr || listener_ == nullptr) {

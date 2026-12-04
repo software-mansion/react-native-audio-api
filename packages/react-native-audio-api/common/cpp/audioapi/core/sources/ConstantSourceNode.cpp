@@ -16,7 +16,7 @@ ConstantSourceNode::ConstantSourceNode(
               options.offset,
               MOST_NEGATIVE_SINGLE_FLOAT,
               MOST_POSITIVE_SINGLE_FLOAT,
-              context)) {}
+              context->getSampleRate())) {}
 
 std::shared_ptr<AudioParam> ConstantSourceNode::getOffsetParam() const {
   return offsetParam_;

@@ -37,7 +37,6 @@ class OscillatorNodeHostObject : public AudioScheduledSourceNodeHostObject {
 
  private:
   OscillatorNode *const oscillatorNode_;
-  std::shared_ptr<BaseAudioContext> context_;
 
   std::shared_ptr<AudioParamHostObject> frequencyParam_;
   std::shared_ptr<AudioParamHostObject> detuneParam_;

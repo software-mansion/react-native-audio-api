@@ -18,7 +18,7 @@ class BaseAudioContext;
 /// exposes the already-assembled multi-channel bus to downstream nodes.
 class ChannelMergerOutputNode : public AudioNode {
  public:
-  ChannelMergerOutputNode(const std::shared_ptr<BaseAudioContext> &context, int numberOfChannels);
+  ChannelMergerOutputNode(float sampleRate, int numberOfChannels);
 
  protected:
   void processInputs(

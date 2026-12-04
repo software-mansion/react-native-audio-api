@@ -16,16 +16,15 @@ OscillatorNodeHostObject::OscillatorNodeHostObject(
     const std::shared_ptr<BaseAudioContext> &context,
     const OscillatorOptions &options)
     : AudioScheduledSourceNodeHostObject(
-          context->getGraph(),
+          context,
           std::make_unique<OscillatorNode>(context, options),
           options),
       oscillatorNode_(typedAudioNode<OscillatorNode>(node_)),
-      context_(context),
       type_(options.type) {
   frequencyParam_ =
-      std::make_shared<AudioParamHostObject>(graph_, node_, oscillatorNode_->getFrequencyParam());
+      std::make_shared<AudioParamHostObject>(context_, node_, oscillatorNode_->getFrequencyParam());
   detuneParam_ =
-      std::make_shared<AudioParamHostObject>(graph_, node_, oscillatorNode_->getDetuneParam());
+      std::make_shared<AudioParamHostObject>(context_, node_, oscillatorNode_->getDetuneParam());
 
   addGetters(
       JSI_EXPORT_PROPERTY_GETTER(OscillatorNodeHostObject, frequency),
@@ -57,7 +56,7 @@ JSI_HOST_FUNCTION_IMPL(OscillatorNodeHostObject, setPeriodicWave) {
                    BaseAudioContext &context) mutable {
     node->setPeriodicWave(context, std::move(periodicWave));
   };
-  oscillatorNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 
   return jsi::Value::undefined();
 }
@@ -72,7 +71,7 @@ JSI_PROPERTY_SETTER_IMPL(OscillatorNodeHostObject, type) {
                    BaseAudioContext &context) mutable {
     node->setType(context, type, std::move(wave));
   };
-  oscillatorNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 }
 
 } // namespace audioapi

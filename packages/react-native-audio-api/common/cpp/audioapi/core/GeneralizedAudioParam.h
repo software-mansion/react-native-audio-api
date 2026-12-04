@@ -27,10 +27,7 @@ namespace audioapi {
 /// processes whom within a render quantum.
 class GeneralizedAudioParam {
  public:
-  explicit GeneralizedAudioParam(
-      float minValue,
-      float maxValue,
-      const std::shared_ptr<BaseAudioContext> &context);
+  explicit GeneralizedAudioParam(float minValue, float maxValue, float sampleRate);
 
   virtual ~GeneralizedAudioParam() = default;
 
@@ -40,11 +37,6 @@ class GeneralizedAudioParam {
 
   [[nodiscard]] float getMaxValue() const noexcept {
     return maxValue_;
-  }
-
-  /// @note JS Thread only
-  [[nodiscard]] double getCurrentTime() const noexcept {
-    return context_.getCurrentTime();
   }
 
   /// @note Audio Thread only
@@ -81,11 +73,6 @@ class GeneralizedAudioParam {
   void finalizeARate(int framesToProcess, double time);
 
  protected:
-  /// The context this param was created in, valid for as long as the param can be called: its
-  /// HostObject keeps the context alive (see `BaseAudioContext::getGraph()`). The destructor must
-  /// not use it. Render code reads the context it is handed instead.
-  BaseAudioContext &context_;
-
   float minValue_;
   float maxValue_;
   float cachedKRateValue_ = 0.0f;

@@ -30,7 +30,7 @@ class WaveShaperNodeTest : public ::testing::Test {
 class TestableWaveShaperNode : public WaveShaperNode {
  public:
   explicit TestableWaveShaperNode(std::shared_ptr<BaseAudioContext> context)
-      : WaveShaperNode(context, WaveShaperOptions()) {
+      : WaveShaperNode(context->getSampleRate(), WaveShaperOptions()) {
     testCurve_ = std::make_shared<AudioArray>(3);
     auto data = testCurve_->span();
     data[0] = -2.0f;
@@ -50,12 +50,12 @@ class TestableWaveShaperNode : public WaveShaperNode {
 };
 
 TEST_F(WaveShaperNodeTest, WaveShaperNodeCanBeCreated) {
-  auto waveShaper = std::make_shared<WaveShaperNode>(context, WaveShaperOptions());
+  auto waveShaper = std::make_shared<WaveShaperNode>(context->getSampleRate(), WaveShaperOptions());
   ASSERT_NE(waveShaper, nullptr);
 }
 
 TEST_F(WaveShaperNodeTest, NullCanBeAsignedToCurve) {
-  auto waveShaper = std::make_shared<WaveShaperNode>(context, WaveShaperOptions());
+  auto waveShaper = std::make_shared<WaveShaperNode>(context->getSampleRate(), WaveShaperOptions());
   ASSERT_NO_THROW(waveShaper->setCurve(*context, nullptr));
 }
 
@@ -67,7 +67,7 @@ TEST_F(WaveShaperNodeTest, ReplacingTheCurveFreesNothingOnTheAudioThread) {
   }
   WaveShaperOptions options;
   options.curve = std::make_shared<AudioArray>(1024);
-  auto waveShaper = std::make_shared<WaveShaperNode>(context, options);
+  auto waveShaper = std::make_shared<WaveShaperNode>(context->getSampleRate(), options);
   options.curve.reset();
   auto replacement = std::make_shared<AudioArray>(1024);
 

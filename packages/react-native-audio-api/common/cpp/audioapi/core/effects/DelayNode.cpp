@@ -35,15 +35,15 @@ double delayTimeToFrames(float delayTime, float sampleRate) {
 
 } // namespace
 
-DelayNode::DelayNode(const std::shared_ptr<BaseAudioContext> &context, const DelayOptions &options)
-    : AudioNode(context, options),
+DelayNode::DelayNode(float sampleRate, const DelayOptions &options)
+    : AudioNode(sampleRate, options),
       delayTimeParam_(
-          std::make_shared<AudioParam>(options.delayTime, 0, options.maxDelayTime, context)),
+          std::make_shared<AudioParam>(options.delayTime, 0, options.maxDelayTime, sampleRate)),
       delayBuffer_(
           std::make_shared<AudioBuffer>(
-              delayBufferFrames(options.maxDelayTime, context->getSampleRate()),
+              delayBufferFrames(options.maxDelayTime, sampleRate),
               channelCount_,
-              context->getSampleRate())),
+              sampleRate)),
       pendingDelayBuffer_(delayBuffer_) {}
 
 std::shared_ptr<AudioParam> DelayNode::getDelayTimeParam() const {

@@ -1,4 +1,3 @@
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/GeneralizedAudioParam.h>
 #include <audioapi/core/utils/Constants.h>
 
@@ -7,15 +6,10 @@
 
 namespace audioapi {
 
-GeneralizedAudioParam::GeneralizedAudioParam(
-    float minValue,
-    float maxValue,
-    const std::shared_ptr<BaseAudioContext> &context)
-    : context_(*context),
-      minValue_(minValue),
+GeneralizedAudioParam::GeneralizedAudioParam(float minValue, float maxValue, float sampleRate)
+    : minValue_(minValue),
       maxValue_(maxValue),
-      outputBuffer_(
-          std::make_shared<DSPAudioBuffer>(RENDER_QUANTUM_SIZE, 1, context->getSampleRate())) {}
+      outputBuffer_(std::make_shared<DSPAudioBuffer>(RENDER_QUANTUM_SIZE, 1, sampleRate)) {}
 
 void GeneralizedAudioParam::finalizeARate(int framesToProcess, double time) {
   auto outputData = outputBuffer_->getChannel(0)->span();

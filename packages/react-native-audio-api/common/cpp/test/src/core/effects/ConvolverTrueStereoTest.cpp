@@ -64,7 +64,7 @@ class ConvolverTrueStereoTest : public ::testing::Test {
   void SetUp() override {
     eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
     context = std::make_shared<OfflineAudioContext>(2, 5 * kSampleRate, kSampleRate, eventRegistry);
-    destination = std::make_shared<AudioDestinationNode>(context);
+    destination = std::make_shared<AudioDestinationNode>(context->getSampleRate());
   }
 
   // Renders a constant input through a 4-channel response and returns {first, last} bus channel.
@@ -82,7 +82,7 @@ class ConvolverTrueStereoTest : public ::testing::Test {
       EXPECT_TRUE(convolvers.back()->init(kQuantum, channelData, response->getSize()));
     }
 
-    ConvolverHarness convolver(context, ConvolverOptions());
+    ConvolverHarness convolver(context->getSampleRate(), ConvolverOptions());
     const float scale = normalize ? convolver.calculateNormalizationScale(response) : 1.0f;
     convolver.setOutputBuffer(std::make_shared<DSPAudioBuffer>(kQuantum, busChannels, kSampleRate));
 

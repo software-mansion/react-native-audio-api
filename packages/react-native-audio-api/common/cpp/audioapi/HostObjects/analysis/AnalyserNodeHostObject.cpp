@@ -13,8 +13,8 @@ AnalyserNodeHostObject::AnalyserNodeHostObject(
     const std::shared_ptr<BaseAudioContext> &context,
     const AnalyserOptions &options)
     : AudioNodeHostObject(
-          context->getGraph(),
-          std::make_unique<AnalyserNode>(context, options),
+          context,
+          std::make_unique<AnalyserNode>(context->getSampleRate(), options),
           options),
       analyserNode_(typedAudioNode<AnalyserNode>(node_)) {
   addGetters(

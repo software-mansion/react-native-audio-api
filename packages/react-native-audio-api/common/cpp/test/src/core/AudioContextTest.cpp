@@ -106,7 +106,7 @@ class PausingNode : public AudioNode {
       std::promise<void> &entered,
       std::shared_future<void> release,
       double &timeReadAfterRelease)
-      : AudioNode(context),
+      : AudioNode(context->getSampleRate()),
         entered_(entered),
         release_(std::move(release)),
         timeReadAfterRelease_(timeReadAfterRelease) {}
@@ -184,7 +184,8 @@ TEST_F(AudioContextTest, DroppingTheLastOwnerWaitsForTheRenderUsingTheContext) {
   double timeReadAfterRelease = -1.0;
   {
     auto graph = context->getGraph();
-    auto *destination = graph->addNode(std::make_unique<AudioDestinationNode>(context));
+    auto *destination =
+        graph->addNode(std::make_unique<AudioDestinationNode>(context->getSampleRate()));
     auto *pausing = graph->addNode(
         std::make_unique<PausingNode>(
             context, entered, release.get_future().share(), timeReadAfterRelease));
@@ -221,11 +222,11 @@ TEST_F(AudioContextTest, AnyTeardownOrderIsSafeWhileTheAudioThreadRenders) {
       nodes.push_back(
           std::make_unique<utils::graph::HostNode>(context->getGraph(), std::move(node)));
     };
-    add(std::make_unique<AudioDestinationNode>(context));
-    add(std::make_unique<GainNode>(context, GainOptions()));
-    add(std::make_unique<DelayNode>(context, DelayOptions()));
-    add(std::make_unique<BiquadFilterNode>(context, BiquadFilterOptions()));
-    add(std::make_unique<StereoPannerNode>(context, StereoPannerOptions()));
+    add(std::make_unique<AudioDestinationNode>(context->getSampleRate()));
+    add(std::make_unique<GainNode>(context->getSampleRate(), GainOptions()));
+    add(std::make_unique<DelayNode>(context->getSampleRate(), DelayOptions()));
+    add(std::make_unique<BiquadFilterNode>(context->getSampleRate(), BiquadFilterOptions()));
+    add(std::make_unique<StereoPannerNode>(context->getSampleRate(), StereoPannerOptions()));
     // Sources come last: they have no inputs, so nothing may connect to a node from here on.
     const size_t firstSource = nodes.size();
     auto oscillator = std::make_unique<OscillatorNode>(context, OscillatorOptions());

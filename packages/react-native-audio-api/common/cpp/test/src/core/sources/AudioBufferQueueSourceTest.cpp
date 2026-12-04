@@ -73,7 +73,8 @@ GraphQueueSource makeGraphQueueSource(
       std::make_shared<OfflineAudioContext>(1, 5 * SAMPLE_RATE, SAMPLE_RATE, eventRegistry);
   auto graph = context->getGraph();
 
-  auto *destinationHostNode = graph->addNode(std::make_unique<AudioDestinationNode>(context));
+  auto *destinationHostNode =
+      graph->addNode(std::make_unique<AudioDestinationNode>(context->getSampleRate()));
 
   auto *sourceHostNode = graph->addNode(
       std::make_unique<AudioBufferQueueSourceNode>(context, BaseAudioBufferSourceOptions()));
@@ -98,7 +99,7 @@ class AudioBufferQueueSourceTest : public ::testing::Test {
   void SetUp() override {
     eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
     context = std::make_shared<OfflineAudioContext>(1, 5 * SAMPLE_RATE, SAMPLE_RATE, eventRegistry);
-    destination = std::make_shared<AudioDestinationNode>(context);
+    destination = std::make_shared<AudioDestinationNode>(context->getSampleRate());
   }
 
   /// Renders one quantum from `node` directly into its own output buffer and
@@ -204,7 +205,8 @@ TEST_F(AudioBufferQueueSourceTest, FullGraphRenderPreservesPaceAndSilence) {
 
   // The destination must live in the graph so processGraph() renders through
   // it and copies its output buffer back.
-  auto *destinationHostNode = graph->addNode(std::make_unique<AudioDestinationNode>(stereoContext));
+  auto *destinationHostNode =
+      graph->addNode(std::make_unique<AudioDestinationNode>(stereoContext->getSampleRate()));
 
   // Mono queue source -> stereo destination, exactly like the production graph.
   auto *sourceHostNode = graph->addNode(

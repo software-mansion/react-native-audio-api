@@ -23,14 +23,14 @@ class StereoPannerTest : public ::testing::Test {
   void SetUp() override {
     eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
     context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventRegistry);
-    destination = std::make_shared<AudioDestinationNode>(context);
+    destination = std::make_shared<AudioDestinationNode>(context->getSampleRate());
   }
 };
 
 class TestableStereoPannerNode : public StereoPannerNode {
  public:
   explicit TestableStereoPannerNode(std::shared_ptr<BaseAudioContext> context)
-      : StereoPannerNode(context, StereoPannerOptions()) {}
+      : StereoPannerNode(context->getSampleRate(), StereoPannerOptions()) {}
 
   void setPanParam(float value) {
     getPanParam()->setValue(value);
@@ -46,7 +46,7 @@ class TestableStereoPannerNode : public StereoPannerNode {
 };
 
 TEST_F(StereoPannerTest, StereoPannerCanBeCreated) {
-  auto panner = std::make_shared<StereoPannerNode>(context, StereoPannerOptions());
+  auto panner = std::make_shared<StereoPannerNode>(context->getSampleRate(), StereoPannerOptions());
   ASSERT_NE(panner, nullptr);
 }
 

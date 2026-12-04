@@ -10,10 +10,10 @@
 namespace audioapi {
 
 ChannelMergerInputNode::ChannelMergerInputNode(
-    const std::shared_ptr<BaseAudioContext> &context,
+    float sampleRate,
     std::shared_ptr<DSPAudioBuffer> bus,
     size_t channelIndex)
-    : AudioNode(context, ChannelMergerInputOptions()),
+    : AudioNode(sampleRate, ChannelMergerInputOptions()),
       bus_(std::move(bus)),
       channelIndex_(channelIndex) {}
 

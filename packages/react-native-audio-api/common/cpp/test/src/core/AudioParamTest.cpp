@@ -32,7 +32,7 @@ class TestableAudioParam : public AudioParam {
       float minValue,
       float maxValue,
       std::shared_ptr<BaseAudioContext> context)
-      : AudioParam(defaultValue, minValue, maxValue, context) {}
+      : AudioParam(defaultValue, minValue, maxValue, context->getSampleRate()) {}
 
   float process(double time) {
     return AudioParam::processKRateParam(time);

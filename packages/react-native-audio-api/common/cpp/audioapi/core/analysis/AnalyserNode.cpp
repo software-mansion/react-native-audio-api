@@ -9,14 +9,11 @@
 
 namespace audioapi {
 
-AnalyserNode::AnalyserNode(
-    const std::shared_ptr<BaseAudioContext> &context,
-    const AnalyserOptions &options)
-    : AudioNode(context, options),
+AnalyserNode::AnalyserNode(float sampleRate, const AnalyserOptions &options)
+    : AudioNode(sampleRate, options),
       fftSize_(options.fftSize),
       inputArray_(std::make_unique<CircularDSPAudioArray>(MAX_FFT_SIZE * 2)),
-      downMixBuffer_(
-          std::make_unique<DSPAudioBuffer>(RENDER_QUANTUM_SIZE, 1, context->getSampleRate())),
+      downMixBuffer_(std::make_unique<DSPAudioBuffer>(RENDER_QUANTUM_SIZE, 1, sampleRate)),
       minDecibels_(options.minDecibels),
       maxDecibels_(options.maxDecibels),
       smoothingTimeConstant_(options.smoothingTimeConstant),

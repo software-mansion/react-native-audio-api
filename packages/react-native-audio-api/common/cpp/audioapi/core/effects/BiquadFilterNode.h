@@ -57,9 +57,7 @@ class BiquadFilterNode : public AudioNode {
 #endif // RN_AUDIO_API_TEST
 
  public:
-  explicit BiquadFilterNode(
-      const std::shared_ptr<BaseAudioContext> &context,
-      const BiquadFilterOptions &options);
+  explicit BiquadFilterNode(float sampleRate, const BiquadFilterOptions &options);
 
   void setType(BiquadFilterType);
   [[nodiscard]] std::shared_ptr<AudioParam> getFrequencyParam() const;
