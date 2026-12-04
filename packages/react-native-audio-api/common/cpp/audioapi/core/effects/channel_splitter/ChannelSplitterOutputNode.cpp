@@ -10,10 +10,10 @@
 namespace audioapi {
 
 ChannelSplitterOutputNode::ChannelSplitterOutputNode(
-    const std::shared_ptr<BaseAudioContext> &context,
+    float sampleRate,
     std::shared_ptr<DSPAudioBuffer> bus,
     size_t channelIndex)
-    : AudioNode(context, ChannelSplitterOutputOptions()),
+    : AudioNode(sampleRate, ChannelSplitterOutputOptions()),
       bus_(std::move(bus)),
       channelIndex_(channelIndex) {}
 

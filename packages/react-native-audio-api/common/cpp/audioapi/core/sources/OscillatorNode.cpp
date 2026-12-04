@@ -16,15 +16,15 @@ OscillatorNode::OscillatorNode(
     const OscillatorOptions &options)
     : AudioScheduledSourceNode(context, options), type_(options.type) {
   const float nyquistFrequency = dsp::getNyquistFrequency(context->getSampleRate());
-  frequencyParam_ =
-      std::make_shared<AudioParam>(options.frequency, -nyquistFrequency, nyquistFrequency, context);
+  frequencyParam_ = std::make_shared<AudioParam>(
+      options.frequency, -nyquistFrequency, nyquistFrequency, context->getSampleRate());
   detuneParam_ = std::make_shared<AudioParam>(
       options.detune,
       -static_cast<float>(OCTAVE_RANGE) * LOG2_MOST_POSITIVE_SINGLE_FLOAT,
       static_cast<float>(OCTAVE_RANGE) * LOG2_MOST_POSITIVE_SINGLE_FLOAT,
-      context);
+      context->getSampleRate());
   computedFrequencyParam_ = std::make_shared<CompositeAudioParam<combineOscFrequency>>(
-      -nyquistFrequency, nyquistFrequency, context, frequencyParam_, detuneParam_);
+      -nyquistFrequency, nyquistFrequency, context->getSampleRate(), frequencyParam_, detuneParam_);
   if (options.periodicWave) {
     periodicWave_ = options.periodicWave;
   } else {

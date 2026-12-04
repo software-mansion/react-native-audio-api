@@ -20,7 +20,7 @@ class BaseAudioContext;
 /// only to enforce processing order.
 class ChannelSplitterInputNode : public AudioNode {
  public:
-  ChannelSplitterInputNode(const std::shared_ptr<BaseAudioContext> &context, int numberOfChannels);
+  ChannelSplitterInputNode(float sampleRate, int numberOfChannels);
 
   [[nodiscard]] const DSPAudioBuffer *getOutput() const override {
     return nullptr;

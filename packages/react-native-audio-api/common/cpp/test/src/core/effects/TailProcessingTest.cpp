@@ -77,7 +77,7 @@ class TailProcessingTest : public ::testing::Test {
   void SetUp() override {
     eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
     context = std::make_shared<OfflineAudioContext>(2, 5 * kSampleRate, kSampleRate, eventRegistry);
-    destination = std::make_shared<AudioDestinationNode>(context);
+    destination = std::make_shared<AudioDestinationNode>(context->getSampleRate());
   }
 };
 
@@ -87,12 +87,12 @@ TEST_F(TailProcessingTest, BiquadFilterDeclaresTailProcessing) {
   BiquadFilterOptions opts{};
   EXPECT_TRUE(opts.requiresTailProcessing);
 
-  auto biquad = std::make_shared<BiquadFilterNode>(context, opts);
+  auto biquad = std::make_shared<BiquadFilterNode>(context->getSampleRate(), opts);
   EXPECT_TRUE(biquad->requiresTailProcessing());
 }
 
 TEST_F(TailProcessingTest, BiquadFilterStartsActiveAndStaysSoUnderInput) {
-  TailHarness<BiquadFilterNode> biquad(context, BiquadFilterOptions());
+  TailHarness<BiquadFilterNode> biquad(context->getSampleRate(), BiquadFilterOptions());
 
   auto nonSilent = makeBuffer(/*nonZero=*/true);
   std::vector<const DSPAudioBuffer *> inputs{nonSilent.get()};
@@ -109,7 +109,7 @@ TEST_F(TailProcessingTest, BiquadFilterStartsActiveAndStaysSoUnderInput) {
 }
 
 TEST_F(TailProcessingTest, BiquadFilterDrainsTailAfterInputGoesSilent) {
-  TailHarness<BiquadFilterNode> biquad(context, BiquadFilterOptions());
+  TailHarness<BiquadFilterNode> biquad(context->getSampleRate(), BiquadFilterOptions());
 
   auto nonSilent = makeBuffer(/*nonZero=*/true);
   auto silent = makeBuffer(/*nonZero=*/false);
@@ -142,7 +142,7 @@ TEST_F(TailProcessingTest, BiquadFilterDrainsTailAfterInputGoesSilent) {
 }
 
 TEST_F(TailProcessingTest, BiquadFilterReArmsOnNewInput) {
-  TailHarness<BiquadFilterNode> biquad(context, BiquadFilterOptions());
+  TailHarness<BiquadFilterNode> biquad(context->getSampleRate(), BiquadFilterOptions());
 
   auto nonSilent = makeBuffer(/*nonZero=*/true);
   auto silent = makeBuffer(/*nonZero=*/false);
@@ -158,7 +158,7 @@ TEST_F(TailProcessingTest, BiquadFilterReArmsOnNewInput) {
 }
 
 TEST_F(TailProcessingTest, BiquadFilterTailLengthFollowsCoefficients) {
-  TailHarness<BiquadFilterNode> biquad(context, BiquadFilterOptions());
+  TailHarness<BiquadFilterNode> biquad(context->getSampleRate(), BiquadFilterOptions());
 
   // Without ever running processNode, lastA2_ is 0 → tail is 0 frames.
   EXPECT_EQ(biquad.computeTail(*context, RENDER_QUANTUM_SIZE), 0);
@@ -179,7 +179,7 @@ TEST_F(TailProcessingTest, BiquadFilterTailLengthFollowsCoefficients) {
 TEST_F(TailProcessingTest, DelayDeclaresTailProcessing) {
   DelayOptions opts{};
   opts.maxDelayTime = 0.25f;
-  auto delayNode = std::make_shared<DelayNode>(context, opts);
+  auto delayNode = std::make_shared<DelayNode>(context->getSampleRate(), opts);
 
   EXPECT_TRUE(delayNode->requiresTailProcessing());
 }
@@ -187,7 +187,7 @@ TEST_F(TailProcessingTest, DelayDeclaresTailProcessing) {
 TEST_F(TailProcessingTest, DelayDrainsTailAfterInputSilences) {
   DelayOptions opts{};
   opts.maxDelayTime = (10.0f * kQuantum) / kSampleRate; // 10 quanta of tail
-  TailHarness<DelayNode> delay(context, opts);
+  TailHarness<DelayNode> delay(context->getSampleRate(), opts);
 
   auto nonSilent = makeBuffer(/*nonZero=*/true);
   auto silent = makeBuffer(/*nonZero=*/false);
@@ -214,12 +214,12 @@ TEST_F(TailProcessingTest, ConvolverDeclaresTailProcessing) {
   ConvolverOptions opts{};
   EXPECT_TRUE(opts.requiresTailProcessing);
 
-  auto conv = std::make_shared<ConvolverNode>(context, opts);
+  auto conv = std::make_shared<ConvolverNode>(context->getSampleRate(), opts);
   EXPECT_TRUE(conv->requiresTailProcessing());
 }
 
 TEST_F(TailProcessingTest, ConvolverWithoutBufferHasZeroTail) {
-  TailHarness<ConvolverNode> conv(context, ConvolverOptions());
+  TailHarness<ConvolverNode> conv(context->getSampleRate(), ConvolverOptions());
 
   // No IR loaded yet → no tail, regardless of input history.
   EXPECT_EQ(conv.computeTail(*context, RENDER_QUANTUM_SIZE), 0);
@@ -236,7 +236,7 @@ TEST_F(TailProcessingTest, ConvolverWithoutBufferHasZeroTail) {
 }
 
 TEST_F(TailProcessingTest, ConvolverTailLengthEqualsIRLength) {
-  TailHarness<ConvolverNode> conv(context, ConvolverOptions());
+  TailHarness<ConvolverNode> conv(context->getSampleRate(), ConvolverOptions());
 
   // Build a minimal IR buffer. We deliberately avoid constructing real
   // convolvers/threadpool/internal buffers: setBuffer only reads the IR's

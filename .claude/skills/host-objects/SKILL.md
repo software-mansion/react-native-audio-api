@@ -201,9 +201,11 @@ JSI_PROPERTY_SETTER_IMPL(OscillatorNodeHostObject, type) {
   auto event = [oscillatorNode, type](BaseAudioContext &) {
     oscillatorNode->setType(type);
   };
-  oscillatorNode->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 }
 ```
+
+`context_` is the `std::shared_ptr<BaseAudioContext>` that `AudioNodeHostObject` and `AudioParamHostObject` keep. Nodes and params have no `scheduleAudioEvent` of their own: only HostObjects schedule, and they do it on the context.
 
 ### When NOT to use shadow state
 
@@ -227,7 +229,7 @@ JSI_PROPERTY_SETTER_IMPL(AudioParamHostObject, value) {
   auto event = [param = param_, v = static_cast<float>(value.getNumber())](BaseAudioContext &) {
     param->setValue(v);
   };
-  param_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 }
 ```
 

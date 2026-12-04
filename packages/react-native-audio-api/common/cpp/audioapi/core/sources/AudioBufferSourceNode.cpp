@@ -45,8 +45,7 @@ void AudioBufferSourceNode::setLoopSkip(bool loopSkip) {
 
 void AudioBufferSourceNode::setLoopStart(double loopStart) {
   if (loopSkip_) {
-    vReadIndex_ =
-        loopStart * (buffer_ != nullptr ? buffer_->getSampleRate() : getContextSampleRate());
+    vReadIndex_ = loopStart * (buffer_ != nullptr ? buffer_->getSampleRate() : getSampleRate());
   }
   loopStart_ = loopStart;
 }

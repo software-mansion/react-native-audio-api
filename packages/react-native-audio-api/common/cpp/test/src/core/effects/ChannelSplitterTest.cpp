@@ -62,14 +62,14 @@ class TestableSplitterOutput : public ChannelSplitterOutputNode {
 };
 
 TEST_F(ChannelSplitterTest, InputIsNotMixable) {
-  TestableSplitterInput input(context, 4);
+  TestableSplitterInput input(context->getSampleRate(), 4);
   EXPECT_EQ(input.getOutput(), nullptr);
   EXPECT_EQ(input.getOutputBuffer()->getNumberOfChannels(), 4u);
 }
 
 TEST_F(ChannelSplitterTest, InputMapsSourceChannelsDiscretely) {
   constexpr int channels = 4;
-  TestableSplitterInput input(context, channels);
+  TestableSplitterInput input(context->getSampleRate(), channels);
 
   auto source = std::make_shared<DSPAudioBuffer>(kFrames, channels, kSampleRate);
   for (int c = 0; c < channels; ++c) {
@@ -99,7 +99,7 @@ TEST_F(ChannelSplitterTest, OutputExtractsItsChannel) {
   }
 
   for (int c = 0; c < channels; ++c) {
-    TestableSplitterOutput output(context, bus, static_cast<size_t>(c));
+    TestableSplitterOutput output(context->getSampleRate(), bus, static_cast<size_t>(c));
     output.process(*context, kFrames);
 
     auto out = output.outputBuffer();
@@ -118,7 +118,7 @@ TEST_F(ChannelSplitterTest, InactiveOutputIsSilent) {
     (*bus->getChannel(1))[f] = 2.0f;
   }
 
-  TestableSplitterOutput output(context, bus, 3);
+  TestableSplitterOutput output(context->getSampleRate(), bus, 3);
   output.process(*context, kFrames);
 
   auto out = output.outputBuffer();

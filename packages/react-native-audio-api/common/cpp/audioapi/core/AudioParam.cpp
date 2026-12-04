@@ -10,17 +10,12 @@
 
 namespace audioapi {
 
-AudioParam::AudioParam(
-    float defaultValue,
-    float minValue,
-    float maxValue,
-    const std::shared_ptr<BaseAudioContext> &context)
-    : GeneralizedAudioParam(minValue, maxValue, context),
+AudioParam::AudioParam(float defaultValue, float minValue, float maxValue, float sampleRate)
+    : GeneralizedAudioParam(minValue, maxValue, sampleRate),
       value_(defaultValue),
       defaultValue_(defaultValue),
-      eventRenderQueue_(defaultValue, context->getSampleRate()),
-      inputBuffer_(
-          std::make_shared<DSPAudioBuffer>(RENDER_QUANTUM_SIZE, 1, context->getSampleRate())) {}
+      eventRenderQueue_(defaultValue, sampleRate),
+      inputBuffer_(std::make_shared<DSPAudioBuffer>(RENDER_QUANTUM_SIZE, 1, sampleRate)) {}
 
 float AudioParam::getValueAtTimeUnmodulated(double time) {
   auto value = eventRenderQueue_.computeValueAtTime(time);

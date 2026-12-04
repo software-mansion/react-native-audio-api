@@ -46,11 +46,11 @@ std::vector<std::unique_ptr<utils::graph::HostNode>> makeNodes(
   auto add = [&](std::unique_ptr<AudioNode> node) {
     nodes.push_back(std::make_unique<utils::graph::HostNode>(context->getGraph(), std::move(node)));
   };
-  add(std::make_unique<AudioDestinationNode>(context));
-  add(std::make_unique<GainNode>(context, GainOptions()));
-  add(std::make_unique<DelayNode>(context, DelayOptions()));
-  add(std::make_unique<BiquadFilterNode>(context, BiquadFilterOptions()));
-  add(std::make_unique<StereoPannerNode>(context, StereoPannerOptions()));
+  add(std::make_unique<AudioDestinationNode>(context->getSampleRate()));
+  add(std::make_unique<GainNode>(context->getSampleRate(), GainOptions()));
+  add(std::make_unique<DelayNode>(context->getSampleRate(), DelayOptions()));
+  add(std::make_unique<BiquadFilterNode>(context->getSampleRate(), BiquadFilterOptions()));
+  add(std::make_unique<StereoPannerNode>(context->getSampleRate(), StereoPannerOptions()));
   auto oscillator = std::make_unique<OscillatorNode>(context, OscillatorOptions());
   oscillator->start(0.0);
   add(std::move(oscillator));
@@ -68,9 +68,9 @@ TEST(ContextLifetimeTest, ContextLivesUntilItsLastNodeIsReleased) {
   auto context = makeContext();
   std::weak_ptr<BaseAudioContext> observedContext = context;
   auto source = std::make_unique<utils::graph::HostNode>(
-      context->getGraph(), std::make_unique<GainNode>(context, GainOptions()));
+      context->getGraph(), std::make_unique<GainNode>(context->getSampleRate(), GainOptions()));
   auto destination = std::make_unique<utils::graph::HostNode>(
-      context->getGraph(), std::make_unique<AudioDestinationNode>(context));
+      context->getGraph(), std::make_unique<AudioDestinationNode>(context->getSampleRate()));
 
   context.reset();
 

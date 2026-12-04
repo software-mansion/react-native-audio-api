@@ -17,7 +17,7 @@ namespace audioapi {
 AudioScheduledSourceNode::AudioScheduledSourceNode(
     const std::shared_ptr<BaseAudioContext> &context,
     const AudioScheduledSourceNodeOptions &options)
-    : AudioNode(context, options),
+    : AudioNode(context->getSampleRate(), options),
       playbackState_(PlaybackState::UNSCHEDULED),
       onEndedEvent_(context->getAudioEventHandlerRegistry(), context->getAudioEventProducer()) {}
 

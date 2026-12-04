@@ -14,9 +14,9 @@ class BaseAudioContext;
 class AudioDestinationNode : public AudioNode {
  public:
   explicit AudioDestinationNode(
-      const std::shared_ptr<BaseAudioContext> &context,
+      float sampleRate,
       const AudioDestinationOptions &options = AudioDestinationOptions())
-      : AudioNode(context, options) {
+      : AudioNode(sampleRate, options) {
     processableState_ = GraphObject::PROCESSABLE_STATE::ALWAYS_PROCESSABLE;
   }
 

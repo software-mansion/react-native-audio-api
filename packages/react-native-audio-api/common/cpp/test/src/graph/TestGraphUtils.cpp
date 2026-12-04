@@ -12,7 +12,7 @@ class BasicAudioNode : public audioapi::AudioNode {
   BasicAudioNode(
       const std::shared_ptr<audioapi::BaseAudioContext> &context,
       const audioapi::AudioNodeOptions &options)
-      : AudioNode(context, options) {}
+      : AudioNode(context->getSampleRate(), options) {}
 
   void processNode(BaseAudioContext & /*context*/, int /*framesToProcess*/) override {}
 };

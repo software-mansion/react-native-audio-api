@@ -18,18 +18,18 @@ BiquadFilterNodeHostObject::BiquadFilterNodeHostObject(
     const std::shared_ptr<BaseAudioContext> &context,
     const BiquadFilterOptions &options)
     : AudioNodeHostObject(
-          context->getGraph(),
-          std::make_unique<BiquadFilterNode>(context, options),
+          context,
+          std::make_unique<BiquadFilterNode>(context->getSampleRate(), options),
           options),
       biquadFilterNode_(typedAudioNode<BiquadFilterNode>(node_)),
       type_(options.type) {
-  frequencyParam_ =
-      std::make_shared<AudioParamHostObject>(graph_, node_, biquadFilterNode_->getFrequencyParam());
+  frequencyParam_ = std::make_shared<AudioParamHostObject>(
+      context_, node_, biquadFilterNode_->getFrequencyParam());
   detuneParam_ =
-      std::make_shared<AudioParamHostObject>(graph_, node_, biquadFilterNode_->getDetuneParam());
-  QParam_ = std::make_shared<AudioParamHostObject>(graph_, node_, biquadFilterNode_->getQParam());
+      std::make_shared<AudioParamHostObject>(context_, node_, biquadFilterNode_->getDetuneParam());
+  QParam_ = std::make_shared<AudioParamHostObject>(context_, node_, biquadFilterNode_->getQParam());
   gainParam_ =
-      std::make_shared<AudioParamHostObject>(graph_, node_, biquadFilterNode_->getGainParam());
+      std::make_shared<AudioParamHostObject>(context_, node_, biquadFilterNode_->getGainParam());
 
   addGetters(
       JSI_EXPORT_PROPERTY_GETTER(BiquadFilterNodeHostObject, frequency),
@@ -78,7 +78,7 @@ JSI_PROPERTY_SETTER_IMPL(BiquadFilterNodeHostObject, type) {
   auto event = [handle, node = biquadFilterNode_, type = parsedType](BaseAudioContext &) {
     node->setType(type);
   };
-  biquadFilterNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
   type_ = parsedType;
 }
 

@@ -9,10 +9,10 @@
 namespace audioapi {
 
 AudioScheduledSourceNodeHostObject::AudioScheduledSourceNodeHostObject(
-    const std::shared_ptr<utils::graph::Graph> &graph,
+    const std::shared_ptr<BaseAudioContext> &context,
     std::unique_ptr<AudioNode> node,
     const AudioScheduledSourceNodeOptions &options)
-    : AudioNodeHostObject(graph, std::move(node), options),
+    : AudioNodeHostObject(context, std::move(node), options),
       scheduledSourceNode_(typedAudioNode<AudioScheduledSourceNode>(node_)) {
   addGetters(JSI_EXPORT_PROPERTY_GETTER(AudioScheduledSourceNodeHostObject, hasEnded));
   addSetters(JSI_EXPORT_PROPERTY_SETTER(AudioScheduledSourceNodeHostObject, onended));
@@ -44,7 +44,7 @@ JSI_HOST_FUNCTION_IMPL(AudioScheduledSourceNodeHostObject, start) {
       [handle, node = scheduledSourceNode_, when = args[0].getNumber()](BaseAudioContext &) {
         node->start(when);
       };
-  scheduledSourceNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 
   return jsi::Value::undefined();
 }
@@ -55,7 +55,7 @@ JSI_HOST_FUNCTION_IMPL(AudioScheduledSourceNodeHostObject, stop) {
       [handle, node = scheduledSourceNode_, when = args[0].getNumber()](BaseAudioContext &context) {
         node->stop(context, when);
       };
-  scheduledSourceNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 
   return jsi::Value::undefined();
 }

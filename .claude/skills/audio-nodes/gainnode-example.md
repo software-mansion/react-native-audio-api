@@ -14,9 +14,7 @@ namespace audioapi {
 class GainNode : public AudioNode {
  public:
   /// @note JS Thread only
-  explicit GainNode(
-      const std::shared_ptr<BaseAudioContext> &context,
-      const GainOptions &options);
+  explicit GainNode(float sampleRate, const GainOptions &options);
 
   /// @note JS Thread only
   [[nodiscard]] std::shared_ptr<AudioParam> getGainParam() const;
@@ -35,16 +33,14 @@ class GainNode : public AudioNode {
 ## `GainNode.cpp`
 
 ```cpp
-GainNode::GainNode(
-    const std::shared_ptr<BaseAudioContext> &context,
-    const GainOptions &options)
-    : AudioNode(context, options) {
+GainNode::GainNode(float sampleRate, const GainOptions &options)
+    : AudioNode(sampleRate, options) {
   // Preallocate param — constructor is on JS thread, allocation OK
   gainParam_ = std::make_shared<AudioParam>(
       options.gain,
       -3.4028234663852886e+38f,
       3.4028234663852886e+38f,
-      context);
+      sampleRate);
 }
 
 void GainNode::processNode(BaseAudioContext &context, int framesToProcess) {

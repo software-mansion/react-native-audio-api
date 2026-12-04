@@ -67,7 +67,7 @@ TEST_F(ConvolverThreadPoolTest, ReassigningBufferKeepsTheSharedPoolAlive) {
   auto context = makeContext();
 
   auto pool = context->getConvolverThreadPool();
-  auto node = std::make_shared<ConvolverNode>(context, ConvolverOptions());
+  auto node = std::make_shared<ConvolverNode>(context->getSampleRate(), ConvolverOptions());
 
   auto firstIr = std::make_shared<AudioBuffer>(1024, 1, kSampleRate);
   auto secondIr = std::make_shared<AudioBuffer>(512, 1, kSampleRate);

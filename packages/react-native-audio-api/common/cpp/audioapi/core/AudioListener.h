@@ -15,7 +15,7 @@ class BaseAudioContext;
 /// the audio scene (https://webaudio.github.io/web-audio-api/#AudioListener).
 class AudioListener {
  public:
-  explicit AudioListener(const std::shared_ptr<BaseAudioContext> &context);
+  explicit AudioListener(float sampleRate);
 
   /// @note JS Thread only
   [[nodiscard]] std::shared_ptr<AudioParam> getPositionXParam() const {

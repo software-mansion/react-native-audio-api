@@ -15,8 +15,8 @@ class AudioDestinationNodeHostObject : public AudioNodeHostObject {
       const std::shared_ptr<BaseAudioContext> &context,
       const AudioDestinationOptions &options = AudioDestinationOptions())
       : AudioNodeHostObject(
-            context->getGraph(),
-            std::make_unique<AudioDestinationNode>(context, options),
+            context,
+            std::make_unique<AudioDestinationNode>(context->getSampleRate(), options),
             options) {}
 };
 

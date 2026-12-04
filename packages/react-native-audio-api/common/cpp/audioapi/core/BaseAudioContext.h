@@ -101,7 +101,7 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   /// the context alive. Node and param HostObjects hold it, so a context is destroyed only after
   /// the last HostObject that can reach one of its nodes.
   /// @note Not callable while the context is being constructed or destroyed; the context itself
-  /// uses `ownGraph()`.
+  /// uses `graph_`.
   std::shared_ptr<utils::graph::Graph> getGraph() const;
   std::shared_ptr<IAudioEventHandlerRegistry> getAudioEventHandlerRegistry() const;
   utils::DisposerImpl<DISPOSER_PAYLOAD_SIZE> *getDisposer() const;
@@ -113,13 +113,7 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   virtual std::shared_ptr<ConvolverThreadPool> getConvolverThreadPool();
 
   void processAudioEvents() {
-    // Drain JS-thread scheduler first, then the GC-thread scheduler.
-    // This preserves causality for the common case where a JS-thread
-    // produced event logically happens-before a GC-thread cleanup event
-    // on the same node (e.g. `onEnded = id` followed by HostObject
-    // finalization that clears the callback id).
     audioEventScheduler_.processAllEvents(*this);
-    gcAudioEventScheduler_.processAllEvents(*this);
   }
 
   /// @brief This context's dispatch lane, for nodes that emit events from the render thread.
@@ -148,20 +142,6 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   /// (GC) thread. Uses a dedicated SPSC channel so the main
   /// `audioEventScheduler_` stays single-producer (JS thread).
   ///
-  /// Call this from JSI HostObject destructors (which on Hermes fire on the
-  /// concurrent GC thread) instead of `scheduleAudioEvent`, otherwise the
-  /// GC thread and the JS thread will race on the same SPSC channel.
-  ///
-  /// @note Unlike `scheduleAudioEvent`, this does NOT fall through to a
-  /// synchronous `event(*this)` when the context is not RUNNING. The
-  /// finalizer thread must never touch context state directly, and the
-  /// event handler itself must be safe to skip if the audio thread never
-  /// drains it (e.g. context already closed).
-  template <typename F>
-  bool scheduleGCEvent(F &&event) noexcept {
-    return gcAudioEventScheduler_.scheduleEvent(std::forward<F>(event));
-  }
-
   /// @brief Runs a lifecycle control operation (resume / suspend / close / offline start)
   /// under `driverMutex_`, handing it this context and @p resolver. The context HostObject
   /// queues these on its serial promise lane, so operations on one context run FIFO and never
@@ -181,11 +161,6 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   /// the HostObject's promise lane, and the offline render thread.
   mutable std::mutex driverMutex_;
   std::atomic<ContextState> state_;
-
-  /// @brief The graph for the context's own use, which must not extend its own lifetime.
-  [[nodiscard]] utils::graph::Graph &ownGraph() const {
-    return *graph_;
-  }
 
   /// Debug-only: `driverMutex_` must already be held by the calling thread.
   void assertDriverMutexHeld() const {
@@ -214,18 +189,14 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   std::shared_ptr<PeriodicWave> cachedSawtoothWave_ = nullptr;
   std::shared_ptr<PeriodicWave> cachedTriangleWave_ = nullptr;
   static constexpr size_t AUDIO_SCHEDULER_CAPACITY = 1024;
-  static constexpr size_t GC_AUDIO_SCHEDULER_CAPACITY = 256;
   CrossThreadEventScheduler<BaseAudioContext> audioEventScheduler_;
-  /// Dedicated single-producer SPSC scheduler for events produced on the
-  /// JS runtime's finalizer (GC) thread. Keeps `audioEventScheduler_`
-  /// single-producer (JS thread) and avoids the MPSC-on-SPSC data race.
-  CrossThreadEventScheduler<BaseAudioContext> gcAudioEventScheduler_;
 
   std::shared_ptr<ConvolverThreadPool> convolverThreadPool_;
-  /// Solely owned: `getGraph()` hands out pointers that own the whole context instead, so the
-  /// graph and its nodes cannot outlive it.
-  std::unique_ptr<utils::graph::Graph> graph_;
 
+ protected:
+  const std::unique_ptr<utils::graph::Graph> graph_;
+
+ private:
   [[nodiscard]] virtual bool isDriverRunning() const = 0;
 };
 

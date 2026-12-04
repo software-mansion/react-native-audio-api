@@ -140,12 +140,13 @@ obvious in the podspec:
    ```cpp
    auto host = contextObject.getHostObject<audioapi::BaseAudioContextHostObject>(runtime);
    auto context = host->getContext();
-   auto graph = context->getGraph();
    ```
 
-   The graph pointer owns the context. Pass it to your HostObject's `AudioNodeHostObject` base and
-   do not store it (or `context`) in the node itself or in a queued audio event: the context owns
-   its nodes, so that would keep the context alive forever or destroy it on the audio thread.
+   Pass `context` to your HostObject's `AudioNodeHostObject` base, which keeps it as `context_`;
+   schedule audio-thread work with `context_->scheduleAudioEvent(...)`. Do not store `context`
+   (or `context->getGraph()`, which owns it) in the node itself or in a queued audio event: the
+   context owns its nodes, so that would keep the context alive forever or destroy it on the audio
+   thread.
 
 6. **Build a custom node** by subclassing `audioapi::AudioNode` and wrapping it in a
    HostObject that extends `audioapi::AudioNodeHostObject`, then connect it through the

@@ -22,6 +22,10 @@ class GainNodeHostObject : public AudioNodeHostObject {
 
   /// @note JS Thread only
   JSI_PROPERTY_GETTER_DECL(gain);
+
+ private:
+  GainNode *const gainNode_;
+  std::shared_ptr<AudioParamHostObject> gainParam_;
 };
 
 } // namespace audioapi
@@ -33,15 +37,18 @@ class GainNodeHostObject : public AudioNodeHostObject {
 GainNodeHostObject::GainNodeHostObject(
     const std::shared_ptr<BaseAudioContext> &context,
     const GainOptions &options)
-    : AudioNodeHostObject(context->createGain(options)) {
-  addGetters(
-      JSI_EXPORT_PROPERTY_GETTER(GainNodeHostObject, gain));
+    : AudioNodeHostObject(
+          context,
+          std::make_unique<GainNode>(context->getSampleRate(), options),
+          options),
+      gainNode_(typedAudioNode<GainNode>(node_)) {
+  gainParam_ = std::make_shared<AudioParamHostObject>(context_, node_, gainNode_->getGainParam());
+
+  addGetters(JSI_EXPORT_PROPERTY_GETTER(GainNodeHostObject, gain));
 }
 
 JSI_PROPERTY_GETTER_IMPL(GainNodeHostObject, gain) {
-  auto gainNode  = std::static_pointer_cast<GainNode>(node_);
-  auto gainParam = std::make_shared<AudioParamHostObject>(gainNode->getGainParam());
-  return jsi::Object::createFromHostObject(runtime, gainParam);
+  return jsi::Object::createFromHostObject(runtime, gainParam_);
 }
 ```
 
@@ -132,7 +139,7 @@ JSI_PROPERTY_SETTER_IMPL(OscillatorNodeHostObject, type) {
   auto event = [oscillatorNode, type](BaseAudioContext &) {
     oscillatorNode->setType(type);
   };
-  oscillatorNode->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 }
 
 JSI_HOST_FUNCTION_IMPL(OscillatorNodeHostObject, setPeriodicWave) {

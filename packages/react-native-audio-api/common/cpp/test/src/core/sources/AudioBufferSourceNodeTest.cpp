@@ -61,7 +61,7 @@ class AudioBufferSourceNodeTest : public ::testing::Test {
   void SetUp() override {
     eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
     context = std::make_shared<OfflineAudioContext>(1, 5 * SAMPLE_RATE, SAMPLE_RATE, eventRegistry);
-    auto destination = std::make_unique<AudioDestinationNode>(context);
+    auto destination = std::make_unique<AudioDestinationNode>(context->getSampleRate());
     destinationHostNode = context->getGraph()->addNode(std::move(destination));
   }
 

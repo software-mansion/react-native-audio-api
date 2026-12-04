@@ -20,22 +20,22 @@ class ListenerGraphAnchor final : public utils::graph::GraphObject {};
 
 AudioListenerHostObject::AudioListenerHostObject(const std::shared_ptr<BaseAudioContext> &context)
     : utils::graph::HostNode(context->getGraph(), std::make_unique<ListenerGraphAnchor>()),
-      listener_(std::make_shared<AudioListener>(context)) {
+      listener_(std::make_shared<AudioListener>(context->getSampleRate())) {
   positionXParam_ =
-      std::make_shared<AudioParamHostObject>(graph_, node_, listener_->getPositionXParam());
+      std::make_shared<AudioParamHostObject>(context, node_, listener_->getPositionXParam());
   positionYParam_ =
-      std::make_shared<AudioParamHostObject>(graph_, node_, listener_->getPositionYParam());
+      std::make_shared<AudioParamHostObject>(context, node_, listener_->getPositionYParam());
   positionZParam_ =
-      std::make_shared<AudioParamHostObject>(graph_, node_, listener_->getPositionZParam());
+      std::make_shared<AudioParamHostObject>(context, node_, listener_->getPositionZParam());
   forwardXParam_ =
-      std::make_shared<AudioParamHostObject>(graph_, node_, listener_->getForwardXParam());
+      std::make_shared<AudioParamHostObject>(context, node_, listener_->getForwardXParam());
   forwardYParam_ =
-      std::make_shared<AudioParamHostObject>(graph_, node_, listener_->getForwardYParam());
+      std::make_shared<AudioParamHostObject>(context, node_, listener_->getForwardYParam());
   forwardZParam_ =
-      std::make_shared<AudioParamHostObject>(graph_, node_, listener_->getForwardZParam());
-  upXParam_ = std::make_shared<AudioParamHostObject>(graph_, node_, listener_->getUpXParam());
-  upYParam_ = std::make_shared<AudioParamHostObject>(graph_, node_, listener_->getUpYParam());
-  upZParam_ = std::make_shared<AudioParamHostObject>(graph_, node_, listener_->getUpZParam());
+      std::make_shared<AudioParamHostObject>(context, node_, listener_->getForwardZParam());
+  upXParam_ = std::make_shared<AudioParamHostObject>(context, node_, listener_->getUpXParam());
+  upYParam_ = std::make_shared<AudioParamHostObject>(context, node_, listener_->getUpYParam());
+  upZParam_ = std::make_shared<AudioParamHostObject>(context, node_, listener_->getUpZParam());
 
   addGetters(
       JSI_EXPORT_PROPERTY_GETTER(AudioListenerHostObject, positionX),

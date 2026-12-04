@@ -36,15 +36,13 @@
 
 namespace audioapi {
 
-IIRFilterNode::IIRFilterNode(
-    const std::shared_ptr<BaseAudioContext> &context,
-    const IIRFilterOptions &options)
-    : AudioNode(context, options),
-      nyquistFrequency_(dsp::getNyquistFrequency(context->getSampleRate())),
+IIRFilterNode::IIRFilterNode(float sampleRate, const IIRFilterOptions &options)
+    : AudioNode(sampleRate, options),
+      nyquistFrequency_(dsp::getNyquistFrequency(sampleRate)),
       feedforward_(createNormalizedArray(options.feedforward, options.feedback[0])),
       feedback_(createNormalizedArray(options.feedback, options.feedback[0])),
-      xBuffers_(BUFFER_LENGTH, MAX_CHANNEL_COUNT, context->getSampleRate()),
-      yBuffers_(BUFFER_LENGTH, MAX_CHANNEL_COUNT, context->getSampleRate()),
+      xBuffers_(BUFFER_LENGTH, MAX_CHANNEL_COUNT, sampleRate),
+      yBuffers_(BUFFER_LENGTH, MAX_CHANNEL_COUNT, sampleRate),
       dominantPoleRadius_(computeDominantPoleRadius(feedback_)) {}
 
 // Compute Z-transform of the filter

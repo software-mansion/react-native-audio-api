@@ -90,7 +90,7 @@ public:
 namespace audioapi {
     MyProcessorNode::MyProcessorNode(const std::shared_ptr<BaseAudioContext> &context)
         // highlight-next-line
-        : AudioNode(context) {}
+        : AudioNode(context->getSampleRate()) {}
 
     void MyProcessorNode::processNode(int framesToProcess) {
       // highlight-start
@@ -126,9 +126,7 @@ using namespace facebook;
 class MyProcessorNodeHostObject : public AudioNodeHostObject {
 public:
   explicit MyProcessorNodeHostObject(const std::shared_ptr<BaseAudioContext> &context)
-      : AudioNodeHostObject(
-            context->getGraph(),
-            std::make_unique<MyProcessorNode>(context)) {
+      : AudioNodeHostObject(context, std::make_unique<MyProcessorNode>(context)) {
     // highlight-start
     addGetters(JSI_EXPORT_PROPERTY_GETTER(MyProcessorNodeHostObject, gain));
     addSetters(JSI_EXPORT_PROPERTY_SETTER(MyProcessorNodeHostObject, gain));

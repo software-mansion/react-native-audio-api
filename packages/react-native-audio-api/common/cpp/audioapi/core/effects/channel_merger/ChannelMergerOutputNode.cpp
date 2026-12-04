@@ -7,10 +7,8 @@
 
 namespace audioapi {
 
-ChannelMergerOutputNode::ChannelMergerOutputNode(
-    const std::shared_ptr<BaseAudioContext> &context,
-    int numberOfChannels)
-    : AudioNode(context, ChannelMergerOutputOptions(numberOfChannels)) {}
+ChannelMergerOutputNode::ChannelMergerOutputNode(float sampleRate, int numberOfChannels)
+    : AudioNode(sampleRate, ChannelMergerOutputOptions(numberOfChannels)) {}
 
 void ChannelMergerOutputNode::processInputs(
     BaseAudioContext & /*context*/,

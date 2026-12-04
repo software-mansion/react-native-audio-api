@@ -6,9 +6,8 @@
 
 namespace audioapi {
 
-MediaElementAudioSourceNode::MediaElementAudioSourceNode(
-    const std::shared_ptr<BaseAudioContext> &context)
-    : AudioNode(context, AudioNodeOptions()) {}
+MediaElementAudioSourceNode::MediaElementAudioSourceNode(float sampleRate)
+    : AudioNode(sampleRate, AudioNodeOptions()) {}
 
 // simple bypass
 void MediaElementAudioSourceNode::processNode(

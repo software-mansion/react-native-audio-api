@@ -14,8 +14,8 @@ WaveShaperNodeHostObject::WaveShaperNodeHostObject(
     const std::shared_ptr<BaseAudioContext> &context,
     const WaveShaperOptions &options)
     : AudioNodeHostObject(
-          context->getGraph(),
-          std::make_unique<WaveShaperNode>(context, options),
+          context,
+          std::make_unique<WaveShaperNode>(context->getSampleRate(), options),
           options),
       waveShaperNode_(typedAudioNode<WaveShaperNode>(node_)),
       oversample_(options.oversample) {
@@ -36,7 +36,7 @@ void WaveShaperNodeHostObject::scheduleCurveUpdate(const std::shared_ptr<AudioAr
   auto event = [handle, node = waveShaperNode_, curve](BaseAudioContext &context) mutable {
     node->setCurve(context, curve);
   };
-  waveShaperNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 }
 
 JSI_HOST_FUNCTION_IMPL(WaveShaperNodeHostObject, setCurve) {
@@ -64,7 +64,7 @@ JSI_PROPERTY_SETTER_IMPL(WaveShaperNodeHostObject, oversample) {
 
   // Build all resamplers on the JS thread so the audio thread only does
   // pointer swaps.
-  const auto sampleRate = waveShaperNode_->getContextSampleRate();
+  const auto sampleRate = context_->getSampleRate();
   const auto channelCount = waveShaperNode_->getChannelCount();
   auto update = std::make_unique<OversampleUpdate>();
   update->type = oversample;
@@ -77,7 +77,7 @@ JSI_PROPERTY_SETTER_IMPL(WaveShaperNodeHostObject, oversample) {
                    BaseAudioContext &context) mutable {
     node->setOversample(std::move(update), *context.getDisposer());
   };
-  waveShaperNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
   oversample_ = oversample;
 }
 

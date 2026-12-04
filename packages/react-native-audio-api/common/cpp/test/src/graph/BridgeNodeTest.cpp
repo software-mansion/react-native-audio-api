@@ -639,7 +639,8 @@ TEST_F(BridgeIntoSourceTest, ModulatorConnectedToParamKeepsSourceOutputBuffer) {
 
   // The negotiation cascade starts at the bridge and walks toward the
   // destination, reaching the oscillator through bridge -> oscillator.
-  auto *modulator = graph_->addNode(std::make_unique<GainNode>(context_, GainOptions()));
+  auto *modulator =
+      graph_->addNode(std::make_unique<GainNode>(context_->getSampleRate(), GainOptions()));
   ASSERT_TRUE(graph_->addEdge(modulator, bridge).is_ok());
   graph_->processEvents();
 

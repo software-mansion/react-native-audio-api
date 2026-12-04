@@ -6,10 +6,8 @@
 
 namespace audioapi {
 
-ChannelSplitterInputNode::ChannelSplitterInputNode(
-    const std::shared_ptr<BaseAudioContext> &context,
-    int numberOfChannels)
-    : AudioNode(context, ChannelSplitterInputOptions(numberOfChannels)) {}
+ChannelSplitterInputNode::ChannelSplitterInputNode(float sampleRate, int numberOfChannels)
+    : AudioNode(sampleRate, ChannelSplitterInputOptions(numberOfChannels)) {}
 
 void ChannelSplitterInputNode::processNode(BaseAudioContext & /*context*/, int framesToProcess) {
   // The bus (this node's output buffer) has already been filled by the base

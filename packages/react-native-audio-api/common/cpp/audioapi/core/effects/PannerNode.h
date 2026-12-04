@@ -16,7 +16,7 @@ class AudioListener;
 class PannerNode : public AudioNode {
  public:
   PannerNode(
-      const std::shared_ptr<BaseAudioContext> &context,
+      float sampleRate,
       std::shared_ptr<AudioListener> listener,
       const PannerOptions &options);
   [[nodiscard]] std::shared_ptr<AudioParam> getPositionXParam() const {

@@ -133,7 +133,7 @@ ChannelNegotiation buildNegotiation(HostGraph::HostVertex *node) {
       .buffer = std::make_shared<audioapi::DSPAudioBuffer>(
           audioapi::RENDER_QUANTUM_SIZE,
           static_cast<int>(numberOfChannels),
-          audio->getContextSampleRate()),
+          audio->getSampleRate()),
       .storage = audio->buildNegotiatedStorage(numberOfChannels),
   };
 }

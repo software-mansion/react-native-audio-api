@@ -84,7 +84,7 @@ class RecorderAdapterConsumer final : public AudioConsumer {
 /// RecorderAdapterConsumer receives. Renders silence until the consumer is prepared.
 class RecorderAdapterNode : public AudioNode {
  public:
-  explicit RecorderAdapterNode(const std::shared_ptr<BaseAudioContext> &context);
+  explicit RecorderAdapterNode(float sampleRate);
 
   /// The end a recorder feeds.
   [[nodiscard]] const std::shared_ptr<RecorderAdapterConsumer> &consumer() const {

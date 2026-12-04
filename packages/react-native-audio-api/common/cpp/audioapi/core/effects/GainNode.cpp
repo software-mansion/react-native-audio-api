@@ -10,14 +10,14 @@
 
 namespace audioapi {
 
-GainNode::GainNode(const std::shared_ptr<BaseAudioContext> &context, const GainOptions &options)
-    : AudioNode(context, options),
+GainNode::GainNode(float sampleRate, const GainOptions &options)
+    : AudioNode(sampleRate, options),
       gainParam_(
           std::make_shared<AudioParam>(
               options.gain,
               MOST_NEGATIVE_SINGLE_FLOAT,
               MOST_POSITIVE_SINGLE_FLOAT,
-              context)) {}
+              sampleRate)) {}
 
 std::shared_ptr<AudioParam> GainNode::getGainParam() const {
   return gainParam_;

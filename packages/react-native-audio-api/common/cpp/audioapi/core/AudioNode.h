@@ -24,9 +24,7 @@ class AudioParam;
 
 class AudioNode : public utils::graph::GraphObject, public std::enable_shared_from_this<AudioNode> {
  public:
-  explicit AudioNode(
-      const std::shared_ptr<BaseAudioContext> &context,
-      const AudioNodeOptions &options = AudioNodeOptions());
+  explicit AudioNode(float sampleRate, const AudioNodeOptions &options = AudioNodeOptions());
   ~AudioNode() override = default;
   DELETE_COPY_AND_MOVE(AudioNode);
 
@@ -80,8 +78,9 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
     channelInterpretation_ = channelInterpretation;
   }
 
-  [[nodiscard]] float getContextSampleRate() const {
-    return context_.getSampleRate();
+  /// @brief The sample rate of the context this node was created in, which never changes.
+  [[nodiscard]] float getSampleRate() const {
+    return sampleRate_;
   }
 
   /// @brief Returns the output buffer for this node.
@@ -183,20 +182,6 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
   /// @note Audio Thread only.
   [[nodiscard]] bool isProcessable() const override;
 
-  template <typename F>
-  bool scheduleAudioEvent(F &&event) noexcept {
-    return context_.scheduleAudioEvent(std::forward<F>(event));
-  }
-
-  /// @brief Schedule an audio event from the JS runtime's finalizer (GC)
-  /// thread. Use this from `~HostObject` code paths — `scheduleAudioEvent`
-  /// would race because its SPSC channel's single producer is the JS
-  /// thread.
-  template <typename F>
-  bool scheduleGCEvent(F &&event) noexcept {
-    return context_.scheduleGCEvent(std::forward<F>(event));
-  }
-
   bool canBeDestructed() const override;
 
   [[nodiscard]] AudioNode *asAudioNode() override {
@@ -207,20 +192,13 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
     return this;
   }
 
- private:
-  /// The context this node was created in, valid for as long as the node can be called: the
-  /// context owns the graph that owns the node, and every HostObject that reaches the node keeps
-  /// the context alive (see `BaseAudioContext::getGraph()`). The node's destructor must not use
-  /// it: nodes are destroyed while their context is.
-  /// Private so that render code keeps reading the context it is handed.
-  BaseAudioContext &context_;
-
  protected:
   friend class DelayNodeHostObject;
   friend class utils::graph::HostGraph;
 
   std::shared_ptr<DSPAudioBuffer> audioBuffer_;
 
+  const float sampleRate_;
   const int numberOfInputs_ = 1;
   const int numberOfOutputs_ = 1;
   /// @brief The `channelCount` attribute (input mixing width). Host thread only.

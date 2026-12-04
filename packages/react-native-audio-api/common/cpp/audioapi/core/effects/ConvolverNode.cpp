@@ -17,11 +17,9 @@
 #include <vector>
 
 namespace audioapi {
-ConvolverNode::ConvolverNode(
-    const std::shared_ptr<BaseAudioContext> &context,
-    const ConvolverOptions &options)
-    : AudioNode(context, options),
-      gainCalibrationSampleRate_(context->getSampleRate()),
+ConvolverNode::ConvolverNode(float sampleRate, const ConvolverOptions &options)
+    : AudioNode(sampleRate, options),
+      gainCalibrationSampleRate_(sampleRate),
       internalBufferIndex_(0),
       scaleFactor_(1.0f),
       intermediateBuffer_(nullptr),

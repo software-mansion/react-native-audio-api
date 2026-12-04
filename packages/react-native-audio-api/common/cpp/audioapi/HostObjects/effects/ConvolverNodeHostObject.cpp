@@ -20,11 +20,10 @@ ConvolverNodeHostObject::ConvolverNodeHostObject(
     const std::shared_ptr<BaseAudioContext> &context,
     const ConvolverOptions &options)
     : AudioNodeHostObject(
-          context->getGraph(),
-          std::make_unique<ConvolverNode>(context, options),
+          context,
+          std::make_unique<ConvolverNode>(context->getSampleRate(), options),
           options),
       convolverNode_(typedAudioNode<ConvolverNode>(node_)),
-      context_(context),
       normalize_(!options.disableNormalization) {
   if (options.buffer != nullptr) {
     setBuffer(options.buffer);
@@ -119,6 +118,6 @@ void ConvolverNodeHostObject::setBuffer(const std::shared_ptr<const AudioBuffer>
         setupData->scaleFactor);
     context.getDisposer()->dispose(std::move(setupData));
   };
-  convolverNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 }
 } // namespace audioapi

@@ -64,9 +64,9 @@ class CompositeAudioParam : public GeneralizedAudioParam {
   explicit CompositeAudioParam(
       float minValue,
       float maxValue,
-      const std::shared_ptr<BaseAudioContext> &context,
+      float sampleRate,
       Children... children)
-      : GeneralizedAudioParam(minValue, maxValue, context), children_{std::move(children)...} {}
+      : GeneralizedAudioParam(minValue, maxValue, sampleRate), children_{std::move(children)...} {}
 
   float processKRateParam(double time) final {
     if (kRateCacheHit(time)) {
