@@ -1,0 +1,183 @@
+import {
+  AudioBuffer,
+  AudioContext,
+  AudioManager,
+  AudioRecorder,
+  FileDirectory,
+  FileFormat,
+  type FileInfo,
+} from 'nitro-audio-api';
+
+import { BUFFER_LENGTH, MIN_DECODED_DURATION_SECONDS } from './constants';
+import StressPlaybackController from './StressPlaybackController';
+import type { RecordingCapture, ReadyResources } from './types';
+
+const FILE_OUTPUT_OPTIONS = {
+  channelCount: 1,
+  directory: FileDirectory.Cache,
+  fileName: 'audio-pipeline-stress',
+  format: FileFormat.M4A,
+  subDirectory: 'AudioPipelineStress',
+};
+
+export default class StressResourceOwner {
+  public context: AudioContext | null = null;
+  public recorder: AudioRecorder | null = null;
+  public playback: StressPlaybackController | null = null;
+  public assetBuffer: AudioBuffer | null = null;
+  public lastRecorderError: string | null = null;
+  public callbackCount = 0;
+
+  private readonly asset: string | number;
+
+  constructor(asset: string | number) {
+    this.asset = asset;
+  }
+
+  async recreate(): Promise<void> {
+    await this.cleanup();
+
+    const context = new AudioContext();
+    const recorder = new AudioRecorder();
+    recorder.enableFileOutput(FILE_OUTPUT_OPTIONS);
+
+    recorder.onError((event) => {
+      this.lastRecorderError = event.message;
+    });
+
+    this.context = context;
+    this.recorder = recorder;
+    this.playback = new StressPlaybackController(context);
+    this.assetBuffer = await context.decodeAudioData(this.asset);
+    this.lastRecorderError = null;
+    this.callbackCount = 0;
+  }
+
+  getReadyResources(): ReadyResources {
+    if (
+      !this.context ||
+      !this.recorder ||
+      !this.playback ||
+      !this.assetBuffer
+    ) {
+      throw new Error('Audio pipeline resources are not ready');
+    }
+
+    return {
+      assetBuffer: this.assetBuffer,
+      context: this.context,
+      playback: this.playback,
+      recorder: this.recorder,
+    };
+  }
+
+  /**
+   * Throws while a recording session is active, like
+   * AudioRecorder.enableFileOutput().
+   */
+  enableFileOutput(): void {
+    this.getReadyResources().recorder.enableFileOutput(FILE_OUTPUT_OPTIONS);
+  }
+
+  configureRecorderTap(): void {
+    const { context, recorder } = this.getReadyResources();
+    this.callbackCount = 0;
+    this.lastRecorderError = null;
+
+    recorder.onAudioReady(
+      {
+        sampleRate: context.sampleRate,
+        channelCount: 1,
+        bufferLength: BUFFER_LENGTH,
+      },
+      () => {
+        this.callbackCount += 1;
+      }
+    );
+  }
+
+  async startRecording(): Promise<void> {
+    const { recorder } = this.getReadyResources();
+    await recorder.start();
+  }
+
+  async stopRecordingAndDecode(): Promise<RecordingCapture> {
+    const { context, recorder } = this.getReadyResources();
+
+    let stopResult: FileInfo;
+    try {
+      stopResult = await recorder.stop();
+    } finally {
+      recorder.clearOnAudioReady();
+    }
+
+    if (!stopResult.paths.length) {
+      throw new Error('Recorder stop returned an empty file path');
+    }
+
+    const filePath = stopResult.paths[0];
+
+    const decodedBuffer = await context.decodeAudioData(filePath);
+
+    if (decodedBuffer.duration < MIN_DECODED_DURATION_SECONDS) {
+      throw new Error(
+        `Decoded buffer is too short: ${decodedBuffer.duration.toFixed(3)}s`
+      );
+    }
+
+    return {
+      decodedBuffer,
+      fileDurationSeconds: stopResult.duration,
+      path: filePath,
+    };
+  }
+
+  async cleanup(): Promise<void> {
+    const recorder = this.recorder;
+    const playback = this.playback;
+    const context = this.context;
+
+    try {
+      playback?.stop();
+    } catch {}
+
+    try {
+      recorder?.clearOnAudioReady();
+    } catch {}
+
+    try {
+      recorder?.clearOnError();
+    } catch {}
+
+    try {
+      if (recorder && (recorder.isRecording() || recorder.isPaused())) {
+        await recorder.stop();
+      }
+    } catch {}
+
+    try {
+      recorder?.disableFileOutput();
+    } catch {}
+
+    try {
+      if (context?.state === 'running') {
+        await context.suspend();
+      }
+    } catch {}
+
+    try {
+      await context?.close();
+    } catch {}
+
+    try {
+      await AudioManager.setAudioSessionActivity(false);
+    } catch {}
+
+    this.context = null;
+    this.recorder = null;
+    this.playback = null;
+    this.assetBuffer = null;
+    this.lastRecorderError = null;
+    this.callbackCount = 0;
+  }
+}

@@ -1,6 +1,7 @@
 {
   "name": "NitroExample",
   "modules": [
-    "Modules/*"
+    "Modules/*",
+    "node_modules/nitro-ui-glass"
   ]
 }

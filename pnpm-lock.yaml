@@ -476,12 +476,18 @@ importers:
       nitro-audio-api:
         specifier: workspace:*
         version: link:../../packages/nitro-audio-api
+      nitro-networking:
+        specifier: 0.2.1
+        version: 0.2.1
       nitro-ui-cli:
         specifier: 0.2.1
         version: 0.2.1(@oxc-project/types@0.160.0)(@types/node@20.5.1)(@types/react@19.2.14)(jiti@1.21.7)(terser@5.46.1)(yaml@2.8.3)
       nitro-ui-core:
         specifier: 0.2.1
         version: 0.2.1
+      nitro-ui-glass:
+        specifier: 0.2.1
+        version: 0.2.1(@types/react@19.2.14)
       nitro-ui-navigation:
         specifier: 0.2.1
         version: 0.2.1(@types/react@19.2.14)
@@ -8430,6 +8436,9 @@ packages:
 
   nitro-ui-dev@0.2.1:
     resolution: {integrity: sha512-4VqKDTbzg6hYtoifuMJ93gIKOyFpYjQtrUfrvLSSPuM/igqBZj2vMCt2Wg3JVmaJN+WACjRONVpuQCKNNAlNQA==}
+
+  nitro-ui-glass@0.2.1:
+    resolution: {integrity: sha512-FAaMhtwRP1vrnsq1STWdumSjh+AF35N2l8faNp2D3QSTV0clH5HIgCu8RP956+57RRo9s75UbF+KTAwF9FOObg==}
 
   nitro-ui-harness@0.2.1:
     resolution: {integrity: sha512-cyflfssVIQ64HyihuHCbJHsSASDNMwPMm+MjBwW6kaRXnS1h56bOCTbW0d42F4SvQiEiSUWjaPO+1S3xWsOyKA==}
@@ -20930,6 +20939,14 @@ snapshots:
   nitro-ui-dev@0.2.1:
     dependencies:
       nitro-core: 1.0.0-alpha.nightly.137.gd4793c40b8b8
+
+  nitro-ui-glass@0.2.1(@types/react@19.2.14):
+    dependencies:
+      nitro-core: 1.0.0-alpha.nightly.137.gd4793c40b8b8
+      nitro-ui-renderer: 0.2.1(@types/react@19.2.14)
+      react: 19.3.0
+    transitivePeerDependencies:
+      - '@types/react'
 
   nitro-ui-harness@0.2.1(@oxc-project/types@0.160.0)(@types/node@20.5.1)(@types/react@19.2.14)(jiti@1.21.7)(terser@5.46.1)(yaml@2.8.3):
     dependencies:
