@@ -28,25 +28,28 @@ describe('AudioContext options', () => {
     globalThis.createAudioContext = createAudioContext;
   });
 
-  it('forwards the Android voice communication output profile to native', () => {
-    const nativeContext = {} as IAudioContext;
-    globalThis.createAudioContext = jest.fn(() => nativeContext);
-    const AudioContext = require('../src/core/AudioContext')
-      .default as typeof import('../src/core/AudioContext').default;
+  it.each(['game', 'voiceCommunication'] as const)(
+    'forwards the Android %s output profile to native',
+    (profile) => {
+      const nativeContext = {} as IAudioContext;
+      globalThis.createAudioContext = jest.fn(() => nativeContext);
+      const AudioContext = require('../src/core/AudioContext')
+        .default as typeof import('../src/core/AudioContext').default;
 
-    expect(
-      new AudioContext({
-        sampleRate: 24000,
-        androidOutputProfile: 'voiceCommunication',
-      })
-    ).toBeInstanceOf(AudioContext);
+      expect(
+        new AudioContext({
+          sampleRate: 24000,
+          androidOutputProfile: profile,
+        })
+      ).toBeInstanceOf(AudioContext);
 
-    expect(globalThis.createAudioContext).toHaveBeenCalledWith(
-      24000,
-      undefined,
-      'voiceCommunication'
-    );
-  });
+      expect(globalThis.createAudioContext).toHaveBeenCalledWith(
+        24000,
+        undefined,
+        profile
+      );
+    }
+  );
 
   it('returns the native output timestamp unchanged', () => {
     const timestamp = { contextTime: 1.25, performanceTime: 98765.4 };
