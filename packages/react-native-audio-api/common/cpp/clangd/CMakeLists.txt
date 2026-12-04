@@ -104,23 +104,16 @@ target_include_directories(rnaudioapi_cursor_headers PRIVATE ${COMMON_EXTRA_INCL
 # commands; never actually linked.
 if(APPLE)
   enable_language(OBJCXX)
-  enable_language(OBJC)
 
   set(IOS_DIR ${COMMON_CPP_DIR}/../../ios)
-  # Podspec compiles both .mm and plain .m (NativeAudioRecorder.m etc). Separate
-  # targets: a shared lib would leak CMAKE_CXX_STANDARD's -std=c++20 onto .m,
-  # which clang rejects outright for plain Objective-C.
+  # Only .mm here: a plain .m would need its own target, since
+  # CMAKE_CXX_STANDARD's -std=c++20 is rejected for plain Objective-C.
   file(GLOB_RECURSE IOS_MM_SOURCES CONFIGURE_DEPENDS "${IOS_DIR}/audioapi/ios/*.mm")
-  file(GLOB_RECURSE IOS_M_SOURCES CONFIGURE_DEPENDS "${IOS_DIR}/audioapi/ios/*.m")
 
   add_library(rnaudioapi_cursor_ios OBJECT ${IOS_MM_SOURCES})
-  add_library(rnaudioapi_cursor_ios_objc OBJECT ${IOS_M_SOURCES})
-  set_source_files_properties(${IOS_MM_SOURCES} ${IOS_M_SOURCES} PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+  set_source_files_properties(${IOS_MM_SOURCES} PROPERTIES COMPILE_FLAGS "-fobjc-arc")
 
   target_compile_definitions(rnaudioapi_cursor_ios PRIVATE
-    RN_AUDIO_API_TEST=${RN_AUDIO_API_TEST}
-  )
-  target_compile_definitions(rnaudioapi_cursor_ios_objc PRIVATE
     RN_AUDIO_API_TEST=${RN_AUDIO_API_TEST}
   )
 
@@ -140,7 +133,6 @@ if(APPLE)
   endif()
   if(IOS_SDK_PATH)
     target_compile_options(rnaudioapi_cursor_ios PRIVATE -isysroot "${IOS_SDK_PATH}")
-    target_compile_options(rnaudioapi_cursor_ios_objc PRIVATE -isysroot "${IOS_SDK_PATH}")
   endif()
 
   # Reuse whatever `pod install` already resolved for the example app rather
@@ -200,19 +192,17 @@ if(APPLE)
   list(REMOVE_DUPLICATES IOS_FRAMEWORK_FLAGS)
 
   target_compile_options(rnaudioapi_cursor_ios PRIVATE ${IOS_FRAMEWORK_FLAGS})
-  target_compile_options(rnaudioapi_cursor_ios_objc PRIVATE ${IOS_FRAMEWORK_FLAGS})
 
   set(IOS_EXTRA_INCLUDES
     "${COMMON_CPP_DIR}"
     "${IOS_DIR}"
-    # Xcode's headermap resolves bare `#import <NativeAudioRecorder.h>` via
+    # Xcode's headermap resolves bare `#import <IOSAudioPlayer.h>` via
     # CocoaPods' header_mappings_dir; a plain -I needs the containing folder.
     "${IOS_DIR}/audioapi/ios/core"
     "${IOS_DIR}/audioapi/ios/system"
     ${IOS_POD_INCLUDE_DIRS}
   )
   target_include_directories(rnaudioapi_cursor_ios PRIVATE ${IOS_EXTRA_INCLUDES})
-  target_include_directories(rnaudioapi_cursor_ios_objc PRIVATE ${IOS_EXTRA_INCLUDES})
 
   # Same reasoning as the common headers above. These headers also rely on
   # their .mm caller having already #imported AVFoundation (see the

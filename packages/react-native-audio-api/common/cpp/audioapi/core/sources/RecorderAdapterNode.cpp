@@ -1,7 +1,6 @@
 #include <audioapi/core/sources/RecorderAdapterNode.h>
 #include <audioapi/core/types/ChannelInterpretation.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/core/utils/CurrentRenderScope.h>
 #include <audioapi/utils/AudioArray.hpp>
 
 #include <algorithm>
@@ -10,7 +9,6 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <thread>
 #include <vector>
 
 namespace audioapi {
@@ -50,13 +48,12 @@ Result<NoneType, std::string> RecorderAdapterConsumer::prepare(const StreamForma
     overflowSize_ = 0;
   }
 
-  isInitialized_.store(true, std::memory_order_release);
+  renderGate_.arm();
   return Ok(None);
 }
 
 Result<NoneType, std::string> RecorderAdapterConsumer::close() {
-  isInitialized_.store(false, std::memory_order_release);
-  waitForProcessQuiescence();
+  renderGate_.disarmAndWait();
 
   needsResampling_ = false;
   buff_.clear();
@@ -74,16 +71,10 @@ Result<NoneType, std::string> RecorderAdapterConsumer::consume(
   return Ok(None);
 }
 
-void RecorderAdapterConsumer::waitForProcessQuiescence() const {
-  while (currentProcesses_.load(std::memory_order_acquire) != 0) {
-    std::this_thread::yield();
-  }
-}
-
 void RecorderAdapterConsumer::render(DSPAudioBuffer &output, int framesToProcess) {
-  const CurrentRenderScope processScope(currentProcesses_);
+  const auto pass = renderGate_.enter();
 
-  if (!isInitialized_.load(std::memory_order_acquire)) {
+  if (!pass.isAdmitted()) {
     output.zero();
     return;
   }

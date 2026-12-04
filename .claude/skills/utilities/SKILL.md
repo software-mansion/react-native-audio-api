@@ -241,6 +241,7 @@ RAII mutex wrapper that can hold `nullptr` (no-op). Supports `Locker::tryLock(mu
 
 ### Other `core/utils/` classes
 
+- **`AudioThreadGate.h`** — lock-free "armed flag + in-flight count": an audio callback takes `enter()` first; a control thread `disarmAndWait()`s for every pass taken before it. Use it for any "stop the callback, then free what it reads" hand-off; never hand-roll one with acquire/release (store-buffering race, see `thread-safety-itc`).
 - **`AudioDecoder.h`** — decodes audio files to `AudioBuffer` (FFmpeg, conditional). Read the header.
 - **`AudioFileWriter.h`** — writes PCM to audio files. Read the header.
 - **`AudioRecorderCallback.h`** — the JS `onAudioReady` `AudioConsumer` (resamples/remixes on the recorder's effects worker). Internal.
