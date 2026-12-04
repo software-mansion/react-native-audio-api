@@ -16,13 +16,14 @@ namespace audioapi {
 using namespace facebook;
 
 class AudioNode;
+class BaseAudioContext;
 
 class AudioNodeHostObject : public HostObject,
                             public utils::graph::HostNode,
                             public std::enable_shared_from_this<AudioNodeHostObject> {
  public:
   explicit AudioNodeHostObject(
-      const std::shared_ptr<utils::graph::Graph> &graph,
+      const std::shared_ptr<BaseAudioContext> &context,
       std::unique_ptr<AudioNode> node,
       const AudioNodeOptions &options = AudioNodeOptions());
   ~AudioNodeHostObject() override;
@@ -65,6 +66,9 @@ class AudioNodeHostObject : public HostObject,
   /// Updates host + core channelCount and renegotiates when the value changes.
   /// Safe to call from the host/JS thread only (negotiation reads these fields).
   void updateChannelCount(size_t newChannelCount);
+
+  /// @brief The context this node belongs to, for scheduling audio events on it.
+  const std::shared_ptr<BaseAudioContext> context_;
 
   /// @brief The concrete audio-thread payload backing this host object.
   AudioNode *const audioNode_;

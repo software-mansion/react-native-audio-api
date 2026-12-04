@@ -168,7 +168,7 @@ Template arguments are constrained: positive capacity, move-constructible `T`, a
 
 Storage is `Capacity * roundUp(sizeof(T) + 4 * sizeof(void *), alignof(node))` bytes, in-object and reserved up front. `PoolAllocator::allocate` `static_assert`s the real node type against the slot size, so an insufficient estimate is a compile error, never a runtime `bad_alloc`.
 
-Used by `ParamQueueBase` (parameter automation event storage on the audio thread) and `DeferredEventQueue` (pending `onended` dispatches).
+Used by `ParamQueueBase` (parameter automation event storage on the audio thread).
 
 ---
 
@@ -261,6 +261,7 @@ using namespace audioapi::dsp;
 
 size_t frame = timeToSampleFrame(time, sampleRate);   // double → size_t
 double t     = sampleFrameToTime(frame, sampleRate);  // int → double
+float nyquist = getNyquistFrequency(sampleRate);      // sampleRate / 2
 
 // Linear interpolation with edge-case handling (extrapolates at end of array)
 float v = linearInterpolate(span, firstIndex, secondIndex, factor);

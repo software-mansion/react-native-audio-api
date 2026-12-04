@@ -142,16 +142,16 @@ void RecorderAdapterConsumer::readFrames(AudioBuffer &target, const size_t frame
   }
 }
 
-RecorderAdapterNode::RecorderAdapterNode(const std::shared_ptr<BaseAudioContext> &context)
-    : AudioNode(context, AudioScheduledSourceNodeOptions()),
-      consumer_(std::make_shared<RecorderAdapterConsumer>(context->getSampleRate())) {}
+RecorderAdapterNode::RecorderAdapterNode(float sampleRate)
+    : AudioNode(sampleRate, AudioScheduledSourceNodeOptions()),
+      consumer_(std::make_shared<RecorderAdapterConsumer>(sampleRate)) {}
 
 std::optional<size_t> RecorderAdapterNode::getOutputChannelNumber() const {
   return consumer_->outputChannelCount();
 }
 
-void RecorderAdapterNode::processNode(int framesToProcess) {
-  consumer_->render(*audioBuffer_, framesToProcess);
+void RecorderAdapterNode::processNode(const RenderQuantum &quantum) {
+  consumer_->render(*audioBuffer_, quantum.frames);
 }
 
 } // namespace audioapi

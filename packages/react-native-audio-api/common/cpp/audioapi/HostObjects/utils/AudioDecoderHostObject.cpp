@@ -3,6 +3,7 @@
 #include <audioapi/decoding/AudioDecoding.h>
 #include <audioapi/decoding/DecoderSource.h>
 #include <audioapi/jsi/JsiPromise.h>
+#include <audioapi/jsi/JsiUtils.h>
 
 #include <jsi/jsi.h>
 #include <memory>
@@ -38,15 +39,13 @@ PromiseResolver resolveWithAudioBuffer(std::shared_ptr<AudioBuffer> buffer) {
 } // namespace
 
 JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, decodeWithMemoryBlock) {
-  auto arrayBuffer =
-      args[0].getObject(runtime).getPropertyAsObject(runtime, "buffer").getArrayBuffer(runtime);
-  const auto *data = arrayBuffer.data(runtime);
-  const auto size = arrayBuffer.size(runtime);
+  auto encoded = jsiutils::typedArrayElements<const uint8_t>(runtime, args[0]);
 
   auto sampleRate = static_cast<float>(args[1].getNumber());
 
   auto promise = promiseVendor_->createAsyncPromise(
-      [bytes = decoding::EncodedBytes(data, data + size), sampleRate]() -> PromiseResolver {
+      [bytes = decoding::EncodedBytes(encoded.begin(), encoded.end()),
+       sampleRate]() -> PromiseResolver {
         auto result = audiodecoding::decodeWithMemoryBlock(bytes.data(), bytes.size(), sampleRate);
 
         if (result.is_err()) {

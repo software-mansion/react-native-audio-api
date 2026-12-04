@@ -192,9 +192,11 @@ JSI_PROPERTY_SETTER_IMPL(OscillatorNodeHostObject, type) {
   auto event = [oscillatorNode, type](BaseAudioContext &) {
     oscillatorNode->setType(type);
   };
-  oscillatorNode->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 }
 ```
+
+`context_` is the `std::shared_ptr<BaseAudioContext>` that `AudioNodeHostObject` and `AudioParamHostObject` keep. Nodes and params have no `scheduleAudioEvent` of their own: only HostObjects schedule, and they do it on the context.
 
 ### When NOT to use shadow state
 
@@ -218,7 +220,7 @@ JSI_PROPERTY_SETTER_IMPL(AudioParamHostObject, value) {
   auto event = [param = param_, v = static_cast<float>(value.getNumber())](BaseAudioContext &) {
     param->setValue(v);
   };
-  param_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 }
 ```
 
@@ -257,29 +259,21 @@ Use `jsiutils::argToString(runtime, args, count, index, defaultValue)` for optio
 
 ### TypedArrays (Float32Array, Uint8Array, etc.)
 
-JS typed arrays are passed as objects with a `.buffer` property:
+Read a typed-array argument with `jsiutils::typedArrayElements<T>` (`jsi/JsiUtils.h`). It returns
+a `std::span<T>` over exactly the elements the view covers:
 
 ```cpp
 JSI_HOST_FUNCTION_IMPL(AnalyserNodeHostObject, getByteFrequencyData) {
-  auto arrayBuffer = args[0]
-      .getObject(runtime)
-      .getPropertyAsObject(runtime, "buffer")
-      .getArrayBuffer(runtime);
-  auto data   = arrayBuffer.data(runtime);
-  auto length = static_cast<int>(arrayBuffer.size(runtime));
-
-  auto analyserNode = std::static_pointer_cast<AnalyserNode>(node_);
-  analyserNode->getByteFrequencyData(data, length);
+  auto data = jsiutils::typedArrayElements<uint8_t>(runtime, args[0]);
+  analyserNode_->getByteFrequencyData(data.data(), static_cast<int>(data.size()));
   return jsi::Value::undefined();
 }
 ```
 
-For Float32Arrays (reinterpret the bytes):
-
-```cpp
-auto rawValues = reinterpret_cast<float *>(arrayBuffer.data(runtime));
-auto length    = static_cast<int>(arrayBuffer.size(runtime) / sizeof(float));
-```
+Never read `.buffer` and use `arrayBuffer.data()` / `size()` directly: the buffer can be shared
+with other views, so a `subarray()` (non-zero `byteOffset`, shorter `byteLength`) would read or
+write the wrong elements. Use `const T` for inputs. The span points into JS memory — copy it
+before handing it to another thread.
 
 ### HostObject arguments (node-to-node)
 
@@ -296,6 +290,8 @@ JSI_HOST_FUNCTION_IMPL(AudioNodeHostObject, connect) {
   return jsi::Value::undefined();
 }
 ```
+
+`connect` / `disconnect` trust their destination argument: the TS `AudioNode` rejects a destination from another context (`this.context !== destination.context`, `InvalidAccessError`) before it unwraps `destination.node`, and that comparison is also what stops a non-node value from reaching `getObject`, which asserts on a non-object. Keep such checks in TS for any new method that takes a node or param; the HostObject does not repeat them.
 
 ### Extracting a HostObject's inner C++ object
 

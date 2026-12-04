@@ -1,6 +1,5 @@
 #pragma once
 
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/sources/AudioBufferBaseSourceNode.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 
@@ -46,7 +45,7 @@ class AudioBufferQueueSourceNode : public AudioBufferBaseSourceNode {
   void resizeOutputBuffer(int outputChannelNumber);
 
  protected:
-  double getCurrentPosition() const override;
+  [[nodiscard]] double getCurrentPosition() const override;
 
   void sendOnBufferEndedEvent(size_t bufferId, bool isLastBufferInQueue);
 

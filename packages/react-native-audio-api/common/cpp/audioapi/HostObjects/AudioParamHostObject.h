@@ -14,6 +14,7 @@ namespace audioapi {
 using namespace facebook;
 
 class AudioParam;
+class BaseAudioContext;
 
 /// Rough native footprint of an AudioParamHostObject:
 /// two DSPAudioBuffer(RQ) (k-rate + a-rate scratch) + the preallocated control
@@ -33,11 +34,11 @@ class AudioParamHostObject : public HostObject {
   using HostVertex = utils::graph::HostGraph::HostVertex;
 
   /// @brief Creates an AudioParamHostObject with its BridgeNode.
-  /// @param graph The audio graph
+  /// @param context The context the param belongs to
   /// @param ownerNode The HostVertex* of the AudioNode that owns this param
   /// @param param The AudioParam this host object represents
   explicit AudioParamHostObject(
-      std::shared_ptr<utils::graph::Graph> graph,
+      const std::shared_ptr<BaseAudioContext> &context,
       HostVertex *ownerNode,
       const std::shared_ptr<AudioParam> &param);
 
@@ -70,7 +71,10 @@ class AudioParamHostObject : public HostObject {
   friend class AudioNodeHostObject;
 
   std::shared_ptr<utils::graph::Graph> graph_;
-  HostVertex *ownerNode_ = nullptr;
+  std::shared_ptr<BaseAudioContext> context_;
+  /// The owner's vertex belongs to the owner's HostObject, which JS may release before this one,
+  /// so it is referred to by its handle and looked up when needed.
+  std::weak_ptr<utils::graph::NodeHandle> owner_;
   HostVertex *bridgeNode_ = nullptr;
   bool isConnectedToGraph_ = false;
   std::shared_ptr<AudioParam> param_;

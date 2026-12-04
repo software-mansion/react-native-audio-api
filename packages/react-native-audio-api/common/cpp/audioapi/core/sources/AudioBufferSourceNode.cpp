@@ -45,8 +45,7 @@ void AudioBufferSourceNode::setLoopSkip(bool loopSkip) {
 
 void AudioBufferSourceNode::setLoopStart(double loopStart) {
   if (loopSkip_) {
-    vReadIndex_ =
-        loopStart * (buffer_ != nullptr ? buffer_->getSampleRate() : getContextSampleRate());
+    vReadIndex_ = loopStart * (buffer_ != nullptr ? buffer_->getSampleRate() : getSampleRate());
   }
   loopStart_ = loopStart;
 }
@@ -58,22 +57,16 @@ void AudioBufferSourceNode::setLoopEnd(double loopEnd) {
 void AudioBufferSourceNode::setBuffer(
     const std::shared_ptr<AudioBuffer> &buffer,
     const std::shared_ptr<DSPAudioBuffer> &audioBuffer) {
-  std::shared_ptr<BaseAudioContext> context = context_.lock();
-
-  if (context == nullptr) {
-    return;
-  }
-
   if (isFinished()) {
     return;
   }
 
   if (buffer_ != nullptr) {
-    context->getDisposer()->dispose(std::move(buffer_));
+    disposer_.dispose(std::move(buffer_));
   }
 
   if (audioBuffer_ != nullptr) {
-    context->getDisposer()->dispose(std::move(audioBuffer_));
+    disposer_.dispose(std::move(audioBuffer_));
   }
 
   buffer_ = buffer;
@@ -117,9 +110,7 @@ void AudioBufferSourceNode::applyStartToBuffer() {
 void AudioBufferSourceNode::disable() {
   AudioScheduledSourceNode::disable();
 
-  if (auto context = context_.lock()) {
-    context->getDisposer()->dispose(std::move(buffer_));
-  }
+  disposer_.dispose(std::move(buffer_));
   buffer_ = nullptr;
 }
 
@@ -156,7 +147,7 @@ void AudioBufferSourceNode::runBufferProcessor(
   const float bufferSampleRate = buffer_->getSampleRate();
   const double startFrame = getVirtualStartFrame(bufferSampleRate);
   const double endFrame = getVirtualEndFrame(bufferSampleRate);
-  const double resampleRatio = bufferSampleRate / getContextSampleRate();
+  const double resampleRatio = bufferSampleRate / getSampleRate();
 
   // start(when, offset=duration) sets vReadIndex_ to endFrame, so clamp it
   if (playbackRate < 0 && vReadIndex_ >= endFrame && endFrame > startFrame) {

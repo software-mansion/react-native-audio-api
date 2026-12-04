@@ -592,8 +592,7 @@ size_t AudioFileSourceNode::renderWithoutPitchPreservation(
 
 std::optional<std::shared_ptr<DSPAudioBuffer>> AudioFileSourceNode::renderPreflight(
     const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-    int framesToProcess,
-    std::shared_ptr<BaseAudioContext> &outContext) {
+    int framesToProcess) {
   if (decoderState_ == nullptr) {
     processingBuffer->zero();
     return processingBuffer;
@@ -611,12 +610,6 @@ std::optional<std::shared_ptr<DSPAudioBuffer>> AudioFileSourceNode::renderPrefli
     return handleEndOfStreamPlayback(processingBuffer, framesToProcess, eofDrainRate_);
   }
 
-  outContext = context_.lock();
-  if (outContext == nullptr) {
-    processingBuffer->zero();
-    return processingBuffer;
-  }
-
   if (decoderState_->pendingOffloadedSeeks.load(std::memory_order_acquire) > 0) {
     processingBuffer->zero();
     return processingBuffer;
@@ -625,23 +618,17 @@ std::optional<std::shared_ptr<DSPAudioBuffer>> AudioFileSourceNode::renderPrefli
   return std::nullopt;
 }
 
-void AudioFileSourceNode::processNode(int framesToProcess) {
+void AudioFileSourceNode::processNode(const RenderQuantum &quantum) {
   const std::shared_ptr<DSPAudioBuffer> &processingBuffer = audioBuffer_;
 
-  std::shared_ptr<BaseAudioContext> context;
-  if (renderPreflight(processingBuffer, framesToProcess, context)) {
+  if (renderPreflight(processingBuffer, quantum.frames)) {
     return;
   }
 
   size_t startOffset = 0;
   size_t offsetLength = 0;
   updatePlaybackInfo(
-      processingBuffer,
-      framesToProcess,
-      startOffset,
-      offsetLength,
-      context->getSampleRate(),
-      context->getCurrentSampleFrame());
+      quantum.startFrame, processingBuffer, quantum.frames, startOffset, offsetLength);
 
   if (!isPlaying() && !isStopScheduled()) {
     processingBuffer->zero();
@@ -655,19 +642,19 @@ void AudioFileSourceNode::processNode(int framesToProcess) {
   const bool preservesPitch = decoderState_->preservesPitch.load(std::memory_order_acquire);
   const bool rateAffectsOutput = std::abs(targetPlaybackRate_ - 1.0f) > RATE_SETTLE_EPSILON;
   const auto framesNeededForRate =
-      static_cast<size_t>(std::ceil(targetPlaybackRate_ * static_cast<float>(framesToProcess)));
+      static_cast<size_t>(std::ceil(targetPlaybackRate_ * static_cast<float>(quantum.frames)));
 
   DecoderData incoming{};
   const bool needsFreshDecoderChunk = pendingDecoderChunk_.size < framesNeededForRate;
   const bool hasFreshChunk = needsFreshDecoderChunk && readNextFrameChunk(incoming);
 
   if (!hasFreshChunk && pendingDecoderChunk_.size == 0) {
-    bufferingStateDispatcher_.advance(/* hasData */ false, framesToProcess);
+    bufferingStateDispatcher_.advance(/* hasData */ false, quantum.frames);
     processingBuffer->zero();
     return;
   }
 
-  bufferingStateDispatcher_.advance(/* hasData */ true, framesToProcess);
+  bufferingStateDispatcher_.advance(/* hasData */ true, quantum.frames);
 
   if (hasFreshChunk && incoming.state == StreamState::END_OF_STREAM) {
     currentTime_.store(duration_, std::memory_order_release);
@@ -676,7 +663,7 @@ void AudioFileSourceNode::processNode(int framesToProcess) {
 
     endOfStreamDrainPending_ = true;
     eofDrainRate_ = targetPlaybackRate_;
-    handleEndOfStreamPlayback(processingBuffer, framesToProcess, targetPlaybackRate_);
+    handleEndOfStreamPlayback(processingBuffer, quantum.frames, targetPlaybackRate_);
     return;
   }
 
@@ -697,14 +684,14 @@ void AudioFileSourceNode::processNode(int framesToProcess) {
   const bool shouldResample =
       fillMode == FillMode::Resample && playbackRateBuffer_ != nullptr && hasDecoderInput;
 
-  size_t framesPlayed = std::min(static_cast<size_t>(framesToProcess), incoming.size);
+  size_t framesPlayed = std::min(static_cast<size_t>(quantum.frames), incoming.size);
   size_t sourceFramesConsumed = incoming.size;
   if (shouldStretch) {
     sourceFramesConsumed = renderWithWsolaPitchPreservation(
-        processingBuffer, incoming, framesToProcess, targetPlaybackRate_);
+        processingBuffer, incoming, quantum.frames, targetPlaybackRate_);
   } else if (shouldResample) {
     sourceFramesConsumed = renderWithoutPitchPreservation(
-        processingBuffer, incoming, framesToProcess, targetPlaybackRate_);
+        processingBuffer, incoming, quantum.frames, targetPlaybackRate_);
   } else {
     processingBuffer->deinterleaveFrom(incoming.interleavedBuffer.data(), framesPlayed);
 
@@ -718,8 +705,8 @@ void AudioFileSourceNode::processNode(int framesToProcess) {
   }
 
   // Fill tail end with silence if the chunk returned short
-  if (!shouldStretch && !shouldResample && std::cmp_less(framesPlayed, framesToProcess)) {
-    processingBuffer->zero(framesPlayed, framesToProcess - framesPlayed);
+  if (!shouldStretch && !shouldResample && std::cmp_less(framesPlayed, quantum.frames)) {
+    processingBuffer->zero(framesPlayed, quantum.frames - framesPlayed);
   }
 
   applyModeTransitionFade(processingBuffer);

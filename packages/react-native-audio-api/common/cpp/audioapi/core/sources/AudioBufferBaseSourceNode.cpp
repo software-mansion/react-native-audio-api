@@ -15,6 +15,7 @@ AudioBufferBaseSourceNode::AudioBufferBaseSourceNode(
     const std::shared_ptr<BaseAudioContext> &context,
     const BaseAudioBufferSourceOptions &options)
     : AudioScheduledSourceNode(context, options),
+      disposer_(*context->getDisposer()),
       vReadIndex_(0.0),
       pitchCorrection_(options.pitchCorrection),
       detuneParam_(
@@ -22,18 +23,18 @@ AudioBufferBaseSourceNode::AudioBufferBaseSourceNode(
               options.detune,
               MOST_NEGATIVE_SINGLE_FLOAT,
               MOST_POSITIVE_SINGLE_FLOAT,
-              context)),
+              context->getSampleRate())),
       playbackRateParam_(
           std::make_shared<AudioParam>(
               options.playbackRate,
               MOST_NEGATIVE_SINGLE_FLOAT,
               MOST_POSITIVE_SINGLE_FLOAT,
-              context)),
+              context->getSampleRate())),
       computedPlaybackRateParam_(
           std::make_shared<CompositeAudioParam<combineComputedPlaybackRate>>(
               MOST_NEGATIVE_SINGLE_FLOAT,
               MOST_POSITIVE_SINGLE_FLOAT,
-              context,
+              context->getSampleRate(),
               playbackRateParam_,
               detuneParam_)),
       positionChanged_(
@@ -61,20 +62,14 @@ std::shared_ptr<AudioParam> AudioBufferBaseSourceNode::getPlaybackRateParam() co
 }
 
 void AudioBufferBaseSourceNode::setOnPositionChangedInterval(int interval) {
-  positionChanged_.setIntervalMs(interval, getContextSampleRate());
+  positionChanged_.setIntervalMs(interval, getSampleRate());
 }
 
 void AudioBufferBaseSourceNode::assignOnPositionChangedCallbackId(uint64_t callbackId) {
   positionChanged_.assignCallbackId(callbackId);
 }
 
-void AudioBufferBaseSourceNode::processNode(int framesToProcess) {
-  std::shared_ptr<BaseAudioContext> context = context_.lock();
-  if (context == nullptr) {
-    audioBuffer_->zero();
-    return;
-  }
-
+void AudioBufferBaseSourceNode::processNode(const RenderQuantum &quantum) {
   if (isEmpty()) {
     audioBuffer_->zero();
     if (isScheduled() && endsWhenStartedEmpty()) {
@@ -83,33 +78,27 @@ void AudioBufferBaseSourceNode::processNode(int framesToProcess) {
       return;
     }
     // Nothing to render, but a stop time can still come due.
-    advanceWithoutRender(context->getCurrentSampleFrame());
+    advanceWithoutRender(quantum);
     return;
   }
 
-  // Param caches include time in their key, so every read in this quantum must
-  // use the same value.
-  const double time = context->getCurrentTime();
-
   // apply pitch correction only if the playback rate is not 1.0
-  if (pitchCorrection_ && computedPlaybackRateParam_->processKRateParam(time) != 1.0f) {
-    processWithPitchCorrection(audioBuffer_, framesToProcess, time);
+  if (pitchCorrection_ && computedPlaybackRateParam_->processKRateParam(quantum) != 1.0f) {
+    processWithPitchCorrection(quantum, audioBuffer_);
   } else {
-    processWithoutPitchCorrection(audioBuffer_, framesToProcess, time);
+    processWithoutPitchCorrection(quantum, audioBuffer_);
   }
 
   handleStopScheduled();
 }
 
 void AudioBufferBaseSourceNode::processWithPitchCorrection(
-    const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-    int framesToProcess,
-    double time) {
+    const RenderQuantum &quantum,
+    const std::shared_ptr<DSPAudioBuffer> &processingBuffer) {
   size_t startOffset = 0;
   size_t offsetLength = 0;
 
-  std::shared_ptr<BaseAudioContext> context = context_.lock();
-  if (context == nullptr || playbackRateBuffer_ == nullptr) {
+  if (playbackRateBuffer_ == nullptr) {
     processingBuffer->zero();
     return;
   }
@@ -117,29 +106,23 @@ void AudioBufferBaseSourceNode::processWithPitchCorrection(
   // playback, which uses their spec-defined product. Its intermediate buffer
   // is sized only for |rate| <= MAX_PLAYBACK_RATE.
   const auto rate = std::clamp(
-      playbackRateParam_->processKRateParam(time),
+      playbackRateParam_->processKRateParam(quantum),
       -WsolaTimeStretcher::MAX_PLAYBACK_RATE,
       WsolaTimeStretcher::MAX_PLAYBACK_RATE);
 
-  const int framesNeededToStretch =
-      std::max(1, static_cast<int>(std::ceil(rate * framesToProcess)));
+  const int framesNeededToStretch = std::max(1, static_cast<int>(std::ceil(rate * quantum.frames)));
 
   playbackRateBuffer_->zero();
 
   updatePlaybackInfo(
-      playbackRateBuffer_,
-      framesNeededToStretch,
-      startOffset,
-      offsetLength,
-      context->getSampleRate(),
-      context->getCurrentSampleFrame());
+      quantum.startFrame, playbackRateBuffer_, framesNeededToStretch, startOffset, offsetLength);
 
   if (rate == 0.0f || (!isPlaying() && !isStopScheduled())) {
     processingBuffer->zero();
     return;
   }
 
-  const auto detune = detuneParam_->processKRateParam(time) / 100.0f;
+  const auto detune = detuneParam_->processKRateParam(quantum) / 100.0f;
   const float pitchFactor = std::pow(
       2.0f, // NOLINT(cppcoreguidelines-avoid-magic-numbers, readability-magic-numbers)
       detune / static_cast<float>(SEMITONES_PER_OCTAVE));
@@ -162,7 +145,7 @@ void AudioBufferBaseSourceNode::processWithPitchCorrection(
       *playbackRateBuffer_,
       static_cast<size_t>(framesNeededToStretch),
       *processingBuffer,
-      static_cast<size_t>(framesToProcess),
+      static_cast<size_t>(quantum.frames),
       rate,
       pitchFactor);
 
@@ -172,27 +155,15 @@ void AudioBufferBaseSourceNode::processWithPitchCorrection(
 }
 
 void AudioBufferBaseSourceNode::processWithoutPitchCorrection(
-    const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-    int framesToProcess,
-    double time) {
+    const RenderQuantum &quantum,
+    const std::shared_ptr<DSPAudioBuffer> &processingBuffer) {
   size_t startOffset = 0;
   size_t offsetLength = 0;
 
-  std::shared_ptr<BaseAudioContext> context = context_.lock();
-  if (context == nullptr) {
-    processingBuffer->zero();
-    return;
-  }
-
-  auto computedPlaybackRate = computedPlaybackRateParam_->processKRateParam(time);
+  auto computedPlaybackRate = computedPlaybackRateParam_->processKRateParam(quantum);
 
   updatePlaybackInfo(
-      processingBuffer,
-      framesToProcess,
-      startOffset,
-      offsetLength,
-      context->getSampleRate(),
-      context->getCurrentSampleFrame());
+      quantum.startFrame, processingBuffer, quantum.frames, startOffset, offsetLength);
 
   if (computedPlaybackRate == 0.0f || (!isPlaying() && !isStopScheduled())) {
     processingBuffer->zero();

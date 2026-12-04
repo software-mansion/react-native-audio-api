@@ -49,7 +49,7 @@ class AudioBufferSourceNode : public AudioBufferBaseSourceNode {
   void assignOnLoopEndedCallbackId(uint64_t callbackId);
 
  protected:
-  double getCurrentPosition() const final;
+  [[nodiscard]] double getCurrentPosition() const final;
 
   bool isEmpty() const final;
 

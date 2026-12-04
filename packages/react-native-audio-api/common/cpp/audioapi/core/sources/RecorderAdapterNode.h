@@ -2,7 +2,6 @@
 
 #include <audioapi/core/AudioConsumer.h>
 #include <audioapi/core/AudioNode.h>
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/utils/AudioThreadGate.h>
 #include <audioapi/dsp/r8brain/Resampler.hpp>
 #include <audioapi/encoding/StreamFormat.h>
@@ -84,7 +83,7 @@ class RecorderAdapterConsumer final : public AudioConsumer {
 /// RecorderAdapterConsumer receives. Renders silence until the consumer is prepared.
 class RecorderAdapterNode : public AudioNode {
  public:
-  explicit RecorderAdapterNode(const std::shared_ptr<BaseAudioContext> &context);
+  explicit RecorderAdapterNode(float sampleRate);
 
   /// The end a recorder feeds.
   [[nodiscard]] const std::shared_ptr<RecorderAdapterConsumer> &consumer() const {
@@ -94,7 +93,7 @@ class RecorderAdapterNode : public AudioNode {
   [[nodiscard]] std::optional<size_t> getOutputChannelNumber() const override;
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 
  private:
   std::shared_ptr<RecorderAdapterConsumer> consumer_;

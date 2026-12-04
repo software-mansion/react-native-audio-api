@@ -17,8 +17,11 @@ PannerNodeHostObject::PannerNodeHostObject(
     const std::shared_ptr<AudioListenerHostObject> &listener,
     const PannerOptions &options)
     : AudioNodeHostObject(
-          context->getGraph(),
-          std::make_unique<PannerNode>(context, listener->audioListener(), options),
+          context,
+          std::make_unique<PannerNode>(
+              context->getSampleRate(),
+              listener->audioListener(),
+              options),
           options),
       pannerNode_(typedAudioNode<PannerNode>(node_)),
       panningModel_(options.panningModel),
@@ -30,17 +33,17 @@ PannerNodeHostObject::PannerNodeHostObject(
       coneOuterAngle_(options.coneOuterAngle),
       coneOuterGain_(options.coneOuterGain) {
   positionXParam_ =
-      std::make_shared<AudioParamHostObject>(graph_, node_, pannerNode_->getPositionXParam());
+      std::make_shared<AudioParamHostObject>(context_, node_, pannerNode_->getPositionXParam());
   positionYParam_ =
-      std::make_shared<AudioParamHostObject>(graph_, node_, pannerNode_->getPositionYParam());
+      std::make_shared<AudioParamHostObject>(context_, node_, pannerNode_->getPositionYParam());
   positionZParam_ =
-      std::make_shared<AudioParamHostObject>(graph_, node_, pannerNode_->getPositionZParam());
+      std::make_shared<AudioParamHostObject>(context_, node_, pannerNode_->getPositionZParam());
   orientationXParam_ =
-      std::make_shared<AudioParamHostObject>(graph_, node_, pannerNode_->getOrientationXParam());
+      std::make_shared<AudioParamHostObject>(context_, node_, pannerNode_->getOrientationXParam());
   orientationYParam_ =
-      std::make_shared<AudioParamHostObject>(graph_, node_, pannerNode_->getOrientationYParam());
+      std::make_shared<AudioParamHostObject>(context_, node_, pannerNode_->getOrientationYParam());
   orientationZParam_ =
-      std::make_shared<AudioParamHostObject>(graph_, node_, pannerNode_->getOrientationZParam());
+      std::make_shared<AudioParamHostObject>(context_, node_, pannerNode_->getOrientationZParam());
 
   addGetters(
       JSI_EXPORT_PROPERTY_GETTER(PannerNodeHostObject, positionX),
@@ -137,7 +140,7 @@ JSI_PROPERTY_SETTER_IMPL(PannerNodeHostObject, panningModel) {
   auto event = [node = pannerNode_, parsedModel](BaseAudioContext &) {
     node->setPanningModel(parsedModel);
   };
-  pannerNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 }
 
 JSI_PROPERTY_SETTER_IMPL(PannerNodeHostObject, distanceModel) {
@@ -151,7 +154,7 @@ JSI_PROPERTY_SETTER_IMPL(PannerNodeHostObject, distanceModel) {
   auto event = [node = pannerNode_, parsedModel](BaseAudioContext &) {
     node->setDistanceModel(parsedModel);
   };
-  pannerNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 }
 
 JSI_PROPERTY_SETTER_IMPL(PannerNodeHostObject, refDistance) {
@@ -166,7 +169,7 @@ JSI_PROPERTY_SETTER_IMPL(PannerNodeHostObject, refDistance) {
   auto event = [node = pannerNode_, distance](BaseAudioContext &) {
     node->setRefDistance(distance);
   };
-  pannerNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 }
 
 JSI_PROPERTY_SETTER_IMPL(PannerNodeHostObject, maxDistance) {
@@ -181,7 +184,7 @@ JSI_PROPERTY_SETTER_IMPL(PannerNodeHostObject, maxDistance) {
   auto event = [node = pannerNode_, distance](BaseAudioContext &) {
     node->setMaxDistance(distance);
   };
-  pannerNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 }
 
 JSI_PROPERTY_SETTER_IMPL(PannerNodeHostObject, rolloffFactor) {
@@ -196,7 +199,7 @@ JSI_PROPERTY_SETTER_IMPL(PannerNodeHostObject, rolloffFactor) {
   auto event = [node = pannerNode_, factor](BaseAudioContext &) {
     node->setRolloffFactor(factor);
   };
-  pannerNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 }
 
 JSI_PROPERTY_SETTER_IMPL(PannerNodeHostObject, coneInnerAngle) {
@@ -208,7 +211,7 @@ JSI_PROPERTY_SETTER_IMPL(PannerNodeHostObject, coneInnerAngle) {
   auto event = [node = pannerNode_, angle](BaseAudioContext &) {
     node->setConeInnerAngle(angle);
   };
-  pannerNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 }
 
 JSI_PROPERTY_SETTER_IMPL(PannerNodeHostObject, coneOuterAngle) {
@@ -220,7 +223,7 @@ JSI_PROPERTY_SETTER_IMPL(PannerNodeHostObject, coneOuterAngle) {
   auto event = [node = pannerNode_, angle](BaseAudioContext &) {
     node->setConeOuterAngle(angle);
   };
-  pannerNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 }
 
 JSI_PROPERTY_SETTER_IMPL(PannerNodeHostObject, coneOuterGain) {
@@ -235,7 +238,7 @@ JSI_PROPERTY_SETTER_IMPL(PannerNodeHostObject, coneOuterGain) {
   auto event = [node = pannerNode_, gain](BaseAudioContext &) {
     node->setConeOuterGain(gain);
   };
-  pannerNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 }
 
 } // namespace audioapi

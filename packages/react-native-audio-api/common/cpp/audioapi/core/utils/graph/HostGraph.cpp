@@ -133,7 +133,7 @@ ChannelNegotiation buildNegotiation(HostGraph::HostVertex *node) {
       .buffer = std::make_shared<audioapi::DSPAudioBuffer>(
           audioapi::RENDER_QUANTUM_SIZE,
           static_cast<int>(numberOfChannels),
-          audio->getContextSampleRate()),
+          audio->getSampleRate()),
       .storage = audio->buildNegotiatedStorage(numberOfChannels),
   };
 }
@@ -564,6 +564,13 @@ size_t HostGraph::edgeCount() const {
 size_t HostGraph::nodeCount() const {
   std::scoped_lock lock(nodesMutex_);
   return nodes.size();
+}
+
+auto HostGraph::vertexOf(const NodeHandle &handle) const -> HostVertex * {
+  std::scoped_lock lock(nodesMutex_);
+  const auto it =
+      std::ranges::find(nodes, &handle, [](const HostVertex *node) { return node->handle.get(); });
+  return it == nodes.end() ? nullptr : *it;
 }
 
 void HostGraph::collectDisposedNodes() {

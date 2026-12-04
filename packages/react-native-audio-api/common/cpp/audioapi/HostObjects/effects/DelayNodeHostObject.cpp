@@ -13,12 +13,12 @@ DelayNodeHostObject::DelayNodeHostObject(
     const std::shared_ptr<BaseAudioContext> &context,
     const DelayOptions &options)
     : AudioNodeHostObject(
-          context->getGraph(),
-          std::make_unique<DelayNode>(context, options),
+          context,
+          std::make_unique<DelayNode>(context->getSampleRate(), options),
           options),
       delayNode_(typedAudioNode<DelayNode>(node_)) {
   delayTimeParam_ =
-      std::make_shared<AudioParamHostObject>(graph_, node_, delayNode_->getDelayTimeParam());
+      std::make_shared<AudioParamHostObject>(context_, node_, delayNode_->getDelayTimeParam());
 
   addGetters(JSI_EXPORT_PROPERTY_GETTER(DelayNodeHostObject, delayTime));
 }
