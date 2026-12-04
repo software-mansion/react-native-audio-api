@@ -11,12 +11,12 @@ GeneralizedAudioParam::GeneralizedAudioParam(float minValue, float maxValue, flo
       maxValue_(maxValue),
       outputBuffer_(std::make_shared<DSPAudioBuffer>(RENDER_QUANTUM_SIZE, 1, sampleRate)) {}
 
-void GeneralizedAudioParam::finalizeARate(int framesToProcess, double time) {
+void GeneralizedAudioParam::finalizeARate(const RenderQuantum &quantum) {
   auto outputData = outputBuffer_->getChannel(0)->span();
-  for (int i = 0; i < framesToProcess; ++i) {
+  for (int i = 0; i < quantum.frames; ++i) {
     outputData[i] = clampToNominalRange(outputData[i]);
   }
-  processedARateKey_ = std::make_pair(framesToProcess, time);
+  processedARateKey_ = std::pair(quantum.frames, quantum.startFrame);
 }
 
 } // namespace audioapi

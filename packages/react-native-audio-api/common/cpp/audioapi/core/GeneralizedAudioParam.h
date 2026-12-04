@@ -1,11 +1,12 @@
 #pragma once
 
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/utils/Constants.h>
+#include <audioapi/core/utils/RenderQuantum.h>
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -20,11 +21,10 @@ namespace audioapi {
 /// happen through @c finalizeKRate / @c finalizeARate so subclasses never
 /// duplicate that logic.
 ///
-/// @note Idempotent process: each param remembers the arguments it was last
-/// processed for (@c time for k-rate; <tt>(framesToProcess, time)</tt> for
-/// a-rate). A repeated call with the same arguments returns the cached result
-/// without re-consuming modulation, so callers need not coordinate who
-/// processes whom within a render quantum.
+/// @note Idempotent process: each param remembers the quantum it was last
+/// processed for, separately for k-rate and a-rate. A repeated call for the
+/// same quantum returns the cached result without re-consuming modulation, so
+/// callers need not coordinate who processes whom within a render quantum.
 class GeneralizedAudioParam {
  public:
   explicit GeneralizedAudioParam(float minValue, float maxValue, float sampleRate);
@@ -41,45 +41,41 @@ class GeneralizedAudioParam {
 
   /// @note Audio Thread only
   /// @brief Materialize (or return cached) this quantum's k-rate value.
-  virtual float processKRateParam(double time) = 0;
+  virtual float processKRateParam(const RenderQuantum &quantum) = 0;
 
   /// @note Audio Thread only
-  /// @brief Materialize (or return cached) this quantum's a-rate values in @c outputBuffer_.
   /// @brief Materialize (or return cached) the a-rate values of the quantum in @c outputBuffer_.
-  virtual std::shared_ptr<DSPAudioBuffer> processARateParam(
-      BaseAudioContext &context,
-      int framesToProcess) = 0;
+  virtual std::shared_ptr<DSPAudioBuffer> processARateParam(const RenderQuantum &quantum) = 0;
 
  protected:
-  [[nodiscard]] bool kRateCacheHit(double time) const noexcept {
-    return processedKRateTime_.has_value() && processedKRateTime_.value() == time;
+  [[nodiscard]] bool kRateCacheHit(const RenderQuantum &quantum) const noexcept {
+    return processedKRateFrame_ == quantum.startFrame;
   }
 
-  [[nodiscard]] bool aRateCacheHit(int framesToProcess, double time) const noexcept {
-    return processedARateKey_.has_value() && processedARateKey_->first == framesToProcess &&
-        processedARateKey_->second == time;
+  [[nodiscard]] bool aRateCacheHit(const RenderQuantum &quantum) const noexcept {
+    return processedARateKey_ == std::pair(quantum.frames, quantum.startFrame);
   }
 
   [[nodiscard]] float clampToNominalRange(float raw) const noexcept {
     return std::clamp(raw, minValue_, maxValue_);
   }
 
-  float finalizeKRate(float raw, double time) noexcept {
+  float finalizeKRate(float raw, const RenderQuantum &quantum) noexcept {
     cachedKRateValue_ = clampToNominalRange(raw);
-    processedKRateTime_ = time;
+    processedKRateFrame_ = quantum.startFrame;
     return cachedKRateValue_;
   }
 
-  void finalizeARate(int framesToProcess, double time);
+  void finalizeARate(const RenderQuantum &quantum);
 
  protected:
   float minValue_;
   float maxValue_;
   float cachedKRateValue_ = 0.0f;
 
-  // Separate cache keys: k-rate by time; a-rate by (framesToProcess, time).
-  std::optional<double> processedKRateTime_;
-  std::optional<std::pair<int, double>> processedARateKey_;
+  // Separate cache keys: k-rate by the quantum's start frame; a-rate by (frames, start frame).
+  std::optional<size_t> processedKRateFrame_;
+  std::optional<std::pair<int, size_t>> processedARateKey_;
 
   std::shared_ptr<DSPAudioBuffer> outputBuffer_;
 };

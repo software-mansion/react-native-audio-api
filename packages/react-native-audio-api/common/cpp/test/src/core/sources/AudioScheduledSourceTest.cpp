@@ -5,8 +5,8 @@
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
-#include <test/src/ContextClockTestUtils.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
 
 using namespace audioapi;
@@ -36,7 +36,7 @@ class TestableAudioScheduledSourceNode : public AudioScheduledSourceNode {
   explicit TestableAudioScheduledSourceNode(const std::shared_ptr<BaseAudioContext> &context)
       : AudioScheduledSourceNode(context), testContext_(*context) {}
 
-  void processNode(BaseAudioContext & /*context*/, int /*framesToProcess*/) override {}
+  void processNode(const RenderQuantum & /*quantum*/) override {}
 
   PlaybackState getPlaybackState() const {
     return playbackState_;
@@ -48,8 +48,19 @@ class TestableAudioScheduledSourceNode : public AudioScheduledSourceNode {
     auto processingBuffer =
         std::make_shared<DSPAudioBuffer>(128, 2, static_cast<float>(SAMPLE_RATE));
     updatePlaybackInfo(
-        testContext_, processingBuffer, frames, startOffset, nonSilentFramesToProcess);
+        testContext_.getCurrentSampleFrame(),
+        processingBuffer,
+        frames,
+        startOffset,
+        nonSilentFramesToProcess);
     testContext_.processGraph(processingBuffer.get(), frames);
+  }
+
+  /// One quantum of a node that no consumer pulls: the graph ticks it instead of rendering it.
+  void skipFrames(int frames) {
+    advanceWithoutRender(test::nextQuantumOf(testContext_, frames));
+    auto renderBuffer = std::make_shared<DSPAudioBuffer>(128, 2, static_cast<float>(SAMPLE_RATE));
+    testContext_.processGraph(renderBuffer.get(), frames);
   }
 
  private:
@@ -79,7 +90,7 @@ TEST_F(AudioScheduledSourceTest, IsScheduledStateSetCorrectly) {
 TEST_F(AudioScheduledSourceTest, IsPlayingStateSetCorrectly) {
   auto sourceNode = TestableAudioScheduledSourceNode(context);
   sourceNode.start(0);
-  sourceNode.stop(*context, RENDER_QUANTUM_TIME);
+  sourceNode.stop(RENDER_QUANTUM_TIME);
 
   sourceNode.playFrames(RENDER_QUANTUM);
   EXPECT_EQ(sourceNode.getPlaybackState(), AudioScheduledSourceNode::PlaybackState::PLAYING);
@@ -91,7 +102,7 @@ TEST_F(AudioScheduledSourceTest, IsPlayingStateSetCorrectly) {
 TEST_F(AudioScheduledSourceTest, IsStopScheduledStateSetCorrectly) {
   auto sourceNode = TestableAudioScheduledSourceNode(context);
   sourceNode.start(0);
-  sourceNode.stop(*context, RENDER_QUANTUM_TIME);
+  sourceNode.stop(RENDER_QUANTUM_TIME);
   sourceNode.playFrames(1); // start playing
   sourceNode.playFrames(RENDER_QUANTUM);
   EXPECT_EQ(sourceNode.getPlaybackState(), AudioScheduledSourceNode::PlaybackState::STOP_SCHEDULED);
@@ -103,7 +114,7 @@ TEST_F(AudioScheduledSourceTest, IsStopScheduledStateSetCorrectly) {
 TEST_F(AudioScheduledSourceTest, IsFinishedStateSetCorrectly) {
   auto sourceNode = TestableAudioScheduledSourceNode(context);
   sourceNode.start(0);
-  sourceNode.stop(*context, RENDER_QUANTUM_TIME);
+  sourceNode.stop(RENDER_QUANTUM_TIME);
   sourceNode.playFrames(1); // start playing
 
   sourceNode.playFrames(RENDER_QUANTUM);
@@ -122,7 +133,7 @@ TEST_F(AudioScheduledSourceTest, PauseSuspendsPlaybackUntilResumed) {
   EXPECT_EQ(sourceNode.getPlaybackState(), AudioScheduledSourceNode::PlaybackState::PAUSED);
   EXPECT_FALSE(sourceNode.hasEnded());
 
-  sourceNode.resume(*context, 0);
+  sourceNode.resume(0, context->getCurrentTime());
   EXPECT_EQ(sourceNode.getPlaybackState(), AudioScheduledSourceNode::PlaybackState::SCHEDULED);
   sourceNode.playFrames(RENDER_QUANTUM);
   EXPECT_EQ(sourceNode.getPlaybackState(), AudioScheduledSourceNode::PlaybackState::PLAYING);
@@ -146,9 +157,9 @@ TEST_F(AudioScheduledSourceTest, PausedNodeFinishesAtItsStopTime) {
     // Both cases share the context clock, so times are relative to it.
     const double now = context->getCurrentTime();
     sourceNode.pause();
-    sourceNode.stop(*context, now + 2.5 * RENDER_QUANTUM_TIME);
+    sourceNode.stop(now + 2.5 * RENDER_QUANTUM_TIME);
     if (isResumeRequestedAfterStopTime) {
-      sourceNode.resume(*context, now + 4 * RENDER_QUANTUM_TIME);
+      sourceNode.resume(now + 4 * RENDER_QUANTUM_TIME, context->getCurrentTime());
     }
 
     sourceNode.playFrames(RENDER_QUANTUM);
@@ -165,11 +176,11 @@ TEST_F(AudioScheduledSourceTest, PausedNodeFinishesAtItsStopTime) {
 TEST_F(AudioScheduledSourceTest, ResumedNodeKeepsItsStopTime) {
   auto sourceNode = TestableAudioScheduledSourceNode(context);
   sourceNode.start(0);
-  sourceNode.stop(*context, 3.5 * RENDER_QUANTUM_TIME);
+  sourceNode.stop(3.5 * RENDER_QUANTUM_TIME);
   sourceNode.playFrames(RENDER_QUANTUM);
 
   sourceNode.pause();
-  sourceNode.resume(*context, 0);
+  sourceNode.resume(0, context->getCurrentTime());
   sourceNode.playFrames(RENDER_QUANTUM);
   sourceNode.playFrames(RENDER_QUANTUM);
   EXPECT_EQ(sourceNode.getPlaybackState(), AudioScheduledSourceNode::PlaybackState::PLAYING);
@@ -179,130 +190,125 @@ TEST_F(AudioScheduledSourceTest, ResumedNodeKeepsItsStopTime) {
   EXPECT_TRUE(sourceNode.isFinished());
 }
 
-TEST_F(AudioScheduledSourceTest, StopOnFinishedNodeDoesNotEndItAgain) {
-  static constexpr uint64_t ENDED_CALLBACK_ID = 43;
-  auto sourceNode = TestableAudioScheduledSourceNode(context);
-  sourceNode.assignOnEndedCallbackId(ENDED_CALLBACK_ID);
-
-  sourceNode.start(2 * RENDER_QUANTUM_TIME);
-  sourceNode.stop(*context, RENDER_QUANTUM_TIME);
-  ASSERT_TRUE(sourceNode.isFinished());
-  sourceNode.stop(*context, 0); // if honoured, its ended would be due at once
-
-  EXPECT_CALL(
-      *eventRegistry,
-      dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
-      .Times(0);
-  sourceNode.playFrames(RENDER_QUANTUM); // context time is still before the first stop time
-
-  EXPECT_CALL(
-      *eventRegistry,
-      dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
-      .WillOnce(testing::Return(true));
-  sourceNode.playFrames(RENDER_QUANTUM);
-
-  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, ENDED_CALLBACK_ID)).Times(1);
-}
-
-TEST_F(AudioScheduledSourceTest, StopBeforeStartFiresEndedWhenContextTimeReachesStopTime) {
+TEST_F(AudioScheduledSourceTest, StopBeforeStartEndsTheNodeWhenContextTimeReachesStopTime) {
   static constexpr uint64_t ENDED_CALLBACK_ID = 42;
   auto sourceNode = TestableAudioScheduledSourceNode(context);
   sourceNode.assignOnEndedCallbackId(ENDED_CALLBACK_ID);
 
   sourceNode.start(2 * RENDER_QUANTUM_TIME);
-  sourceNode.stop(*context, RENDER_QUANTUM_TIME);
-  EXPECT_TRUE(sourceNode.isFinished());
-  EXPECT_TRUE(sourceNode.hasEnded()) << "the node never plays, so it has ended already";
+  sourceNode.stop(RENDER_QUANTUM_TIME);
+  EXPECT_FALSE(sourceNode.isFinished());
+  EXPECT_FALSE(sourceNode.hasEnded());
 
   EXPECT_CALL(
       *eventRegistry,
       dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .Times(0);
   sourceNode.playFrames(RENDER_QUANTUM); // context time is still before the stop time
+  EXPECT_FALSE(sourceNode.hasEnded());
 
   EXPECT_CALL(
       *eventRegistry,
       dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .WillOnce(testing::Return(true));
-  sourceNode.playFrames(RENDER_QUANTUM); // context time reaches the stop time
+  sourceNode.playFrames(RENDER_QUANTUM); // the quantum holding the stop time
+  EXPECT_TRUE(sourceNode.isFinished());
+  EXPECT_TRUE(sourceNode.hasEnded());
+
+  sourceNode.playFrames(RENDER_QUANTUM); // the start time: the node must not play or end again
+  EXPECT_TRUE(sourceNode.isFinished());
 
   EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, ENDED_CALLBACK_ID)).Times(1);
 }
 
-TEST_F(AudioScheduledSourceTest, DeferredEndedEventsFireInDueTimeOrderNotInsertionOrder) {
-  static constexpr uint64_t LATE_CALLBACK_ID = 43;
-  static constexpr uint64_t EARLY_CALLBACK_ID = 44;
+/// A node nobody pulls is never rendered, so it has to reach its stop time through
+/// advanceWithoutRender(). The stop time lies mid-quantum so that frame rounding cannot move it
+/// across a quantum boundary.
+TEST_F(AudioScheduledSourceTest, StopBeforeStartEndsAnUnpulledNodeOnceItsStopTimeHasPassed) {
+  static constexpr uint64_t ENDED_CALLBACK_ID = 47;
+  auto sourceNode = TestableAudioScheduledSourceNode(context);
+  sourceNode.assignOnEndedCallbackId(ENDED_CALLBACK_ID);
 
-  auto lateNode = TestableAudioScheduledSourceNode(context);
-  lateNode.assignOnEndedCallbackId(LATE_CALLBACK_ID);
-  lateNode.start(3 * RENDER_QUANTUM_TIME);
-  lateNode.stop(*context, 2 * RENDER_QUANTUM_TIME);
-
-  // Deferred after the later one, so insertion order is the reverse of due-time order.
-  auto earlyNode = TestableAudioScheduledSourceNode(context);
-  earlyNode.assignOnEndedCallbackId(EARLY_CALLBACK_ID);
-  earlyNode.start(2 * RENDER_QUANTUM_TIME);
-  earlyNode.stop(*context, RENDER_QUANTUM_TIME);
+  sourceNode.start(3 * RENDER_QUANTUM_TIME);
+  sourceNode.stop(1.5 * RENDER_QUANTUM_TIME);
 
   EXPECT_CALL(
       *eventRegistry,
-      dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, testing::_, testing::_))
+      dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .Times(0);
-  lateNode.playFrames(RENDER_QUANTUM); // context time is still 0
+  sourceNode.skipFrames(RENDER_QUANTUM);
+  sourceNode.skipFrames(RENDER_QUANTUM); // the quantum holding the stop time
+  EXPECT_FALSE(sourceNode.isFinished());
 
   EXPECT_CALL(
       *eventRegistry,
-      dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, LATE_CALLBACK_ID, testing::_))
-      .Times(0);
-  EXPECT_CALL(
-      *eventRegistry,
-      dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, EARLY_CALLBACK_ID, testing::_))
+      dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .WillOnce(testing::Return(true));
-  lateNode.playFrames(RENDER_QUANTUM); // context time reaches the earlier stop time
+  sourceNode.skipFrames(RENDER_QUANTUM); // the first quantum that starts after the stop time
+  EXPECT_TRUE(sourceNode.isFinished());
+  EXPECT_TRUE(sourceNode.hasEnded());
 
-  EXPECT_CALL(
-      *eventRegistry,
-      dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, LATE_CALLBACK_ID, testing::_))
-      .WillOnce(testing::Return(true));
-  lateNode.playFrames(RENDER_QUANTUM); // context time reaches the later stop time
-
-  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, testing::_))
-      .Times(testing::AnyNumber());
+  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, ENDED_CALLBACK_ID)).Times(1);
 }
 
-TEST_F(AudioScheduledSourceTest, DeferredEndedEventsDueInTheSameQuantumFireInDueTimeOrder) {
-  static constexpr uint64_t LATER_CALLBACK_ID = 45;
-  static constexpr uint64_t SOONER_CALLBACK_ID = 46;
+/// JS `stop()` passes 0, a stop time that has always passed already.
+TEST_F(AudioScheduledSourceTest, StopAtTimeZeroEndsAPlayingNodeInTheNextQuantum) {
+  static constexpr uint64_t ENDED_CALLBACK_ID = 48;
+  auto sourceNode = TestableAudioScheduledSourceNode(context);
+  sourceNode.assignOnEndedCallbackId(ENDED_CALLBACK_ID);
 
-  // Both due times land inside the first rendered quantum, so a single sweep
-  // dispatches both and the sweep order is observable.
-  auto laterNode = TestableAudioScheduledSourceNode(context);
-  laterNode.assignOnEndedCallbackId(LATER_CALLBACK_ID);
-  laterNode.start(0.75 * RENDER_QUANTUM_TIME);
-  laterNode.stop(*context, 0.5 * RENDER_QUANTUM_TIME);
+  sourceNode.start(0);
+  sourceNode.playFrames(RENDER_QUANTUM);
+  ASSERT_EQ(sourceNode.getPlaybackState(), AudioScheduledSourceNode::PlaybackState::PLAYING);
 
-  auto soonerNode = TestableAudioScheduledSourceNode(context);
-  soonerNode.assignOnEndedCallbackId(SOONER_CALLBACK_ID);
-  soonerNode.start(0.5 * RENDER_QUANTUM_TIME);
-  soonerNode.stop(*context, 0.25 * RENDER_QUANTUM_TIME);
+  sourceNode.stop(0);
+  EXPECT_FALSE(sourceNode.hasEnded());
 
-  laterNode.playFrames(RENDER_QUANTUM); // context time is still 0, nothing is due
-
-  testing::Sequence dueTimeOrder;
   EXPECT_CALL(
       *eventRegistry,
-      dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, SOONER_CALLBACK_ID, testing::_))
-      .InSequence(dueTimeOrder)
+      dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .WillOnce(testing::Return(true));
+  sourceNode.playFrames(RENDER_QUANTUM);
+  EXPECT_TRUE(sourceNode.isFinished());
+  EXPECT_TRUE(sourceNode.hasEnded());
+
+  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, ENDED_CALLBACK_ID)).Times(1);
+}
+
+/// Spec: of several stop() calls, the last one made before the node has stopped applies.
+TEST_F(AudioScheduledSourceTest, LaterStopReplacesTheStopTimeUntilTheNodeHasFinished) {
+  auto sourceNode = TestableAudioScheduledSourceNode(context);
+  sourceNode.start(0);
+  sourceNode.stop(10.5 * RENDER_QUANTUM_TIME);
+  sourceNode.playFrames(RENDER_QUANTUM);
+  ASSERT_EQ(sourceNode.getPlaybackState(), AudioScheduledSourceNode::PlaybackState::PLAYING);
+
+  sourceNode.stop(1.5 * RENDER_QUANTUM_TIME);
+  sourceNode.playFrames(RENDER_QUANTUM); // the quantum holding the new stop time
+  sourceNode.playFrames(RENDER_QUANTUM);
+  EXPECT_TRUE(sourceNode.isFinished());
+}
+
+TEST_F(AudioScheduledSourceTest, StopOnFinishedNodeDoesNotEndItAgain) {
+  static constexpr uint64_t ENDED_CALLBACK_ID = 43;
+  auto sourceNode = TestableAudioScheduledSourceNode(context);
+  sourceNode.assignOnEndedCallbackId(ENDED_CALLBACK_ID);
+
   EXPECT_CALL(
       *eventRegistry,
-      dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, LATER_CALLBACK_ID, testing::_))
-      .InSequence(dueTimeOrder)
+      dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .WillOnce(testing::Return(true));
-  laterNode.playFrames(RENDER_QUANTUM); // both due times have passed
 
-  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, testing::_))
-      .Times(testing::AnyNumber());
+  sourceNode.start(0);
+  sourceNode.stop(0);
+  sourceNode.playFrames(RENDER_QUANTUM);
+  ASSERT_TRUE(sourceNode.isFinished());
+
+  sourceNode.stop(context->getCurrentTime() + 0.5 * RENDER_QUANTUM_TIME);
+  sourceNode.playFrames(RENDER_QUANTUM);
+  sourceNode.playFrames(RENDER_QUANTUM);
+
+  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, ENDED_CALLBACK_ID)).Times(1);
 }
 
 // NOLINTEND

@@ -336,14 +336,15 @@ Expose `processNode()` and internal state for white-box unit testing (since `pro
 ```cpp
 class TestableGainNode : public GainNode {
  public:
-  explicit TestableGainNode(std::shared_ptr<BaseAudioContext> ctx)
-      : GainNode(ctx, GainOptions()) {}
+  explicit TestableGainNode(float sampleRate) : GainNode(sampleRate, GainOptions()) {}
 
-  std::shared_ptr<AudioBuffer> processNode(
-      const std::shared_ptr<AudioBuffer> &buf, int frames) override {
-    return GainNode::processNode(buf, frames);  // call through to real implementation
+  void processNode(const RenderQuantum &quantum) override {
+    GainNode::processNode(quantum); // call through to real implementation
   }
 };
+
+// in a test: no context needed to render an effect node
+node.processNode(test::quantumAt(/*time=*/0.0, sampleRate, FRAMES_TO_PROCESS));
 ```
 
 ### Adding a new test file

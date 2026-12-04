@@ -9,8 +9,6 @@
 
 namespace audioapi {
 
-class BaseAudioContext;
-
 class AudioDestinationNode : public AudioNode {
  public:
   explicit AudioDestinationNode(
@@ -29,7 +27,7 @@ class AudioDestinationNode : public AudioNode {
   // players (iOS / Android) just before the buffer is handed to the hardware,
   // NOT here. Doing it in the destination node would also rescale offline
   // renders (OfflineAudioContext), breaking Web Audio API spec conformance.
-  void processNode(BaseAudioContext & /*context*/, int /*framesToProcess*/) final {}
+  void processNode(const RenderQuantum & /*quantum*/) final {}
 };
 
 } // namespace audioapi

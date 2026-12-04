@@ -37,7 +37,7 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   /// @brief Signals the decoding daemon to wind down and clears playback state.
   /// The daemon itself is joined and torn down by the destructor.
   /// @note Audio thread only.
-  void disable(BaseAudioContext &context) override;
+  void disable() override;
 
   /// @brief Schedules playback, or resumes it when the source is paused.
   void start(double when) override;
@@ -110,7 +110,7 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   }
 
  protected:
-  void processNode(BaseAudioContext &context, int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 
  private:
   std::shared_ptr<AudioFileDecoderState> decoderState_;
@@ -118,7 +118,6 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   /// @return a finished output buffer when the render should bail out early, std::nullopt otherwise.
   /// @note Audio thread only.
   std::optional<std::shared_ptr<DSPAudioBuffer>> renderPreflight(
-      BaseAudioContext &context,
       const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
       int framesToProcess);
 

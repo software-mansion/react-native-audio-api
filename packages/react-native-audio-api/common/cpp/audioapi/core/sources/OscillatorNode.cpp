@@ -41,31 +41,31 @@ std::shared_ptr<AudioParam> OscillatorNode::getDetuneParam() const {
 }
 
 void OscillatorNode::setType(
-    BaseAudioContext &context,
     OscillatorType type,
-    std::shared_ptr<PeriodicWave> basicWave) {
+    std::shared_ptr<PeriodicWave> basicWave,
+    utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   type_ = type;
-  replacePeriodicWave(context, std::move(basicWave));
+  replacePeriodicWave(std::move(basicWave), disposer);
 }
 
 void OscillatorNode::setPeriodicWave(
-    BaseAudioContext &context,
-    std::shared_ptr<PeriodicWave> periodicWave) {
-  replacePeriodicWave(context, std::move(periodicWave));
+    std::shared_ptr<PeriodicWave> periodicWave,
+    utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+  replacePeriodicWave(std::move(periodicWave), disposer);
   type_ = OscillatorType::CUSTOM;
 }
 
 void OscillatorNode::replacePeriodicWave(
-    BaseAudioContext &context,
-    std::shared_ptr<PeriodicWave> periodicWave) {
-  context.getDisposer()->dispose(std::exchange(periodicWave_, std::move(periodicWave)));
+    std::shared_ptr<PeriodicWave> periodicWave,
+    utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+  disposer.dispose(std::exchange(periodicWave_, std::move(periodicWave)));
 }
 
-void OscillatorNode::processNode(BaseAudioContext &context, int framesToProcess) {
+void OscillatorNode::processNode(const RenderQuantum &quantum) {
   size_t startOffset = 0;
   size_t offsetLength = 0;
 
-  updatePlaybackInfo(context, audioBuffer_, framesToProcess, startOffset, offsetLength);
+  updatePlaybackInfo(quantum.startFrame, audioBuffer_, quantum.frames, startOffset, offsetLength);
 
   if (!isPlaying() && !isStopScheduled()) {
     audioBuffer_->zero();
@@ -73,7 +73,7 @@ void OscillatorNode::processNode(BaseAudioContext &context, int framesToProcess)
   }
 
   auto computedFreqSpan =
-      computedFrequencyParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
+      computedFrequencyParam_->processARateParam(quantum)->getChannel(0)->span();
 
   const auto tableSize = static_cast<double>(periodicWave_->getPeriodicWaveSize());
   const auto invTableSize = 1.0 / tableSize;
@@ -99,7 +99,7 @@ void OscillatorNode::processNode(BaseAudioContext &context, int framesToProcess)
   for (size_t ch = 1; ch < numChannels; ++ch) {
     audioBuffer_->getChannel(ch)->copy(*audioBuffer_->getChannel(0));
   }
-  handleStopScheduled(context);
+  handleStopScheduled();
 }
 
 } // namespace audioapi

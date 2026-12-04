@@ -7,8 +7,6 @@
 
 namespace audioapi {
 
-class BaseAudioContext;
-
 /// @brief The single input of a ChannelSplitterNode.
 ///
 /// Sums every upstream connection into an N-channel bus using discrete
@@ -27,7 +25,7 @@ class ChannelSplitterInputNode : public AudioNode {
   }
 
  protected:
-  void processNode(BaseAudioContext &context, int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 };
 
 } // namespace audioapi

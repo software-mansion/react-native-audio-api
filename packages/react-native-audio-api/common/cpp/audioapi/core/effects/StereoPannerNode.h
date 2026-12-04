@@ -23,7 +23,7 @@ class StereoPannerNode : public AudioNode {
   [[nodiscard]] std::optional<size_t> getOutputChannelNumber() const override;
 
  protected:
-  void processNode(BaseAudioContext &context, int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
   [[nodiscard]] const DSPAudioBuffer *getOutput() const override {
     return outputBuffer_.get();
   }

@@ -4,11 +4,11 @@
 #include <audioapi/core/utils/graph/HostGraph.h>
 #include <audioapi/core/utils/graph/NodeHandle.h>
 #include <gtest/gtest.h>
+#include <test/src/RenderQuantumTestUtils.h>
 
 #include <memory>
 #include <utility>
 
-#include <test/src/ContextClockTestUtils.h>
 #include "TestGraphUtils.h"
 
 namespace audioapi::utils::graph {
@@ -27,7 +27,7 @@ struct TailMockNode : MockNode {
 // Exposes the protected disable() hook so tests can drive the sticky-idle path.
 struct DisableMockNode : MockNode {
   void doDisable() {
-    disable(*getGraphTestContext());
+    disable();
   }
 };
 
@@ -74,7 +74,7 @@ class SettleProcessableTest : public ::testing::Test {
   void runQuantum() {
     settleOnly();
     for (auto &&[node, inputs] : audioGraph.iter()) {
-      node.process(*getGraphTestContext(), RENDER_QUANTUM_SIZE, inputs);
+      node.process(test::nextQuantumOf(*getGraphTestContext()), inputs);
     }
   }
 
@@ -161,16 +161,17 @@ class SettleLinkTest : public ::testing::Test {
   void processAll() {
     graph->processEvents();
     graph->process();
-    BaseAudioContext &context = test::contextAt(
-        *getGraphTestContext(),
-        static_cast<double>(currentSampleFrame_) / getGraphTestContext()->getSampleRate());
-    constexpr int framesToProcess = audioapi::RENDER_QUANTUM_SIZE;
-    graph->advanceUnpulledNodes(context, framesToProcess);
+    const RenderQuantum quantum{
+        .startFrame = currentSampleFrame_,
+        .startTime =
+            static_cast<double>(currentSampleFrame_) / getGraphTestContext()->getSampleRate(),
+        .frames = audioapi::RENDER_QUANTUM_SIZE};
+    graph->advanceUnpulledNodes(quantum);
     for (auto &&[node, inputs] : graph->iter()) {
-      node.process(context, framesToProcess, inputs);
+      node.process(quantum, inputs);
     }
     for (auto &&[node, inputs] : graph->iterCycleBreaking()) {
-      node.processAfterGraph(context, framesToProcess, inputs);
+      node.processAfterGraph(quantum, inputs);
     }
     currentSampleFrame_ += audioapi::RENDER_QUANTUM_SIZE;
   }

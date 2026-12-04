@@ -1,4 +1,3 @@
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/effects/StereoPannerNode.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/types/NodeOptions.h>
@@ -37,10 +36,9 @@ std::optional<size_t> StereoPannerNode::getOutputChannelNumber() const {
   return kOutputChannelNumber;
 }
 
-void StereoPannerNode::processNode(BaseAudioContext &context, int framesToProcess) {
+void StereoPannerNode::processNode(const RenderQuantum &quantum) {
 
-  auto panParamValues =
-      panParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
+  auto panParamValues = panParam_->processARateParam(quantum)->getChannel(0)->span();
 
   auto outputLeft = outputBuffer_->getChannelByType(ChannelType::LEFT)->span();
   auto outputRight = outputBuffer_->getChannelByType(ChannelType::RIGHT)->span();
@@ -49,7 +47,7 @@ void StereoPannerNode::processNode(BaseAudioContext &context, int framesToProces
   if (audioBuffer_->getNumberOfChannels() == 1) {
     auto inputLeft = audioBuffer_->getChannelByType(ChannelType::MONO)->span();
 
-    for (int i = 0; i < framesToProcess; i++) {
+    for (int i = 0; i < quantum.frames; i++) {
       const auto pan = std::clamp(panParamValues[i], -1.0f, 1.0f);
       const auto x = (pan + 1) / 2;
       const auto angle = x * (PI / 2);
@@ -62,7 +60,7 @@ void StereoPannerNode::processNode(BaseAudioContext &context, int framesToProces
     auto inputLeft = audioBuffer_->getChannelByType(ChannelType::LEFT)->span();
     auto inputRight = audioBuffer_->getChannelByType(ChannelType::RIGHT)->span();
 
-    for (int i = 0; i < framesToProcess; i++) {
+    for (int i = 0; i < quantum.frames; i++) {
       const auto pan = std::clamp(panParamValues[i], -1.0f, 1.0f);
       const auto x = (pan <= 0 ? pan + 1 : pan);
       const auto gainL = cos(x * PI / 2);

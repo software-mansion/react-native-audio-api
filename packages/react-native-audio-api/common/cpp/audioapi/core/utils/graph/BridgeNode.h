@@ -46,8 +46,7 @@ class BridgeNode final : public GraphObject {
 
  protected:
   void processInputs(
-      BaseAudioContext &context,
-      int framesToProcess,
+      const RenderQuantum &quantum,
       const std::vector<const DSPAudioBuffer *> &inputs) override;
 
  private:

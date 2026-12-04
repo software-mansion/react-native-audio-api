@@ -8,8 +8,6 @@
 
 namespace audioapi {
 
-class BaseAudioContext;
-
 /// @brief A single input of a ChannelMergerNode.
 ///
 /// Each input downmixes everything connected to it to mono
@@ -30,7 +28,7 @@ class ChannelMergerInputNode : public AudioNode {
   }
 
  protected:
-  void processNode(BaseAudioContext &context, int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 
  private:
   std::shared_ptr<DSPAudioBuffer> bus_;

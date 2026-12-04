@@ -8,8 +8,6 @@
 
 namespace audioapi {
 
-class BaseAudioContext;
-
 /// @brief The single output of a ChannelMergerNode.
 ///
 /// Its output buffer *is* the shared merger bus: the input nodes fill each
@@ -22,10 +20,9 @@ class ChannelMergerOutputNode : public AudioNode {
 
  protected:
   void processInputs(
-      BaseAudioContext &context,
-      int framesToProcess,
+      const RenderQuantum &quantum,
       const std::vector<const DSPAudioBuffer *> &inputs) override;
-  void processNode(BaseAudioContext &context, int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 };
 
 } // namespace audioapi

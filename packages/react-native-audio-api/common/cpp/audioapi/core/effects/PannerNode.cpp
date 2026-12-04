@@ -1,5 +1,4 @@
 #include <audioapi/core/AudioListener.h>
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/effects/PannerNode.h>
 #include <audioapi/core/effects/PannerSpatialization.h>
 #include <audioapi/core/utils/Constants.h>
@@ -49,7 +48,7 @@ PannerNode::PannerNode(
           std::make_shared<DSPAudioBuffer>(RENDER_QUANTUM_SIZE, kOutputChannelNumber, sampleRate)) {
 }
 
-void PannerNode::processNode(BaseAudioContext &context, int framesToProcess) {
+void PannerNode::processNode(const RenderQuantum &quantum) {
   if (audioBuffer_ == nullptr || listener_ == nullptr) {
     outputBuffer_->zero();
     return;
@@ -57,20 +56,14 @@ void PannerNode::processNode(BaseAudioContext &context, int framesToProcess) {
 
   const bool monoInput = audioBuffer_->getNumberOfChannels() == 1;
 
-  listener_->processForQuantum(context, framesToProcess);
+  listener_->processForQuantum(quantum);
 
-  const auto posX =
-      positionXParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
-  const auto posY =
-      positionYParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
-  const auto posZ =
-      positionZParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
-  const auto orientX =
-      orientationXParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
-  const auto orientY =
-      orientationYParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
-  const auto orientZ =
-      orientationZParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
+  const auto posX = positionXParam_->processARateParam(quantum)->getChannel(0)->span();
+  const auto posY = positionYParam_->processARateParam(quantum)->getChannel(0)->span();
+  const auto posZ = positionZParam_->processARateParam(quantum)->getChannel(0)->span();
+  const auto orientX = orientationXParam_->processARateParam(quantum)->getChannel(0)->span();
+  const auto orientY = orientationYParam_->processARateParam(quantum)->getChannel(0)->span();
+  const auto orientZ = orientationZParam_->processARateParam(quantum)->getChannel(0)->span();
 
   const auto listenerPosX = listener_->positionXValues();
   const auto listenerPosY = listener_->positionYValues();
@@ -93,7 +86,7 @@ void PannerNode::processNode(BaseAudioContext &context, int framesToProcess) {
   // Equal-power is the only supported panning model.
   (void)panningModel_;
 
-  for (int i = 0; i < framesToProcess; ++i) {
+  for (int i = 0; i < quantum.frames; ++i) {
     const auto idx = static_cast<size_t>(i);
     const Vec3 sourcePosition{.x = posX[idx], .y = posY[idx], .z = posZ[idx]};
     const Vec3 sourceOrientation{.x = orientX[idx], .y = orientY[idx], .z = orientZ[idx]};

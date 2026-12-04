@@ -8,8 +8,8 @@
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
-#include <test/src/ContextClockTestUtils.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
 #include <vector>
 
@@ -71,7 +71,7 @@ TEST_F(DelayTest, DelayWithZeroDelayOutputsInputSignal) {
   }
 
   delayNode.setInputBuffer(buffer);
-  delayNode.processNode(*context, FRAMES_TO_PROCESS);
+  delayNode.processNode(test::nextQuantumOf(*context, FRAMES_TO_PROCESS));
   auto resultBuffer = delayNode.getOutputBuffer();
   for (size_t i = 0; i < FRAMES_TO_PROCESS; ++i) {
     EXPECT_FLOAT_EQ((*resultBuffer->getChannel(0))[i], static_cast<float>(i + 1));
@@ -93,7 +93,7 @@ TEST_F(DelayTest, DelayAppliesTimeShiftCorrectly) {
   }
 
   delayNode.setInputBuffer(buffer);
-  delayNode.processNode(*context, FRAMES_TO_PROCESS);
+  delayNode.processNode(test::nextQuantumOf(*context, FRAMES_TO_PROCESS));
   auto resultBuffer = delayNode.getOutputBuffer();
   for (size_t i = 0; i < FRAMES_TO_PROCESS; ++i) {
     if (i < FRAMES_TO_PROCESS / 2) { // First 64 samples should be zero due to delay
@@ -122,10 +122,10 @@ TEST_F(DelayTest, DelayHandlesTailCorrectly) {
   }
 
   delayNode.setInputBuffer(buffer);
-  delayNode.processNode(*context, FRAMES_TO_PROCESS);
+  delayNode.processNode(test::nextQuantumOf(*context, FRAMES_TO_PROCESS));
   // The second quantum has silent input
   delayNode.getOutputBuffer()->zero();
-  delayNode.processNode(*context, FRAMES_TO_PROCESS);
+  delayNode.processNode(test::nextQuantumOf(*context, FRAMES_TO_PROCESS));
   auto resultBuffer = delayNode.getOutputBuffer();
   for (size_t i = 0; i < FRAMES_TO_PROCESS; ++i) {
     if (i < FRAMES_TO_PROCESS / 2) { // First samples should be 2nd part of buffer
@@ -154,7 +154,7 @@ class ClickNode : public AudioNode {
         clickChannel_(clickChannel) {}
 
  protected:
-  void processNode(BaseAudioContext & /*context*/, int /*framesToProcess*/) override {
+  void processNode(const RenderQuantum & /*quantum*/) override {
     audioBuffer_->zero();
     if (!fired_) {
       (*audioBuffer_->getChannel(clickChannel_))[clickFrame_] = 1.0f;
@@ -183,11 +183,11 @@ class HalfQuantumStepNode : public AudioNode {
       : AudioNode(context->getSampleRate(), signalOptions()), value_(value) {}
 
  protected:
-  void processNode(BaseAudioContext &context, int framesToProcess) override {
+  void processNode(const RenderQuantum &quantum) override {
     auto channel = audioBuffer_->getChannel(0)->span();
-    const int half = framesToProcess / 2;
+    const int half = quantum.frames / 2;
     std::fill(channel.begin(), channel.begin() + half, 0.0f);
-    std::fill(channel.begin() + half, channel.begin() + framesToProcess, value_);
+    std::fill(channel.begin() + half, channel.begin() + quantum.frames, value_);
   }
 
  private:
@@ -208,9 +208,9 @@ class ConstantSignalNode : public AudioNode {
       : AudioNode(context->getSampleRate(), signalOptions()), value_(value) {}
 
  protected:
-  void processNode(BaseAudioContext &context, int framesToProcess) override {
+  void processNode(const RenderQuantum &quantum) override {
     auto channel = audioBuffer_->getChannel(0)->span();
-    std::fill(channel.begin(), channel.begin() + framesToProcess, value_);
+    std::fill(channel.begin(), channel.begin() + quantum.frames, value_);
   }
 
  private:

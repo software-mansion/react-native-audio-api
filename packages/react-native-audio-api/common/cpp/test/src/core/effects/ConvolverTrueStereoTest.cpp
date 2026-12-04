@@ -6,8 +6,8 @@
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
-#include <test/src/ContextClockTestUtils.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/RenderQuantumTestUtils.h>
 
 #include <cmath>
 #include <memory>
@@ -47,11 +47,8 @@ class ConvolverHarness : public ConvolverNode {
  public:
   using ConvolverNode::ConvolverNode;
 
-  void runQuantum(
-      BaseAudioContext &context,
-      int framesToProcess,
-      const std::vector<const DSPAudioBuffer *> &inputs) {
-    this->processInputs(context, framesToProcess, inputs);
+  void runQuantum(const RenderQuantum &quantum, const std::vector<const DSPAudioBuffer *> &inputs) {
+    this->processInputs(quantum, inputs);
   }
 };
 
@@ -87,13 +84,13 @@ class ConvolverTrueStereoTest : public ::testing::Test {
     convolver.setOutputBuffer(std::make_shared<DSPAudioBuffer>(kQuantum, busChannels, kSampleRate));
 
     convolver.setBuffer(
-        *context,
         response,
         std::move(convolvers),
         /*threadPool=*/nullptr,
         std::make_shared<DSPAudioBuffer>(kQuantum * 2, convolver.getChannelCount(), kSampleRate),
         std::make_shared<DSPAudioBuffer>(kQuantum, 4, kSampleRate),
-        scale);
+        scale,
+        *context->getDisposer());
 
     auto input = std::make_shared<DSPAudioBuffer>(kQuantum, busChannels, kSampleRate);
     for (int quantum = 0; quantum < 4; ++quantum) {
@@ -101,7 +98,7 @@ class ConvolverTrueStereoTest : public ::testing::Test {
         (*input->getChannel(0))[i] = kInputLeft;
         (*input->getChannel(busChannels - 1))[i] = busChannels == 1 ? kInputLeft : kInputRight;
       }
-      convolver.runQuantum(*context, RENDER_QUANTUM_SIZE, {input.get()});
+      convolver.runQuantum(test::nextQuantumOf(*context, RENDER_QUANTUM_SIZE), {input.get()});
     }
 
     const auto *output = convolver.getOutput();

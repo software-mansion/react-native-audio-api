@@ -105,6 +105,7 @@ obvious in the podspec:
 | `audioapi::AudioNodeHostObject`                                               | Base HostObject for custom nodes exposed to JS                                                                                         |
 | `audioapi::BaseAudioContext`                                                  | Context handle; `getGraph()`, scheduling, sample rate                                                                                  |
 | `audioapi::AudioNode`                                                         | Base class for custom `AudioNode` implementations                                                                                      |
+| `audioapi::RenderQuantum` (via `core/utils/RenderQuantum.h`)                  | Argument of `AudioNode::processNode`: the context clock (`startFrame`, `startTime`) and the number of `frames` to render               |
 | `audioapi::AudioScheduledSourceNodeHostObject`                                | HostObject base for scheduled source nodes (`start`/`stop`/`onended`)                                                                  |
 | `audioapi::AudioScheduledSourceNode`                                          | Base class for scheduled sources (e.g. worklet generators)                                                                             |
 | `audioapi::AudioConsumer`                                                     | Base class for a custom consumer: receives every recorded buffer off the audio thread                                                  |

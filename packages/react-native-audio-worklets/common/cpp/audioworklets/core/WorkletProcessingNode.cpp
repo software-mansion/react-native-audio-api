@@ -27,8 +27,8 @@ WorkletProcessingNode::~WorkletProcessingNode() {
   }
 }
 
-void WorkletProcessingNode::processNode(audioapi::BaseAudioContext &context, int framesToProcess) {
-  if (inputChannelViews_ == nullptr || outputChannelViews_ == nullptr || framesToProcess <= 0) {
+void WorkletProcessingNode::processNode(const audioapi::RenderQuantum &quantum) {
+  if (inputChannelViews_ == nullptr || outputChannelViews_ == nullptr || quantum.frames <= 0) {
     return;
   }
 
@@ -41,14 +41,14 @@ void WorkletProcessingNode::processNode(audioapi::BaseAudioContext &context, int
 
   for (size_t ch = 0; ch < inputChannelCount; ++ch) {
     inputChannelViews_->channelBuffer(ch)->copy(
-        *getInputBuffer()->getChannel(ch), 0, 0, framesToProcess);
+        *getInputBuffer()->getChannel(ch), 0, 0, quantum.frames);
   }
 
   const jsi::Value *inputData = inputChannelViews_->channelsArray(inputChannelCount);
   const jsi::Value *outputData = outputChannelViews_->channelsArray(outputChannelCount);
   if (inputData == nullptr || outputData == nullptr || !workletRunner_.isActive()) {
     for (size_t ch = 0; ch < outputChannelCount; ++ch) {
-      getOutputBuffer()->getChannel(ch)->zero(0, framesToProcess);
+      getOutputBuffer()->getChannel(ch)->zero(0, quantum.frames);
     }
     return;
   }
@@ -58,12 +58,12 @@ void WorkletProcessingNode::processNode(audioapi::BaseAudioContext &context, int
       *outputData,
       jsi::Value(static_cast<int>(inputChannelCount)),
       jsi::Value(static_cast<int>(outputChannelCount)),
-      jsi::Value(framesToProcess),
-      jsi::Value(context.getCurrentTime()));
+      jsi::Value(quantum.frames),
+      jsi::Value(quantum.startTime));
 
   for (size_t ch = 0; ch < outputChannelCount; ++ch) {
     getOutputBuffer()->getChannel(ch)->copy(
-        *outputChannelViews_->channelBuffer(ch), 0, 0, framesToProcess);
+        *outputChannelViews_->channelBuffer(ch), 0, 0, quantum.frames);
   }
 }
 

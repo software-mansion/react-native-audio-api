@@ -36,7 +36,6 @@ class AudioBufferSourceNode : public AudioBufferBaseSourceNode {
 
   /// @note Audio Thread only
   void setBuffer(
-      BaseAudioContext &context,
       const std::shared_ptr<AudioBuffer> &buffer,
       const std::shared_ptr<DSPAudioBuffer> &audioBuffer);
 
@@ -45,17 +44,16 @@ class AudioBufferSourceNode : public AudioBufferBaseSourceNode {
   void start(double when, double offset, double duration = -1);
 
   /// @note Audio Thread only
-  void disable(BaseAudioContext &context) override;
+  void disable() override;
 
   void assignOnLoopEndedCallbackId(uint64_t callbackId);
 
  protected:
-  [[nodiscard]] double getCurrentPosition(BaseAudioContext &context) const final;
+  [[nodiscard]] double getCurrentPosition() const final;
 
   bool isEmpty() const final;
 
   void runBufferProcessor(
-      BaseAudioContext &context,
       const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
       size_t startOffset,
       size_t offsetLength,

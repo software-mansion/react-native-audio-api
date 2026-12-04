@@ -1,6 +1,7 @@
 #include <audioapi/HostObjects/utils/JsEnumParser.h>
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
+#include <audioapi/core/utils/RenderQuantum.h>
 #include <audioapi/decoding/AudioDecoding.h>
 #include <audioapi/events/AudioEventProducer.h>
 #include <audioapi/events/IAudioEventHandlerRegistry.h>
@@ -23,8 +24,7 @@ BaseAudioContext::BaseAudioContext(
       audioEventProducer_(audioEventHandlerRegistry->createAudioEventProducer()),
       stateChangeEvent_(audioEventHandlerRegistry),
       audioEventScheduler_(AUDIO_SCHEDULER_CAPACITY),
-      graph_(std::make_unique<utils::graph::Graph>(AUDIO_SCHEDULER_CAPACITY)),
-      deferredEvents_(audioEventHandlerRegistry, audioEventProducer_) {}
+      graph_(std::make_unique<utils::graph::Graph>(AUDIO_SCHEDULER_CAPACITY)) {}
 
 BaseAudioContext::~BaseAudioContext() {
   audioEventProducer_->release();
@@ -132,14 +132,16 @@ void BaseAudioContext::processGraph(DSPAudioBuffer *buffer, int numFrames) {
   graph_->processEvents();
   // sorting, deleting, and deciding which to process
   graph_->process();
-  // Nodes read the clock from this context, so it must not move until the quantum is rendered;
-  // the frame counter advances only at the end.
+  // Every node is handed the same quantum; the frame counter advances only once all of them
+  // have rendered.
+  const RenderQuantum quantum{
+      .startFrame = getCurrentSampleFrame(), .startTime = getCurrentTime(), .frames = numFrames};
   // nodes left out of this quantum still get to see the clock (unpulled sources finish)
-  graph_->advanceUnpulledNodes(*this, numFrames);
+  graph_->advanceUnpulledNodes(quantum);
 
   buffer->zero(0, numFrames);
   for (auto &&[node, inputs] : graph_->iter()) {
-    node.process(*this, numFrames, inputs);
+    node.process(quantum, inputs);
 
     if (node.isContextOutput()) {
       buffer->sum(*node.asAudioNode()->getOutputBuffer(), 0, 0, numFrames);
@@ -147,7 +149,7 @@ void BaseAudioContext::processGraph(DSPAudioBuffer *buffer, int numFrames) {
   }
   // A node breaking a cycle rendered ahead of its inputs, which exist only now.
   for (auto &&[node, inputs] : graph_->iterCycleBreaking()) {
-    node.processAfterGraph(*this, numFrames, inputs);
+    node.processAfterGraph(quantum, inputs);
   }
 
   currentSampleFrame_.fetch_add(numFrames, std::memory_order_release);

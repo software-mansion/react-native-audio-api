@@ -2,8 +2,8 @@
 #include <audioapi/core/CompositeAudioParam.hpp>
 #include <audioapi/core/OfflineAudioContext.h>
 #include <gtest/gtest.h>
-#include <test/src/ContextClockTestUtils.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/RenderQuantumTestUtils.h>
 #include <cmath>
 #include <memory>
 
@@ -45,14 +45,17 @@ TEST_F(CompositeAudioParamTest, KRateCombine) {
   auto composite = std::make_shared<CompositeAudioParam<combineProduct>>(
       -1000.0f, 1000.0f, context->getSampleRate(), makeParam(3.0f), makeParam(4.0f));
 
-  EXPECT_FLOAT_EQ(composite->processKRateParam(0.0), 12.0f);
+  EXPECT_FLOAT_EQ(
+      composite->processKRateParam(test::quantumAt(0.0, context->getSampleRate())), 12.0f);
 }
 
 TEST_F(CompositeAudioParamTest, ARateCombine) {
   auto composite = std::make_shared<CompositeAudioParam<combineProduct>>(
       -1000.0f, 1000.0f, context->getSampleRate(), makeParam(3.0f), makeParam(4.0f));
 
-  auto out = composite->processARateParam(test::contextAt(*context, 0.0), 8)->getChannel(0)->span();
+  auto out = composite->processARateParam(test::quantumAt(0.0, context->getSampleRate(), 8))
+                 ->getChannel(0)
+                 ->span();
   for (int i = 0; i < 8; ++i) {
     EXPECT_FLOAT_EQ(out[i], 12.0f);
   }
@@ -62,7 +65,8 @@ TEST_F(CompositeAudioParamTest, AmplitudeUsesAbsoluteValue) {
   auto composite = std::make_shared<CompositeAudioParam<combineAmplitude>>(
       -1000.0f, 1000.0f, context->getSampleRate(), makeParam(2.0f), makeParam(-3.0f));
 
-  EXPECT_FLOAT_EQ(composite->processKRateParam(0.0), 6.0f);
+  EXPECT_FLOAT_EQ(
+      composite->processKRateParam(test::quantumAt(0.0, context->getSampleRate())), 6.0f);
 }
 
 // --- Nominal-range clamping ---
@@ -71,9 +75,12 @@ TEST_F(CompositeAudioParamTest, ClampsToNominalRange) {
   auto composite = std::make_shared<CompositeAudioParam<combineProduct>>(
       0.0f, 10.0f, context->getSampleRate(), makeParam(3.0f), makeParam(4.0f));
 
-  EXPECT_FLOAT_EQ(composite->processKRateParam(0.0), 10.0f);
+  EXPECT_FLOAT_EQ(
+      composite->processKRateParam(test::quantumAt(0.0, context->getSampleRate())), 10.0f);
 
-  auto out = composite->processARateParam(test::contextAt(*context, 1.0), 4)->getChannel(0)->span();
+  auto out = composite->processARateParam(test::quantumAt(1.0, context->getSampleRate(), 4))
+                 ->getChannel(0)
+                 ->span();
   for (int i = 0; i < 4; ++i) {
     EXPECT_FLOAT_EQ(out[i], 10.0f);
   }
@@ -92,10 +99,11 @@ TEST_F(CompositeAudioParamTest, ChildrenProcessedInAnyOrderShareCache) {
   // Inject BridgeNode-style modulation into child a.
   a->getInputBuffer()->getChannel(0)->span()[0] = 1.0f;
 
-  EXPECT_FLOAT_EQ(composite->processKRateParam(0.0), 15.0f);
+  EXPECT_FLOAT_EQ(
+      composite->processKRateParam(test::quantumAt(0.0, context->getSampleRate())), 15.0f);
 
-  EXPECT_FLOAT_EQ(a->processKRateParam(0.0), 3.0f);
-  EXPECT_FLOAT_EQ(b->processKRateParam(0.0), 5.0f);
+  EXPECT_FLOAT_EQ(a->processKRateParam(test::quantumAt(0.0, context->getSampleRate())), 3.0f);
+  EXPECT_FLOAT_EQ(b->processKRateParam(test::quantumAt(0.0, context->getSampleRate())), 5.0f);
   EXPECT_FLOAT_EQ(a->getInputBuffer()->getChannel(0)->span()[0], 0.0f);
 }
 
@@ -107,8 +115,10 @@ TEST_F(CompositeAudioParamTest, KRateIsIdempotent) {
 
   a->getInputBuffer()->getChannel(0)->span()[0] = 1.0f;
   // Repeat call - cache hit, modulation not re-consumed.
-  EXPECT_FLOAT_EQ(composite->processKRateParam(0.0), 15.0f);
-  EXPECT_FLOAT_EQ(composite->processKRateParam(0.0), 15.0f);
+  EXPECT_FLOAT_EQ(
+      composite->processKRateParam(test::quantumAt(0.0, context->getSampleRate())), 15.0f);
+  EXPECT_FLOAT_EQ(
+      composite->processKRateParam(test::quantumAt(0.0, context->getSampleRate())), 15.0f);
 }
 
 TEST_F(CompositeAudioParamTest, ARateIsIdempotent) {
@@ -122,12 +132,14 @@ TEST_F(CompositeAudioParamTest, ARateIsIdempotent) {
     aInput[i] = 1.0f;
   }
 
-  auto out1 =
-      composite->processARateParam(test::contextAt(*context, 0.0), 4)->getChannel(0)->span();
+  auto out1 = composite->processARateParam(test::quantumAt(0.0, context->getSampleRate(), 4))
+                  ->getChannel(0)
+                  ->span();
   EXPECT_FLOAT_EQ(out1[0], 15.0f);
 
-  auto out2 =
-      composite->processARateParam(test::contextAt(*context, 0.0), 4)->getChannel(0)->span();
+  auto out2 = composite->processARateParam(test::quantumAt(0.0, context->getSampleRate(), 4))
+                  ->getChannel(0)
+                  ->span();
   EXPECT_FLOAT_EQ(out2[0], 15.0f);
 }
 
