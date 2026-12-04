@@ -27,13 +27,15 @@ inline constexpr auto ON_BUFFERING_STATE_DEBOUNCE_INTERVAL = 0.15f;
 
 /// @brief Decodes a file or in-memory buffer and plays it as a scheduled source.
 class AudioFileSourceNode : public AudioScheduledSourceNode {
+  friend class AudioFileSourceNodeTest;
+
  public:
   explicit AudioFileSourceNode(
       const std::shared_ptr<BaseAudioContext> &context,
       AudioFileSourceOptions &options);
 
-  /// @brief Signals the decoding daemon to wind down and clears playback state.
-  /// The daemon itself is joined and torn down by the destructor.
+  /// @brief Signals the decoding daemon to wind down, releases the decoder
+  /// (see releaseDecoder()) and clears playback state.
   /// @note Audio thread only.
   void disable() override;
 
@@ -51,7 +53,7 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
 
   /// @brief True when the source is an FFmpeg HLS live/indefinite stream.
   [[nodiscard]] bool isHlsStreaming() const {
-    return seekDecoderDaemon_->info().isHlsStreaming;
+    return isHlsStreaming_;
   }
 
   /// @brief When true, playback speed changes preserve the original pitch.
@@ -62,7 +64,9 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
 
   /// @brief Enables looping at end-of-file.
   void setLoop(bool v) {
-    seekDecoderDaemon_->setLoop(v);
+    if (seekDecoderDaemon_ != nullptr) {
+      seekDecoderDaemon_->setLoop(v);
+    }
   }
 
   /// @brief File duration in seconds (zero if unknown).
@@ -111,12 +115,21 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
       const std::shared_ptr<BaseAudioContext> &context,
       AudioFileSourceOptions &options);
 
+  /// @brief Hands the decoder daemon and the frame reader to the context's disposer. They share
+  /// the frame channel, FRAME_CHANNEL_CAPACITY chunks of decoded audio (about 4 MB), which would
+  /// otherwise stay allocated until JS garbage-collects this node; the `<Audio>` tag replaces its
+  /// file source after every end. `~SeekDecoderDaemon` joins the decoding thread, so the
+  /// disposer's thread waits for the decoder's current read to return (a network read for a
+  /// remote source). Once the context is gone this does nothing, and both go with the node.
+  /// @note Audio thread only.
+  void releaseDecoder();
+
   /// @brief Lets the daemon stop polling while nothing consumes frames: paused, or at rate 0.
   /// @note Audio thread only.
   void updateDecoderIdle();
 
-  /// @brief Renders the quanta that need no decoded frames: the end-of-stream phases and the
-  /// silence while a seek is pending.
+  /// @brief Renders the quanta that need no decoded frames: the end-of-stream phases, the
+  /// silence while a seek is pending, and silence once releaseDecoder() ran.
   /// @return true when this quantum is already rendered.
   /// @note Audio thread only.
   bool renderPreflight(int framesToProcess);
@@ -198,6 +211,9 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   double resamplePosition_ = RESAMPLE_HISTORY_FRAMES;
   double duration_{0};
   double sampleRate_{0};
+  /// @brief Copied from the daemon's stream info, so the JS thread can read it after
+  /// releaseDecoder() released the daemon.
+  bool isHlsStreaming_{false};
   std::atomic<double> currentTime_{0};
 
   float playbackRate_{1.0f};
@@ -219,11 +235,13 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   BufferingStateDispatcher bufferingStateDispatcher_;
 
   /// @brief Owns the decoding thread. `~SeekDecoderDaemon` requests a stop and
-  /// joins, which is safe here because audio nodes are destroyed on the JS
-  /// runtime's GC thread, never on the audio thread.
+  /// joins, so it must not run on the audio thread: releaseDecoder() hands it to
+  /// the disposer, and otherwise it goes with this node, off the audio thread.
+  /// Null once releaseDecoder() released it.
   std::unique_ptr<SeekDecoderDaemon> seekDecoderDaemon_;
 
   /// @brief The frames the daemon decoded, as one continuous stream.
+  /// Null once releaseDecoder() released it.
   std::unique_ptr<DecodedFrameReader> frameReader_;
 };
 

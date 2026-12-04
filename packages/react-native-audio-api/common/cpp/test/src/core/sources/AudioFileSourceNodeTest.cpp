@@ -17,9 +17,9 @@
 #include <thread>
 #include <vector>
 
-using namespace audioapi;
-
 // NOLINTBEGIN
+
+namespace audioapi {
 
 /// Plays WAV files whose frame number n (counted from 1) holds the sample n / FRAME_NUMBER_SCALE,
 /// so the rendered output shows which frames of the file were played, and in what order.
@@ -95,6 +95,14 @@ class AudioFileSourceNodeTest : public ::testing::Test {
       return frameNumbers.size() >= frameCount;
     });
   }
+
+  std::vector<long> renderUntilFinished(const AudioFileSourceNode &fileSource) {
+    return renderUntil([&](const std::vector<long> &) { return fileSource.isFinished(); });
+  }
+
+  static bool holdsDecoder(const AudioFileSourceNode &fileSource) {
+    return fileSource.seekDecoderDaemon_ != nullptr || fileSource.frameReader_ != nullptr;
+  }
 };
 
 TEST_F(AudioFileSourceNodeTest, PlaysEveryFrameOfTheFileOnceAndInOrder) {
@@ -102,8 +110,7 @@ TEST_F(AudioFileSourceNodeTest, PlaysEveryFrameOfTheFileOnceAndInOrder) {
   auto *fileSource = addNumberedFileSource(FILE_FRAMES, {});
   fileSource->start(0);
 
-  const auto heard =
-      renderUntil([&](const std::vector<long> &) { return fileSource->isFinished(); });
+  const auto heard = renderUntilFinished(*fileSource);
 
   ASSERT_TRUE(fileSource->isFinished());
   ASSERT_EQ(heard.size(), FILE_FRAMES);
@@ -159,5 +166,46 @@ TEST_F(AudioFileSourceNodeTest, SeekContinuesFromTheTargetFrame) {
         << "at frame " << frame << " after the seek";
   }
 }
+
+TEST_F(AudioFileSourceNodeTest, DisableReleasesTheDecoder) {
+  auto *fileSource = addNumberedFileSource(1000, {});
+  ASSERT_TRUE(holdsDecoder(*fileSource));
+
+  fileSource->disable();
+
+  EXPECT_FALSE(holdsDecoder(*fileSource));
+}
+
+/// The node lives until JS garbage-collects it, so a source that played to the end must not keep
+/// its decoder and frame channel until then.
+TEST_F(AudioFileSourceNodeTest, PlayingToTheEndReleasesTheDecoder) {
+  auto *fileSource = addNumberedFileSource(1000, {});
+  fileSource->start(0);
+
+  renderUntilFinished(*fileSource);
+
+  ASSERT_TRUE(fileSource->isFinished());
+  EXPECT_FALSE(holdsDecoder(*fileSource));
+}
+
+TEST_F(AudioFileSourceNodeTest, ControlsAfterTheEndRenderSilence) {
+  auto *fileSource = addNumberedFileSource(1000, {});
+  fileSource->start(0);
+  renderUntilFinished(*fileSource);
+  ASSERT_TRUE(fileSource->isFinished());
+
+  fileSource->setLoop(true);
+  fileSource->seekToTime(0);
+  fileSource->setPlaybackRate(0.5F);
+  fileSource->start(0);
+  std::vector<long> heard;
+  for (int quantum = 0; quantum < 4; ++quantum) {
+    renderQuantumInto(heard);
+  }
+
+  EXPECT_TRUE(heard.empty());
+}
+
+} // namespace audioapi
 
 // NOLINTEND

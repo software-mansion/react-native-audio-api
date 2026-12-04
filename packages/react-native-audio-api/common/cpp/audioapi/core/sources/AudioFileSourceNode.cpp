@@ -100,6 +100,7 @@ void AudioFileSourceNode::initDecoder(
   outputChannelNumber_ = info.channelCount;
   sampleRate_ = info.sampleRate;
   duration_ = info.duration;
+  isHlsStreaming_ = info.isHlsStreaming;
 
   audioBuffer_ = std::make_shared<DSPAudioBuffer>(
       static_cast<size_t>(RENDER_QUANTUM_SIZE), outputChannelNumber_, context->getSampleRate());
@@ -124,6 +125,9 @@ void AudioFileSourceNode::setPlaybackRate(float v) {
 }
 
 void AudioFileSourceNode::updateDecoderIdle() {
+  if (seekDecoderDaemon_ == nullptr) {
+    return;
+  }
   seekDecoderDaemon_->setIdle(decoderPaused_ || playbackRate_ == 0.0f);
 }
 
@@ -223,7 +227,10 @@ void AudioFileSourceNode::pause() {
 }
 
 void AudioFileSourceNode::disable() {
-  seekDecoderDaemon_->requestStop();
+  if (seekDecoderDaemon_ != nullptr) {
+    seekDecoderDaemon_->requestStop();
+  }
+  releaseDecoder();
 
   endOfStreamPhase_ = EndOfStreamPhase::None;
   bufferingStateDispatcher_.reset();
@@ -232,9 +239,26 @@ void AudioFileSourceNode::disable() {
 }
 
 void AudioFileSourceNode::seekToTime(double seconds) {
+  if (seekDecoderDaemon_ == nullptr) {
+    return;
+  }
   endOfStreamPhase_ = EndOfStreamPhase::None;
   seekDecoderDaemon_->requestSeek(seconds);
   frameReader_->discard();
+}
+
+void AudioFileSourceNode::releaseDecoder() {
+  auto context = context_.lock();
+  if (context == nullptr) {
+    return;
+  }
+  auto *disposer = context->getDisposer();
+  if (seekDecoderDaemon_ != nullptr) {
+    disposer->dispose(std::move(seekDecoderDaemon_));
+  }
+  if (frameReader_ != nullptr) {
+    disposer->dispose(std::move(frameReader_));
+  }
 }
 
 size_t AudioFileSourceNode::renderWithWsolaPitchPreservation(int framesToProcess) {
@@ -345,7 +369,7 @@ bool AudioFileSourceNode::renderPreflight(int framesToProcess) {
     return true;
   }
 
-  if (seekDecoderDaemon_->isSeekPending()) {
+  if (seekDecoderDaemon_ == nullptr || seekDecoderDaemon_->isSeekPending()) {
     audioBuffer_->zero();
     return true;
   }
