@@ -84,7 +84,7 @@ class AudioAPIModule(
     AudioSystem.cleanup()
   }
 
-  override fun getDevicePreferredSampleRate(): Double = AudioSystem.getDevicePreferredSampleRate()
+  override fun getDevicePreferredSampleRate(): Double = AudioSystem.session.preferredSampleRate()
 
   override fun isFfmpegEnabled(): Boolean = BuildConfig.RN_AUDIO_API_FFMPEG_ENABLED
 
@@ -92,7 +92,7 @@ class AudioAPIModule(
     enabled: Boolean,
     promise: Promise?,
   ) {
-    AudioSystem.setAudioSessionActivity(enabled) { error ->
+    AudioSystem.session.setActivity(enabled) { error ->
       if (error == null) promise?.resolve(null) else promise?.reject("E_AUDIO_SESSION_ACTIVITY", error)
     }
   }
@@ -102,7 +102,7 @@ class AudioAPIModule(
     ios: ReadableMap?,
     android: ReadableMap?,
   ) {
-    AudioSystem.setSystemOptions(
+    AudioSystem.session.setSystemOptions(
       androidMode = android?.optionalString("mode"),
       androidCommunicationDevice = android?.optionalString("communicationDevice"),
     )
@@ -125,25 +125,25 @@ class AudioAPIModule(
         "gainTransientExclusive" -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE
         else -> AudioManager.AUDIOFOCUS_GAIN
       }
-    AudioSystem.observeAudioInterruptions(focus, enabled)
+    AudioSystem.session.observeInterruptions(focus, enabled)
   }
 
   override fun activelyReclaimSession(enabled: Boolean) {
-    AudioSystem.activelyReclaimSession(enabled)
+    // nothing to do on Android
   }
 
   override fun observeVolumeChanges(enabled: Boolean) {
-    AudioSystem.observeVolumeChanges(enabled)
+    AudioSystem.session.observeVolumeChanges(enabled)
   }
 
-  override fun getSystemVolume(): Double = AudioSystem.getSystemVolume()
+  override fun getSystemVolume(): Double = AudioSystem.session.systemVolume()
 
   override fun requestRecordingPermissions(promise: Promise) {
     if (BuildConfig.RN_AUDIO_API_AUDIO_RECORDER_DISABLED) {
       promise.reject(RECORDING_DISABLED_ERROR, RECORDING_DISABLED_MESSAGE)
       return
     }
-    AudioSystem.requestRecordingPermissions(PermissionRequestListener(promise))
+    AudioSystem.permissions.requestRecording(PermissionRequestListener(promise))
   }
 
   override fun checkRecordingPermissions(promise: Promise) {
@@ -151,20 +151,20 @@ class AudioAPIModule(
       promise.reject(RECORDING_DISABLED_ERROR, RECORDING_DISABLED_MESSAGE)
       return
     }
-    promise.resolve(AudioSystem.checkRecordingPermissions())
+    promise.resolve(AudioSystem.permissions.checkRecording())
   }
 
   override fun requestNotificationPermissions(promise: Promise) {
-    AudioSystem.requestNotificationPermissions(PermissionRequestListener(promise))
+    AudioSystem.permissions.requestNotifications(PermissionRequestListener(promise))
   }
 
   override fun checkNotificationPermissions(promise: Promise) {
-    promise.resolve(AudioSystem.checkNotificationPermissions())
+    promise.resolve(AudioSystem.permissions.checkNotifications())
   }
 
   @RequiresApi(Build.VERSION_CODES.O)
   override fun getDevicesInfo(promise: Promise) {
-    promise.resolve(AudioSystem.getDevicesInfo())
+    promise.resolve(AudioSystem.routing.devicesInfo())
   }
 
   @RequiresApi(Build.VERSION_CODES.M)
@@ -172,14 +172,14 @@ class AudioAPIModule(
     deviceId: String?,
     promise: Promise?,
   ) {
-    val device = deviceId?.let { AudioSystem.inputRouter.findInputDevice(it) }
+    val device = deviceId?.let { AudioSystem.routing.inputRouter.findInputDevice(it) }
 
     if (deviceId != null && device == null) {
       promise?.reject(INPUT_DEVICE_ERROR, "Input device with id $deviceId not found", null)
       return
     }
 
-    if (!AudioSystem.inputRouter.setPreferredInputDevice(device)) {
+    if (!AudioSystem.routing.inputRouter.setPreferredInputDevice(device)) {
       promise?.reject(
         INPUT_DEVICE_ERROR,
         "The running recording could not continue on the selected input device.",
@@ -204,7 +204,7 @@ class AudioAPIModule(
       return
     }
 
-    AudioSystem.setCommunicationDevice(device) { error ->
+    AudioSystem.session.setCommunicationDevice(device) { error ->
       if (error == null) {
         promise?.resolve(null)
       } else {
@@ -215,7 +215,7 @@ class AudioAPIModule(
 
   @RequiresApi(Build.VERSION_CODES.O)
   override fun getCommunicationDevice(promise: Promise?) {
-    AudioSystem.getCommunicationDevice { device -> promise?.resolve(device) }
+    AudioSystem.session.getCommunicationDevice { device -> promise?.resolve(device) }
   }
 
   // Notification system methods
@@ -242,7 +242,7 @@ class AudioAPIModule(
         return
       }
 
-      AudioSystem.showNotification(type, key, options)
+      AudioSystem.notifications.show(type, key, options)
 
       result.putBoolean("success", true)
       promise?.resolve(result)
@@ -266,7 +266,7 @@ class AudioAPIModule(
         return
       }
 
-      AudioSystem.hideNotification(key)
+      AudioSystem.notifications.hide(key)
 
       val result = Arguments.createMap()
       result.putBoolean("success", true)
@@ -289,7 +289,7 @@ class AudioAPIModule(
         return
       }
 
-      val isActive = AudioSystem.isNotificationActive(key)
+      val isActive = AudioSystem.notifications.isActive(key)
       promise?.resolve(isActive)
     } catch (_: Exception) {
       promise?.resolve(false)

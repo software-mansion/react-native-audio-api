@@ -95,8 +95,8 @@ class RecordingNotificationReceiver(
     controlExecutor.execute {
       try {
         when (NativeRecorderControl.currentState()) {
-          RecorderState.RECORDING -> AudioSystem.setRecordingNotificationPaused(false)
-          RecorderState.PAUSED -> AudioSystem.setRecordingNotificationPaused(true)
+          RecorderState.RECORDING -> AudioSystem.notificationsIfReady?.setRecordingPaused(false)
+          RecorderState.PAUSED -> AudioSystem.notificationsIfReady?.setRecordingPaused(true)
           RecorderState.IDLE -> Unit
         }
       } catch (e: LinkageError) {
@@ -142,9 +142,9 @@ class RecordingNotificationReceiver(
 
   private fun renderNotification(state: RecorderState) {
     when (state) {
-      RecorderState.RECORDING -> AudioSystem.setRecordingNotificationPaused(false)
-      RecorderState.PAUSED -> AudioSystem.setRecordingNotificationPaused(true)
-      RecorderState.IDLE -> AudioSystem.hideRecordingNotification()
+      RecorderState.RECORDING -> AudioSystem.notificationsIfReady?.setRecordingPaused(false)
+      RecorderState.PAUSED -> AudioSystem.notificationsIfReady?.setRecordingPaused(true)
+      RecorderState.IDLE -> AudioSystem.notificationsIfReady?.hideRecording()
     }
   }
 
