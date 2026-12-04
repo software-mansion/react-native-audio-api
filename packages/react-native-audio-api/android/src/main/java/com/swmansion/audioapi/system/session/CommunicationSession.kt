@@ -1,33 +1,27 @@
-package com.swmansion.audioapi.system
+package com.swmansion.audioapi.system.session
 
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
-import android.os.Handler
-import android.util.Log
+import com.swmansion.audioapi.system.CommunicationRoute
 
 /**
  * Android's voice-communication audio session: transient voice-communication focus,
- * `MODE_IN_COMMUNICATION`, the requested communication device, and the route-change callbacks
- * that are live while the session is active. Every method runs on the main thread.
+ * `MODE_IN_COMMUNICATION`, and the requested communication device, which it asks of
+ * [communicationRoute]: a recording on a Bluetooth headset mic takes precedence over it. Every
+ * method runs on the main thread.
  *
  * Methods that need Android 12 (API 31) refuse or no-op below it, so callers need no version checks.
  */
 class CommunicationSession(
   private val audioManager: AudioManager,
   private val audioFocusListener: AudioFocusListener,
-  private val mainHandler: Handler,
+  private val communicationRoute: CommunicationRoute,
   private val onRouteChange: (String) -> Unit,
 ) {
   private var mode: String? = null
   private var preferredDevice: String? = null
   private var previousAudioMode: Int? = null
-
-  // Android keeps a requested communication device until it is cleared or the
-  // process dies, with or without a communication session.
-  private var deviceRequested = false
-
-  private var deviceCallbacks: CommunicationDeviceCallbacks? = null
 
   var isActive = false
     private set
@@ -60,8 +54,6 @@ class CommunicationSession(
 
     return try {
       audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
-      deviceCallbacks =
-        CommunicationDeviceCallbacks(audioManager, mainHandler, ::forwardRouteChangeWhileActive).also { it.register() }
       preferredDevice?.let { device ->
         requestDevice(device)?.let { error -> throw IllegalStateException(error) }
       }
@@ -73,28 +65,17 @@ class CommunicationSession(
     }
   }
 
-  /** Releases focus, mode, callbacks, and the device request; safe to call when nothing is held. */
+  /** Releases focus, mode, and the device request; safe to call when nothing is held. */
   fun deactivate() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
       return
     }
     val ownsSession = isActive || previousAudioMode != null
-    if (!ownsSession && !deviceRequested) {
-      return
-    }
 
     isActive = false
-    val callbacks = deviceCallbacks
-    deviceCallbacks = null
-    if (callbacks != null) {
-      try {
-        callbacks.unregister()
-      } catch (error: Exception) {
-        Log.w("CommunicationSession", "Could not unregister communication-device callbacks", error)
-      }
-    }
-    audioManager.clearCommunicationDevice()
-    deviceRequested = false
+    // Android keeps a requested communication device until it is cleared or the process dies,
+    // with or without a communication session.
+    communicationRoute.requestForSession(null)
     if (ownsSession) {
       audioFocusListener.abandonCommunicationAudioFocus()
       previousAudioMode?.let { audioManager.mode = it }
@@ -102,14 +83,16 @@ class CommunicationSession(
     }
   }
 
-  /** Null on success, otherwise why Android refused the route. */
+  /**
+   * Null on success, otherwise why Android refused the route. While a recording holds a Bluetooth
+   * headset's route the request is kept and applied once the recording ends.
+   */
   fun requestDevice(device: String): String? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
       return "Android communication devices require Android 12 (API 31) or later"
     }
     if (device == "systemDefault") {
-      audioManager.clearCommunicationDevice()
-      deviceRequested = false
+      communicationRoute.requestForSession(null)
       return null
     }
 
@@ -123,10 +106,9 @@ class CommunicationSession(
       audioManager.availableCommunicationDevices.firstOrNull { it.type == deviceType }
         ?: return "Requested communication device is unavailable: $device"
 
-    if (!audioManager.setCommunicationDevice(target)) {
+    if (!communicationRoute.requestForSession(target)) {
       return "Android rejected requested communication device: $device"
     }
-    deviceRequested = true
     return null
   }
 
@@ -137,10 +119,10 @@ class CommunicationSession(
     return audioManager.communicationDevice
   }
 
-  // A callback can still land on the main thread after a failed activation tore the session down.
-  private fun forwardRouteChangeWhileActive(reason: String) {
+  /** Reported to JS as an `Override` route change while the session is active. */
+  fun onCommunicationDeviceChanged() {
     if (isActive) {
-      onRouteChange(reason)
+      onRouteChange("Override")
     }
   }
 }

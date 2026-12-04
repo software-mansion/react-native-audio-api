@@ -1,6 +1,7 @@
 #pragma once
 
 #include <audioapi/core/inputs/IRecorderInput.h>
+#include <audioapi/utils/AndroidLogTag.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/AudioRecorderOptions.h>
 #include <audioapi/utils/Macros.h>
@@ -54,7 +55,7 @@ class AndroidRecorderInput final : public IRecorderInput,
   void onErrorAfterClose(oboe::AudioStream *stream, oboe::Result error) override;
 
  private:
-  static constexpr const char *LOG_TAG = "AndroidRecorderInput";
+  static constexpr const char *LOG_TAG = RN_AUDIO_API_LOG_TAG("AndroidRecorderInput");
 
   Result<std::shared_ptr<oboe::AudioStream>, std::string> openStream(int32_t deviceId);
 

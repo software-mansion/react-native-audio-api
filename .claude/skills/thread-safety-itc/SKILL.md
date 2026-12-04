@@ -284,7 +284,7 @@ suspend.then→suspended, event→suspended`.
 ## Android Notification Subsystem: JS-Queue Confinement
 
 Kotlin rather than C++, but the same discipline. `AudioAPIModule.showNotification` →
-`MediaSessionManager` → `NotificationRegistry.showNotification` → `BaseNotification.show()`/`hide()`
+`AudioSystem.notifications` (`AudioNotifications`) → `NotificationRegistry.showNotification` → `BaseNotification.show()`/`hide()`
 runs entirely on the **JS thread**; nothing on that path hops threads. `MediaSessionCompat` adopts
 the looper of whichever thread constructed it, so a session created in `initializeIfNeeded()` is
 JS-thread-affine too.

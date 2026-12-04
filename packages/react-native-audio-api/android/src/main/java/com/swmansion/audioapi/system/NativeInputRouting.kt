@@ -2,10 +2,11 @@ package com.swmansion.audioapi.system
 
 import android.os.Build
 import android.util.Log
+import com.swmansion.audioapi.LogTag
 
 /** Both directions of the input-routing bridge to the native recorder, see `NativeInputRouting.h`. */
 object NativeInputRouting {
-  private const val TAG = "NativeInputRouting"
+  private const val TAG = LogTag.PREFIX + "NativeInputRouting"
 
   init {
     System.loadLibrary("react-native-audio-api")
@@ -37,7 +38,7 @@ object NativeInputRouting {
     }
 
     return try {
-      val route = MediaSessionManager.inputRouter.acquireInputRoute()
+      val route = AudioSystem.routing.inputRouter.acquireInputRoute()
 
       if (route.routed) route.deviceId ?: SYSTEM_DEFAULT_DEVICE_ID else ROUTING_FAILED
     } catch (exception: RuntimeException) {
@@ -57,7 +58,7 @@ object NativeInputRouting {
     }
 
     try {
-      MediaSessionManager.inputRouter.captureStreamOpened(deviceId.takeIf { it != SYSTEM_DEFAULT_DEVICE_ID })
+      AudioSystem.routing.inputRouter.captureStreamOpened(deviceId.takeIf { it != SYSTEM_DEFAULT_DEVICE_ID })
     } catch (exception: RuntimeException) {
       Log.w(TAG, "Could not report the capture device", exception)
     }
@@ -70,7 +71,7 @@ object NativeInputRouting {
     }
 
     try {
-      MediaSessionManager.inputRouter.releaseInputRoute()
+      AudioSystem.routing.inputRouter.releaseInputRoute()
     } catch (exception: RuntimeException) {
       Log.w(TAG, "Could not release the input route", exception)
     }

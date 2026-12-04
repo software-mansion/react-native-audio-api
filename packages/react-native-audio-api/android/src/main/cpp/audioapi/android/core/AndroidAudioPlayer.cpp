@@ -3,6 +3,7 @@
 #include <audioapi/core/AudioContext.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/core/utils/CurrentRenderScope.h>
+#include <audioapi/utils/AndroidLogTag.h>
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/Macros.h>
 
@@ -81,7 +82,7 @@ bool AndroidAudioPlayer::openAudioStreamLocked() {
   if (result != oboe::Result::OK || mStream_ == nullptr) {
     __android_log_print(
         ANDROID_LOG_ERROR,
-        "AndroidAudioPlayer",
+        RN_AUDIO_API_LOG_TAG("AndroidAudioPlayer"),
         "Failed to open stream: %s",
         oboe::convertToText(result));
     return false;

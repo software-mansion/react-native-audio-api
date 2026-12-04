@@ -22,11 +22,7 @@ class PermissionRequestListener(
         this.promise.resolve("Undetermined")
       } else {
         val granted = grantResults[0] == PackageManager.PERMISSION_GRANTED
-        if (granted) {
-          this.promise.resolve("Granted")
-        } else {
-          this.promise.resolve("Denied")
-        }
+        if (granted) this.promise.resolve("Granted") else this.promise.resolve("Denied")
       }
     }
     return true

@@ -1,9 +1,10 @@
-package com.swmansion.audioapi.system
+package com.swmansion.audioapi.system.routing
 
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
 import androidx.annotation.RequiresApi
+import com.swmansion.audioapi.system.NativeInputRouting
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -24,10 +25,6 @@ class AudioInputRouter(
 ) {
   /** Guards [preferredInputDeviceId] and [acquiredInputRouteCount]. */
   private val inputSelectionLock = Any()
-
-  init {
-    bluetoothScoLink.startObserving(onLinkLost = ::recoverLostBluetoothLink)
-  }
 
   /**
    * Null means the platform picks the capture device.
@@ -199,7 +196,7 @@ class AudioInputRouter(
   fun releaseInputRoute() {
     val wasLastCapture =
       synchronized(inputSelectionLock) {
-        acquiredInputRouteCount = maxOf(0, acquiredInputRouteCount - 1)
+        acquiredInputRouteCount = (acquiredInputRouteCount - 1).coerceAtLeast(0)
         tearDownLinkIfUnused(routesHeldByCaller = 0)
       }
 
@@ -214,13 +211,22 @@ class AudioInputRouter(
   }
 
   /**
+   * Takes a change of the communication route: whether the platform now routes communication
+   * to a Bluetooth headset.
+   */
+  fun onCommunicationRouteChanged(scoRouted: Boolean) {
+    if (bluetoothScoLink.onCommunicationRouteChanged(scoRouted)) {
+      recoverLostBluetoothLink()
+    }
+  }
+
+  /**
    * Brings a Bluetooth headset mic back after the platform dropped a link it had accepted
    * while the headset stayed connected. [BluetoothScoLink.bringUp] waits for the platform to
    * accept the headset, but the link itself comes up afterward and can fail to, most often
    * on a headset picked right as it connects;
    */
-  @RequiresApi(Build.VERSION_CODES.M)
-  fun recoverLostBluetoothLink() {
+  private fun recoverLostBluetoothLink() {
     if (bluetoothInputInUse() == null || !linkRecoveryInFlight.compareAndSet(false, true)) {
       return
     }
@@ -286,7 +292,6 @@ class AudioInputRouter(
 
   /** Tears down any routing still up, for when the module goes away mid-recording. */
   fun cleanup() {
-    bluetoothScoLink.stopObserving()
     bluetoothScoLink.tearDown()
   }
 

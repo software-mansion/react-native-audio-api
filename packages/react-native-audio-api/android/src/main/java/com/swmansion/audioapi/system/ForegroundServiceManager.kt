@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import com.facebook.react.bridge.ReactApplicationContext
+import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.notification.BaseNotification
 import java.lang.ref.WeakReference
 
@@ -17,7 +18,7 @@ import java.lang.ref.WeakReference
  * from what the service reports ([isServiceRunning]), and never infers one from the other.
  */
 object ForegroundServiceManager {
-  private const val TAG = "ForegroundServiceManager"
+  private const val TAG = LogTag.PREFIX + "ForegroundServiceManager"
 
   private lateinit var reactContext: WeakReference<ReactApplicationContext>
   private val subscribers = mutableSetOf<BaseNotification>()

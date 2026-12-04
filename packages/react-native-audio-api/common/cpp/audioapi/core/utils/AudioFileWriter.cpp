@@ -10,6 +10,7 @@
 
 #ifdef ANDROID
 #include <android/log.h>
+#include <audioapi/utils/AndroidLogTag.h>
 #endif
 
 #include <cstdio>
@@ -184,7 +185,10 @@ std::string AudioFileWriter::fileStem(size_t fileNumber) const {
 static void warnAboutOverwrite(const std::string &path) {
 #ifdef ANDROID
   __android_log_print(
-      ANDROID_LOG_WARN, "RN_AUDIOAPI", "recording overwrites an existing file: %s", path.c_str());
+      ANDROID_LOG_WARN,
+      RN_AUDIO_API_LOG_TAG("AudioFileWriter"),
+      "recording overwrites an existing file: %s",
+      path.c_str());
 #else
   printf("[RN_AUDIOAPI WARN] recording overwrites an existing file: %s\n", path.c_str());
 #endif
