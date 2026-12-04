@@ -86,7 +86,7 @@ const RecordingsList: React.FC<RecordingsListProps> = ({ disabled }) => {
   // Bumped by every stop, so a play still awaiting the session sees it lost.
   const playGenerationRef = useRef(0);
 
-  const stop = useCallback(() => {
+  const stopSource = useCallback(() => {
     playGenerationRef.current += 1;
     try {
       // A source that already ended may throw; there is nothing left to stop.
@@ -94,8 +94,12 @@ const RecordingsList: React.FC<RecordingsListProps> = ({ disabled }) => {
     } catch {}
     sourceRef.current?.disconnect();
     sourceRef.current = null;
-    setPlayingId(null);
   }, []);
+
+  const stop = useCallback(() => {
+    stopSource();
+    setPlayingId(null);
+  }, [stopSource]);
 
   const onTogglePlay = useCallback(
     async (recording: Recording) => {
@@ -128,11 +132,21 @@ const RecordingsList: React.FC<RecordingsListProps> = ({ disabled }) => {
     [disabled, playingId, stop]
   );
 
+  // Nothing plays while disabled: plays are refused and the effect below stops
+  // the source. A play still awaiting the session can set playingId before that
+  // effect runs, so the row is hidden while disabled and the id is dropped on
+  // every change of `disabled`.
+  const [wasDisabled, setWasDisabled] = useState(disabled);
+  if (wasDisabled !== disabled) {
+    setWasDisabled(disabled);
+    setPlayingId(null);
+  }
+  const activePlayingId = disabled ? null : playingId;
   useEffect(() => {
     if (disabled) {
-      stop();
+      stopSource();
     }
-  }, [disabled, stop]);
+  }, [disabled, stopSource]);
 
   useEffect(() => stop, [stop]);
 
@@ -151,7 +165,7 @@ const RecordingsList: React.FC<RecordingsListProps> = ({ disabled }) => {
         <RecordingRow
           key={recording.id}
           recording={recording}
-          isPlaying={playingId === recording.id}
+          isPlaying={activePlayingId === recording.id}
           onTogglePlay={onTogglePlay}
         />
       ))}

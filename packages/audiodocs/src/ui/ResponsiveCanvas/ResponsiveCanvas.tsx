@@ -20,7 +20,7 @@ export interface ResponsiveCanvasProps extends Omit<
   height?: number;
   throttleMs?: number;
   containerClassName?: string;
-  canvasRef?: React.Ref<HTMLCanvasElement>;
+  canvasRef?: React.RefCallback<HTMLCanvasElement>;
 }
 
 const DEFAULT_ASPECT_RATIO = 16 / 9;
@@ -46,15 +46,7 @@ const ResponsiveCanvas: React.FC<ResponsiveCanvasProps> = ({
   const setCanvasRef = useCallback(
     (element: HTMLCanvasElement | null) => {
       internalCanvasRef.current = element;
-
-      if (typeof externalCanvasRef === 'function') {
-        externalCanvasRef(element);
-        return;
-      }
-
-      if (externalCanvasRef) {
-        externalCanvasRef.current = element;
-      }
+      externalCanvasRef?.(element);
     },
     [externalCanvasRef]
   );

@@ -337,16 +337,19 @@ const LivePanel: FC<LivePanelProps> = ({
   }, [sinkRef]);
 
   // While playing, the loop delivers mode and step changes once they are heard.
-  useEffect(() => {
-    if (!isPlaying) {
-      setFrame((current) => ({
-        ...current,
-        mode: selectedMode,
-        stepIndex: selectedStepIndex,
-        stepProgress: 0,
-      }));
-    }
-  }, [isPlaying, selectedMode, selectedStepIndex]);
+  if (
+    !isPlaying &&
+    (frame.mode !== selectedMode ||
+      frame.stepIndex !== selectedStepIndex ||
+      frame.stepProgress !== 0)
+  ) {
+    setFrame({
+      ...frame,
+      mode: selectedMode,
+      stepIndex: selectedStepIndex,
+      stepProgress: 0,
+    });
+  }
 
   const { pose, mode, stepIndex, stepProgress } = frame;
   const step = GUIDED_STEPS[stepIndex];
@@ -391,7 +394,9 @@ const PannerNodeExample: FC = () => {
   const frameRef = useRef<number | null>(null);
 
   const settingsRef = useRef({ mode, periodSeconds });
-  settingsRef.current = { mode, periodSeconds };
+  useLayoutEffect(() => {
+    settingsRef.current = { mode, periodSeconds };
+  });
   const pathAngleRef = useRef(0);
   const guidedRef = useRef({ index: 0, startTime: 0 });
   /** Animation clock: `currentTime` carried forward between buffer jumps. */
@@ -415,69 +420,6 @@ const PannerNodeExample: FC = () => {
     const wrapped = (index + GUIDED_STEPS.length) % GUIDED_STEPS.length;
     guidedRef.current = { index: wrapped, startTime: lastTimeRef.current };
     setStepIndex(wrapped);
-  };
-
-  const tick = () => {
-    const panner = pannerRef.current;
-    if (!panner) {
-      return;
-    }
-    const wallTime = performance.now() / 1000;
-    const wallElapsed = wallTime - lastWallTimeRef.current;
-    lastWallTimeRef.current = wallTime;
-    const audioTime = audioContext.currentTime;
-    const now = Math.max(
-      lastTimeRef.current,
-      audioTime,
-      Math.min(
-        lastTimeRef.current + wallElapsed,
-        audioTime + CLOCK_LEAD_CAP_SECONDS
-      )
-    );
-    const elapsed = now - lastTimeRef.current;
-    lastTimeRef.current = now;
-
-    const settings = settingsRef.current;
-    let nextPose: Pose;
-    let progress = 0;
-    if (settings.mode === 'figureEight') {
-      pathAngleRef.current += (2 * Math.PI * elapsed) / settings.periodSeconds;
-      nextPose = figureEightPose(pathAngleRef.current);
-    } else {
-      let step = GUIDED_STEPS[guidedRef.current.index];
-      if (now - guidedRef.current.startTime >= step.durationSeconds) {
-        goToStep(guidedRef.current.index + 1);
-        step = GUIDED_STEPS[guidedRef.current.index];
-      }
-      progress = Math.min(
-        (now - guidedRef.current.startTime) / step.durationSeconds,
-        1
-      );
-      nextPose = step.pose(progress);
-    }
-
-    applyPose(panner, nextPose, now);
-
-    // The pose scheduled at `now` reaches the speaker `outputLatency` later
-    // (far more on Android than on iOS) and the glide trails it by
-    // about one time constant, so the screen shows the frame heard right now.
-    const pending = pendingFramesRef.current;
-    pending.push({
-      time: now,
-      frame: {
-        pose: nextPose,
-        mode: settings.mode,
-        stepIndex: guidedRef.current.index,
-        stepProgress: progress,
-      },
-    });
-    const audibleTime =
-      now - audioContext.outputLatency - POSE_SMOOTHING_SECONDS;
-    while (pending.length > 1 && pending[1].time <= audibleTime) {
-      pending.shift();
-    }
-    frameSinkRef.current?.(pending[0].frame);
-    frameRef.current = requestAnimationFrame(tick);
   };
 
   const start = () => {
@@ -504,6 +446,71 @@ const PannerNodeExample: FC = () => {
     lastTimeRef.current = audioContext.currentTime;
     lastWallTimeRef.current = performance.now() / 1000;
     pendingFramesRef.current = [];
+    // Re-arms itself every frame until `stop` cancels it.
+    const tick = () => {
+      const activePanner = pannerRef.current;
+      if (!activePanner) {
+        return;
+      }
+      const wallTime = performance.now() / 1000;
+      const wallElapsed = wallTime - lastWallTimeRef.current;
+      lastWallTimeRef.current = wallTime;
+      const audioTime = audioContext.currentTime;
+      const now = Math.max(
+        lastTimeRef.current,
+        audioTime,
+        Math.min(
+          lastTimeRef.current + wallElapsed,
+          audioTime + CLOCK_LEAD_CAP_SECONDS
+        )
+      );
+      const elapsed = now - lastTimeRef.current;
+      lastTimeRef.current = now;
+
+      const settings = settingsRef.current;
+      let nextPose: Pose;
+      let progress = 0;
+      if (settings.mode === 'figureEight') {
+        pathAngleRef.current +=
+          (2 * Math.PI * elapsed) / settings.periodSeconds;
+        nextPose = figureEightPose(pathAngleRef.current);
+      } else {
+        let step = GUIDED_STEPS[guidedRef.current.index];
+        if (now - guidedRef.current.startTime >= step.durationSeconds) {
+          goToStep(guidedRef.current.index + 1);
+          step = GUIDED_STEPS[guidedRef.current.index];
+        }
+        progress = Math.min(
+          (now - guidedRef.current.startTime) / step.durationSeconds,
+          1
+        );
+        nextPose = step.pose(progress);
+      }
+
+      applyPose(activePanner, nextPose, now);
+
+      // The pose scheduled at `now` reaches the speaker `outputLatency` later
+      // (far more on Android than on iOS) and the glide trails it by
+      // about one time constant, so the screen shows the frame heard right now.
+      const pending = pendingFramesRef.current;
+      pending.push({
+        time: now,
+        frame: {
+          pose: nextPose,
+          mode: settings.mode,
+          stepIndex: guidedRef.current.index,
+          stepProgress: progress,
+        },
+      });
+      const audibleTime =
+        now - audioContext.outputLatency - POSE_SMOOTHING_SECONDS;
+      while (pending.length > 1 && pending[1].time <= audibleTime) {
+        pending.shift();
+      }
+      frameSinkRef.current?.(pending[0].frame);
+      frameRef.current = requestAnimationFrame(tick);
+    };
+
     goToStep(0);
     source.start();
     frameRef.current = requestAnimationFrame(tick);

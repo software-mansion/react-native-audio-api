@@ -130,6 +130,7 @@ export function useEffectChain<TParams>({
     applyBypassMix(chain, enabledRef.current, mixesDrySignal, true);
     nodesRef.current = chain;
     setNodes(chain);
+    const decodedSamples = decodedSamplesRef.current;
 
     return () => {
       playRequestRef.current += 1;
@@ -137,7 +138,7 @@ export function useEffectChain<TParams>({
       effect.dispose();
       ctx.close();
       nodesRef.current = null;
-      decodedSamplesRef.current.clear();
+      decodedSamples.clear();
     };
   }, [createEffect, mixesDrySignal]);
 

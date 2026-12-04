@@ -1,4 +1,4 @@
-import React, { forwardRef, useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import type { ResponsiveCanvasDrawParams } from '@site/src/ui/ResponsiveCanvas';
 import ResponsiveCanvas from '@site/src/ui/ResponsiveCanvas';
 
@@ -15,15 +15,17 @@ interface CanvasProps<RenderingContext> {
     renderingContext: RenderingContext
   ) => void;
   className?: string;
+  ref?: React.Ref<HTMLCanvasElement>;
 }
 
-const Canvas = forwardRef<HTMLCanvasElement, CanvasProps<any>>(function Canvas<
-  RenderingContext,
->(
-  props: CanvasProps<RenderingContext>,
-  ref: React.ForwardedRef<HTMLCanvasElement>
-) {
-  const { height = 250, onDraw, prepareRenderingContext, className } = props;
+function Canvas<RenderingContext>(props: CanvasProps<RenderingContext>) {
+  const {
+    height = 250,
+    onDraw,
+    prepareRenderingContext,
+    className,
+    ref,
+  } = props;
   const drawingRef = useRef<number | null>(null);
   const canvasContextRef = useRef<CanvasContext | null>(null);
   const renderingContextRef = useRef<RenderingContext | null>(null);
@@ -98,6 +100,6 @@ const Canvas = forwardRef<HTMLCanvasElement, CanvasProps<any>>(function Canvas<
       canvasRef={setCanvasRef}
     />
   );
-});
+}
 
 export default Canvas;

@@ -360,6 +360,7 @@ const Record: FC = () => {
 
     const info = AudioRecorder.consumeLastRecordingResult();
     if (info && info.paths.length > 0) {
+      // oxlint-disable-next-line react/set-state-in-effect -- the result is consume-once, so it can't be read during render; StrictMode would lose it
       loadRecordedAudio(info.paths);
     }
   }, [loadRecordedAudio]);

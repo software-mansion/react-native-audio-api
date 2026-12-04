@@ -107,14 +107,13 @@ const Player: FC = () => {
 
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
-  const onTrackEndedRef = useRef(() => {});
   const [position] = useState(createPlaybackPosition);
   // The app-wide context lives as long as the app, so the player can too.
   const [moodChain] = useState(() => createMoodChain(audioContext));
   const [player] = useState(() => {
     const created = new AudioPlayer(audioContext, {
       onPositionChanged: position.set,
-      onEnded: () => onTrackEndedRef.current(),
+      onEnded: () => {},
     });
     created.setOutput(moodChain.input);
     return created;
@@ -243,8 +242,8 @@ const Player: FC = () => {
 
   // A finished track moves on to the next one, like a playlist.
   useEffect(() => {
-    onTrackEndedRef.current = playNext;
-  }, [playNext]);
+    player.setOnEnded(playNext);
+  }, [player, playNext]);
 
   useEffect(
     () => () => {
