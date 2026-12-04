@@ -4,29 +4,23 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.media.AudioManager
 import com.swmansion.audioapi.AudioAPIModule
 import java.lang.ref.WeakReference
-import java.util.HashMap
 
+/** Sends the JS `volumeChange` event with [volume] on every system volume change. */
 class VolumeChangeListener(
-  private val audioManager: WeakReference<AudioManager>,
   private val audioAPIModule: WeakReference<AudioAPIModule>,
+  private val volume: () -> Double,
 ) : BroadcastReceiver() {
   override fun onReceive(
     context: Context?,
     intent: Intent?,
   ) {
-    val currentVolume = audioManager.get()?.getStreamVolume(AudioManager.STREAM_MUSIC)?.toDouble()!!
-    val maxVolume = audioManager.get()?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)?.toDouble()!!
-
-    val body = HashMap<String, Any>().apply { put("value", currentVolume / maxVolume) }
-    audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.VOLUME_CHANGE.ordinal, body)
+    audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(
+      AudioEvent.VOLUME_CHANGE.ordinal,
+      mapOf("value" to volume()),
+    )
   }
 
-  fun getIntentFilter(): IntentFilter {
-    val intentFilter = IntentFilter()
-    intentFilter.addAction("android.media.VOLUME_CHANGED_ACTION")
-    return intentFilter
-  }
+  fun getIntentFilter(): IntentFilter = IntentFilter("android.media.VOLUME_CHANGED_ACTION")
 }

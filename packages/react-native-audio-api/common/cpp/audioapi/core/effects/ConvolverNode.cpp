@@ -7,6 +7,7 @@
 
 #ifdef ANDROID
 #include <android/log.h>
+#include <audioapi/utils/AndroidLogTag.h>
 #endif
 
 #include <algorithm>
@@ -110,7 +111,7 @@ void ConvolverNode::processNode(int framesToProcess) {
 #ifdef ANDROID
     __android_log_print(
         ANDROID_LOG_WARN,
-        "RN_AUDIOAPI",
+        RN_AUDIO_API_LOG_TAG("ConvolverNode"),
         "convolver requires 128 buffer size for each render quantum, otherwise quality of convolution is very poor");
 #else
     printf(

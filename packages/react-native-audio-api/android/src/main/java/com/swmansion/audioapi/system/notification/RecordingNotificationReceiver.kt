@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.swmansion.audioapi.AudioAPIModule
+import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.AudioEvent
 import com.swmansion.audioapi.system.MediaSessionManager
 import com.swmansion.audioapi.system.NativeRecorderControl
@@ -25,7 +26,7 @@ class RecordingNotificationReceiver(
     /** Boolean extra of [ACTION_DISMISSED]: whether the swipe ends the recording or the notification comes back. */
     const val EXTRA_DISMISS_STOPS_RECORDING = "com.swmansion.audioapi.DISMISS_STOPS_RECORDING"
 
-    private const val TAG = "RecordingNotificationReceiver"
+    private const val TAG = LogTag.PREFIX + "RecordingNotificationReceiver"
 
     private val controlExecutor = Executors.newSingleThreadExecutor()
   }

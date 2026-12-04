@@ -7,7 +7,6 @@ import androidx.annotation.RequiresApi
 import androidx.annotation.RequiresPermission
 import com.facebook.jni.HybridData
 import com.facebook.react.bridge.Arguments
-import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
@@ -26,11 +25,10 @@ import kotlin.concurrent.thread
 @ReactModule(name = AudioAPIModule.NAME)
 class AudioAPIModule(
   reactContext: ReactApplicationContext,
-) : NativeAudioAPIModuleSpec(reactContext),
-  LifecycleEventListener {
+) : NativeAudioAPIModuleSpec(reactContext) {
   companion object {
     const val NAME = NativeAudioAPIModuleSpec.NAME
-    private const val TAG = "AudioAPIModule"
+    private const val TAG = LogTag.PREFIX + "AudioAPIModule"
     private const val INPUT_DEVICE_ERROR = "E_INPUT_DEVICE"
     private const val RECORDING_DISABLED_ERROR = "E_RECORDER_DISABLED"
     private const val RECORDING_DISABLED_MESSAGE =
@@ -79,26 +77,9 @@ class AudioAPIModule(
     return true
   }
 
-  override fun onHostResume() {
-    // do nothing
-  }
-
-  override fun onHostPause() {
-    // do nothing
-  }
-
-  override fun onHostDestroy() {
-    // do nothing
-  }
-
-  override fun initialize() {
-    reactContext.get()?.addLifecycleEventListener(this)
-  }
-
   override fun invalidate() {
     // Before the cleanups below pull the foreground service and input routing from under it.
     NativeRecorderControl.stop()
-    reactContext.get()?.removeLifecycleEventListener(this)
     ForegroundServiceManager.cleanup()
     MediaSessionManager.cleanup()
   }
@@ -112,11 +93,7 @@ class AudioAPIModule(
     promise: Promise?,
   ) {
     MediaSessionManager.setAudioSessionActivity(enabled) { error ->
-      if (error == null) {
-        promise?.resolve(null)
-      } else {
-        promise?.reject("E_COMMUNICATION_SESSION", error)
-      }
+      if (error == null) promise?.resolve(null) else promise?.reject("E_AUDIO_SESSION_ACTIVITY", error)
     }
   }
 
@@ -166,8 +143,7 @@ class AudioAPIModule(
       promise.reject(RECORDING_DISABLED_ERROR, RECORDING_DISABLED_MESSAGE)
       return
     }
-    val permissionRequestListener = PermissionRequestListener(promise)
-    MediaSessionManager.requestRecordingPermissions(permissionRequestListener)
+    MediaSessionManager.requestRecordingPermissions(PermissionRequestListener(promise))
   }
 
   override fun checkRecordingPermissions(promise: Promise) {
@@ -179,8 +155,7 @@ class AudioAPIModule(
   }
 
   override fun requestNotificationPermissions(promise: Promise) {
-    val permissionRequestListener = PermissionRequestListener(promise)
-    MediaSessionManager.requestNotificationPermissions(permissionRequestListener)
+    MediaSessionManager.requestNotificationPermissions(PermissionRequestListener(promise))
   }
 
   override fun checkNotificationPermissions(promise: Promise) {

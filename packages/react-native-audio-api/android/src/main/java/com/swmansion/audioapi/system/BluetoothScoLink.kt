@@ -1,9 +1,7 @@
 package com.swmansion.audioapi.system
 
 import android.Manifest
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
@@ -13,6 +11,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
+import com.swmansion.audioapi.LogTag
 import java.lang.ref.WeakReference
 
 /**
@@ -41,81 +40,19 @@ class BluetoothScoLink(
   @Volatile
   private var connected = false
 
-  /** Runs when the link drops while [started]; see [startObserving]. */
-  private var onLinkLost: (() -> Unit)? = null
-
-  /** Android 12+: the communication device the platform routes to. */
-  private var communicationDeviceListener: AudioManager.OnCommunicationDeviceChangedListener? = null
-
-  /** Before Android 12: the SCO state broadcast. */
-  private var scoStateReceiver: BroadcastReceiver? = null
-
   /**
-   * Watches the link and calls [onLinkLost] when the platform routes communication away from
-   * the headset while this instance still holds the link up. Listeners fire on the main thread.
+   * Takes a change of the communication route and reports whether it lost the link this
+   * instance holds up: the platform routed communication away from the headset after the
+   * link had come up.
    */
-  fun startObserving(onLinkLost: () -> Unit) {
-    this.onLinkLost = onLinkLost
-    val context = this.context.get() ?: return
-
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      val listener =
-        AudioManager.OnCommunicationDeviceChangedListener { device ->
-          onCommunicationRouteChanged(scoRouted = device?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
-        }
-      audioManager.addOnCommunicationDeviceChangedListener(ContextCompat.getMainExecutor(context), listener)
-      communicationDeviceListener = listener
-    } else {
-      val receiver =
-        object : BroadcastReceiver() {
-          @Suppress("DEPRECATION")
-          override fun onReceive(
-            context: Context,
-            intent: Intent,
-          ) {
-            when (intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, AudioManager.SCO_AUDIO_STATE_ERROR)) {
-              AudioManager.SCO_AUDIO_STATE_CONNECTED -> onCommunicationRouteChanged(scoRouted = true)
-              AudioManager.SCO_AUDIO_STATE_DISCONNECTED -> onCommunicationRouteChanged(scoRouted = false)
-            }
-          }
-        }
-
-      // A system broadcast, so the receiver has to be exported on Android 14+.
-      @Suppress("DEPRECATION")
-      val filter = IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED)
-      ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
-      scoStateReceiver = receiver
-    }
-  }
-
-  fun stopObserving() {
-    onLinkLost = null
-
-    communicationDeviceListener?.let {
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        audioManager.removeOnCommunicationDeviceChangedListener(it)
-      }
-    }
-    communicationDeviceListener = null
-
-    scoStateReceiver?.let { receiver -> context.get()?.unregisterReceiver(receiver) }
-    scoStateReceiver = null
-  }
-
-  private fun onCommunicationRouteChanged(scoRouted: Boolean) {
+  fun onCommunicationRouteChanged(scoRouted: Boolean): Boolean {
     if (!started) {
-      return
+      return false
     }
 
-    if (scoRouted) {
-      connected = true
-      return
-    }
-
-    if (connected) {
-      connected = false
-      onLinkLost?.invoke()
-    }
+    val lost = connected && !scoRouted
+    connected = scoRouted
+    return lost
   }
 
   /**
@@ -217,7 +154,7 @@ class BluetoothScoLink(
   }
 
   private companion object {
-    const val TAG = "BluetoothScoLink"
+    const val TAG = LogTag.PREFIX + "BluetoothScoLink"
     const val CONNECT_TIMEOUT_MS = 3000L
     const val POLL_INTERVAL_MS = 50L
   }

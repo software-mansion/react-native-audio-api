@@ -2,10 +2,11 @@ package com.swmansion.audioapi.system
 
 import android.os.Build
 import android.util.Log
+import com.swmansion.audioapi.LogTag
 
 /** Both directions of the input-routing bridge to the native recorder, see `NativeInputRouting.h`. */
 object NativeInputRouting {
-  private const val TAG = "NativeInputRouting"
+  private const val TAG = LogTag.PREFIX + "NativeInputRouting"
 
   init {
     System.loadLibrary("react-native-audio-api")

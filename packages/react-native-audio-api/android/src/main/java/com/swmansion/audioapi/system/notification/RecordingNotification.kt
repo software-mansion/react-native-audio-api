@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
 import com.swmansion.audioapi.AudioAPIModule
+import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.notification.state.RecordingNotificationState
 import java.lang.ref.WeakReference
 
@@ -26,7 +27,7 @@ class RecordingNotification(
   private val channelId: String,
 ) : BaseNotification {
   companion object {
-    private const val TAG = "RecordingNotification"
+    private const val TAG = LogTag.PREFIX + "RecordingNotification"
     const val ID = 200
 
     private const val REQUEST_CODE_CONTENT = 2000

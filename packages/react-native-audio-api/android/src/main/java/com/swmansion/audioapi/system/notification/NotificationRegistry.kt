@@ -7,6 +7,7 @@ import androidx.annotation.RequiresPermission
 import androidx.core.app.NotificationManagerCompat
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
+import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.ForegroundServiceManager
 import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
@@ -28,7 +29,7 @@ class NotificationRegistry(
   private val audioAPIModule: WeakReference<com.swmansion.audioapi.AudioAPIModule>,
 ) {
   companion object {
-    private const val TAG = "NotificationRegistry"
+    private const val TAG = LogTag.PREFIX + "NotificationRegistry"
 
     // Store last built notifications for foreground service access. Concurrent because
     // CentralizedForegroundService reads it on its main thread, outside the registry monitor.
@@ -38,7 +39,7 @@ class NotificationRegistry(
   }
 
   private val notifications = HashMap<String, BaseNotification>()
-  private val activeNotifications = HashMap<String, Boolean>()
+  private val activeNotifications = mutableSetOf<String>()
 
   /**
    * Show or update a notification.
@@ -57,16 +58,7 @@ class NotificationRegistry(
     type: String,
     options: ReadableMap?,
   ) {
-    // Auto-create notification if it doesn't exist
-    if (!notifications.containsKey(key)) {
-      createNotification(type, key)
-    }
-
-    val notification = notifications[key]
-    if (notification == null) {
-      Log.w(TAG, "Notification not found: $key")
-      return
-    }
+    val notification = notifications.getOrPut(key) { createNotification(type, key) }
 
     try {
       val wasActive = isNotificationActive(key)
@@ -78,7 +70,7 @@ class NotificationRegistry(
       // Subscribe to foreground service if not already active
       if (!wasActive) {
         ForegroundServiceManager.subscribe(notification)
-        activeNotifications[key] = true
+        activeNotifications += key
         Log.d(TAG, "Showing notification: $key (subscribed to foreground service)")
       } else {
         Log.d(TAG, "Updating notification: $key")
@@ -90,14 +82,8 @@ class NotificationRegistry(
 
   @Synchronized
   fun hideNotification(key: String) {
-    val notification = notifications[key]
-    if (notification == null) {
-      // Silently ignore if notification doesn't exist
-      return
-    }
-
-    // Only hide if currently active
-    if (!activeNotifications.getOrDefault(key, false)) {
+    val notification = notifications[key] ?: return
+    if (key !in activeNotifications) {
       return
     }
 
@@ -107,7 +93,7 @@ class NotificationRegistry(
     } catch (e: Exception) {
       Log.e(TAG, "Error hiding notification $key: ${e.message}", e)
     } finally {
-      activeNotifications[key] = false
+      activeNotifications -= key
       ForegroundServiceManager.unsubscribe(notification)
     }
   }
@@ -129,7 +115,7 @@ class NotificationRegistry(
       notifications.entries.firstOrNull {
         it.value.getNotificationId() == RecordingNotification.ID
       } ?: return
-    if (!activeNotifications.getOrDefault(entry.key, false)) {
+    if (entry.key !in activeNotifications) {
       return
     }
     val recordingNotification = entry.value as? RecordingNotification ?: return
@@ -145,7 +131,7 @@ class NotificationRegistry(
   private fun createNotification(
     type: String,
     key: String,
-  ) {
+  ): BaseNotification {
     val notification =
       when (type) {
         "playback" -> {
@@ -172,8 +158,8 @@ class NotificationRegistry(
         }
       }
 
-    notifications[key] = notification
     Log.d(TAG, "Created notification: $key (type: $type)")
+    return notification
   }
 
   /**
@@ -193,7 +179,7 @@ class NotificationRegistry(
    * Check if a notification is currently active.
    */
   @Synchronized
-  fun isNotificationActive(key: String): Boolean = activeNotifications.getOrDefault(key, false)
+  fun isNotificationActive(key: String): Boolean = key in activeNotifications
 
   /**
    * Get all registered notification keys.

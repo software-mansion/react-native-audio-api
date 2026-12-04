@@ -3,20 +3,17 @@ package com.swmansion.audioapi.system
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
-import android.os.Handler
-import android.util.Log
 
 /**
  * Android's voice-communication audio session: transient voice-communication focus,
- * `MODE_IN_COMMUNICATION`, the requested communication device, and the route-change callbacks
- * that are live while the session is active. Every method runs on the main thread.
+ * `MODE_IN_COMMUNICATION`, and the requested communication device. Every method runs on the
+ * main thread.
  *
  * Methods that need Android 12 (API 31) refuse or no-op below it, so callers need no version checks.
  */
 class CommunicationSession(
   private val audioManager: AudioManager,
   private val audioFocusListener: AudioFocusListener,
-  private val mainHandler: Handler,
   private val onRouteChange: (String) -> Unit,
 ) {
   private var mode: String? = null
@@ -26,8 +23,6 @@ class CommunicationSession(
   // Android keeps a requested communication device until it is cleared or the
   // process dies, with or without a communication session.
   private var deviceRequested = false
-
-  private var deviceCallbacks: CommunicationDeviceCallbacks? = null
 
   var isActive = false
     private set
@@ -60,8 +55,6 @@ class CommunicationSession(
 
     return try {
       audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
-      deviceCallbacks =
-        CommunicationDeviceCallbacks(audioManager, mainHandler, ::forwardRouteChangeWhileActive).also { it.register() }
       preferredDevice?.let { device ->
         requestDevice(device)?.let { error -> throw IllegalStateException(error) }
       }
@@ -73,7 +66,7 @@ class CommunicationSession(
     }
   }
 
-  /** Releases focus, mode, callbacks, and the device request; safe to call when nothing is held. */
+  /** Releases focus, mode, and the device request; safe to call when nothing is held. */
   fun deactivate() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
       return
@@ -84,15 +77,6 @@ class CommunicationSession(
     }
 
     isActive = false
-    val callbacks = deviceCallbacks
-    deviceCallbacks = null
-    if (callbacks != null) {
-      try {
-        callbacks.unregister()
-      } catch (error: Exception) {
-        Log.w("CommunicationSession", "Could not unregister communication-device callbacks", error)
-      }
-    }
     audioManager.clearCommunicationDevice()
     deviceRequested = false
     if (ownsSession) {
@@ -137,10 +121,10 @@ class CommunicationSession(
     return audioManager.communicationDevice
   }
 
-  // A callback can still land on the main thread after a failed activation tore the session down.
-  private fun forwardRouteChangeWhileActive(reason: String) {
+  /** Reported to JS as an `Override` route change while the session is active. */
+  fun onCommunicationDeviceChanged() {
     if (isActive) {
-      onRouteChange(reason)
+      onRouteChange("Override")
     }
   }
 }

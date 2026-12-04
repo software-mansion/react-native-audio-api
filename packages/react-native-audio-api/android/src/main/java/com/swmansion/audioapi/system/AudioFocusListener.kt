@@ -8,8 +8,8 @@ import android.os.Handler
 import android.util.Log
 import androidx.annotation.RequiresApi
 import com.swmansion.audioapi.AudioAPIModule
+import com.swmansion.audioapi.LogTag
 import java.lang.ref.WeakReference
-import java.util.HashMap
 
 class AudioFocusListener(
   private val audioManager: WeakReference<AudioManager>,
@@ -31,36 +31,22 @@ class AudioFocusListener(
       return
     }
 
-    Log.d("AudioFocusListener", "onAudioFocusChange: $focusChange")
+    Log.d(TAG, "onAudioFocusChange: $focusChange")
     when (focusChange) {
       AudioManager.AUDIOFOCUS_LOSS -> {
-        val body =
-          HashMap<String, Any>().apply {
-            put("type", "began")
-            put("shouldResume", false)
-            isTransientLoss = false
-          }
-        audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.INTERRUPTION.ordinal, body)
+        isTransientLoss = false
+        emitInterruption("began", shouldResume = false)
       }
 
       AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-        val body =
-          HashMap<String, Any>().apply {
-            put("type", "began")
-            put("shouldResume", false)
-            isTransientLoss = true
-          }
-        audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.INTERRUPTION.ordinal, body)
+        isTransientLoss = true
+        emitInterruption("began", shouldResume = false)
       }
 
       AudioManager.AUDIOFOCUS_GAIN -> {
-        val body =
-          HashMap<String, Any>().apply {
-            put("type", "ended")
-            put("shouldResume", isTransientLoss)
-            isTransientLoss = false
-          }
-        audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.INTERRUPTION.ordinal, body)
+        // Read before the reset: only a transient loss resumes.
+        emitInterruption("ended", shouldResume = isTransientLoss)
+        isTransientLoss = false
       }
 
       AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
@@ -68,6 +54,16 @@ class AudioFocusListener(
         audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.DUCK.ordinal, emptyMap())
       }
     }
+  }
+
+  private fun emitInterruption(
+    type: String,
+    shouldResume: Boolean,
+  ) {
+    audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(
+      AudioEvent.INTERRUPTION.ordinal,
+      mapOf("type" to type, "shouldResume" to shouldResume),
+    )
   }
 
   fun requestAudioFocus(focus: Int) {
@@ -139,5 +135,9 @@ class AudioFocusListener(
     communicationFocusRequest?.let { audioManager.get()?.abandonAudioFocusRequest(it) }
     communicationFocusRequest = null
     isTransientLoss = false
+  }
+
+  private companion object {
+    const val TAG = LogTag.PREFIX + "AudioFocusListener"
   }
 }

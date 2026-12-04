@@ -55,10 +55,7 @@ RouteLease AndroidRecorderInput::acquireRoute() noexcept {
     deviceId = NativeInputRouting::acquireInputRoute();
   } catch (const std::exception &exception) {
     __android_log_print(
-        ANDROID_LOG_ERROR,
-        "RN_AUDIOAPI",
-        "Could not acquire the input route: %s",
-        exception.what());
+        ANDROID_LOG_ERROR, LOG_TAG, "Could not acquire the input route: %s", exception.what());
   }
 
   return RouteLease(

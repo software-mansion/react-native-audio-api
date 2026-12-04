@@ -15,10 +15,10 @@ import androidx.annotation.RequiresApi
 import androidx.annotation.RequiresPermission
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.bridge.WritableArray
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.modules.core.PermissionAwareActivity
 import com.facebook.react.modules.core.PermissionListener
@@ -31,27 +31,26 @@ import com.swmansion.audioapi.system.notification.RecordingNotification
 import java.lang.ref.WeakReference
 
 object MediaSessionManager {
-  private lateinit var audioAPIModule: WeakReference<AudioAPIModule>
-  private lateinit var reactContext: WeakReference<ReactApplicationContext>
   const val CHANNEL_ID = "react-native-audio-api"
 
+  private lateinit var audioAPIModule: WeakReference<AudioAPIModule>
+  private lateinit var reactContext: WeakReference<ReactApplicationContext>
   private lateinit var audioManager: AudioManager
-  private lateinit var audioFocusListener: AudioFocusListener
-  private lateinit var volumeChangeListener: VolumeChangeListener
-  private lateinit var deviceChangeListener: DeviceChangeListener
-  private lateinit var playbackNotificationReceiver: PlaybackNotificationReceiver
-
   private val mainHandler = Handler(Looper.getMainLooper())
+
+  /** Every system subscription the module holds; [cleanup] unregisters them all. */
+  private val subscriptions = mutableListOf<SystemSubscription>()
+
+  private lateinit var notificationRegistry: NotificationRegistry
+
+  private lateinit var audioFocusListener: AudioFocusListener
   private lateinit var communicationSession: CommunicationSession
+
+  /** Registered only while JS observes volume, see [observeVolumeChanges]. */
+  private lateinit var volumeChanges: SystemSubscription
 
   lateinit var inputRouter: AudioInputRouter
     private set
-
-  /** Whether [volumeChangeListener] is registered; unregistering a receiver twice throws. */
-  private var observesVolumeChanges = false
-
-  // New notification system
-  private lateinit var notificationRegistry: NotificationRegistry
 
   fun initialize(
     audioAPIModule: WeakReference<AudioAPIModule>,
@@ -60,52 +59,83 @@ object MediaSessionManager {
     this.audioAPIModule = audioAPIModule
     this.reactContext = reactContext
     this.audioManager = reactContext.get()?.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    val applicationContext = reactContext.get()!!.applicationContext
 
-    // Initialize ForegroundServiceManager
+    initializeNotifications(applicationContext)
+    initializeAudioSession(applicationContext)
+    // Last: route events reach the input router and the communication session once registered.
+    initializeRouting(applicationContext)
+  }
+
+  /** The foreground service, the notification channel and registry, and the playback controls. */
+  private fun initializeNotifications(context: Context) {
     ForegroundServiceManager.initialize(reactContext)
-
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       createChannel()
     }
+    notificationRegistry = NotificationRegistry(reactContext, audioAPIModule)
 
-    // Set up PlaybackNotificationReceiver
     PlaybackNotificationReceiver.setAudioAPIModule(audioAPIModule.get())
-    this.playbackNotificationReceiver = PlaybackNotificationReceiver()
+    val playbackFilter =
+      IntentFilter(PlaybackNotification.MEDIA_BUTTON).apply {
+        addAction(PlaybackNotificationReceiver.ACTION_NOTIFICATION_DISMISSED)
+        addAction(PlaybackNotificationReceiver.ACTION_SKIP_FORWARD)
+        addAction(PlaybackNotificationReceiver.ACTION_SKIP_BACKWARD)
+      }
+    subscribe(BroadcastSubscription(context, PlaybackNotificationReceiver(), playbackFilter, exported = false))
+  }
 
-    // Register PlaybackNotificationReceiver
-    val playbackFilter = IntentFilter(PlaybackNotificationReceiver.ACTION_NOTIFICATION_DISMISSED)
-    playbackFilter.addAction(PlaybackNotification.MEDIA_BUTTON)
-    playbackFilter.addAction(PlaybackNotificationReceiver.ACTION_SKIP_FORWARD)
-    playbackFilter.addAction(PlaybackNotificationReceiver.ACTION_SKIP_BACKWARD)
-
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      this.reactContext.get()!!.registerReceiver(playbackNotificationReceiver, playbackFilter, Context.RECEIVER_NOT_EXPORTED)
-    } else {
-      ContextCompat.registerReceiver(
-        this.reactContext.get()!!,
-        playbackNotificationReceiver,
-        playbackFilter,
-        ContextCompat.RECEIVER_NOT_EXPORTED,
-      )
-    }
-
-    this.audioFocusListener =
-      AudioFocusListener(WeakReference(this.audioManager), this.audioAPIModule, mainHandler) {
+  /** Audio focus, the communication session, and the volume events JS can observe. */
+  private fun initializeAudioSession(context: Context) {
+    audioFocusListener =
+      AudioFocusListener(WeakReference(audioManager), audioAPIModule, mainHandler) {
         communicationSession.isActive
       }
-    this.communicationSession =
-      CommunicationSession(this.audioManager, this.audioFocusListener, mainHandler, ::emitRouteChange)
-    this.volumeChangeListener = VolumeChangeListener(WeakReference(this.audioManager), this.audioAPIModule)
-    this.inputRouter =
-      AudioInputRouter(this.audioManager, BluetoothScoLink(this.audioManager, this.reactContext), ::dispatchRouteChange)
-    this.deviceChangeListener = DeviceChangeListener()
-    this.audioManager.registerAudioDeviceCallback(deviceChangeListener, Handler(Looper.getMainLooper()))
+    communicationSession = CommunicationSession(audioManager, audioFocusListener, ::emitRouteChange)
 
-    // Initialize new notification system
-    this.notificationRegistry = NotificationRegistry(this.reactContext, this.audioAPIModule)
+    val volumeChangeListener = VolumeChangeListener(audioAPIModule, ::getSystemVolume)
+    volumeChanges =
+      BroadcastSubscription(context, volumeChangeListener, volumeChangeListener.getIntentFilter(), exported = false)
+    subscriptions += volumeChanges
+  }
+
+  /** The input router and the route events that drive it. */
+  private fun initializeRouting(context: Context) {
+    inputRouter = AudioInputRouter(audioManager, BluetoothScoLink(audioManager, reactContext), ::dispatchRouteChange)
+    subscribe(AudioRouteEvents(audioManager, context, mainHandler, RouteEventDispatch))
+  }
+
+  private fun subscribe(subscription: SystemSubscription) {
+    subscription.register()
+    subscriptions += subscription
   }
 
   fun dispatchRouteChange(reason: RouteChangeReason) = emitRouteChange(reason.eventName)
+
+  /** Hands each system route event to the components that act on it, on the main thread. */
+  private object RouteEventDispatch : AudioRouteEvents.Listener {
+    override fun onDevicesAdded(devices: Array<out AudioDeviceInfo>) {
+      inputRouter.followAddedInputDevices(devices)
+      dispatchRouteChange(RouteChangeReason.NEW_DEVICE_AVAILABLE)
+    }
+
+    override fun onDevicesRemoved(devices: Array<out AudioDeviceInfo>) {
+      inputRouter.forgetPreferredInputDeviceIfRemoved(devices)
+      dispatchRouteChange(RouteChangeReason.OLD_DEVICE_UNAVAILABLE)
+    }
+
+    override fun onCommunicationDeviceChanged(device: AudioDeviceInfo?) {
+      inputRouter.onCommunicationRouteChanged(scoRouted = device?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
+      communicationSession.onCommunicationDeviceChanged()
+    }
+
+    override fun onScoAudioStateChanged(connected: Boolean) {
+      // Android 12+ follows the communication device instead, which changes with the link.
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        inputRouter.onCommunicationRouteChanged(scoRouted = connected)
+      }
+    }
+  }
 
   /** The system output volume on the volumeChange event's own scale:
    * STREAM_MUSIC volume as a 0..1 fraction of its maximum. */
@@ -115,10 +145,7 @@ object MediaSessionManager {
     return if (max > 0) current / max else 0.0
   }
 
-  fun getDevicePreferredSampleRate(): Double {
-    val sampleRate = this.audioManager.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)
-    return sampleRate.toDouble()
-  }
+  fun getDevicePreferredSampleRate(): Double = this.audioManager.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE).toDouble()
 
   fun setSystemOptions(
     androidMode: String?,
@@ -186,17 +213,8 @@ object MediaSessionManager {
       }
     }
 
-    if (::volumeChangeListener.isInitialized) {
-      observeVolumeChanges(false)
-    }
-
-    if (::playbackNotificationReceiver.isInitialized) {
-      reactContext.get()?.unregisterReceiver(playbackNotificationReceiver)
-    }
-
-    if (::deviceChangeListener.isInitialized) {
-      audioManager.unregisterAudioDeviceCallback(deviceChangeListener)
-    }
+    subscriptions.forEach(SystemSubscription::unregister)
+    subscriptions.clear()
 
     if (::inputRouter.isInitialized) {
       inputRouter.cleanup()
@@ -223,52 +241,23 @@ object MediaSessionManager {
   }
 
   fun observeVolumeChanges(observe: Boolean) {
-    if (observe == observesVolumeChanges) {
-      return
-    }
-
     if (observe) {
-      ContextCompat.registerReceiver(
-        reactContext.get()!!,
-        volumeChangeListener,
-        volumeChangeListener.getIntentFilter(),
-        ContextCompat.RECEIVER_NOT_EXPORTED,
-      )
+      volumeChanges.register()
     } else {
-      reactContext.get()?.unregisterReceiver(volumeChangeListener)
+      volumeChanges.unregister()
     }
-
-    observesVolumeChanges = observe
   }
 
   fun requestRecordingPermissions(permissionListener: PermissionListener) {
     val permissionAwareActivity = reactContext.get()!!.currentActivity as PermissionAwareActivity
-    permissionAwareActivity.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), RECORDING_REQUEST_CODE, permissionListener)
+    permissionAwareActivity.requestPermissions(
+      arrayOf(Manifest.permission.RECORD_AUDIO),
+      RECORDING_REQUEST_CODE,
+      permissionListener,
+    )
   }
 
-  fun checkRecordingPermissions(): String {
-    val context = reactContext.get()!!
-
-    if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-      return "Granted"
-    }
-
-    // Permission not granted - check if we should show rationale
-    val activity = context.currentActivity
-    if (activity != null &&
-      ActivityCompat.shouldShowRequestPermissionRationale(
-        activity,
-        Manifest.permission.RECORD_AUDIO,
-      )
-    ) {
-      // User previously denied but didn't select "Don't ask again"
-      return "Denied"
-    }
-
-    // Either never asked OR user selected "Don't ask again"
-    // Return "Undetermined" to match iOS behavior and let caller decide to request
-    return "Undetermined"
-  }
+  fun checkRecordingPermissions(): String = permissionStatus(Manifest.permission.RECORD_AUDIO)
 
   fun requestNotificationPermissions(permissionListener: PermissionListener) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -280,8 +269,6 @@ object MediaSessionManager {
       )
     } else {
       // For Android < 13, permission is granted by default
-      val result = Arguments.createMap()
-      result.putString("status", "Granted")
       permissionListener.onRequestPermissionsResult(
         PermissionRequestListener.NOTIFICATION_REQUEST_CODE,
         arrayOf(Manifest.permission.POST_NOTIFICATIONS),
@@ -290,31 +277,27 @@ object MediaSessionManager {
     }
   }
 
-  fun checkNotificationPermissions(): String {
+  fun checkNotificationPermissions(): String =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      val context = reactContext.get()!!
-
-      if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-        return "Granted"
-      }
-
-      // Permission not granted - check if we should show rationale
-      val activity = context.currentActivity
-      if (activity != null &&
-        ActivityCompat.shouldShowRequestPermissionRationale(
-          activity,
-          Manifest.permission.POST_NOTIFICATIONS,
-        )
-      ) {
-        // User previously denied but didn't select "Don't ask again"
-        return "Denied"
-      }
-
-      // Either never asked OR user selected "Don't ask again"
-      return "Undetermined"
+      permissionStatus(Manifest.permission.POST_NOTIFICATIONS)
+    } else {
+      // Granted at install time before Android 13.
+      "Granted"
     }
-    // For Android < 13, permission is granted by default
-    return "Granted"
+
+  /**
+   * "Denied" when the user refused and may still be asked again; "Undetermined" when never asked
+   * or after "Don't ask again", matching iOS, so the caller decides whether to request.
+   */
+  private fun permissionStatus(permission: String): String {
+    val context = reactContext.get()!!
+    val activity = context.currentActivity
+
+    return when {
+      context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED -> "Granted"
+      activity != null && ActivityCompat.shouldShowRequestPermissionRationale(activity, permission) -> "Denied"
+      else -> "Undetermined"
+    }
   }
 
   @RequiresApi(Build.VERSION_CODES.O)
@@ -322,64 +305,48 @@ object MediaSessionManager {
     val notificationManager =
       reactContext.get()?.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-    val mChannel =
-      NotificationChannel(CHANNEL_ID, "Audio manager", NotificationManager.IMPORTANCE_LOW)
-    mChannel.description = "Audio manager"
-    mChannel.setShowBadge(false)
-    mChannel.lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
-    notificationManager.createNotificationChannel(mChannel)
+    val channel =
+      NotificationChannel(CHANNEL_ID, "Audio manager", NotificationManager.IMPORTANCE_LOW).apply {
+        description = "Audio manager"
+        setShowBadge(false)
+        lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+      }
+    notificationManager.createNotificationChannel(channel)
   }
 
   @RequiresApi(Build.VERSION_CODES.O)
   fun getDevicesInfo(): ReadableMap {
-    val availableInputs = Arguments.createArray()
-    val currentInputs = Arguments.createArray()
-    val availableOutputs = Arguments.createArray()
-
+    val inputs = inputRouter.recordableInputs()
     val currentInputDeviceId = inputRouter.currentInputDeviceId
 
-    for (inputDevice in inputRouter.recordableInputs()) {
-      availableInputs.pushMap(describeDevice(inputDevice))
-
-      if (inputDevice.id == currentInputDeviceId) {
-        currentInputs.pushMap(describeDevice(inputDevice))
-      }
+    return Arguments.createMap().apply {
+      putArray("currentInputs", inputs.filter { it.id == currentInputDeviceId }.toDeviceArray())
+      putArray("currentOutputs", Arguments.createArray())
+      putArray("availableInputs", inputs.toDeviceArray())
+      putArray("availableOutputs", audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).asIterable().toDeviceArray())
     }
-
-    for (outputDevice in this.audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
-      availableOutputs.pushMap(describeDevice(outputDevice))
-    }
-
-    val devicesInfo = Arguments.createMap()
-
-    devicesInfo.putArray("currentInputs", currentInputs)
-    devicesInfo.putArray("currentOutputs", Arguments.createArray())
-    devicesInfo.putArray("availableInputs", availableInputs)
-    devicesInfo.putArray("availableOutputs", availableOutputs)
-
-    return devicesInfo
   }
 
   @RequiresApi(Build.VERSION_CODES.O)
-  private fun describeDevice(device: AudioDeviceInfo): WritableMap {
-    val deviceInfo = Arguments.createMap()
-    deviceInfo.putString("id", device.id.toString())
-    deviceInfo.putString("name", deviceName(device))
-    deviceInfo.putString("category", parseDeviceCategory(device))
-
-    return deviceInfo
-  }
+  private fun Iterable<AudioDeviceInfo>.toDeviceArray(): WritableArray =
+    Arguments.createArray().also { array -> forEach { array.pushMap(describeDevice(it)) } }
 
   @RequiresApi(Build.VERSION_CODES.O)
-  private fun deviceName(device: AudioDeviceInfo): String {
-    val productName = device.productName.toString()
-
-    if (device.type != AudioDeviceInfo.TYPE_BUILTIN_MIC || device.address.isEmpty()) {
-      return productName
+  private fun describeDevice(device: AudioDeviceInfo): WritableMap =
+    Arguments.createMap().apply {
+      putString("id", device.id.toString())
+      putString("name", deviceName(device))
+      putString("category", parseDeviceCategory(device))
     }
 
-    return "$productName (${device.address})"
-  }
+  @RequiresApi(Build.VERSION_CODES.O)
+  private fun deviceName(device: AudioDeviceInfo): String =
+    // Built-in mics share one product name and differ only by address (bottom, back, top).
+    if (device.type == AudioDeviceInfo.TYPE_BUILTIN_MIC && device.address.isNotEmpty()) {
+      "${device.productName} (${device.address})"
+    } else {
+      device.productName.toString()
+    }
 
   @RequiresApi(Build.VERSION_CODES.O)
   fun parseDeviceCategory(device: AudioDeviceInfo): String =
