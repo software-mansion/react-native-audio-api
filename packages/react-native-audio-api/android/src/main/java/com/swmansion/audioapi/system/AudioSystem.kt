@@ -28,9 +28,16 @@ import com.swmansion.audioapi.system.notification.NotificationRegistry
 import com.swmansion.audioapi.system.notification.PlaybackNotification
 import com.swmansion.audioapi.system.notification.PlaybackNotificationReceiver
 import com.swmansion.audioapi.system.notification.RecordingNotification
+import com.swmansion.audioapi.system.routing.AudioInputRouter
+import com.swmansion.audioapi.system.routing.AudioRouteEvents
+import com.swmansion.audioapi.system.routing.BluetoothScoLink
+import com.swmansion.audioapi.system.routing.RouteChangeReason
+import com.swmansion.audioapi.system.session.AudioFocusListener
+import com.swmansion.audioapi.system.session.CommunicationSession
+import com.swmansion.audioapi.system.session.VolumeChangeListener
 import java.lang.ref.WeakReference
 
-object MediaSessionManager {
+object AudioSystem {
   const val CHANNEL_ID = "react-native-audio-api"
 
   private lateinit var audioAPIModule: WeakReference<AudioAPIModule>

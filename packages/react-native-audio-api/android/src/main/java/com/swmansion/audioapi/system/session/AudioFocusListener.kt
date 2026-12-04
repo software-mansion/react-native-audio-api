@@ -1,4 +1,4 @@
-package com.swmansion.audioapi.system
+package com.swmansion.audioapi.system.session
 
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -9,6 +9,7 @@ import android.util.Log
 import androidx.annotation.RequiresApi
 import com.swmansion.audioapi.AudioAPIModule
 import com.swmansion.audioapi.LogTag
+import com.swmansion.audioapi.system.AudioEvent
 import java.lang.ref.WeakReference
 
 class AudioFocusListener(

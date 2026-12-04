@@ -1,4 +1,4 @@
-package com.swmansion.audioapi.system
+package com.swmansion.audioapi.system.routing
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -9,6 +9,8 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
+import com.swmansion.audioapi.system.BroadcastSubscription
+import com.swmansion.audioapi.system.SystemSubscription
 import java.util.concurrent.Executor
 
 /**

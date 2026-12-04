@@ -1,10 +1,11 @@
-package com.swmansion.audioapi.system
+package com.swmansion.audioapi.system.session
 
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import com.swmansion.audioapi.AudioAPIModule
+import com.swmansion.audioapi.system.AudioEvent
 import java.lang.ref.WeakReference
 
 /** Sends the JS `volumeChange` event with [volume] on every system volume change. */

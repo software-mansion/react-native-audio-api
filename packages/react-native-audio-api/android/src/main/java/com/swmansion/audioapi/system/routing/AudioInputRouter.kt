@@ -1,9 +1,10 @@
-package com.swmansion.audioapi.system
+package com.swmansion.audioapi.system.routing
 
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
 import androidx.annotation.RequiresApi
+import com.swmansion.audioapi.system.NativeInputRouting
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit

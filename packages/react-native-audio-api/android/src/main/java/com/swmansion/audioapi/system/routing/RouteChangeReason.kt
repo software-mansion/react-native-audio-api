@@ -1,4 +1,4 @@
-package com.swmansion.audioapi.system
+package com.swmansion.audioapi.system.routing
 
 /**
  * Why a `routeChange` event fired. [eventName] is the value JS receives and mirrors the

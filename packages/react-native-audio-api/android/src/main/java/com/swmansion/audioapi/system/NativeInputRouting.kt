@@ -38,7 +38,7 @@ object NativeInputRouting {
     }
 
     return try {
-      val route = MediaSessionManager.inputRouter.acquireInputRoute()
+      val route = AudioSystem.inputRouter.acquireInputRoute()
 
       if (route.routed) route.deviceId ?: SYSTEM_DEFAULT_DEVICE_ID else ROUTING_FAILED
     } catch (exception: RuntimeException) {
@@ -58,7 +58,7 @@ object NativeInputRouting {
     }
 
     try {
-      MediaSessionManager.inputRouter.captureStreamOpened(deviceId.takeIf { it != SYSTEM_DEFAULT_DEVICE_ID })
+      AudioSystem.inputRouter.captureStreamOpened(deviceId.takeIf { it != SYSTEM_DEFAULT_DEVICE_ID })
     } catch (exception: RuntimeException) {
       Log.w(TAG, "Could not report the capture device", exception)
     }
@@ -71,7 +71,7 @@ object NativeInputRouting {
     }
 
     try {
-      MediaSessionManager.inputRouter.releaseInputRoute()
+      AudioSystem.inputRouter.releaseInputRoute()
     } catch (exception: RuntimeException) {
       Log.w(TAG, "Could not release the input route", exception)
     }

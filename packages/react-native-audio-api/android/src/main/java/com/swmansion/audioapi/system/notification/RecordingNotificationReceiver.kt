@@ -7,7 +7,7 @@ import android.util.Log
 import com.swmansion.audioapi.AudioAPIModule
 import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.AudioEvent
-import com.swmansion.audioapi.system.MediaSessionManager
+import com.swmansion.audioapi.system.AudioSystem
 import com.swmansion.audioapi.system.NativeRecorderControl
 import com.swmansion.audioapi.system.RecorderState
 import java.util.concurrent.Executors
@@ -95,8 +95,8 @@ class RecordingNotificationReceiver(
     controlExecutor.execute {
       try {
         when (NativeRecorderControl.currentState()) {
-          RecorderState.RECORDING -> MediaSessionManager.setRecordingNotificationPaused(false)
-          RecorderState.PAUSED -> MediaSessionManager.setRecordingNotificationPaused(true)
+          RecorderState.RECORDING -> AudioSystem.setRecordingNotificationPaused(false)
+          RecorderState.PAUSED -> AudioSystem.setRecordingNotificationPaused(true)
           RecorderState.IDLE -> Unit
         }
       } catch (e: LinkageError) {
@@ -142,9 +142,9 @@ class RecordingNotificationReceiver(
 
   private fun renderNotification(state: RecorderState) {
     when (state) {
-      RecorderState.RECORDING -> MediaSessionManager.setRecordingNotificationPaused(false)
-      RecorderState.PAUSED -> MediaSessionManager.setRecordingNotificationPaused(true)
-      RecorderState.IDLE -> MediaSessionManager.hideRecordingNotification()
+      RecorderState.RECORDING -> AudioSystem.setRecordingNotificationPaused(false)
+      RecorderState.PAUSED -> AudioSystem.setRecordingNotificationPaused(true)
+      RecorderState.IDLE -> AudioSystem.hideRecordingNotification()
     }
   }
 
