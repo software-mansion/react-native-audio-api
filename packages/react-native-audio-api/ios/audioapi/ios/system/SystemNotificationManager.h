@@ -3,11 +3,11 @@
 #import <AVFoundation/AVFoundation.h>
 #import <Foundation/Foundation.h>
 
-@class AudioAPIModule;
+@class AudioAPIHost;
 
 @interface SystemNotificationManager : NSObject
 
-@property (nonatomic, weak) AudioAPIModule *audioAPIModule;
+@property (nonatomic, weak) AudioAPIHost *audioAPIHost;
 @property (nonatomic, weak) NSNotificationCenter *notificationCenter;
 
 @property (nonatomic, assign) bool isInterrupted;
@@ -24,7 +24,7 @@
 @property (nonatomic, assign) bool volumeChangesObserved;
 @property (nonatomic, assign) bool wasOtherAudioPlaying;
 
-- (instancetype)initWithAudioAPIModule:(AudioAPIModule *)audioAPIModule;
+- (instancetype)initWithAudioAPIHost:(AudioAPIHost *)audioAPIHost;
 - (void)cleanup;
 
 - (void)observeAudioInterruptions:(BOOL)enabled;

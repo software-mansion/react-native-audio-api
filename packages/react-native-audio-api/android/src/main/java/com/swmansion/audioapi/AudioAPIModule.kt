@@ -1,11 +1,11 @@
 package com.swmansion.audioapi
 
+import android.Manifest
 import android.media.AudioManager
 import android.os.Build
 import android.util.Base64
 import androidx.annotation.RequiresApi
 import androidx.annotation.RequiresPermission
-import com.facebook.jni.HybridData
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.Promise
@@ -13,12 +13,12 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.common.annotations.FrameworkAPI
 import com.facebook.react.module.annotations.ReactModule
+import com.facebook.react.modules.core.PermissionAwareActivity
 import com.facebook.react.turbomodule.core.CallInvokerHolderImpl
 import com.swmansion.audioapi.system.ForegroundServiceManager
 import com.swmansion.audioapi.system.MediaSessionManager
 import com.swmansion.audioapi.system.NativeFileInfo
 import com.swmansion.audioapi.system.NativeRecorderControl
-import com.swmansion.audioapi.system.PermissionRequestListener
 import java.lang.ref.WeakReference
 import kotlin.concurrent.thread
 
@@ -39,20 +39,10 @@ class AudioAPIModule(
 
   val reactContext: WeakReference<ReactApplicationContext> = WeakReference(reactContext)
 
-  private lateinit var mHybridData: HybridData
-
   @OptIn(markerClass = [FrameworkAPI::class])
-  private external fun initHybrid(
+  private external fun installNative(
     jsContext: Long,
     callInvoker: CallInvokerHolderImpl,
-  ): HybridData
-
-  @OptIn(markerClass = [FrameworkAPI::class])
-  private external fun injectJSIBindings()
-
-  external fun invokeHandlerWithEventNameAndEventBody(
-    eventOrdinal: Int,
-    eventBody: Map<String, Any>,
   )
 
   init {
@@ -71,10 +61,9 @@ class AudioAPIModule(
     val jsContext = context.javaScriptContextHolder!!.get()
     val jsCallInvokerHolder = context.jsCallInvokerHolder as CallInvokerHolderImpl
 
-    mHybridData = initHybrid(jsContext, jsCallInvokerHolder)
-    MediaSessionManager.initialize(WeakReference(this), reactContext)
-    NativeFileInfo.initialize(reactContext)
-    injectJSIBindings()
+    MediaSessionManager.initialize(context, FrescoArtworkLoader(reactContext))
+    NativeFileInfo.initialize(context)
+    installNative(jsContext, jsCallInvokerHolder)
 
     return true
   }
@@ -166,8 +155,7 @@ class AudioAPIModule(
       promise.reject(RECORDING_DISABLED_ERROR, RECORDING_DISABLED_MESSAGE)
       return
     }
-    val permissionRequestListener = PermissionRequestListener(promise)
-    MediaSessionManager.requestRecordingPermissions(permissionRequestListener)
+    requestPermission(Manifest.permission.RECORD_AUDIO, PermissionRequestListener.RECORDING_REQUEST_CODE, promise)
   }
 
   override fun checkRecordingPermissions(promise: Promise) {
@@ -175,21 +163,34 @@ class AudioAPIModule(
       promise.reject(RECORDING_DISABLED_ERROR, RECORDING_DISABLED_MESSAGE)
       return
     }
-    promise.resolve(MediaSessionManager.checkRecordingPermissions())
+    promise.resolve(MediaSessionManager.checkRecordingPermissions(reactContext.get()?.currentActivity))
   }
 
   override fun requestNotificationPermissions(promise: Promise) {
-    val permissionRequestListener = PermissionRequestListener(promise)
-    MediaSessionManager.requestNotificationPermissions(permissionRequestListener)
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+      // Granted by default before Android 13
+      promise.resolve("Granted")
+      return
+    }
+    requestPermission(Manifest.permission.POST_NOTIFICATIONS, PermissionRequestListener.NOTIFICATION_REQUEST_CODE, promise)
   }
 
   override fun checkNotificationPermissions(promise: Promise) {
-    promise.resolve(MediaSessionManager.checkNotificationPermissions())
+    promise.resolve(MediaSessionManager.checkNotificationPermissions(reactContext.get()?.currentActivity))
+  }
+
+  private fun requestPermission(
+    permission: String,
+    requestCode: Int,
+    promise: Promise,
+  ) {
+    val activity = reactContext.get()!!.currentActivity as PermissionAwareActivity
+    activity.requestPermissions(arrayOf(permission), requestCode, PermissionRequestListener(promise))
   }
 
   @RequiresApi(Build.VERSION_CODES.O)
   override fun getDevicesInfo(promise: Promise) {
-    promise.resolve(MediaSessionManager.getDevicesInfo())
+    promise.resolve(Arguments.makeNativeMap(MediaSessionManager.getDevicesInfo()))
   }
 
   @RequiresApi(Build.VERSION_CODES.M)
@@ -240,7 +241,7 @@ class AudioAPIModule(
 
   @RequiresApi(Build.VERSION_CODES.O)
   override fun getCommunicationDevice(promise: Promise?) {
-    MediaSessionManager.getCommunicationDevice { device -> promise?.resolve(device) }
+    MediaSessionManager.getCommunicationDevice { device -> promise?.resolve(device?.let(Arguments::makeNativeMap)) }
   }
 
   // Notification system methods
@@ -267,7 +268,7 @@ class AudioAPIModule(
         return
       }
 
-      MediaSessionManager.showNotification(type, key, options)
+      MediaSessionManager.showNotification(type, key, options?.toHashMap())
 
       result.putBoolean("success", true)
       promise?.resolve(result)

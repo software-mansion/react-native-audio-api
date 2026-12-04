@@ -34,7 +34,7 @@ The library ships **one TypeScript API** that runs on two platforms. The entry p
 
 ```
 index.ts          # re-exports from api.ts (or api.web.ts on web)
-├── api.ts        # React Native — re-exports from src/core/*
+├── api.ts        # React Native — registers its AudioAPIModule, re-exports core-api.ts (src/core/*) and <Audio>
 └── api.web.ts    # Browser — re-exports from src/web-core/*
 ```
 

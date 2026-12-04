@@ -40,7 +40,7 @@ Three threads interact in this codebase. Every line of code that crosses a threa
 - Allocate or free memory (`new`, `delete`, `malloc`, `free`, any `push_back` that grows)
 - Acquire any mutex (`std::mutex`, `std::lock_guard`, `std::unique_lock`)
 - Make blocking syscalls (file I/O, socket I/O, `sleep`, `wait`)
-- Call into JavaScript (no JSI calls, no `callInvoker_->invokeSync()`)
+- Call into JavaScript (no JSI calls, no `jsInvoker_` calls)
 - Throw exceptions
 
 **Preallocate everything in the constructor (JS thread).** The audio thread only uses what was already allocated.
@@ -107,7 +107,7 @@ Low-level registry API (used internally by `EventCaller`):
 audioEventHandlerRegistry_->dispatchEvent(AudioEvent::ENDED, callbackId, AudioEventPayload{...});
 ```
 
-Both paths enqueue into one preallocated moodycamel queue that the registry's worker drains to `callInvoker_->invokeAsync()`:
+Both paths enqueue into one preallocated moodycamel queue that the registry's worker drains to `jsInvoker_->invokeAsync()`:
 
 - **`dispatchEvent` is NOT audio-thread safe**: every non-audio thread shares one `ProducerToken` behind a mutex and `enqueue` may allocate. Never route it through moodycamel's implicit per-thread producers: thread-local support is off on iOS and ARM, so an exited thread's implicit producer strands its partly used block forever (RNAA-586).
 - **Audio thread → `dispatchEventFromAudioThread(producer, …)`** with the context's own `AudioEventProducer` (`EventCaller(registry, context->getAudioEventProducer())`). `try_enqueue` never allocates, so it fails silently once the preallocated blocks run out. A token is single-producer: never share one across contexts.
@@ -235,7 +235,7 @@ start) are queued from the JS thread with `createAsyncPromise` on the context Ho
 `PromiseVendor`, which is built on a `SerialTaskExecutor` (same lane shape as the recorder
 above), so they run FIFO on one worker and never on the JS thread. The body calls
 `BaseAudioContext::runLifecycleOperation`, which holds `driverMutex_` around the operation; the
-operation then settles the promise on the CallInvoker through the resolver. Every queued task
+operation then settles the promise on the JS-thread invoker through the resolver. Every queued task
 captures the context `shared_ptr`, so a context cannot be destroyed while one of its lifecycle ops
 is pending — that is what replaced the former in-context `pendingPromisesOffloader_` and the
 "`joinPendingPromiseWorker()` first" destructor rule. A task's capture may be the context's last
@@ -254,7 +254,7 @@ the driver is stopped, `scheduleAudioEvent` still drains already-queued SPSC eve
 the new event synchronously under `driverMutex_` (FIFO with prior messages). Control-message
 bodies must not re-lock `driverMutex_` or `waitForRenderQuiescence()` while a render pass is held
 (audio-callback self-deadlock). Apply the visible `state` attribute and settle the promise
-together in the `ContextPromise` resolve task (CallInvoker), after driver work — so `.state`
+together in the `ContextPromise` resolve task (`IJsThreadInvoker`), after driver work — so `.state`
 still reads the prior value until settlement (needed when `resume()` then `suspend()` are issued
 back-to-back).
 

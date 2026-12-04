@@ -1,5 +1,5 @@
 import { AudioEventEmitter, AudioEventSubscription } from '../../events';
-import { NativeAudioAPIModule } from '../../specs';
+import { audioAPIModule } from '../../AudioAPIModule';
 import type {
   NotificationCallback,
   NotificationManager,
@@ -36,10 +36,6 @@ class PlaybackNotificationManager implements NotificationManager<
    * @returns Promise that resolves after creating notification.
    */
   async show(info: PlaybackNotificationInfo): Promise<void> {
-    if (!NativeAudioAPIModule) {
-      throw new AudioApiError('NativeAudioAPIModule is not available');
-    }
-
     if (info.skipInterval !== undefined) {
       this.skipIntervalSeconds = clamp(
         info.skipInterval,
@@ -48,7 +44,7 @@ class PlaybackNotificationManager implements NotificationManager<
       );
     }
 
-    const result = await NativeAudioAPIModule.showNotification(
+    const result = await audioAPIModule().native.showNotification(
       'playback',
       this.notificationKey,
       {
@@ -68,11 +64,7 @@ class PlaybackNotificationManager implements NotificationManager<
    * @returns Promise that resolves after hiding notification.
    */
   async hide(): Promise<void> {
-    if (!NativeAudioAPIModule) {
-      throw new AudioApiError('NativeAudioAPIModule is not available');
-    }
-
-    const result = await NativeAudioAPIModule.hideNotification(
+    const result = await audioAPIModule().native.hideNotification(
       this.notificationKey
     );
 
@@ -92,12 +84,8 @@ class PlaybackNotificationManager implements NotificationManager<
     control: PlaybackControlName,
     enabled: boolean
   ): Promise<void> {
-    if (!NativeAudioAPIModule) {
-      throw new AudioApiError('NativeAudioAPIModule is not available');
-    }
-
     const params = { control, enabled };
-    const result = await NativeAudioAPIModule.showNotification(
+    const result = await audioAPIModule().native.showNotification(
       'playback',
       this.notificationKey,
       params
@@ -114,11 +102,7 @@ class PlaybackNotificationManager implements NotificationManager<
    * @returns Promise that resolves to whether notification is active.
    */
   async isActive(): Promise<boolean> {
-    if (!NativeAudioAPIModule) {
-      return false;
-    }
-
-    return await NativeAudioAPIModule.isNotificationActive(
+    return await audioAPIModule().native.isNotificationActive(
       this.notificationKey
     );
   }

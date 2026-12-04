@@ -71,6 +71,10 @@ public abstract class NativeAudioAPIModuleSpec extends ReactContextBaseJavaModul
   @DoNotStrip
   public abstract void observeVolumeChanges(boolean enabled);
 
+  @ReactMethod(isBlockingSynchronousMethod = true)
+  @DoNotStrip
+  public abstract double getSystemVolume();
+
   @ReactMethod
   @DoNotStrip
   public abstract void requestRecordingPermissions(Promise promise);

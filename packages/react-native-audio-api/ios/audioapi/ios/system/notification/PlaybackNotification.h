@@ -5,7 +5,7 @@
 #import <audioapi/ios/system/notification/ArtworkLoader.h>
 #import <audioapi/ios/system/notification/BaseNotification.h>
 
-@class AudioAPIModule;
+@class AudioAPIHost;
 
 /**
  * PlaybackNotification
@@ -21,8 +21,8 @@
  */
 @interface PlaybackNotification : NSObject <BaseNotification>
 
-- (instancetype)initWithAudioAPIModule:(AudioAPIModule *)audioAPIModule
-                         artworkLoader:(ArtworkLoader *)artworkLoader NS_DESIGNATED_INITIALIZER;
+- (instancetype)initWithAudioAPIHost:(AudioAPIHost *)audioAPIHost
+                       artworkLoader:(ArtworkLoader *)artworkLoader NS_DESIGNATED_INITIALIZER;
 - (instancetype)init NS_UNAVAILABLE;
 
 @end
