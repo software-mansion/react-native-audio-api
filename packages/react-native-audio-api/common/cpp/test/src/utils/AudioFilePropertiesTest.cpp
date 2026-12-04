@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <tuple>
 
 using namespace audioapi;
 
@@ -54,17 +55,28 @@ TEST(AudioFilePropertiesTest, RejectsASampleRateAboveTheEncoderLimit) {
   EXPECT_TRUE(properties.validate().is_err());
 }
 
-TEST(AudioFilePropertiesTest, AcceptsOnlyMonoOrStereo) {
+constexpr int FILE_FORMAT_COUNT = static_cast<int>(AudioFileProperties::FileFormat::ALAW) + 1;
+
+/// (format as its enum value, channel count)
+class FileChannelCountTest : public ::testing::TestWithParam<std::tuple<int, int>> {};
+
+/// Every format holds 1 to 8 channels, except ADTS, whose header stops at 6.
+TEST_P(FileChannelCountTest, AcceptsExactlyTheChannelCountsTheFormatHolds) {
+  const auto format = static_cast<AudioFileProperties::FileFormat>(std::get<0>(GetParam()));
+  const int channelCount = std::get<1>(GetParam());
+  const int maxChannelCount = format == AudioFileProperties::FileFormat::ADTS ? 6 : 8;
   auto properties = validProperties();
-  properties.fileLayout.channelCount = 0;
-  EXPECT_TRUE(properties.validate().is_err());
+  properties.encoding.format = format;
+  properties.fileLayout.channelCount = channelCount;
 
-  properties.fileLayout.channelCount = 1;
-  EXPECT_TRUE(properties.validate().is_ok());
-
-  properties.fileLayout.channelCount = 3;
-  EXPECT_TRUE(properties.validate().is_err());
+  EXPECT_EQ(AudioFileProperties::maxChannelCount(format), maxChannelCount);
+  EXPECT_EQ(properties.validate().is_ok(), channelCount >= 1 && channelCount <= maxChannelCount);
 }
+
+INSTANTIATE_TEST_SUITE_P(
+    EveryFormat,
+    FileChannelCountTest,
+    ::testing::Combine(::testing::Range(0, FILE_FORMAT_COUNT), ::testing::Range(0, 10)));
 
 TEST(AudioFilePropertiesTest, RejectsAnEnumHoldingNoneOfItsValues) {
   auto properties = validProperties();

@@ -5,6 +5,7 @@
 #include <audioapi/encoding/ChannelRemixer.h>
 #include <audioapi/encoding/EncoderOutputSpec.h>
 #include <audioapi/ios/core/utils/IOSEncoder.h>
+#include <audioapi/ios/core/utils/WaveChannelOrder.h>
 #include <audioapi/utils/AudioFileProperties.h>
 #include <audioapi/utils/FileSystem.hpp>
 #include <audioapi/utils/UnitConversion.h>
@@ -204,6 +205,79 @@ static AVAudioPCMBuffer *makeConverterOutputBuffer(
                                        frameCapacity:static_cast<AVAudioFrameCount>(capacity)];
 }
 
+static AVAudioChannelLayout *inputChannelLayout(int channelCount)
+{
+  const AudioChannelLayoutTag tag = waveLayoutTag(channelCount);
+  return tag != 0 ? [AVAudioChannelLayout layoutWithLayoutTag:tag] : nil;
+}
+
+/// The speakers of @p tag, in label order; empty when Core Audio cannot describe it.
+static std::vector<AudioChannelLabel> speakersOf(AudioChannelLayoutTag tag)
+{
+  UInt32 size = 0;
+  if (AudioFormatGetPropertyInfo(
+          kAudioFormatProperty_ChannelLayoutForTag, sizeof(tag), &tag, &size) != noErr) {
+    return {};
+  }
+  std::vector<uint8_t> storage(size);
+  auto *layout = reinterpret_cast<AudioChannelLayout *>(storage.data());
+  if (AudioFormatGetProperty(
+          kAudioFormatProperty_ChannelLayoutForTag, sizeof(tag), &tag, &size, layout) != noErr) {
+    return {};
+  }
+  std::vector<AudioChannelLabel> speakers;
+  for (UInt32 index = 0; index < layout->mNumberChannelDescriptions; ++index) {
+    speakers.push_back(layout->mChannelDescriptions[index].mChannelLabel);
+  }
+  std::ranges::sort(speakers);
+  return speakers;
+}
+
+/// The layout the AAC or ALAC encoder writes for the input's speakers. Both take only their own
+/// orders (ALAC declares its one per channel count whatever the settings ask for), so this asks
+/// the encoder which layouts it takes and picks one holding the same speakers. Nil when none does,
+/// as for ALAC's 4 and 8 channels: C L R Cs, and 7.1 with a front-center pair.
+static AVAudioChannelLayout *encoderChannelLayout(int channelCount, AudioFormatID formatId)
+{
+  AudioStreamBasicDescription format = {};
+  format.mFormatID = formatId;
+  format.mChannelsPerFrame = static_cast<UInt32>(channelCount);
+  UInt32 size = 0;
+  if (AudioFormatGetPropertyInfo(
+          kAudioFormatProperty_AvailableEncodeChannelLayoutTags, sizeof(format), &format, &size) !=
+      noErr) {
+    return nil;
+  }
+  std::vector<AudioChannelLayoutTag> tags(size / sizeof(AudioChannelLayoutTag));
+  if (AudioFormatGetProperty(
+          kAudioFormatProperty_AvailableEncodeChannelLayoutTags,
+          sizeof(format),
+          &format,
+          &size,
+          tags.data()) != noErr) {
+    return nil;
+  }
+
+  const auto inputSpeakers = speakersOf(waveLayoutTag(channelCount));
+  for (AudioChannelLayoutTag tag : tags) {
+    if (AudioChannelLayoutTag_GetNumberOfChannels(tag) == static_cast<UInt32>(channelCount) &&
+        speakersOf(tag) == inputSpeakers) {
+      return [AVAudioChannelLayout layoutWithLayoutTag:tag];
+    }
+  }
+  return nil;
+}
+
+/// The file's layout, into which the converter reorders the input's channels. Nil for mono and
+/// stereo, and for an ALAC file that cannot hold the input's speakers.
+static AVAudioChannelLayout *fileChannelLayout(int channelCount, AudioCodec codec)
+{
+  if (channelCount <= 2 || (codec != AudioCodec::AAC && codec != AudioCodec::ALAC)) {
+    return inputChannelLayout(channelCount);
+  }
+  return encoderChannelLayout(channelCount, audioFormatIdForCodec(codec));
+}
+
 static NSDictionary *buildFileSettings(
     const EncoderSettings &encoderSettings,
     const EncoderOutputSpec &outputSpec)
@@ -214,6 +288,16 @@ static NSDictionary *buildFileSettings(
   settings[AVFormatIDKey] = @(formatId);
   settings[AVSampleRateKey] = @(encoderSettings.fileLayout.sampleRate);
   settings[AVNumberOfChannelsKey] = @(encoderSettings.fileLayout.channelCount);
+  // AVFoundation refuses more than 2 channels without a layout.
+  AVAudioChannelLayout *channelLayout =
+      fileChannelLayout(encoderSettings.fileLayout.channelCount, outputSpec.codec);
+  if (channelLayout != nil) {
+    // A tag-only layout ends before the channel descriptions sizeof(AudioChannelLayout) counts.
+    const AudioChannelLayout *layout = channelLayout.layout;
+    const size_t layoutSize = offsetof(AudioChannelLayout, mChannelDescriptions) +
+        layout->mNumberChannelDescriptions * sizeof(AudioChannelDescription);
+    settings[AVChannelLayoutKey] = [NSData dataWithBytes:layout length:layoutSize];
+  }
   settings[AVEncoderAudioQualityKey] =
       @(avAudioQualityFor(encoderSettings.encoding.iosAudioQuality));
 
@@ -280,6 +364,14 @@ OpenEncoderResult IOSEncoder::open(
     }
     if (settings_.fileLayout.sampleRate <= 0 || settings_.fileLayout.channelCount <= 0) {
       return Err("Invalid encoder settings: sampleRate and channelCount must be greater than 0");
+    }
+
+    const int fileChannelCount = settings_.fileLayout.channelCount;
+    if (fileChannelCount > 2 && fileChannelLayout(fileChannelCount, outputSpec.codec) == nil) {
+      return Err(
+          std::string("The ") + toString(outputSpec.codec) + " encoder has no " +
+          std::to_string(fileChannelCount) +
+          "-channel layout with the input's speakers; use another channel count or format");
     }
 
     outputSpec_ = outputSpec;
@@ -404,11 +496,19 @@ Result<NoneType, std::string> IOSEncoder::prepareConversionPipeline(const Stream
             static_cast<size_t>(convertedChannelCount) * sizeof(::AudioBuffer),
         0);
 
-    state_->inputFormat = [[AVAudioFormat alloc]
-        initWithCommonFormat:AVAudioPCMFormatFloat32
-                  sampleRate:inputLayout.sampleRate
-                    channels:static_cast<AVAudioChannelCount>(convertedChannelCount)
-                 interleaved:NO];
+    // Above 2 channels AVAudioFormat needs a layout, which also lets the converter reorder the
+    // channels into the file's.
+    AVAudioChannelLayout *channelLayout = inputChannelLayout(convertedChannelCount);
+    state_->inputFormat = channelLayout != nil
+        ? [[AVAudioFormat alloc] initWithCommonFormat:AVAudioPCMFormatFloat32
+                                           sampleRate:inputLayout.sampleRate
+                                          interleaved:NO
+                                        channelLayout:channelLayout]
+        : [[AVAudioFormat alloc]
+              initWithCommonFormat:AVAudioPCMFormatFloat32
+                        sampleRate:inputLayout.sampleRate
+                          channels:static_cast<AVAudioChannelCount>(convertedChannelCount)
+                       interleaved:NO];
     if (state_->inputFormat == nil) {
       return Err("Failed to build input AVAudioFormat");
     }
@@ -495,9 +595,12 @@ EncodeResult IOSEncoder::encode(const AudioBuffer &input, int numFrames)
     }
 
     AVAudioFormat *fileFormat = [state_->audioFile processingFormat];
+    // An AAC file orders its channels differently from the input above 2 channels.
+    const bool channelOrdersMatch = state_->inputFormat.channelLayout == nil ||
+        [state_->inputFormat.channelLayout isEqual:fileFormat.channelLayout];
     const bool formatsMatch = state_->inputFormat.sampleRate == fileFormat.sampleRate &&
         state_->inputFormat.channelCount == fileFormat.channelCount &&
-        state_->inputFormat.isInterleaved == fileFormat.isInterleaved;
+        state_->inputFormat.isInterleaved == fileFormat.isInterleaved && channelOrdersMatch;
 
     if (formatsMatch) {
       [state_->audioFile writeFromBuffer:inputBuffer error:&error];

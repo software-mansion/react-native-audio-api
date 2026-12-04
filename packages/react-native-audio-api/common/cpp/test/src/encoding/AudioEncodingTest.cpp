@@ -197,8 +197,32 @@ TEST(AudioEncodingTest, CapsAnUnsetFileLayoutAtWhatAFileHolds) {
       backend);
 
   ASSERT_TRUE(result.is_ok()) << result.unwrap_err();
-  EXPECT_EQ(createdFileLayout, (AudioLayout{.sampleRate = 48000.0F, .channelCount = 2}));
+  EXPECT_EQ(createdFileLayout, (AudioLayout{.sampleRate = 48000.0F, .channelCount = 6}));
   std::filesystem::remove(writtenPath(result.unwrap()));
+}
+
+TEST(AudioEncodingTest, CapsAnUnsetChannelCountAtTheFormatsMaximum) {
+  const auto backend = makeBackend();
+  auto properties = makeProperties("encode-unset-adts", {.sampleRate = 0, .channelCount = 0});
+  properties->encoding.format = AudioFileProperties::FileFormat::ADTS;
+
+  auto result =
+      audioencoding::encodeAudioData({makeBuffer(4, 0.0F, sampleRate, 8)}, properties, backend);
+
+  ASSERT_TRUE(result.is_ok()) << result.unwrap_err();
+  EXPECT_EQ(createdFileLayout.channelCount, 6);
+  std::filesystem::remove(writtenPath(result.unwrap()));
+}
+
+TEST(AudioEncodingTest, RejectsMoreChannelsThanTheFormatHolds) {
+  const auto backend = makeBackend();
+  auto properties =
+      makeProperties("encode-too-wide", {.sampleRate = sampleRate, .channelCount = 9});
+
+  auto result = audioencoding::encodeAudioData({makeBuffer(4, 0.0F)}, properties, backend);
+
+  ASSERT_TRUE(result.is_err());
+  EXPECT_FALSE(std::filesystem::exists(::testing::TempDir() + "encode-too-wide.wav"));
 }
 
 TEST(AudioEncodingTest, RejectsEmptyInput) {

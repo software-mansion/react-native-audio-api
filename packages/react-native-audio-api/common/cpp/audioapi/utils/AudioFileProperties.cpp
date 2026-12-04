@@ -1,6 +1,7 @@
 #include <audioapi/utils/AudioFileProperties.h>
 
 #include <audioapi/core/utils/RecordingFileName.h>
+#include <audioapi/encoding/AdtsHeader.h>
 #include <audioapi/jsi/HostObject.h>
 #include <jsi/jsi.h>
 #include <memory>
@@ -19,6 +20,8 @@ AudioFileProperties::AudioFileProperties(
 namespace {
 
 constexpr int MAX_FLAC_COMPRESSION_LEVEL = 8;
+/// 7.1, the widest layout every format other than ADTS defines a channel order for.
+constexpr int MAX_FILE_CHANNEL_COUNT = 8;
 
 /// The JS layer passes enums as plain numbers, so any value can arrive in one.
 template <typename Enum>
@@ -26,8 +29,11 @@ bool isWithin(Enum value, Enum last) {
   return static_cast<std::uint8_t>(value) <= static_cast<std::uint8_t>(last);
 }
 
-/// A sample rate in (0, MAX_FILE_SAMPLE_RATE], and between 1 and MAX_FILE_CHANNEL_COUNT channels.
-Result<NoneType, std::string> validateFileLayout(const AudioLayout &fileLayout) {
+/// A sample rate in (0, MAX_FILE_SAMPLE_RATE], and between 1 and the format's maxChannelCount
+/// channels.
+Result<NoneType, std::string> validateFileLayout(
+    const AudioLayout &fileLayout,
+    AudioFileProperties::FileFormat format) {
   if (!(fileLayout.sampleRate > 0)) {
     return Err("sampleRate must be greater than 0.");
   }
@@ -36,14 +42,20 @@ Result<NoneType, std::string> validateFileLayout(const AudioLayout &fileLayout) 
         "sampleRate must be at most 48000 Hz; the system encoders accept no higher rate, got " +
         std::to_string(static_cast<int>(fileLayout.sampleRate)) + ".");
   }
-  if (fileLayout.channelCount <= 0 ||
-      fileLayout.channelCount > AudioFileProperties::MAX_FILE_CHANNEL_COUNT) {
-    return Err("channelCount must be 1 (mono) or 2 (stereo); file output supports no more.");
+  const int maxChannelCount = AudioFileProperties::maxChannelCount(format);
+  if (fileLayout.channelCount <= 0 || fileLayout.channelCount > maxChannelCount) {
+    return Err(
+        "channelCount must be between 1 and " + std::to_string(maxChannelCount) +
+        " for this format, got " + std::to_string(fileLayout.channelCount) + ".");
   }
   return Ok(None);
 }
 
 } // namespace
+
+int AudioFileProperties::maxChannelCount(FileFormat format) {
+  return format == FileFormat::ADTS ? adts::MAX_CHANNEL_CONFIGURATION : MAX_FILE_CHANNEL_COUNT;
+}
 
 Result<NoneType, std::string> AudioFileProperties::PathConfig::validate() const {
   auto fileNameResult = recording_file_name::validateFileName(fileName);
@@ -75,9 +87,10 @@ Result<NoneType, std::string> AudioFileProperties::EncodingConfig::validate() co
 }
 
 Result<NoneType, std::string> AudioFileProperties::validate() const {
+  // The channel limit depends on the format, so the encoding is checked first.
   return path.validate()
-      .and_then([this](NoneType) { return validateFileLayout(fileLayout); })
-      .and_then([this](NoneType) { return encoding.validate(); });
+      .and_then([this](NoneType) { return encoding.validate(); })
+      .and_then([this](NoneType) { return validateFileLayout(fileLayout, encoding.format); });
 }
 
 std::shared_ptr<AudioFileProperties> AudioFileProperties::CreateFromJSIValue(
