@@ -61,7 +61,7 @@ export interface AudioContextOptions {
   androidOutputProfile?: AndroidOutputProfile;
 }
 
-export type AndroidOutputProfile = 'media' | 'voiceCommunication';
+export type AndroidOutputProfile = 'media' | 'game' | 'voiceCommunication';
 
 /**
  * One moment on two clocks: the context's `currentTime` axis and the
