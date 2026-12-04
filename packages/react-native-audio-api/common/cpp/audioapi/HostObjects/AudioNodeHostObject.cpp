@@ -4,6 +4,7 @@
 #include <audioapi/HostObjects/destinations/AudioDestinationNodeHostObject.h>
 #include <audioapi/HostObjects/utils/JsEnumParser.h>
 #include <audioapi/core/AudioNode.h>
+#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/utils/graph/HostGraph.h>
 #include <audioapi/jsi/JsiUtils.h>
 

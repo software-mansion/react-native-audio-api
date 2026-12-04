@@ -1,5 +1,4 @@
 #include <audioapi/core/AudioListener.h>
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/utils/Constants.h>
 
 #include <memory>
@@ -28,28 +27,21 @@ AudioListener::AudioListener(float sampleRate)
       upYParam_(makeListenerParam(1.0f, sampleRate)),
       upZParam_(makeListenerParam(0.0f, sampleRate)) {}
 
-void AudioListener::processForQuantum(BaseAudioContext &context, int framesToProcess) {
-  if (lastProcessedSampleFrame_.has_value() &&
-      *lastProcessedSampleFrame_ == context.getCurrentSampleFrame()) {
+void AudioListener::processForQuantum(const RenderQuantum &quantum) {
+  if (lastProcessedSampleFrame_.has_value() && *lastProcessedSampleFrame_ == quantum.startFrame) {
     return;
   }
 
-  lastProcessedSampleFrame_ = context.getCurrentSampleFrame();
-  positionXValues_ =
-      positionXParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
-  positionYValues_ =
-      positionYParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
-  positionZValues_ =
-      positionZParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
-  forwardXValues_ =
-      forwardXParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
-  forwardYValues_ =
-      forwardYParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
-  forwardZValues_ =
-      forwardZParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
-  upXValues_ = upXParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
-  upYValues_ = upYParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
-  upZValues_ = upZParam_->processARateParam(context, framesToProcess)->getChannel(0)->span();
+  lastProcessedSampleFrame_ = quantum.startFrame;
+  positionXValues_ = positionXParam_->processARateParam(quantum)->getChannel(0)->span();
+  positionYValues_ = positionYParam_->processARateParam(quantum)->getChannel(0)->span();
+  positionZValues_ = positionZParam_->processARateParam(quantum)->getChannel(0)->span();
+  forwardXValues_ = forwardXParam_->processARateParam(quantum)->getChannel(0)->span();
+  forwardYValues_ = forwardYParam_->processARateParam(quantum)->getChannel(0)->span();
+  forwardZValues_ = forwardZParam_->processARateParam(quantum)->getChannel(0)->span();
+  upXValues_ = upXParam_->processARateParam(quantum)->getChannel(0)->span();
+  upYValues_ = upYParam_->processARateParam(quantum)->getChannel(0)->span();
+  upZValues_ = upZParam_->processARateParam(quantum)->getChannel(0)->span();
 }
 
 } // namespace audioapi

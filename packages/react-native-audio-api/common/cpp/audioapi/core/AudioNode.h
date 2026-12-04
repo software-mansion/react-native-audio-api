@@ -1,9 +1,9 @@
 #pragma once
 
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/types/ChannelCountMode.h>
 #include <audioapi/core/types/ChannelInterpretation.h>
 #include <audioapi/core/utils/Constants.h>
+#include <audioapi/core/utils/RenderQuantum.h>
 #include <audioapi/core/utils/graph/GraphObject.h>
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioBuffer.hpp>
@@ -15,8 +15,11 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
-#include <utility>
 #include <vector>
+
+namespace audioapi::utils::graph {
+class HostGraph;
+} // namespace audioapi::utils::graph
 
 namespace audioapi {
 
@@ -231,8 +234,7 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
   /// Mixes input buffers, runs the tail-state transition (when this node
   /// requires tail processing), and calls processNode.
   void processInputs(
-      BaseAudioContext &context,
-      int framesToProcess,
+      const RenderQuantum &quantum,
       const std::vector<const DSPAudioBuffer *> &inputs) override {
     // Deferred disable: a source that finished during the PREVIOUS quantum
     // requested a disable but stayed processable so its final output could be
@@ -249,7 +251,7 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
     }
 
     if (requiresTailProcessing_) {
-      updateTailStateForQuantum(context, framesToProcess, inputs);
+      updateTailStateForQuantum(quantum.frames, inputs);
     }
 
     getInputBuffer()->zero();
@@ -258,7 +260,7 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
       getInputBuffer()->sum(*input, channelInterpretation_);
     }
 
-    processNode(context, framesToProcess);
+    processNode(quantum);
   }
 
   /// @brief Returns the tail length in audio frames for the current node
@@ -270,9 +272,7 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
   /// (filter coefficients, IR length, max delay).
   ///
   /// @note Audio Thread only.
-  [[nodiscard]] virtual int computeTailFrames(
-      BaseAudioContext & /*context*/,
-      int /*framesToProcess*/) const {
+  [[nodiscard]] virtual int computeTailFrames() const {
     return 0;
   }
 
@@ -288,15 +288,14 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
   /// The current quantum's output is still mixed downstream; the next
   /// `processInputs` zeroes it and excludes the node from the processable pull.
   /// @note Audio Thread only. Source nodes call this when playback finishes.
-  virtual void disable(BaseAudioContext &context);
+  virtual void disable();
 
-  virtual void processNode(BaseAudioContext &context, int framesToProcess) = 0;
+  virtual void processNode(const RenderQuantum &quantum) = 0;
 
   /// @brief Drives `tailState_` for one render quantum. Call once per quantum
   /// with the inputs of that quantum, and only when `requiresTailProcessing_`
   /// is true. `processInputs` does it for a node that renders in one step.
   void updateTailStateForQuantum(
-      BaseAudioContext &context,
       int framesToProcess,
       const std::vector<const DSPAudioBuffer *> &inputs);
 };

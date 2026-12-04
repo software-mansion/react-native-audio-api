@@ -1,4 +1,3 @@
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/effects/GainNode.h>
 #include <audioapi/dsp/VectorMath.h>
 #include <audioapi/types/NodeOptions.h>
@@ -23,25 +22,25 @@ std::shared_ptr<AudioParam> GainNode::getGainParam() const {
   return gainParam_;
 }
 
-void GainNode::processNode(BaseAudioContext &context, int framesToProcess) {
-  if (std::optional<float> gain = gainParam_->settledValueAt(context, framesToProcess)) {
+void GainNode::processNode(const RenderQuantum &quantum) {
+  if (std::optional<float> gain = gainParam_->settledValueAt(quantum)) {
     if (*gain == 1.0f) {
       return;
     }
     for (size_t i = 0; i < audioBuffer_->getNumberOfChannels(); i++) {
       auto *channel = audioBuffer_->getChannel(i);
-      assert(static_cast<size_t>(framesToProcess) <= channel->getSize());
-      dsp::multiplyByScalar(channel->begin(), *gain, channel->begin(), framesToProcess);
+      assert(static_cast<size_t>(quantum.frames) <= channel->getSize());
+      dsp::multiplyByScalar(channel->begin(), *gain, channel->begin(), quantum.frames);
     }
     return;
   }
 
-  auto gainParamValues = gainParam_->processARateParam(context, framesToProcess);
+  auto gainParamValues = gainParam_->processARateParam(quantum);
   auto *gainValues = gainParamValues->getChannel(0);
 
   for (size_t i = 0; i < audioBuffer_->getNumberOfChannels(); i++) {
     auto *channel = audioBuffer_->getChannel(i);
-    channel->multiply(*gainValues, framesToProcess);
+    channel->multiply(*gainValues, quantum.frames);
   }
 }
 

@@ -23,7 +23,6 @@
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/effects/IIRFilterNode.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/AudioUtils.h>
@@ -94,7 +93,7 @@ void IIRFilterNode::getFrequencyResponse(
 // y[n] = sum(b[k] * x[n - k], k = 0, M) - sum(a[k] * y[n - k], k = 1, N)
 // where b[k] are the feedforward coefficients and a[k] are the feedback coefficients of the filter
 
-void IIRFilterNode::processNode(BaseAudioContext & /*context*/, int framesToProcess) {
+void IIRFilterNode::processNode(const RenderQuantum &quantum) {
   int numChannels = static_cast<int>(audioBuffer_->getNumberOfChannels());
 
   size_t feedforwardLength = feedforward_.getSize();
@@ -104,7 +103,7 @@ void IIRFilterNode::processNode(BaseAudioContext & /*context*/, int framesToProc
   constexpr int mask = BUFFER_LENGTH - 1;
 
   for (int c = 0; c < numChannels; ++c) {
-    auto channel = audioBuffer_->getChannel(c)->subSpan(framesToProcess);
+    auto channel = audioBuffer_->getChannel(c)->subSpan(quantum.frames);
 
     auto &x = xBuffers_[c];
     auto &y = yBuffers_[c];
@@ -217,7 +216,7 @@ double IIRFilterNode::computeDominantPoleRadius(const AudioArray &feedback) {
   return std::exp(logSum / kMeasureIterations);
 }
 
-int IIRFilterNode::computeTailFrames(BaseAudioContext &context, int /*framesToProcess*/) const {
+int IIRFilterNode::computeTailFrames() const {
   // Same model as BiquadFilterNode::computeTailFrames: the impulse envelope
   // decays at worst as `r^n` where `r` is the dominant pole magnitude of the
   // denominator polynomial. We precomputed that in `dominantPoleRadius_`.
@@ -235,7 +234,7 @@ int IIRFilterNode::computeTailFrames(BaseAudioContext &context, int /*framesToPr
   if (!std::isfinite(frames) || frames <= 0.0) {
     return 0;
   }
-  const int cap = static_cast<int>(kMaxTailSeconds * context.getSampleRate());
+  const int cap = static_cast<int>(kMaxTailSeconds * getSampleRate());
   return std::min(static_cast<int>(frames), cap);
 }
 

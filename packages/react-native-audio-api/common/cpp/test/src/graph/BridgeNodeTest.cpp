@@ -8,6 +8,7 @@
 #include <audioapi/types/NodeOptions.h>
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/RenderQuantumTestUtils.h>
 
 #include <algorithm>
 #include <memory>
@@ -15,7 +16,6 @@
 #include <utility>
 #include <vector>
 
-#include <test/src/ContextClockTestUtils.h>
 #include "MockGraphProcessor.h"
 #include "TestGraphUtils.h"
 
@@ -355,7 +355,7 @@ class BridgeGraphWrapperTest : public ::testing::Test {
     graph->processEvents();
     graph->process();
     for (auto &&[node, inputs] : graph->iter()) {
-      node.process(*getGraphTestContext(), RENDER_QUANTUM_SIZE, inputs);
+      node.process(test::nextQuantumOf(*getGraphTestContext()), inputs);
     }
   }
 };
@@ -682,7 +682,7 @@ class BridgeFuzzTest : public ::testing::TestWithParam<uint64_t> {
     graph->processEvents();
     graph->process();
     for (auto &&[node, inputs] : graph->iter()) {
-      node.process(*getGraphTestContext(), RENDER_QUANTUM_SIZE, inputs);
+      node.process(test::nextQuantumOf(*getGraphTestContext()), inputs);
     }
   }
 

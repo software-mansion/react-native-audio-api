@@ -68,7 +68,7 @@ JSI_HOST_FUNCTION_IMPL(AudioBufferQueueSourceNodeHostObject, resume) {
   auto handle = node_->handle;
   auto event = [handle, node = bufferQueueSourceNode_, when = args[0].getNumber()](
                    BaseAudioContext &context) {
-    node->resume(context, when);
+    node->resume(when, context.getCurrentTime());
   };
   context_->scheduleAudioEvent(std::move(event));
   return jsi::Value::undefined();
@@ -112,8 +112,8 @@ JSI_HOST_FUNCTION_IMPL(AudioBufferQueueSourceNodeHostObject, enqueueBuffer) {
                 node = bufferQueueSourceNode_,
                 content,
                 bufferId = bufferId_,
-                tailBuffer](BaseAudioContext &context) {
-    node->resizeOutputBuffer(context, content->getNumberOfChannels());
+                tailBuffer](BaseAudioContext &) {
+    node->resizeOutputBuffer(content->getNumberOfChannels());
     node->enqueueBuffer(content, bufferId, tailBuffer);
   };
   context_->scheduleAudioEvent(std::move(event));
@@ -125,8 +125,8 @@ JSI_HOST_FUNCTION_IMPL(AudioBufferQueueSourceNodeHostObject, dequeueBuffer) {
   auto handle = node_->handle;
   auto event = [handle,
                 node = bufferQueueSourceNode_,
-                bufferId = static_cast<size_t>(args[0].getNumber())](BaseAudioContext &context) {
-    node->dequeueBuffer(context, bufferId);
+                bufferId = static_cast<size_t>(args[0].getNumber())](BaseAudioContext &) {
+    node->dequeueBuffer(bufferId);
   };
   context_->scheduleAudioEvent(std::move(event));
 
@@ -135,8 +135,8 @@ JSI_HOST_FUNCTION_IMPL(AudioBufferQueueSourceNodeHostObject, dequeueBuffer) {
 
 JSI_HOST_FUNCTION_IMPL(AudioBufferQueueSourceNodeHostObject, clearBuffers) {
   auto handle = node_->handle;
-  auto event = [handle, node = bufferQueueSourceNode_](BaseAudioContext &context) {
-    node->clearBuffers(context);
+  auto event = [handle, node = bufferQueueSourceNode_](BaseAudioContext &) {
+    node->clearBuffers();
   };
   context_->scheduleAudioEvent(std::move(event));
 

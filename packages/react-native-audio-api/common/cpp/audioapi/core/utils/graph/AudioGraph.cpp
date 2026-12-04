@@ -195,12 +195,12 @@ void AudioGraph::settleProcessableState() {
   }
 }
 
-void AudioGraph::advanceUnpulledNodes(BaseAudioContext &context, int framesToProcess) {
+void AudioGraph::advanceUnpulledNodes(const RenderQuantum &quantum) {
   for (auto &node : nodes) {
     auto &graphObject = *node.handle->audioNode;
     graphObject.rendersThisQuantum_ = graphObject.isProcessable();
     if (!graphObject.rendersThisQuantum_) {
-      graphObject.advanceWithoutRender(context, framesToProcess);
+      graphObject.advanceWithoutRender(quantum);
     }
   }
 }

@@ -71,7 +71,7 @@ class AnalyserNode : public AudioNode {
   void getByteTimeDomainData(uint8_t *data, int length);
 
  protected:
-  void processNode(BaseAudioContext &context, int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 
  private:
   std::atomic<int> fftSize_;

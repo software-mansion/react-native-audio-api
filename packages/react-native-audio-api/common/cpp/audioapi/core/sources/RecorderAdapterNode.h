@@ -2,7 +2,6 @@
 
 #include <audioapi/core/AudioConsumer.h>
 #include <audioapi/core/AudioNode.h>
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/utils/AudioThreadGate.h>
 #include <audioapi/dsp/r8brain/Resampler.hpp>
 #include <audioapi/encoding/StreamFormat.h>
@@ -94,7 +93,7 @@ class RecorderAdapterNode : public AudioNode {
   [[nodiscard]] std::optional<size_t> getOutputChannelNumber() const override;
 
  protected:
-  void processNode(BaseAudioContext &context, int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 
  private:
   std::shared_ptr<RecorderAdapterConsumer> consumer_;

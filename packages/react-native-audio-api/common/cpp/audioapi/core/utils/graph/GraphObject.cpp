@@ -12,7 +12,7 @@ bool GraphObject::isProcessable() const {
   return processableState_ != PROCESSABLE_STATE::NOT_PROCESSABLE;
 }
 
-void GraphObject::advanceWithoutRender(BaseAudioContext & /*context*/, int /*framesToProcess*/) {}
+void GraphObject::advanceWithoutRender(const RenderQuantum & /*quantum*/) {}
 
 void GraphObject::setProcessableState(PROCESSABLE_STATE state) {
   processableState_ = state;
@@ -39,17 +39,15 @@ bool GraphObject::isContextOutput() const {
 }
 
 void GraphObject::processInputs(
-    BaseAudioContext & /*context*/,
-    int /*framesToProcess*/,
+    const RenderQuantum & /*quantum*/,
     const std::vector<const DSPAudioBuffer *> & /*inputs*/) {
   // Default: do nothing. Subclasses override for actual processing.
 }
 
-void GraphObject::processReader(BaseAudioContext & /*context*/, int /*framesToProcess*/) {}
+void GraphObject::processReader(const RenderQuantum & /*quantum*/) {}
 
 void GraphObject::processWriter(
-    BaseAudioContext & /*context*/,
-    int /*framesToProcess*/,
+    const RenderQuantum & /*quantum*/,
     const std::vector<const DSPAudioBuffer *> & /*inputs*/) {}
 
 } // namespace audioapi::utils::graph

@@ -15,7 +15,7 @@ class MediaElementAudioSourceNode : public AudioNode {
   explicit MediaElementAudioSourceNode(float sampleRate);
 
  protected:
-  void processNode(BaseAudioContext &context, int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 };
 
 } // namespace audioapi

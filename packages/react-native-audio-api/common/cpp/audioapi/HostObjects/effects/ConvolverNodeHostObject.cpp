@@ -109,13 +109,13 @@ void ConvolverNodeHostObject::setBuffer(const std::shared_ptr<const AudioBuffer>
 
   auto event = [node = convolverNode_, setupData](BaseAudioContext &context) mutable {
     node->setBuffer(
-        context,
         setupData->buffer,
         std::move(setupData->convolvers),
         setupData->threadPool,
         setupData->internalBuffer,
         setupData->intermediateBuffer,
-        setupData->scaleFactor);
+        setupData->scaleFactor,
+        *context.getDisposer());
     context.getDisposer()->dispose(std::move(setupData));
   };
   context_->scheduleAudioEvent(std::move(event));

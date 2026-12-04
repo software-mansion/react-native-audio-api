@@ -26,7 +26,7 @@ void AudioScheduledSourceNode::start(double when) {
   startTime_ = when;
 }
 
-void AudioScheduledSourceNode::stop(BaseAudioContext &context, double when) {
+void AudioScheduledSourceNode::stop(double when) {
   if (isFinished()) {
     return;
   }
@@ -40,13 +40,13 @@ void AudioScheduledSourceNode::pause() {
   }
 }
 
-void AudioScheduledSourceNode::resume(const BaseAudioContext &context, double when) {
+void AudioScheduledSourceNode::resume(double when, double currentTime) {
   if (!isPaused()) {
     return;
   }
 
   if (stopTime_) {
-    const auto resumeTime = std::max(when, context.getCurrentTime());
+    const auto resumeTime = std::max(when, currentTime);
     if (*stopTime_ <= resumeTime) {
       return;
     }
@@ -101,17 +101,16 @@ std::optional<size_t> AudioScheduledSourceNode::getOutputChannelNumber() const {
 }
 
 void AudioScheduledSourceNode::updatePlaybackInfo(
-    BaseAudioContext &context,
+    size_t firstFrame,
     const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
     int framesToProcess,
     size_t &startOffset,
     size_t &nonSilentFramesToProcess) {
-  const float sampleRate = context.getSampleRate();
-  auto firstFrame = context.getCurrentSampleFrame();
+  const float sampleRate = getSampleRate();
   size_t lastFrame = firstFrame + framesToProcess - 1;
-  size_t startFrame = startTime_
-      ? std::max(dsp::timeToSampleFrame(*startTime_, sampleRate), firstFrame)
-      : firstFrame;
+  const size_t scheduledStartFrame =
+      startTime_ ? dsp::timeToSampleFrame(*startTime_, sampleRate) : firstFrame;
+  size_t startFrame = std::max(scheduledStartFrame, firstFrame);
   size_t stopFrame = stopTime_ ? dsp::timeToSampleFrame(*stopTime_, sampleRate)
                                : std::numeric_limits<size_t>::max();
   if (isFinished()) {
@@ -123,17 +122,16 @@ void AudioScheduledSourceNode::updatePlaybackInfo(
   if (isPaused()) {
     startOffset = 0;
     nonSilentFramesToProcess = 0;
-    finishIfStopFrameReached(context, stopFrame, lastFrame);
+    finishIfStopFrameReached(stopFrame, lastFrame);
     return;
   }
 
   if (isScheduled()) {
-    // Stopped at or before its start: the node never plays, and finishes once the
-    // stop time comes. Until then a later stop() can still move it past the start.
-    if (stopTime_ && stopFrame <= dsp::timeToSampleFrame(*startTime_, sampleRate)) {
+    // stop() at or before the start time: the node never plays
+    if (stopFrame <= scheduledStartFrame) {
       startOffset = 0;
       nonSilentFramesToProcess = 0;
-      finishIfStopFrameReached(*quantum.context, stopFrame, lastFrame);
+      finishIfStopFrameReached(stopFrame, lastFrame);
       return;
     }
 
@@ -188,7 +186,7 @@ void AudioScheduledSourceNode::updatePlaybackInfo(
     nonSilentFramesToProcess = 0;
 
     playbackState_ = PlaybackState::STOP_SCHEDULED;
-    handleStopScheduled(context);
+    handleStopScheduled();
     return;
   }
 
@@ -203,46 +201,41 @@ void AudioScheduledSourceNode::updatePlaybackInfo(
   nonSilentFramesToProcess = framesToProcess;
 }
 
-void AudioScheduledSourceNode::disable(BaseAudioContext &context) {
+void AudioScheduledSourceNode::disable() {
   markEnded();
   onEndedEvent_.dispatchEmptyFromAudioThread();
-  AudioNode::disable(context);
+  AudioNode::disable();
 }
 
-void AudioScheduledSourceNode::advanceWithoutRender(
-    BaseAudioContext &context,
-    int /*framesToProcess*/) {
+void AudioScheduledSourceNode::advanceWithoutRender(const RenderQuantum &quantum) {
   if (isUnscheduled() || isFinished() || !stopTime_) {
     return;
   }
 
-  const auto stopFrame = dsp::timeToSampleFrame(*stopTime_, context.getSampleRate());
-  if (stopFrame >= context.getCurrentSampleFrame()) {
+  const auto stopFrame = dsp::timeToSampleFrame(*stopTime_, getSampleRate());
+  if (stopFrame >= quantum.startFrame) {
     return;
   }
 
   playbackState_ = PlaybackState::STOP_SCHEDULED;
-  handleStopScheduled(context);
+  handleStopScheduled();
 }
 
 void AudioScheduledSourceNode::assignOnEndedCallbackId(uint64_t callbackId) {
   onEndedEvent_.assignCallbackId(callbackId);
 }
 
-void AudioScheduledSourceNode::finishIfStopFrameReached(
-    BaseAudioContext &context,
-    size_t stopFrame,
-    size_t lastFrame) {
+void AudioScheduledSourceNode::finishIfStopFrameReached(size_t stopFrame, size_t lastFrame) {
   if (stopFrame <= lastFrame) {
     playbackState_ = PlaybackState::STOP_SCHEDULED;
-    handleStopScheduled(context);
+    handleStopScheduled();
   }
 }
 
-void AudioScheduledSourceNode::handleStopScheduled(BaseAudioContext &context) {
+void AudioScheduledSourceNode::handleStopScheduled() {
   if (isStopScheduled()) {
     playbackState_ = PlaybackState::FINISHED;
-    disable(context);
+    disable();
   }
 }
 

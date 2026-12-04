@@ -1,4 +1,3 @@
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/effects/WaveShaperNode.h>
 #include <audioapi/dsp/VectorMath.h>
 #include <audioapi/types/NodeOptions.h>
@@ -34,17 +33,19 @@ void WaveShaperNode::setOversample(
   disposer.dispose(std::move(update));
 }
 
-void WaveShaperNode::setCurve(BaseAudioContext &context, std::shared_ptr<AudioArray> curve) {
+void WaveShaperNode::setCurve(
+    std::shared_ptr<AudioArray> curve,
+    utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   for (auto &waveShaper : waveShapers_) {
     waveShaper->setCurve(curve);
   }
   // Last, so that the old curve's final reference is this one, not a shaper's.
   if (auto oldCurve = std::exchange(curve_, std::move(curve))) {
-    context.getDisposer()->dispose(std::move(oldCurve));
+    disposer.dispose(std::move(oldCurve));
   }
 }
 
-void WaveShaperNode::processNode(BaseAudioContext & /*context*/, int framesToProcess) {
+void WaveShaperNode::processNode(const RenderQuantum &quantum) {
   if (curve_ == nullptr) {
     return;
   }
@@ -52,7 +53,7 @@ void WaveShaperNode::processNode(BaseAudioContext & /*context*/, int framesToPro
   for (size_t channel = 0; channel < audioBuffer_->getNumberOfChannels(); channel++) {
     auto *channelData = audioBuffer_->getChannel(channel);
 
-    waveShapers_[channel]->process(*channelData, framesToProcess);
+    waveShapers_[channel]->process(*channelData, quantum.frames);
   }
 }
 

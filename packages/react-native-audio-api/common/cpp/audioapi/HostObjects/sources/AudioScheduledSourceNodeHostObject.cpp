@@ -1,5 +1,6 @@
 #include <audioapi/HostObjects/TypedAudioNodePtr.hpp>
 #include <audioapi/HostObjects/sources/AudioScheduledSourceNodeHostObject.h>
+#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
 #include <audioapi/types/NodeOptions.h>
 
@@ -52,8 +53,8 @@ JSI_HOST_FUNCTION_IMPL(AudioScheduledSourceNodeHostObject, start) {
 JSI_HOST_FUNCTION_IMPL(AudioScheduledSourceNodeHostObject, stop) {
   auto handle = node_->handle;
   auto event =
-      [handle, node = scheduledSourceNode_, when = args[0].getNumber()](BaseAudioContext &context) {
-        node->stop(context, when);
+      [handle, node = scheduledSourceNode_, when = args[0].getNumber()](BaseAudioContext &) {
+        node->stop(when);
       };
   context_->scheduleAudioEvent(std::move(event));
 

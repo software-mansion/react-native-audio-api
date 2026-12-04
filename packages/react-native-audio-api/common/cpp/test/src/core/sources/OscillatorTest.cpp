@@ -4,8 +4,8 @@
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioThreadGuard.h>
 #include <gtest/gtest.h>
-#include <test/src/ContextClockTestUtils.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/RenderQuantumTestUtils.h>
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -69,7 +69,7 @@ TEST_F(OscillatorWaveSwapTest, ReplacingAPeriodicWaveFreesNothingOnTheAudioThrea
   size_t violations = 0;
   {
     test::AudioThreadGuard::Scope guard;
-    oscillator->setPeriodicWave(*context, std::move(replacement));
+    oscillator->setPeriodicWave(std::move(replacement), *context->getDisposer());
     violations = guard.allocationViolations();
   }
   EXPECT_EQ(violations, 0u);
@@ -82,7 +82,7 @@ TEST_F(OscillatorWaveSwapTest, SwitchingAwayFromACustomWaveFreesNothingOnTheAudi
   size_t violations = 0;
   {
     test::AudioThreadGuard::Scope guard;
-    oscillator->setType(*context, OscillatorType::SINE, std::move(sine));
+    oscillator->setType(OscillatorType::SINE, std::move(sine), *context->getDisposer());
     violations = guard.allocationViolations();
   }
   EXPECT_EQ(violations, 0u);
@@ -98,8 +98,8 @@ class TestableOscillatorNode : public OscillatorNode {
   explicit TestableOscillatorNode(std::shared_ptr<BaseAudioContext> context)
       : OscillatorNode(context, OscillatorOptions()) {}
 
-  void processNode(BaseAudioContext &context, int framesToProcess) override {
-    OscillatorNode::processNode(context, framesToProcess);
+  void processNode(const RenderQuantum &quantum) override {
+    OscillatorNode::processNode(quantum);
   }
 };
 
@@ -132,7 +132,7 @@ TEST_P(OscillatorStartInsideQuantumTest, RendersFromStartFrameToQuantumEnd) {
   TestableOscillatorNode osc(context);
   osc.start(static_cast<double>(startFrame) / sampleRate);
 
-  osc.processNode(*context, kQuantumFrames);
+  osc.processNode(test::nextQuantumOf(*context, kQuantumFrames));
 
   const auto expected = referenceSine(
       startFrame, sampleRate, [](int) { return OscillatorOptions::kDefaultFrequency; });
@@ -156,7 +156,7 @@ TEST_F(OscillatorTest, FrequencyAutomationIsNotShiftedByStartOffset) {
       stepFrequency, static_cast<double>(stepFrame) / sampleRate);
   osc.start(static_cast<double>(startFrame) / sampleRate);
 
-  osc.processNode(*context, kQuantumFrames);
+  osc.processNode(test::nextQuantumOf(*context, kQuantumFrames));
 
   const auto expected = referenceSine(startFrame, sampleRate, [](int frame) {
     return frame < stepFrame ? OscillatorOptions::kDefaultFrequency : stepFrequency;

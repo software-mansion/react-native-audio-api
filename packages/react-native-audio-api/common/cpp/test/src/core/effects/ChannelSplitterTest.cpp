@@ -4,8 +4,8 @@
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
-#include <test/src/ContextClockTestUtils.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
 #include <vector>
 
@@ -38,10 +38,9 @@ class TestableSplitterInput : public ChannelSplitterInputNode {
   }
 
   void processWith(
-      BaseAudioContext &context,
-      int framesToProcess,
+      const RenderQuantum &quantum,
       const std::vector<const DSPAudioBuffer *> &inputs) {
-    processInputs(context, framesToProcess, inputs);
+    processInputs(quantum, inputs);
   }
 };
 
@@ -53,11 +52,11 @@ class TestableSplitterOutput : public ChannelSplitterOutputNode {
     return getOutputBuffer();
   }
 
-  void process(BaseAudioContext &context, int framesToProcess) {
+  void process(const RenderQuantum &quantum) {
     // Mirror the base pipeline: the mono buffer is zeroed before the channel
     // copy so inactive outputs stay silent.
     getInputBuffer()->zero();
-    processNode(context, framesToProcess);
+    processNode(quantum);
   }
 };
 
@@ -79,7 +78,7 @@ TEST_F(ChannelSplitterTest, InputMapsSourceChannelsDiscretely) {
   }
 
   std::vector<const DSPAudioBuffer *> inputs{source.get()};
-  input.processWith(*context, kFrames, inputs);
+  input.processWith(test::nextQuantumOf(*context, kFrames), inputs);
 
   auto bus = input.bus();
   for (int c = 0; c < channels; ++c) {
@@ -100,7 +99,7 @@ TEST_F(ChannelSplitterTest, OutputExtractsItsChannel) {
 
   for (int c = 0; c < channels; ++c) {
     TestableSplitterOutput output(context->getSampleRate(), bus, static_cast<size_t>(c));
-    output.process(*context, kFrames);
+    output.process(test::nextQuantumOf(*context, kFrames));
 
     auto out = output.outputBuffer();
     EXPECT_EQ(out->getNumberOfChannels(), 1u);
@@ -119,7 +118,7 @@ TEST_F(ChannelSplitterTest, InactiveOutputIsSilent) {
   }
 
   TestableSplitterOutput output(context->getSampleRate(), bus, 3);
-  output.process(*context, kFrames);
+  output.process(test::nextQuantumOf(*context, kFrames));
 
   auto out = output.outputBuffer();
   for (int f = 0; f < kFrames; ++f) {

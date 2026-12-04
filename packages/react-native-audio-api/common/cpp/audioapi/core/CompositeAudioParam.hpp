@@ -68,22 +68,20 @@ class CompositeAudioParam : public GeneralizedAudioParam {
       Children... children)
       : GeneralizedAudioParam(minValue, maxValue, sampleRate), children_{std::move(children)...} {}
 
-  float processKRateParam(double time) final {
-    if (kRateCacheHit(time)) {
+  float processKRateParam(const RenderQuantum &quantum) final {
+    if (kRateCacheHit(quantum)) {
       return cachedKRateValue_;
     }
 
     const float raw = [&]<std::size_t... I>(std::index_sequence<I...>) {
-      return CombineFunction(children_[I]->processKRateParam(time)...);
+      return CombineFunction(children_[I]->processKRateParam(quantum)...);
     }(std::make_index_sequence<kArity>{});
 
-    return finalizeKRate(raw, time);
+    return finalizeKRate(raw, quantum);
   }
 
-  std::shared_ptr<DSPAudioBuffer> processARateParam(BaseAudioContext &context, int framesToProcess)
-      final {
-    const double time = context.getCurrentTime();
-    if (aRateCacheHit(framesToProcess, time)) {
+  std::shared_ptr<DSPAudioBuffer> processARateParam(const RenderQuantum &quantum) final {
+    if (aRateCacheHit(quantum)) {
       return outputBuffer_;
     }
 
@@ -91,18 +89,18 @@ class CompositeAudioParam : public GeneralizedAudioParam {
     const std::array<std::span<const float>, kArity> childSpans =
         [&]<std::size_t... I>(std::index_sequence<I...>) {
           return std::array<std::span<const float>, kArity>{
-              children_[I]->processARateParam(context, framesToProcess)->getChannel(0)->span()...};
+              children_[I]->processARateParam(quantum)->getChannel(0)->span()...};
         }(std::make_index_sequence<kArity>{});
 
     auto outputData = outputBuffer_->getChannel(0)->span();
-    for (int i = 0; i < framesToProcess; ++i) {
+    for (int i = 0; i < quantum.frames; ++i) {
       const auto frame = static_cast<std::size_t>(i);
       outputData[frame] = [&]<std::size_t... I>(std::index_sequence<I...>) {
         return CombineFunction(childSpans[I][frame]...);
       }(std::make_index_sequence<kArity>{});
     }
 
-    finalizeARate(framesToProcess, time);
+    finalizeARate(quantum);
     return outputBuffer_;
   }
 

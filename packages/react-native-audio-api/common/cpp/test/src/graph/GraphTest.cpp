@@ -26,7 +26,7 @@ class BasicAudioNode : public audioapi::AudioNode {
       const audioapi::AudioNodeOptions &options)
       : AudioNode(context->getSampleRate(), options) {}
 
-  void processNode(BaseAudioContext & /*context*/, int /*framesToProcess*/) override {}
+  void processNode(const RenderQuantum & /*quantum*/) override {}
 };
 
 class GraphTest : public ::testing::Test {
@@ -56,7 +56,7 @@ class ChannelCountTestNode : public audioapi::AudioNode {
       const audioapi::AudioNodeOptions &options)
       : AudioNode(context->getSampleRate(), options) {}
 
-  void processNode(BaseAudioContext & /*context*/, int /*framesToProcess*/) override {}
+  void processNode(const RenderQuantum & /*quantum*/) override {}
 };
 
 /// Source stand-in: presents its output channel number regardless of
@@ -72,7 +72,7 @@ class SourceTestNode : public audioapi::AudioNode {
     return outputChannelNumber_.load(std::memory_order_acquire);
   }
 
-  void processNode(BaseAudioContext & /*context*/, int /*framesToProcess*/) override {}
+  void processNode(const RenderQuantum & /*quantum*/) override {}
 };
 
 struct ChannelOpts {

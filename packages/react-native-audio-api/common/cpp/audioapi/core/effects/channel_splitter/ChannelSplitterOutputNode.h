@@ -8,8 +8,6 @@
 
 namespace audioapi {
 
-class BaseAudioContext;
-
 /// @brief One of the mono outputs of a ChannelSplitterNode.
 ///
 /// Exposes a single channel of the shared splitter bus as a mono
@@ -25,7 +23,7 @@ class ChannelSplitterOutputNode : public AudioNode {
       size_t channelIndex);
 
  protected:
-  void processNode(BaseAudioContext &context, int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 
  private:
   std::shared_ptr<DSPAudioBuffer> bus_;

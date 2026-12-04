@@ -1,4 +1,3 @@
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/effects/channel_splitter/ChannelSplitterInputNode.h>
 #include <audioapi/types/NodeOptions.h>
 
@@ -9,10 +8,10 @@ namespace audioapi {
 ChannelSplitterInputNode::ChannelSplitterInputNode(float sampleRate, int numberOfChannels)
     : AudioNode(sampleRate, ChannelSplitterInputOptions(numberOfChannels)) {}
 
-void ChannelSplitterInputNode::processNode(BaseAudioContext & /*context*/, int framesToProcess) {
+void ChannelSplitterInputNode::processNode(const RenderQuantum &quantum) {
   // The bus (this node's output buffer) has already been filled by the base
   // processInputs (zero + discrete sum). Nothing else to do here.
-  (void)framesToProcess;
+  (void)quantum.frames;
 }
 
 } // namespace audioapi

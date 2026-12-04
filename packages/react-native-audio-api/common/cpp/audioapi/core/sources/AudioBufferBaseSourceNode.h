@@ -3,6 +3,7 @@
 #include <audioapi/core/CompositeAudioParam.hpp>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
 #include <audioapi/core/utils/Constants.h>
+#include <audioapi/core/utils/Disposer.hpp>
 #include <audioapi/dsp/WsolaTimeStretcher.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/events/PositionChangedDispatcher.h>
@@ -42,12 +43,16 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
   void assignOnPositionChangedCallbackId(uint64_t callbackId);
 
  protected:
+  /// @brief The graph's disposer, which outlives every node of that graph. Buffers the node
+  /// lets go of on the audio thread are destroyed through it.
+  utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer_;
+
   // internal helper
   double vReadIndex_;
 
-  void processNode(BaseAudioContext &context, int framesToProcess) final;
+  void processNode(const RenderQuantum &quantum) final;
 
-  [[nodiscard]] virtual double getCurrentPosition(BaseAudioContext &context) const = 0;
+  [[nodiscard]] virtual double getCurrentPosition() const = 0;
 
   virtual bool isEmpty() const = 0;
 
@@ -58,7 +63,6 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
   }
 
   virtual void runBufferProcessor(
-      BaseAudioContext &context,
       const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
       size_t startOffset,
       size_t offsetLength,
@@ -85,14 +89,12 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
   PositionChangedDispatcher positionChanged_;
 
   void processWithPitchCorrection(
-      BaseAudioContext &context,
-      const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-      int framesToProcess);
+      const RenderQuantum &quantum,
+      const std::shared_ptr<DSPAudioBuffer> &processingBuffer);
 
   void processWithoutPitchCorrection(
-      BaseAudioContext &context,
-      const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-      int framesToProcess);
+      const RenderQuantum &quantum,
+      const std::shared_ptr<DSPAudioBuffer> &processingBuffer);
 };
 
 } // namespace audioapi

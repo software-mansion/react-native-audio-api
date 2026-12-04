@@ -37,10 +37,12 @@ class WaveShaperNode : public AudioNode {
 
   /// @note Audio Thread only. JS may already have released the old curve, so the disposer, not
   /// the audio thread, drops its last reference.
-  void setCurve(BaseAudioContext &context, std::shared_ptr<AudioArray> curve);
+  void setCurve(
+      std::shared_ptr<AudioArray> curve,
+      utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
  protected:
-  void processNode(BaseAudioContext &context, int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 
  private:
   OverSampleType oversample_;

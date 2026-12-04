@@ -20,8 +20,7 @@ AudioParam *BridgeNode::param() const {
 }
 
 void BridgeNode::processInputs(
-    BaseAudioContext & /*context*/,
-    int /*framesToProcess*/,
+    const RenderQuantum & /*quantum*/,
     const std::vector<const DSPAudioBuffer *> &inputs) {
   // Skip processing if param is null (e.g., in tests)
   if (param_ == nullptr) {

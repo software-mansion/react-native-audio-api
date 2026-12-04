@@ -7,7 +7,6 @@
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
-#include <test/src/ContextClockTestUtils.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
 
 #include <algorithm>
@@ -246,7 +245,7 @@ TEST_F(MediaElementAudioSourceNodeTest, PausedFileSourceFinishesAtItsStopTime) {
   fileSource->start(0);
   fileSource->pause();
   // Mid-quantum, so frame rounding cannot move the stop across a quantum boundary.
-  fileSource->stop(*context, 2.5 * RENDER_QUANTUM_SIZE / SAMPLE_RATE);
+  fileSource->stop(2.5 * RENDER_QUANTUM_SIZE / SAMPLE_RATE);
 
   renderQuantumPeak();
   renderQuantumPeak();

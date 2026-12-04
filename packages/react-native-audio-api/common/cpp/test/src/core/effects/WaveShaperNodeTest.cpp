@@ -6,8 +6,8 @@
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/AudioThreadGuard.h>
 #include <gtest/gtest.h>
-#include <test/src/ContextClockTestUtils.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
 #include <utility>
 
@@ -42,8 +42,8 @@ class TestableWaveShaperNode : public WaveShaperNode {
     audioBuffer_ = input;
   }
 
-  void processNode(BaseAudioContext &context, int framesToProcess) override {
-    WaveShaperNode::processNode(context, framesToProcess);
+  void processNode(const RenderQuantum &quantum) override {
+    WaveShaperNode::processNode(quantum);
   }
 
   std::shared_ptr<AudioArray> testCurve_;
@@ -56,7 +56,7 @@ TEST_F(WaveShaperNodeTest, WaveShaperNodeCanBeCreated) {
 
 TEST_F(WaveShaperNodeTest, NullCanBeAsignedToCurve) {
   auto waveShaper = std::make_shared<WaveShaperNode>(context->getSampleRate(), WaveShaperOptions());
-  ASSERT_NO_THROW(waveShaper->setCurve(*context, nullptr));
+  ASSERT_NO_THROW(waveShaper->setCurve(nullptr, *context->getDisposer()));
 }
 
 // JS may release a curve before the audio thread replaces it, leaving the swap with the curve's
@@ -74,7 +74,7 @@ TEST_F(WaveShaperNodeTest, ReplacingTheCurveFreesNothingOnTheAudioThread) {
   size_t violations = 0;
   {
     test::AudioThreadGuard::Scope guard;
-    waveShaper->setCurve(*context, std::move(replacement));
+    waveShaper->setCurve(std::move(replacement), *context->getDisposer());
     violations = guard.allocationViolations();
   }
   EXPECT_EQ(violations, 0u);
@@ -84,7 +84,7 @@ TEST_F(WaveShaperNodeTest, NoneOverSamplingProcessesCorrectly) {
   static constexpr int FRAMES_TO_PROCESS = 5;
   auto waveShaper = std::make_shared<TestableWaveShaperNode>(context);
   waveShaper->setOversample(std::make_unique<OversampleUpdate>(), *context->getDisposer());
-  waveShaper->setCurve(*context, waveShaper->testCurve_);
+  waveShaper->setCurve(waveShaper->testCurve_, *context->getDisposer());
 
   auto buffer = std::make_shared<audioapi::DSPAudioBuffer>(FRAMES_TO_PROCESS, 1, sampleRate);
   for (size_t i = 0; i < buffer->getSize(); ++i) {
@@ -92,7 +92,7 @@ TEST_F(WaveShaperNodeTest, NoneOverSamplingProcessesCorrectly) {
   }
 
   waveShaper->setInputBuffer(buffer);
-  waveShaper->processNode(*context, FRAMES_TO_PROCESS);
+  waveShaper->processNode(test::nextQuantumOf(*context, FRAMES_TO_PROCESS));
   auto resultBuffer = waveShaper->getOutputBuffer();
   auto curveData = waveShaper->testCurve_->span();
   auto resultData = resultBuffer->getChannel(0)->span();

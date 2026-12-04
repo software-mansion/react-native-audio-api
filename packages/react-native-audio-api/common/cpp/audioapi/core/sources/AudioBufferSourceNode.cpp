@@ -55,7 +55,6 @@ void AudioBufferSourceNode::setLoopEnd(double loopEnd) {
 }
 
 void AudioBufferSourceNode::setBuffer(
-    BaseAudioContext &context,
     const std::shared_ptr<AudioBuffer> &buffer,
     const std::shared_ptr<DSPAudioBuffer> &audioBuffer) {
   if (isFinished()) {
@@ -63,11 +62,11 @@ void AudioBufferSourceNode::setBuffer(
   }
 
   if (buffer_ != nullptr) {
-    context.getDisposer()->dispose(std::move(buffer_));
+    disposer_.dispose(std::move(buffer_));
   }
 
   if (audioBuffer_ != nullptr) {
-    context.getDisposer()->dispose(std::move(audioBuffer_));
+    disposer_.dispose(std::move(audioBuffer_));
   }
 
   buffer_ = buffer;
@@ -108,10 +107,10 @@ void AudioBufferSourceNode::applyStartToBuffer() {
   }
 }
 
-void AudioBufferSourceNode::disable(BaseAudioContext &context) {
-  AudioScheduledSourceNode::disable(context);
+void AudioBufferSourceNode::disable() {
+  AudioScheduledSourceNode::disable();
 
-  context.getDisposer()->dispose(std::move(buffer_));
+  disposer_.dispose(std::move(buffer_));
   buffer_ = nullptr;
 }
 
@@ -119,7 +118,7 @@ void AudioBufferSourceNode::assignOnLoopEndedCallbackId(uint64_t callbackId) {
   onLoopEndedEvent_.assignCallbackId(callbackId);
 }
 
-double AudioBufferSourceNode::getCurrentPosition(BaseAudioContext & /*context*/) const {
+double AudioBufferSourceNode::getCurrentPosition() const {
   return dsp::sampleFrameToTime(static_cast<int>(vReadIndex_), buffer_->getSampleRate());
 }
 
@@ -136,7 +135,6 @@ bool AudioBufferSourceNode::isEmpty() const {
 }
 
 void AudioBufferSourceNode::runBufferProcessor(
-    BaseAudioContext &context,
     const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
     size_t startOffset,
     size_t offsetLength,
@@ -149,7 +147,7 @@ void AudioBufferSourceNode::runBufferProcessor(
   const float bufferSampleRate = buffer_->getSampleRate();
   const double startFrame = getVirtualStartFrame(bufferSampleRate);
   const double endFrame = getVirtualEndFrame(bufferSampleRate);
-  const double resampleRatio = bufferSampleRate / context.getSampleRate();
+  const double resampleRatio = bufferSampleRate / getSampleRate();
 
   // start(when, offset=duration) sets vReadIndex_ to endFrame, so clamp it
   if (playbackRate < 0 && vReadIndex_ >= endFrame && endFrame > startFrame) {

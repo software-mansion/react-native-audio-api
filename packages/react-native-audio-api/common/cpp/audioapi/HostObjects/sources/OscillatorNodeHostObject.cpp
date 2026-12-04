@@ -54,7 +54,7 @@ JSI_HOST_FUNCTION_IMPL(OscillatorNodeHostObject, setPeriodicWave) {
 
   auto event = [handle, node = oscillatorNode_, periodicWave = periodicWave->periodicWave_](
                    BaseAudioContext &context) mutable {
-    node->setPeriodicWave(context, std::move(periodicWave));
+    node->setPeriodicWave(std::move(periodicWave), *context.getDisposer());
   };
   context_->scheduleAudioEvent(std::move(event));
 
@@ -69,7 +69,7 @@ JSI_PROPERTY_SETTER_IMPL(OscillatorNodeHostObject, type) {
 
   auto event = [handle, node = oscillatorNode_, type, wave = context_->getBasicWaveForm(type)](
                    BaseAudioContext &context) mutable {
-    node->setType(context, type, std::move(wave));
+    node->setType(type, std::move(wave), *context.getDisposer());
   };
   context_->scheduleAudioEvent(std::move(event));
 }

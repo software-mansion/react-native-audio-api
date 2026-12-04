@@ -179,11 +179,9 @@ class MyNodeTest : public ::testing::Test {
 // Use TestableXxx subclass to expose processNode() and internal state for white-box tests
 class TestableMyNode : public MyNode {
  public:
-  explicit TestableMyNode(std::shared_ptr<BaseAudioContext> ctx)
-      : MyNode(ctx, MyNodeOptions()) {}
-  std::shared_ptr<AudioBuffer> processNode(
-      const std::shared_ptr<AudioBuffer> &buf, int frames) override {
-    return MyNode::processNode(buf, frames);
+  explicit TestableMyNode(float sampleRate) : MyNode(sampleRate, MyNodeOptions()) {}
+  void processNode(const RenderQuantum &quantum) override {
+    MyNode::processNode(quantum);
   }
 };
 

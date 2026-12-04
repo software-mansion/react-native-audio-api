@@ -1,4 +1,3 @@
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/effects/channel_merger/ChannelMergerInputNode.h>
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioArray.hpp>
@@ -17,12 +16,12 @@ ChannelMergerInputNode::ChannelMergerInputNode(
       bus_(std::move(bus)),
       channelIndex_(channelIndex) {}
 
-void ChannelMergerInputNode::processNode(BaseAudioContext & /*context*/, int framesToProcess) {
+void ChannelMergerInputNode::processNode(const RenderQuantum &quantum) {
   // getInputBuffer() has already summed and downmixed every upstream
   // connection to a single (mono) channel. Copy it into this input's slot in
   // the shared bus.
   bus_->getChannel(channelIndex_)
-      ->copy(*getInputBuffer()->getChannel(0), 0, 0, static_cast<size_t>(framesToProcess));
+      ->copy(*getInputBuffer()->getChannel(0), 0, 0, static_cast<size_t>(quantum.frames));
 }
 
 } // namespace audioapi
