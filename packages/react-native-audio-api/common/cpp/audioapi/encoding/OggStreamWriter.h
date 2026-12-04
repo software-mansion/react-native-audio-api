@@ -23,7 +23,8 @@ class OggStreamWriter {
   ~OggStreamWriter();
   DELETE_COPY_AND_MOVE(OggStreamWriter);
 
-  /// Creates or truncates @p path and opens a stream under a random serial number.
+  /// Creates or truncates @p path and opens a stream under a random serial number. On failure
+  /// no file it created or truncated is left behind.
   Result<NoneType, std::string> open(const std::string &path);
   /// Releases the stream and the file. A page libogg has not completed is lost with them, so
   /// writePages(true) first when it matters.

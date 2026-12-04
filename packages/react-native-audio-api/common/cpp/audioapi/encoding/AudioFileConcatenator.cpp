@@ -587,15 +587,7 @@ AudioFileConcatResult concatAudioFiles(
     const std::vector<std::string> &inputPaths,
     const std::string &outputPath,
     const EncoderFactory &createEncoder) {
-  std::vector<std::string> normalizedInputPaths;
-  normalizedInputPaths.reserve(inputPaths.size());
-  for (const auto &inputPath : inputPaths) {
-    normalizedInputPaths.push_back(path::normalizeFilePath(inputPath));
-  }
-
-  const std::string normalizedOutputPath = path::normalizeFilePath(outputPath);
-
-  auto pathValidationResult = validatePaths(normalizedInputPaths, normalizedOutputPath);
+  auto pathValidationResult = validatePaths(inputPaths, outputPath);
   if (pathValidationResult.is_err()) {
     return Err(std::move(pathValidationResult).unwrap_err());
   }
@@ -604,31 +596,30 @@ AudioFileConcatResult concatAudioFiles(
   // the bundled libogg. ADTS frames are self-delimiting, so its inputs are appended byte for
   // byte. WAV and FLAC have no remux path on either platform, so their inputs are decoded and
   // re-encoded through the system encoder: WAV as float32 PCM, FLAC losslessly.
-  const auto outputFormat = outputFormatForPath(normalizedOutputPath);
+  const auto outputFormat = outputFormatForPath(outputPath);
   if (!outputFormat.has_value()) {
     return Err("concatAudioFiles supports WAV, M4A, FLAC, ADTS, and OGG (Opus) output.");
   }
-  auto extensionValidationResult = validateInputExtensions(normalizedInputPaths, *outputFormat);
+  auto extensionValidationResult = validateInputExtensions(inputPaths, *outputFormat);
   if (extensionValidationResult.is_err()) {
     return Err(std::move(extensionValidationResult).unwrap_err());
   }
 
   // The output is written under a staging name and moved into place once complete, so a failure
   // never leaves a truncated file at the output path and the output may be one of the inputs.
-  const std::string stagingPath = makeStagingPath(normalizedOutputPath);
+  const std::string stagingPath = makeStagingPath(outputPath);
   AudioFileConcatResult result =
-      concatAudioFilesAs(*outputFormat, normalizedInputPaths, stagingPath, createEncoder);
+      concatAudioFilesAs(*outputFormat, inputPaths, stagingPath, createEncoder);
   if (result.is_err()) {
     file_system::removeFile(stagingPath);
     return Err(std::move(result).unwrap_err());
   }
 
-  const std::error_code moveError = file_system::moveFile(stagingPath, normalizedOutputPath);
+  const std::error_code moveError = file_system::moveFile(stagingPath, outputPath);
   if (moveError) {
     file_system::removeFile(stagingPath);
     return Err(
-        "Failed to move the concatenated file to '" + normalizedOutputPath +
-        "': " + moveError.message());
+        "Failed to move the concatenated file to '" + outputPath + "': " + moveError.message());
   }
   return Ok(outputPath);
 }

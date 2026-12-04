@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -65,6 +66,7 @@ class IEncoderBackend {
 
   // Opens the backend. `desired` comes from the encoder settings; the backend may
   // override it (e.g. Opus) via `effective`, which the caller then resamples/channel-maps to.
+  // A failure after the file is created removes it, per AudioEncoder::open.
   virtual std::string open(
       const AudioLayout &desired,
       const std::string &filePath,
@@ -87,6 +89,13 @@ class IEncoderBackend {
 
 class WavBackend : public IEncoderBackend {
  public:
+  ~WavBackend() override {
+    if (file_ != nullptr) {
+      (void)writeHeader();
+      std::fclose(file_);
+    }
+  }
+
   std::string open(
       const AudioLayout &desired,
       const std::string &filePath,
@@ -118,10 +127,14 @@ class WavBackend : public IEncoderBackend {
     if (file_ == nullptr) {
       return "WavBackend: failed to open file for writing";
     }
-    // Reserve the 44-byte canonical WAV header; patched on close.
-    std::vector<uint8_t> placeholder(44, 0);
-    std::fwrite(placeholder.data(), 1, placeholder.size(), file_);
     dataBytes_ = 0;
+    headerRefreshBytes_ = static_cast<size_t>(sampleRate_) * channelCount_ * bytesPerSample_;
+    if (!writeHeader()) {
+      std::fclose(file_);
+      file_ = nullptr;
+      file_system::removeFile(filePath);
+      return "WavBackend: failed to write the header";
+    }
     return "";
   }
 
@@ -135,9 +148,12 @@ class WavBackend : public IEncoderBackend {
     if (file_ == nullptr) {
       return "WavBackend: file not open";
     }
-    writeHeader();
-    std::fclose(file_);
+    const bool headerWritten = writeHeader();
+    const bool closed = std::fclose(file_) == 0;
     file_ = nullptr;
+    if (!headerWritten || !closed) {
+      return "WavBackend: failed to finish the file";
+    }
     return "";
   }
 
@@ -152,6 +168,9 @@ class WavBackend : public IEncoderBackend {
   std::string writeSamples(int numFrames, SampleAt sampleAt) {
     if (file_ == nullptr) {
       return "WavBackend: file not open";
+    }
+    if (appendPositionLost_) {
+      return "WavBackend: lost the write position after a failed header update";
     }
     const auto frames = static_cast<size_t>(numFrames);
     const auto channels = static_cast<size_t>(channelCount_);
@@ -169,6 +188,11 @@ class WavBackend : public IEncoderBackend {
       return "WavBackend: short write";
     }
     dataBytes_ += scratch_.size();
+    // The header is otherwise only right after close(); refreshing it once per second of audio
+    // keeps a recording that is killed mid-way playable up to about its last second.
+    if (dataBytes_ - dataBytesInHeader_ >= headerRefreshBytes_ && !writeHeader()) {
+      return "WavBackend: failed to update the header";
+    }
     return "";
   }
 
@@ -191,13 +215,18 @@ class WavBackend : public IEncoderBackend {
     return out + 3;
   }
 
-  void writeHeader() {
+  /// Writes the header for the data so far at the start of the file and flushes, leaving the
+  /// write position at the end.
+  [[nodiscard]] bool writeHeader() {
     const uint16_t audioFormatTag = isFloat_ ? 3 : 1; // 3 = IEEE float, 1 = PCM
     const uint16_t bitsPerSample = static_cast<uint16_t>(bytesPerSample_ * 8);
     const uint32_t byteRate = static_cast<uint32_t>(sampleRate_) * channelCount_ * bytesPerSample_;
     const uint16_t blockAlign = static_cast<uint16_t>(channelCount_ * bytesPerSample_);
-    const uint32_t dataChunkSize = static_cast<uint32_t>(dataBytes_);
-    const uint32_t riffChunkSize = 36 + dataChunkSize;
+    // RIFF sizes are 32-bit. Past 4 GiB they stay at the maximum instead of wrapping to a small
+    // value, so readers that trust the header still get the first 4 GiB.
+    const uint32_t dataChunkSize = static_cast<uint32_t>(
+        std::min<size_t>(dataBytes_, UINT32_MAX - RIFF_HEADER_BYTES_AFTER_SIZE));
+    const uint32_t riffChunkSize = RIFF_HEADER_BYTES_AFTER_SIZE + dataChunkSize;
 
     uint8_t header[44];
     std::memcpy(header, "RIFF", 4);
@@ -214,8 +243,16 @@ class WavBackend : public IEncoderBackend {
     std::memcpy(header + 36, "data", 4);
     writeU32(header + 40, dataChunkSize);
 
-    std::fseek(file_, 0, SEEK_SET);
-    std::fwrite(header, 1, sizeof(header), file_);
+    const bool headerWritten = std::fseek(file_, 0, SEEK_SET) == 0 &&
+        std::fwrite(header, 1, sizeof(header), file_) == sizeof(header);
+    // Back to the end even after a failed header write, or the next PCM would overwrite the
+    // header and the samples after it.
+    appendPositionLost_ = std::fseek(file_, 0, SEEK_END) != 0;
+    if (!headerWritten || appendPositionLost_ || std::fflush(file_) != 0) {
+      return false;
+    }
+    dataBytesInHeader_ = dataBytes_;
+    return true;
   }
 
   static void writeU32(uint8_t *p, uint32_t v) {
@@ -229,18 +266,32 @@ class WavBackend : public IEncoderBackend {
     p[1] = static_cast<uint8_t>((v >> 8) & 0xFF);
   }
 
+  /// The RIFF chunk size counts the 44-byte header minus its first 8 bytes, plus the data.
+  static constexpr uint32_t RIFF_HEADER_BYTES_AFTER_SIZE = 36;
+
   std::FILE *file_{nullptr};
   int sampleRate_{0};
   int channelCount_{0};
   int bytesPerSample_{2};
   bool isFloat_{false};
   size_t dataBytes_{0};
+  size_t dataBytesInHeader_{0};
+  size_t headerRefreshBytes_{0};
+  bool appendPositionLost_{false};
   std::vector<uint8_t> scratch_;
 };
 
 // ---------------------------------------------------------------------------
 // MediaCodec base — shared PCM → codec pumping.
 // ---------------------------------------------------------------------------
+
+struct CodecOptions {
+  /// Float input instead of 16-bit. The system FLAC encoder writes 24-bit FLAC from float
+  /// input (Android 10 and later; older versions convert it to 16-bit first).
+  bool floatPcm = false;
+  /// 0-8, or -1 to leave the codec default (5 for FLAC).
+  int flacCompressionLevel = -1;
+};
 
 class MediaCodecBackend : public IEncoderBackend {
  public:
@@ -254,28 +305,10 @@ class MediaCodecBackend : public IEncoderBackend {
     if (codec_ == nullptr) {
       return "";
     }
-
-    // Keep feeding (to queue any remaining PCM and the end-of-stream marker) and
-    // draining until the codec reports EOS on the output, or we make no progress
-    // for too long (defensive against a stuck codec).
-    int stagnation = 0;
-    while (!outputDone_ && stagnation < MAX_TRY_AGAIN_AT_EOS) {
-      const size_t drainedBefore = drainCount_;
-      const bool inputWasEnded = inputEnded_;
-
-      std::string err = feedInput(true);
-      if (!err.empty()) {
-        return err;
-      }
-      err = drainOutput(true);
-      if (!err.empty()) {
-        return err;
-      }
-
-      const bool madeProgress = drainCount_ != drainedBefore || (inputEnded_ && !inputWasEnded);
-      stagnation = madeProgress ? 0 : stagnation + 1;
-    }
-    return finalize();
+    // finalize() releases the codec, muxer and file, so it runs even when draining failed.
+    std::string drainError = drainToEndOfStream();
+    std::string finalizeError = finalize();
+    return drainError.empty() ? finalizeError : drainError;
   }
 
  protected:
@@ -285,10 +318,16 @@ class MediaCodecBackend : public IEncoderBackend {
   virtual std::string finalize() = 0;
 
   // Creates + starts the encoder for `mime` at the given format.
-  std::string
-  startCodec(const char *mime, int sampleRate, int channelCount, int bitRate, bool isAac) {
+  std::string startCodec(
+      const char *mime,
+      int sampleRate,
+      int channelCount,
+      int bitRate,
+      bool isAac,
+      const CodecOptions &options = {}) {
     sampleRate_ = sampleRate;
     channelCount_ = channelCount;
+    floatPcm_ = options.floatPcm;
 
     AMediaFormat *format = AMediaFormat_new();
     AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, mime);
@@ -302,7 +341,15 @@ class MediaCodecBackend : public IEncoderBackend {
     if (bitRate > 0) {
       AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_BIT_RATE, bitRate);
     }
-    AMediaFormat_setInt32(format, "pcm-encoding", PCM_ENCODING_16BIT);
+    AMediaFormat_setInt32(
+        format, "pcm-encoding", floatPcm_ ? PCM_ENCODING_FLOAT : PCM_ENCODING_16BIT);
+    if (options.flacCompressionLevel >= 0) {
+      // Codec2 fails configure() for a level outside 0-8.
+      AMediaFormat_setInt32(
+          format,
+          AMEDIAFORMAT_KEY_FLAC_COMPRESSION_LEVEL,
+          std::clamp(options.flacCompressionLevel, 0, FLAC_MAX_COMPRESSION_LEVEL));
+    }
     if (isAac) {
       AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_AAC_PROFILE, AAC_PROFILE_LC);
     }
@@ -332,8 +379,39 @@ class MediaCodecBackend : public IEncoderBackend {
   }
 
  private:
-  // Quantizes to interleaved 16-bit PCM in frame order, so a planar source is interleaved in
-  // the same pass, then pumps the codec.
+  // Keeps feeding (to queue any remaining PCM and the end-of-stream marker) and draining until
+  // the codec reports EOS on the output, or until it makes no progress for too long (a stuck
+  // codec), which leaves the file short.
+  std::string drainToEndOfStream() {
+    int stagnation = 0;
+    while (!outputDone_ && stagnation < MAX_TRY_AGAIN_AT_EOS) {
+      const size_t drainedBefore = drainCount_;
+      const bool inputWasEnded = inputEnded_;
+
+      std::string err = feedInput(true);
+      if (!err.empty()) {
+        return err;
+      }
+      err = drainOutput(true);
+      if (!err.empty()) {
+        return err;
+      }
+
+      const bool madeProgress = drainCount_ != drainedBefore || (inputEnded_ && !inputWasEnded);
+      stagnation = madeProgress ? 0 : stagnation + 1;
+    }
+    if (!outputDone_) {
+      return "MediaCodecBackend: the encoder stopped before writing all audio";
+    }
+    return "";
+  }
+
+  [[nodiscard]] size_t bytesPerFrame() const {
+    return static_cast<size_t>(channelCount_) * (floatPcm_ ? sizeof(float) : sizeof(int16_t));
+  }
+
+  // Writes interleaved PCM (16-bit or float) in frame order, so a planar source is interleaved
+  // in the same pass, then pumps the codec.
   template <typename SampleAt>
   std::string queueAndPump(int numFrames, SampleAt sampleAt) {
     if (codec_ == nullptr) {
@@ -342,11 +420,21 @@ class MediaCodecBackend : public IEncoderBackend {
     const auto frames = static_cast<size_t>(numFrames);
     const auto channels = static_cast<size_t>(channelCount_);
     const size_t byteOffset = pcmLeftover_.size();
-    pcmLeftover_.resize(byteOffset + frames * channels * sizeof(int16_t));
-    auto *dst = reinterpret_cast<int16_t *>(pcmLeftover_.data() + byteOffset);
-    for (size_t frame = 0; frame < frames; ++frame) {
-      for (size_t channel = 0; channel < channels; ++channel) {
-        *dst++ = floatToS16(sampleAt(frame, channel));
+    pcmLeftover_.resize(byteOffset + frames * bytesPerFrame());
+    if (floatPcm_) {
+      // The encoder clamps float input itself.
+      auto *dst = reinterpret_cast<float *>(pcmLeftover_.data() + byteOffset);
+      for (size_t frame = 0; frame < frames; ++frame) {
+        for (size_t channel = 0; channel < channels; ++channel) {
+          *dst++ = sampleAt(frame, channel);
+        }
+      }
+    } else {
+      auto *dst = reinterpret_cast<int16_t *>(pcmLeftover_.data() + byteOffset);
+      for (size_t frame = 0; frame < frames; ++frame) {
+        for (size_t channel = 0; channel < channels; ++channel) {
+          *dst++ = floatToS16(sampleAt(frame, channel));
+        }
       }
     }
 
@@ -360,19 +448,26 @@ class MediaCodecBackend : public IEncoderBackend {
   std::string feedInput(bool endOfStream) {
     auto *codec = codec_.get();
     size_t cursor = 0;
+    std::string error;
     while (cursor < pcmLeftover_.size() || (endOfStream && !inputEnded_)) {
       const ssize_t inIndex = AMediaCodec_dequeueInputBuffer(codec, STREAM_TIMEOUT_US);
-      if (inIndex < 0) {
+      if (inIndex == AMEDIACODEC_INFO_TRY_AGAIN_LATER) {
         break; // no input buffer free right now
+      }
+      if (inIndex < 0) {
+        error = "MediaCodecBackend: dequeueInputBuffer failed (" + std::to_string(inIndex) + ")";
+        break;
       }
       size_t bufSize = 0;
       uint8_t *buf = AMediaCodec_getInputBuffer(codec, static_cast<size_t>(inIndex), &bufSize);
       if (buf == nullptr) {
-        return "MediaCodecBackend: null input buffer";
+        error = "MediaCodecBackend: null input buffer";
+        break;
       }
 
+      // Whole frames only, so a frame never straddles two input buffers.
       const size_t remaining = pcmLeftover_.size() - cursor;
-      const size_t toCopy = std::min(remaining, bufSize);
+      const size_t toCopy = std::min(remaining, bufSize - bufSize % bytesPerFrame());
       if (toCopy > 0) {
         std::memcpy(buf, pcmLeftover_.data() + cursor, toCopy);
       }
@@ -380,17 +475,19 @@ class MediaCodecBackend : public IEncoderBackend {
       const int64_t ptsUs = static_cast<int64_t>(
           static_cast<double>(framesFed_) * 1e6 / static_cast<double>(sampleRate_));
 
-      uint32_t flags = 0;
       const bool lastChunk = endOfStream && (cursor + toCopy >= pcmLeftover_.size());
-      if (lastChunk) {
-        flags = AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM;
-        inputEnded_ = true;
+      const uint32_t flags = lastChunk ? AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM : 0;
+
+      const media_status_t queued = AMediaCodec_queueInputBuffer(
+          codec, static_cast<size_t>(inIndex), 0, toCopy, ptsUs, flags);
+      if (queued != AMEDIA_OK) {
+        error = "MediaCodecBackend: queueInputBuffer failed (" + std::to_string(queued) + ")";
+        break;
       }
 
-      AMediaCodec_queueInputBuffer(codec, static_cast<size_t>(inIndex), 0, toCopy, ptsUs, flags);
-
+      inputEnded_ = inputEnded_ || lastChunk;
       if (channelCount_ > 0) {
-        framesFed_ += toCopy / (sizeof(int16_t) * static_cast<size_t>(channelCount_));
+        framesFed_ += toCopy / bytesPerFrame();
       }
       cursor += toCopy;
 
@@ -399,13 +496,11 @@ class MediaCodecBackend : public IEncoderBackend {
       }
     }
 
-    if (cursor >= pcmLeftover_.size()) {
-      pcmLeftover_.clear();
-    } else if (cursor > 0) {
-      pcmLeftover_.erase(
-          pcmLeftover_.begin(), pcmLeftover_.begin() + static_cast<std::ptrdiff_t>(cursor));
-    }
-    return "";
+    // Also on an error: the codec already holds these bytes, and feeding them again would
+    // repeat them at a later timestamp.
+    pcmLeftover_.erase(
+        pcmLeftover_.begin(), pcmLeftover_.begin() + static_cast<std::ptrdiff_t>(cursor));
+    return error;
   }
 
   std::string drainOutput(bool endOfStream) {
@@ -439,9 +534,12 @@ class MediaCodecBackend : public IEncoderBackend {
         if (!err.empty()) {
           return err;
         }
-      } else {
-        // AMEDIACODEC_INFO_TRY_AGAIN_LATER / OUTPUT_BUFFERS_CHANGED
+      } else if (outIndex == AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED) {
+        continue; // getOutputBuffer always looks buffers up afresh
+      } else if (outIndex == AMEDIACODEC_INFO_TRY_AGAIN_LATER) {
         break;
+      } else {
+        return "MediaCodecBackend: dequeueOutputBuffer failed (" + std::to_string(outIndex) + ")";
       }
     }
     return "";
@@ -460,8 +558,11 @@ class MediaCodecBackend : public IEncoderBackend {
   static constexpr int AAC_DEFAULT_BITS_PER_SAMPLE = 2;
   static constexpr int AAC_MAX_DEFAULT_BIT_RATE = 96000; // per channel
   static constexpr int PCM_ENCODING_16BIT = 2;           // AudioFormat.ENCODING_PCM_16BIT
+  static constexpr int PCM_ENCODING_FLOAT = 4;           // AudioFormat.ENCODING_PCM_FLOAT
+  static constexpr int FLAC_MAX_COMPRESSION_LEVEL = 8;
 
   std::vector<uint8_t> pcmLeftover_;
+  bool floatPcm_{false};
   uint64_t framesFed_{0};
   bool inputEnded_{false};
   bool outputDone_{false};
@@ -476,6 +577,10 @@ class MediaCodecBackend : public IEncoderBackend {
 
 class MuxedBackend : public MediaCodecBackend {
  public:
+  ~MuxedBackend() override {
+    (void)finalize();
+  }
+
   std::string open(
       const AudioLayout &desired,
       const std::string &filePath,
@@ -516,7 +621,8 @@ class MuxedBackend : public MediaCodecBackend {
         return "MuxedBackend: unsupported codec";
     }
 
-    fd_ = ::open(filePath.c_str(), O_CREAT | O_WRONLY | O_TRUNC, 0644);
+    // AMediaMuxer's WebM writer reads back what it wrote and refuses a write-only descriptor.
+    fd_ = ::open(filePath.c_str(), O_CREAT | O_RDWR | O_TRUNC, 0644);
     if (fd_ < 0) {
       return "MuxedBackend: failed to open file descriptor";
     }
@@ -524,6 +630,7 @@ class MuxedBackend : public MediaCodecBackend {
     if (muxer_ == nullptr) {
       ::close(fd_);
       fd_ = -1;
+      file_system::removeFile(filePath);
       return "MuxedBackend: failed to create muxer";
     }
 
@@ -534,6 +641,7 @@ class MuxedBackend : public MediaCodecBackend {
       muxer_ = nullptr;
       ::close(fd_);
       fd_ = -1;
+      file_system::removeFile(filePath);
       return err;
     }
     filePath_ = filePath;
@@ -585,18 +693,23 @@ class MuxedBackend : public MediaCodecBackend {
 
   std::string finalize() override {
     codec_.reset();
+    std::string err;
     if (muxer_ != nullptr) {
-      if (muxerStarted_) {
-        AMediaMuxer_stop(muxer_);
+      // stop() writes the container index; without it the file cannot be played.
+      if (muxerStarted_ && AMediaMuxer_stop(muxer_) != AMEDIA_OK) {
+        err = "MuxedBackend: muxer stop failed";
       }
+      muxerStarted_ = false;
       AMediaMuxer_delete(muxer_);
       muxer_ = nullptr;
     }
     if (fd_ >= 0) {
-      ::close(fd_);
+      if (::close(fd_) != 0 && err.empty()) {
+        err = "MuxedBackend: failed to close file";
+      }
       fd_ = -1;
     }
-    return "";
+    return err;
   }
 
  private:
@@ -614,6 +727,10 @@ class MuxedBackend : public MediaCodecBackend {
 
 class FlacBackend : public MediaCodecBackend {
  public:
+  ~FlacBackend() override {
+    (void)finalize();
+  }
+
   std::string open(
       const AudioLayout &desired,
       const std::string &filePath,
@@ -631,13 +748,21 @@ class FlacBackend : public MediaCodecBackend {
 
     // FLAC has no MediaMuxer container; the codec emits "fLaC" + STREAMINFO as
     // codec-config, followed by raw FLAC frames — concatenating yields a valid
-    // .flac file. compression-level is advisory.
+    // .flac file.
     int bitRate = 0; // lossless; ignored
+    // 24-bit is the deepest the system encoder writes, so 32 bits ask for 24 as well.
+    const bool deeperThan16Bit = encoding.bitDepth != AudioFileProperties::BitDepth::Bit16;
     std::string err = startCodec(
-        "audio/flac", static_cast<int>(desired.sampleRate), desired.channelCount, bitRate, false);
+        "audio/flac",
+        static_cast<int>(desired.sampleRate),
+        desired.channelCount,
+        bitRate,
+        false,
+        {.floatPcm = deeperThan16Bit, .flacCompressionLevel = encoding.flacCompressionLevel});
     if (!err.empty()) {
       std::fclose(file_);
       file_ = nullptr;
+      file_system::removeFile(filePath);
       return err;
     }
     return "";
@@ -668,8 +793,11 @@ class FlacBackend : public MediaCodecBackend {
   std::string finalize() override {
     codec_.reset();
     if (file_ != nullptr) {
-      std::fclose(file_);
+      const bool closed = std::fclose(file_) == 0;
       file_ = nullptr;
+      if (!closed) {
+        return "FlacBackend: failed to close file";
+      }
     }
     return "";
   }
@@ -716,6 +844,7 @@ class AdtsBackend : public MediaCodecBackend {
         true);
     if (!err.empty()) {
       file_.reset();
+      file_system::removeFile(filePath);
       return err;
     }
     return "";
@@ -783,6 +912,7 @@ class AdtsBackend : public MediaCodecBackend {
 struct AndroidEncoder::ConversionState {
   ConversionState(const AudioLayout &input, const AudioLayout &output, size_t maxInputFrames)
       : maxInputFrames(maxInputFrames),
+        inputSampleRate(input.sampleRate),
         remixer(input.channelCount, output.channelCount, maxInputFrames, input.sampleRate) {
     if (input.sampleRate != output.sampleRate) {
       resampler = std::make_unique<r8b::MultiChannelResampler>(
@@ -791,14 +921,21 @@ struct AndroidEncoder::ConversionState {
           static_cast<size_t>(std::max(1, resampler->getMaxOutLen())),
           output.channelCount,
           output.sampleRate);
+      silence = std::make_unique<AudioBuffer>(
+          r8b::DRAIN_STEP_FRAMES, output.channelCount, input.sampleRate);
     }
   }
 
   size_t maxInputFrames;
+  float inputSampleRate;
   ChannelRemixer remixer;
   // Rate conversion only.
   std::unique_ptr<r8b::MultiChannelResampler> resampler;
   std::unique_ptr<AudioBuffer> resampled;
+  /// Input-rate zeros pushed through the resampler to flush its tail.
+  std::unique_ptr<AudioBuffer> silence;
+  int64_t resamplerInputFrames = 0;
+  int64_t resamplerOutputFrames = 0;
 };
 
 // ---------------------------------------------------------------------------
@@ -862,6 +999,7 @@ OpenEncoderResult AndroidEncoder::open(
   if (conversionResult.is_err()) {
     backend_->close();
     backend_.reset();
+    file_system::removeFile(filePath_);
     return Err(conversionResult.unwrap_err());
   }
 
@@ -877,7 +1015,6 @@ OpenEncoderResult AndroidEncoder::reprepareInput(const StreamFormat &inputFormat
     return Err("Invalid input format: sampleRate and channelCount must be greater than 0");
   }
 
-  // The frames the old resampler still holds, at most its group delay, are dropped with it.
   auto conversionResult = prepareConversion(inputFormat);
   if (conversionResult.is_err()) {
     return Err(conversionResult.unwrap_err());
@@ -888,17 +1025,66 @@ OpenEncoderResult AndroidEncoder::reprepareInput(const StreamFormat &inputFormat
 
 Result<NoneType, std::string> AndroidEncoder::prepareConversion(const StreamFormat &inputFormat) {
   const AudioLayout &inputLayout = inputFormat.layout;
-  if (inputLayout == outputLayout_) {
-    conversion_.reset();
-    return Ok(None);
-  }
   if (inputLayout.channelCount > MAX_CHANNEL_COUNT ||
       outputLayout_.channelCount > MAX_CHANNEL_COUNT) {
     return Err("Channel count exceeds MAX_CHANNEL_COUNT");
   }
+  const size_t maxInputFrames = std::max<size_t>(inputFormat.maxFramesPerBuffer, 1);
 
-  conversion_ = std::make_unique<ConversionState>(
-      inputLayout, outputLayout_, std::max<size_t>(inputFormat.maxFramesPerBuffer, 1));
+  // The resampler runs after the remix, on output channels, so a channel-only change keeps it.
+  if (conversion_ != nullptr && conversion_->resampler != nullptr &&
+      conversion_->inputSampleRate == inputLayout.sampleRate) {
+    conversion_->maxInputFrames = maxInputFrames;
+    conversion_->remixer = ChannelRemixer(
+        inputLayout.channelCount,
+        outputLayout_.channelCount,
+        maxInputFrames,
+        inputLayout.sampleRate);
+    return Ok(None);
+  }
+
+  // Replacing the resampler would drop the group delay it still holds back.
+  auto drainResult = drainResampler();
+  if (drainResult.is_err()) {
+    noteFormatChangeLoss(drainResult.unwrap_err());
+    return drainResult;
+  }
+
+  if (inputLayout == outputLayout_) {
+    conversion_.reset();
+    return Ok(None);
+  }
+  conversion_ = std::make_unique<ConversionState>(inputLayout, outputLayout_, maxInputFrames);
+  return Ok(None);
+}
+
+/// r8brain compensates its latency by holding back a group delay's worth of output, so the
+/// last input frames only come out once silence is pushed after them.
+Result<NoneType, std::string> AndroidEncoder::drainResampler() {
+  if (conversion_ == nullptr || conversion_->resampler == nullptr) {
+    return Ok(None);
+  }
+  ConversionState &state = *conversion_;
+  const auto expectedOutputFrames = static_cast<int64_t>(std::llround(
+      static_cast<double>(state.resamplerInputFrames) * outputLayout_.sampleRate /
+      state.inputSampleRate));
+
+  const int drainSteps = state.resampler->getDrainSteps();
+  for (int step = 0; step < drainSteps && state.resamplerOutputFrames < expectedOutputFrames;
+       ++step) {
+    const int produced =
+        state.resampler->process(*state.silence, r8b::DRAIN_STEP_FRAMES, *state.resampled);
+    if (produced <= 0) {
+      continue;
+    }
+    const auto take = static_cast<int>(
+        std::min<int64_t>(produced, expectedOutputFrames - state.resamplerOutputFrames));
+    state.resamplerOutputFrames += produced;
+    std::string err = backend_->encode(*state.resampled, take);
+    if (!err.empty()) {
+      return Err(err);
+    }
+  }
   return Ok(None);
 }
 
@@ -921,9 +1107,11 @@ std::string AndroidEncoder::encodeConverted(const AudioBuffer &input, int numFra
     const int produced =
         state.resampler->process(remixed, static_cast<size_t>(consumed), chunk, *state.resampled);
     consumed += chunk;
+    state.resamplerInputFrames += chunk;
     if (produced <= 0) {
       continue;
     }
+    state.resamplerOutputFrames += produced;
     std::string err = backend_->encode(*state.resampled, produced);
     if (!err.empty()) {
       return err;
@@ -958,7 +1146,11 @@ CloseEncoderResult AndroidEncoder::close() {
   }
   markClosed();
 
+  auto drainResult = drainResampler();
   std::string err = backend_->close();
+  if (drainResult.is_err()) {
+    err = drainResult.unwrap_err();
+  }
   const size_t sizeBytes = backend_->getFileSizeBytes();
   const double durationSeconds = getEncodedDurationSeconds();
   backend_.reset();

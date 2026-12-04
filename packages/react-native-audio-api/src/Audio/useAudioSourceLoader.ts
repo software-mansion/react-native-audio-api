@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Platform } from 'react-native';
 
 import type AudioNode from '../core/AudioNode';
 import type BaseAudioContext from '../core/BaseAudioContext';
@@ -16,6 +15,7 @@ import { NotSupportedError } from '../errors';
 import { NativeAudioAPIModule } from '../specs';
 import { isFfmpegEnabled } from '../utils/flags';
 import { base64ToArrayBuffer } from '../utils';
+import { isAndroidReleaseAssetName } from '../utils/androidReleaseAsset';
 import {
   isRemoteHttpUrl,
   loadRemoteHttpSource,
@@ -175,16 +175,10 @@ export function useAudioSourceLoader({
           headers,
           forceDownload
         );
-      } else if (
-        Platform.OS === 'android' &&
-        !__DEV__ &&
-        !path.startsWith('file://')
-      ) {
+      } else if (isAndroidReleaseAssetName(path)) {
         const base64Payload =
           await NativeAudioAPIModule.readAndroidReleaseAssetBytesAsBase64(path);
         sourceRef.current = base64ToArrayBuffer(base64Payload);
-      } else if (path.startsWith('file://')) {
-        sourceRef.current = path.replace('file://', '');
       } else {
         sourceRef.current = path;
       }

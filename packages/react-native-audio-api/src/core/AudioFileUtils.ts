@@ -2,7 +2,6 @@ import { AudioApiError } from '../errors';
 import { IAudioFileUtils } from '../jsi-interfaces';
 import { AudioDurationInput } from '../types';
 import { headersFromRequestInit } from '../utils';
-import { isRemoteSource, resolveLocalFilePath } from '../utils/paths';
 import { assertUnsupportedDecodeStringFormats } from '../utils/validation';
 
 class AudioFileUtils {
@@ -65,10 +64,7 @@ class AudioFileUtils {
       assertUnsupportedDecodeStringFormats(input);
 
       const headers = headersFromRequestInit(fetchOptions);
-      const source = isRemoteSource(input)
-        ? input
-        : resolveLocalFilePath(input);
-      duration = await this.probeDurationInstance(source, 0, headers);
+      duration = await this.probeDurationInstance(input, 0, headers);
     }
 
     if (duration === null) {
