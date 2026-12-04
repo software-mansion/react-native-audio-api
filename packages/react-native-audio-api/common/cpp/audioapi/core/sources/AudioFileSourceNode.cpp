@@ -419,6 +419,7 @@ void AudioFileSourceNode::disable() {
   if (seekDecoderDaemon_ != nullptr) {
     seekDecoderDaemon_->requestStop();
   }
+  releaseDecoder();
 
   endOfStreamStopPending_ = false;
   endOfStreamDrainPending_ = false;
@@ -442,7 +443,24 @@ void AudioFileSourceNode::seekToTime(double seconds) {
   decoderState_->wakeDaemon();
 }
 
+void AudioFileSourceNode::releaseDecoder() {
+  auto context = context_.lock();
+  if (context == nullptr) {
+    return;
+  }
+  auto *disposer = context->getDisposer();
+  if (seekDecoderDaemon_ != nullptr) {
+    disposer->dispose(std::move(seekDecoderDaemon_));
+  }
+  if (frameReceiver_ != nullptr) {
+    disposer->dispose(std::move(frameReceiver_));
+  }
+}
+
 bool AudioFileSourceNode::readNextFrameChunk(DecoderData &outData) {
+  if (frameReceiver_ == nullptr) {
+    return false;
+  }
   if (decoderState_->pendingOffloadedSeeks.load(std::memory_order_acquire) > 0) {
     return false;
   }
