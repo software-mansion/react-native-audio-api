@@ -2,21 +2,19 @@
 
 #include <audioapi/core/AudioNode.h>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
+#include <audioapi/decoding/DecodedFrameReader.h>
 #include <audioapi/decoding/SeekDecoderDaemon.h>
 #include <audioapi/decoding/backends/AudioDecoderBackend.h>
 #include <audioapi/dsp/WsolaTimeStretcher.h>
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/events/BufferingStateDispatcher.h>
 #include <audioapi/utils/events/PositionChangedDispatcher.h>
-#include <cstddef>
 
 #include <array>
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <optional>
-
-using namespace audioapi::channels;
 
 namespace audioapi {
 
@@ -42,10 +40,6 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   /// @brief Schedules playback, or resumes it when the source is paused.
   void start(double when) override;
 
-  /// @brief Sends on position changed event.
-  /// @param framesPlayed number of frames played since the last event.
-  void sendOnPositionChangedEvent(int framesPlayed);
-
   /// @brief Sets linear gain applied when writing decoded samples.
   void setVolume(float v) {
     volume_ = v;
@@ -55,32 +49,20 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   /// @note No-op for HLS live streams — playback rate changes are not supported.
   void setPlaybackRate(float v);
 
-  /// @brief Current playback speed multiplier.
-  float getPlaybackRate() const {
-    return decoderState_->playbackRate.load(std::memory_order_acquire);
-  }
-
   /// @brief True when the source is an FFmpeg HLS live/indefinite stream.
   [[nodiscard]] bool isHlsStreaming() const {
-    return decoderState_ != nullptr &&
-        decoderState_->isHlsStreaming.load(std::memory_order_acquire);
+    return seekDecoderDaemon_->info().isHlsStreaming;
   }
 
   /// @brief When true, playback speed changes preserve the original pitch.
   void setPreservesPitch(bool v);
-
-  /// @brief Current pitch-preservation mode.
-  bool getPreservesPitch() const {
-    return decoderState_->preservesPitch.load(std::memory_order_acquire);
-  }
 
   /// @brief Stops decoding on the audio thread until playback is started again.
   void pause() override;
 
   /// @brief Enables looping at end-of-file.
   void setLoop(bool v) {
-    loop_ = v;
-    decoderState_->loop.store(v, std::memory_order_release);
+    seekDecoderDaemon_->setLoop(v);
   }
 
   /// @brief File duration in seconds (zero if unknown).
@@ -113,46 +95,122 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   void processNode(int framesToProcess) override;
 
  private:
-  std::shared_ptr<AudioFileDecoderState> decoderState_;
-  /// @brief Handles the drained / stopped / seeking short-circuit states before decoding.
-  /// @return a finished output buffer when the render should bail out early, std::nullopt otherwise.
-  /// @note Audio thread only. On success @p outContext holds a locked context.
-  std::optional<std::shared_ptr<DSPAudioBuffer>> renderPreflight(
-      const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-      int framesToProcess,
-      std::shared_ptr<BaseAudioContext> &outContext);
+  enum class FillMode : std::uint8_t { Passthrough, Resample, Wsola };
+
+  /// Draining plays out the stretcher's tail; StopPending stops on the next render.
+  enum class EndOfStreamPhase : std::uint8_t { None, Draining, StopPending };
+
+  /// @brief Frames the resampler carries between quanta, so interpolation and the fractional
+  /// read position continue across quantum boundaries.
+  static constexpr size_t RESAMPLE_HISTORY_FRAMES = 2;
+
+  /// @brief Constructs the SeekDecoderDaemon and initialises metadata from the opened decoder.
+  /// The daemon always exists afterwards; it is not open when the source could not be opened.
+  /// @note JS Thread only
+  void initDecoder(
+      const std::shared_ptr<BaseAudioContext> &context,
+      AudioFileSourceOptions &options);
+
+  /// @brief Lets the daemon stop polling while nothing consumes frames: paused, or at rate 0.
+  /// @note Audio thread only.
+  void updateDecoderIdle();
+
+  /// @brief Renders the quanta that need no decoded frames: the end-of-stream phases and the
+  /// silence while a seek is pending.
+  /// @return true when this quantum is already rendered.
+  /// @note Audio thread only.
+  bool renderPreflight(int framesToProcess);
+
+  /// @brief Picks the fill mode for the current rate and pitch setting; on a change, resets the
+  /// stretcher it leaves and arms the transition ramp.
+  /// @return The mode to render this quantum with.
+  /// @note Audio thread only.
+  FillMode updateFillMode();
+
+  /// @brief Renders a quantum at playback rate 0: fades out and holds the playhead without taking
+  /// decoded frames, so they play once the rate is nonzero again.
+  /// @note Audio thread only.
+  void renderHeldPlayhead();
+
+  /// @brief Renders decoded frames unchanged, at playback rate 1 with the pitch preserved.
+  /// @note Audio thread only.
+  /// @return Number of source frames consumed from the decoder pipeline.
+  size_t renderPassthrough(int framesToProcess);
+
+  /// @brief Renders a speed-changed chunk while keeping pitch unchanged.
+  /// @note Audio thread only.
+  /// @return Number of source frames consumed from the decoder pipeline.
+  size_t renderWithWsolaPitchPreservation(int framesToProcess);
+
+  /// @brief Renders a speed-changed chunk with pitch following playback speed.
+  /// @note Audio thread only.
+  /// @return Number of source frames consumed from the decoder pipeline.
+  size_t renderWithoutPitchPreservation(int framesToProcess);
+
+  /// @brief Pulls @p framesNeeded decoded frames into @ref playbackRateBuffer_ starting at
+  /// @p writeOffset, leaving frames before it untouched.
+  /// @return Number of frames appended; fewer than requested when the decoder runs dry or the
+  /// stream reaches a discontinuity or its end.
+  /// @note Audio thread only.
+  size_t accumulateStretchInput(size_t framesNeeded, size_t writeOffset = 0);
+
+  /// @brief Moves the playback position to the discontinuous chunk at the head of the stream
+  /// (a seek target or a loop restart) and makes its frames playable.
+  /// @note Audio thread only.
+  void continueFromDiscontinuity();
+
+  /// @brief Clears WSOLA and resampler state, e.g. after a seek or a fill-mode change.
+  /// @note Audio thread only.
+  void resetRateConversion();
+
+  /// @brief Renders one quantum of the end of the stream: the stretcher's tail while it lasts,
+  /// then a fade to silence.
+  /// @note Audio thread only.
+  void handleEndOfStreamPlayback(int framesToProcess);
+
+  /// @brief Ramps from the last emitted sample into @p buffer over its whole length, so a jump in
+  /// the signal (fill-mode switch, end of stream) does not click.
+  /// @note Audio thread only.
+  void rampFromLastOutputFrame(DSPAudioBuffer &buffer);
+
+  /// @brief Scales the rendered quantum after rate conversion, so a volume change is not held
+  /// back by audio already buffered in the stretcher.
+  /// @note Audio thread only.
+  void applyVolume();
+
+  /// @brief Remembers the last rendered sample per channel for @ref rampFromLastOutputFrame.
+  /// @note Audio thread only.
+  void captureLastOutputFrame();
+
+  /// @brief Advances the playback position and sends the position-changed event when due.
+  /// @param framesPlayed number of source frames played since the last call.
+  /// @note Audio thread only.
+  void advancePosition(int framesPlayed);
 
   float volume_;
   WsolaTimeStretcher wsolaStretcher_;
-  std::shared_ptr<DSPAudioBuffer> playbackRateBuffer_;
-  bool loop_{false};
+  /// @brief Planar stretch/resample input, sized once in initDecoder to the worst case.
+  DSPAudioBuffer playbackRateBuffer_;
+
+  std::array<std::array<float, RESAMPLE_HISTORY_FRAMES>, MAX_CHANNEL_COUNT> resampleHistory_{};
+  /// @brief Read position of the next output frame, in frames of @ref playbackRateBuffer_ whose
+  /// first RESAMPLE_HISTORY_FRAMES frames are @ref resampleHistory_.
+  double resamplePosition_ = RESAMPLE_HISTORY_FRAMES;
   double duration_{0};
   double sampleRate_{0};
   std::atomic<double> currentTime_{0};
 
-  // Target rate from JS; applied immediately on the audio thread (Chromium does not smooth rate).
-  float targetPlaybackRate_{1.0f};
-  static constexpr float RATE_SETTLE_EPSILON = 1e-2f;
+  float playbackRate_{1.0f};
+  bool preservesPitch_{true};
+  /// True before the first start and while paused.
+  bool decoderPaused_{true};
 
-  enum class FillMode : std::uint8_t { Passthrough, Resample, Wsola };
   FillMode lastFillMode_{FillMode::Passthrough};
-  std::array<float, MAX_CHANNEL_COUNT> previousOutputFrame_{};
-  bool hasPreviousOutputFrame_{false};
-  bool endOfStreamStopPending_{false};
-  bool endOfStreamDrainPending_{false};
-  float eofDrainRate_{1.0f};
-  size_t transitionFadeFramesRemaining_{0};
-  static constexpr size_t MODE_TRANSITION_FADE_FRAMES = RENDER_QUANTUM_SIZE;
+  std::array<float, MAX_CHANNEL_COUNT> lastOutputFrame_{};
+  /// Set when the fill mode changes; the next render ramps in from @ref lastOutputFrame_.
+  bool modeTransitionPending_{false};
 
-  [[nodiscard]] static FillMode chooseFillMode(bool preservesPitch, bool rateAffectsOutput);
-  void setFillMode(FillMode mode);
-  void applyModeTransitionFade(const std::shared_ptr<DSPAudioBuffer> &processingBuffer);
-  void applyFadeOutToSilence(const std::shared_ptr<DSPAudioBuffer> &processingBuffer);
-  void captureLastOutputFrame(const std::shared_ptr<DSPAudioBuffer> &processingBuffer);
-  std::shared_ptr<DSPAudioBuffer> handleEndOfStreamPlayback(
-      const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-      int framesToProcess,
-      float activeRate);
+  EndOfStreamPhase endOfStreamPhase_{EndOfStreamPhase::None};
 
   PositionChangedDispatcher positionChanged_;
 
@@ -160,95 +218,13 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   /// BufferingStateDispatcher.h for the policy.
   BufferingStateDispatcher bufferingStateDispatcher_;
 
-  /// @brief Sets up SPSC channels, constructs the SeekDecoderDaemon, and initialises metadata from the opened decoder.
-  /// @return false if the source could not be opened; caller must not set isInitialized_.
-  [[nodiscard]] bool initDecoder(
-      const std::shared_ptr<BaseAudioContext> &context,
-      AudioFileSourceOptions &options);
-
-  /// @brief Attempts to read the next chunk of decoded frames from the daemon.
-  /// @param outData decoded frames and metadata; only valid if return value is true.
-  /// @return false if no decoded frames are available; true if @p outData is filled and ready to process.
-  [[nodiscard]] bool readNextFrameChunk(DecoderData &outData);
-
-  /// @brief Clears decoded chunks generated with stale playback settings.
-  /// @note Audio thread only. Used when toggling pitch-preservation mode.
-  void drainPendingFrames();
-
-  /// @brief Resets stretch/resample state after pitch-preservation mode changes.
-  /// @note Audio thread only.
-  void handlePitchPreservationModeChanged();
-
-  /// @brief Ensures the planar playback-rate buffer can hold @p frames.
-  /// @note Audio thread only.
-  bool ensurePlaybackRateBufferSize(size_t frames);
-
-  /// @brief Appends deinterleaved samples from interleaved PCM into @ref playbackRateBuffer_.
-  /// @return Number of frames copied from @p interleaved; 0 if nothing to copy.
-  /// @note Audio thread only.
-  size_t appendFromInterleaved(
-      const float *interleaved,
-      size_t frameCount,
-      size_t startFrame,
-      size_t framesNeeded,
-      size_t &totalInputFrames);
-
-  /// @brief Renders a speed-changed chunk while keeping pitch unchanged.
-  /// @note Audio thread only.
-  /// @return Number of source frames consumed from the decoder pipeline.
-  size_t renderWithWsolaPitchPreservation(
-      const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-      DecoderData &incoming,
-      int framesToProcess,
-      float activeRate);
-
-  /// @brief Pulls enough decoded PCM for one WSOLA/resample quantum (may read multiple SPSC chunks).
-  /// @return Number of input frames accumulated, or 0 on failure.
-  /// @note Audio thread only.
-  size_t accumulateStretchInput(
-      DecoderData &incoming,
-      float activeRate,
-      int framesToProcess,
-      size_t minFramesNeeded = 0);
-
-  /// @brief Drops any partially consumed decoder chunk retained for sub-1.0x playback.
-  /// @note Audio thread only.
-  void clearPendingDecoderChunk();
-
-  /// @brief Retains the unconsumed tail of @p chunk for the next render quantum.
-  /// @note Audio thread only.
-  void stashPendingDecoderChunk(const DecoderData &chunk, size_t consumedFrames);
-
-  /// @brief Removes @p consumedFrames from the front of the pending chunk buffer.
-  /// @note Audio thread only.
-  void consumePendingDecoderChunkFront(size_t consumedFrames);
-
-  /// @brief Resets pitch-preservation state.
-  /// @note Audio thread only.
-  void resetPitchPreservationState();
-
-  /// @brief Renders a speed-changed chunk with pitch following playback speed.
-  /// @note Audio thread only.
-  /// @return Number of source frames consumed from the decoder pipeline.
-  size_t renderWithoutPitchPreservation(
-      const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-      DecoderData &incoming,
-      int framesToProcess,
-      float playbackRate);
-
   /// @brief Owns the decoding thread. `~SeekDecoderDaemon` requests a stop and
   /// joins, which is safe here because audio nodes are destroyed on the JS
   /// runtime's GC thread, never on the audio thread.
   std::unique_ptr<SeekDecoderDaemon> seekDecoderDaemon_;
 
-  /// @brief SPSC for JS -> Daemon thread communication (seek event)
-  CommandSender commandSender_;
-
-  /// @brief SPSC for Daemon thread -> Audio thread communication (decoded frames)
-  std::shared_ptr<FrameReceiver> frameReceiver_;
-
-  /// @brief Tail of a decoder chunk not yet consumed (needed when playbackRate < 1.0).
-  DecoderData pendingDecoderChunk_;
+  /// @brief The frames the daemon decoded, as one continuous stream.
+  std::unique_ptr<DecodedFrameReader> frameReader_;
 };
 
 } // namespace audioapi

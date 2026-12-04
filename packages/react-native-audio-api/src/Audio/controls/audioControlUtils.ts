@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { Animated, Easing } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Animated, Easing, PanResponder } from 'react-native';
+import type { GestureResponderHandlers } from 'react-native';
 
 export function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) {
@@ -27,12 +28,65 @@ export function timeFromLocationX(
   return pct * durationSeconds;
 }
 
+export type TrackScrubTarget = {
+  duration: number;
+  trackWidth: number;
+  seekToTime: (seconds: number) => void;
+};
+
+type TrackScrubHandlers = {
+  onScrubStart: () => void;
+  onScrubMove: (seconds: number) => void;
+  onScrubEnd: () => void;
+};
+
+export function createTrackScrubber(handlers: TrackScrubHandlers): {
+  panHandlers: GestureResponderHandlers;
+  setTarget: (next: TrackScrubTarget) => void;
+} {
+  let target: TrackScrubTarget = {
+    duration: 0,
+    trackWidth: 0,
+    seekToTime: () => {},
+  };
+  let grantX = 0;
+
+  const timeAt = (dx: number) =>
+    timeFromLocationX(grantX + dx, target.trackWidth, target.duration);
+
+  const responder = PanResponder.create({
+    // A position on the track maps to no time while the duration is
+    // unknown (a live stream), so the track does not take the gesture.
+    onStartShouldSetPanResponder: () => target.duration > 0,
+    onMoveShouldSetPanResponder: () => target.duration > 0,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: (event) => {
+      grantX = event.nativeEvent.locationX;
+      handlers.onScrubStart();
+      handlers.onScrubMove(timeAt(0));
+    },
+    onPanResponderMove: (_event, { dx }) => handlers.onScrubMove(timeAt(dx)),
+    onPanResponderRelease: (_event, { dx }) => {
+      target.seekToTime(timeAt(dx));
+      handlers.onScrubEnd();
+    },
+    onPanResponderTerminate: () => handlers.onScrubEnd(),
+  });
+
+  return {
+    panHandlers: responder.panHandlers,
+    setTarget: (next: TrackScrubTarget) => {
+      target = next;
+    },
+  };
+}
+
 export function useExpandableTrackHeight(
   trackBarHeight: number,
   trackBarHeightPressed: number,
   trackBarAnimMs: number
 ) {
-  const height = useRef(new Animated.Value(trackBarHeight)).current;
+  const [height] = useState(() => new Animated.Value(trackBarHeight));
 
   return useMemo(() => {
     const animateTo = (toValue: number) => {
@@ -60,7 +114,7 @@ export function useBufferingSweep(
   sweepWidthRatio: number,
   sweepDurationMs: number
 ) {
-  const sweepProgress = useRef(new Animated.Value(0)).current;
+  const [sweepProgress] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     if (!isBuffering) {

@@ -1,9 +1,8 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
   Image,
-  PanResponder,
   Platform,
   Pressable,
   StyleSheet,
@@ -11,11 +10,11 @@ import {
   View,
 } from 'react-native';
 import type { LayoutChangeEvent } from 'react-native';
-import { useAudioTagContext } from '../AudioTagContext';
+import { useAudioTagContext, useAudioTagProgress } from '../AudioTagContext';
 import { isPlaybackActive } from '../utils';
 import {
   formatTime,
-  timeFromLocationX,
+  createTrackScrubber,
   useBufferingSweep,
   useExpandableTrackHeight,
 } from './audioControlUtils';
@@ -34,20 +33,25 @@ const BUFFERING_SWEEP_SLICE_OPACITIES = [
   0.04, 0.18, 0.45, 0.6, 0.45, 0.18, 0.04,
 ];
 
-const AudioControls: React.FC = () => {
-  const {
-    ready,
-    play,
-    pause,
-    seekToTime,
-    playbackState,
-    muted,
-    setMuted,
-    currentTime,
-    duration,
-  } = useAudioTagContext();
+type ToggleIconProps = {
+  isOn: boolean;
+  onIcon: number;
+  offIcon: number;
+};
 
-  const progressTrackAnim = useExpandableTrackHeight(
+const ToggleIcon: React.FC<ToggleIconProps> = ({ isOn, onIcon, offIcon }) => (
+  <>
+    <Image source={onIcon} style={[styles.icon, !isOn && styles.hiddenIcon]} />
+    <Image source={offIcon} style={[styles.icon, isOn && styles.hiddenIcon]} />
+  </>
+);
+
+const AudioControls: React.FC = () => {
+  const { ready, play, pause, seekToTime, playbackState, muted, setMuted } =
+    useAudioTagContext();
+  const { currentTime, duration } = useAudioTagProgress();
+
+  const { expand, collapse, animatedStyle } = useExpandableTrackHeight(
     TRACK_BAR_HEIGHT,
     TRACK_BAR_HEIGHT_PRESSED,
     TRACK_BAR_ANIM_MS
@@ -63,60 +67,19 @@ const AudioControls: React.FC = () => {
     BUFFERING_SWEEP_MS
   );
 
-  const scrub = useRef({
-    startX: 0,
-    trackWidth: 0,
-    duration,
-    seekToTime,
-    expand: progressTrackAnim.expand,
-    collapse: progressTrackAnim.collapse,
-  });
-  scrub.current.duration = duration;
-  scrub.current.seekToTime = seekToTime;
-  scrub.current.expand = progressTrackAnim.expand;
-  scrub.current.collapse = progressTrackAnim.collapse;
-
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: () => true,
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderGrant: (event) => {
-          const s = scrub.current;
-          s.startX = event.nativeEvent.locationX;
-          s.expand();
-          setScrubTime(timeFromLocationX(s.startX, s.trackWidth, s.duration));
-        },
-        onPanResponderMove: (_event, gestureState) => {
-          const s = scrub.current;
-          setScrubTime(
-            timeFromLocationX(
-              s.startX + gestureState.dx,
-              s.trackWidth,
-              s.duration
-            )
-          );
-        },
-        onPanResponderRelease: (_event, gestureState) => {
-          const s = scrub.current;
-          s.seekToTime(
-            timeFromLocationX(
-              s.startX + gestureState.dx,
-              s.trackWidth,
-              s.duration
-            )
-          );
-          s.collapse();
-          setScrubTime(null);
-        },
-        onPanResponderTerminate: () => {
-          scrub.current.collapse();
-          setScrubTime(null);
-        },
-      }),
-    []
+  const [scrubber] = useState(() =>
+    createTrackScrubber({
+      onScrubStart: expand,
+      onScrubMove: setScrubTime,
+      onScrubEnd: () => {
+        collapse();
+        setScrubTime(null);
+      },
+    })
   );
+  useLayoutEffect(() => {
+    scrubber.setTarget({ duration, trackWidth, seekToTime });
+  }, [scrubber, duration, trackWidth, seekToTime]);
 
   const onPlayPausePress = useCallback(() => {
     if (isPlaybackActive(playbackState)) {
@@ -128,7 +91,6 @@ const AudioControls: React.FC = () => {
 
   const onProgressTrackLayout = useCallback((event: LayoutChangeEvent) => {
     const { width } = event.nativeEvent.layout;
-    scrub.current.trackWidth = width;
     setTrackWidth(width);
   }, []);
 
@@ -147,11 +109,11 @@ const AudioControls: React.FC = () => {
     <View style={styles.container}>
       <View style={styles.topRow}>
         <Pressable style={styles.playPause} onPress={onPlayPausePress}>
-          {isPlaybackActive(playbackState) ? (
-            <Image source={PauseIcon} style={styles.icon} />
-          ) : (
-            <Image source={PlayIcon} style={styles.icon} />
-          )}
+          <ToggleIcon
+            isOn={isPlaybackActive(playbackState)}
+            onIcon={PauseIcon}
+            offIcon={PlayIcon}
+          />
         </Pressable>
 
         <Text style={styles.timeText}>
@@ -162,9 +124,9 @@ const AudioControls: React.FC = () => {
         <View
           onLayout={onProgressTrackLayout}
           style={styles.progressTrack}
-          {...panResponder.panHandlers}>
+          {...scrubber.panHandlers}>
           <Animated.View
-            style={[styles.trackInner, progressTrackAnim.animatedStyle]}>
+            style={[styles.trackInner, animatedStyle]}>
             <View style={[styles.trackFill, { width: `${progress * 100}%` }]} />
             {isBuffering && (
               <Animated.View
@@ -182,11 +144,7 @@ const AudioControls: React.FC = () => {
         </View>
 
         <Pressable style={styles.volumeIcon} onPress={() => setMuted(!muted)}>
-          {muted ? (
-            <Image source={MuteIcon} style={styles.icon} />
-          ) : (
-            <Image source={VolumeIcon} style={styles.icon} />
-          )}
+          <ToggleIcon isOn={muted} onIcon={MuteIcon} offIcon={VolumeIcon} />
         </Pressable>
       </View>
     </View>
@@ -223,6 +181,10 @@ const styles = StyleSheet.create({
   icon: {
     width: 24,
     height: 24,
+  },
+  hiddenIcon: {
+    position: 'absolute',
+    opacity: 0,
   },
   playPause: {
     padding: 4,

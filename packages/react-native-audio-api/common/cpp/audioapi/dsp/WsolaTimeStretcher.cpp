@@ -78,7 +78,7 @@ void WsolaTimeStretcher::reset() {
     channel.clear();
   }
   for (auto &channel : pendingOverlap_) {
-    std::fill(channel.begin(), channel.end(), 0.0f);
+    std::ranges::fill(channel, 0.0f);
   }
 }
 

@@ -72,41 +72,28 @@ interface AudioControlProps {
   context?: BaseAudioContext; // optional on web, since web do not use AudioContext for audio tag
 }
 
-interface AudioReadonlyProps {
-  // TODO: decide if we want to expose them this way
-  // duration: number;
-  // currentTime: number;
-  // ended: boolean;
-  // paused: boolean;
-  // buffered: TimeRanges;
-}
-
-type TMPEmptyEventHandler = () => void;
-type TMPNumberEventHandler = (number: number) => void;
-type TMPErrorEventHandler = (error: Error) => void;
-
 interface AudioEventProps {
-  onLoadStart: TMPEmptyEventHandler;
-  onLoad: TMPEmptyEventHandler;
-  onError: TMPErrorEventHandler;
-  onPositionChange: TMPNumberEventHandler;
-  onEnded: TMPEmptyEventHandler;
-  onPlay: TMPEmptyEventHandler;
-  onPause: TMPEmptyEventHandler;
-  onVolumeChange: TMPNumberEventHandler;
+  onLoadStart: () => void;
+  onLoad: () => void;
+  onError: (error: Error) => void;
+  onPositionChange: (seconds: number) => void;
+  onEnded: () => void;
+  onPlay: () => void;
+  onPause: () => void;
+  /** Receives the audible volume: `0` while muted. */
+  onVolumeChange: (volume: number) => void;
   /**
    * Fires on a genuine stall (not a deliberate pause) — mirrors HTML media's
    * `waiting`.
    */
-  onWaiting: TMPEmptyEventHandler;
+  onWaiting: () => void;
   /**
    * Fires when playback resumes after `onWaiting` — mirrors HTML media's
    * `playing`.
    */
-  onPlaying: TMPEmptyEventHandler;
+  onPlaying: () => void;
 }
 
-export interface AudioPropsBase
-  extends AudioControlProps, AudioReadonlyProps, AudioEventProps {}
+export interface AudioPropsBase extends AudioControlProps, AudioEventProps {}
 
 export type AudioProps = Partial<AudioPropsBase> & { source: AudioSource };

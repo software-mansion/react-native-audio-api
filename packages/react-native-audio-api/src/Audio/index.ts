@@ -1,5 +1,5 @@
 export { default } from './Audio';
-export { useAudioTagContext } from './AudioTagContext';
+export { useAudioTagContext, useAudioTagProgress } from './AudioTagContext';
 export { isPlaybackActive } from './utils';
 
 export type {

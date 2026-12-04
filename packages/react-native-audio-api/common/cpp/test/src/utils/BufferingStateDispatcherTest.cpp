@@ -104,6 +104,29 @@ TEST(BufferingStateDispatcherTest, RecoveryDispatchesFalseImmediatelyWithNoDebou
   EXPECT_FALSE(dispatcher.isBuffering());
 }
 
+TEST(BufferingStateDispatcherTest, ResetEndsAReportedStallAndItsStarvationCount) {
+  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  BufferingStateDispatcher dispatcher(
+      registry, registry->createAudioEventProducer(), kThresholdFrames);
+  dispatcher.assignCallbackId(kCallbackId);
+
+  EXPECT_CALL(
+      *registry,
+      dispatchEventFromAudioThread(
+          testing::_, AudioEvent::BUFFERING_STATE_CHANGE, kCallbackId, testing::_))
+      .Times(2)
+      .WillRepeatedly(testing::Return(true));
+
+  dispatcher.advance(false, kThresholdFrames * 2);
+  ASSERT_TRUE(dispatcher.isBuffering());
+
+  dispatcher.reset();
+  EXPECT_FALSE(dispatcher.isBuffering());
+
+  dispatcher.advance(false, kThresholdFrames - 1);
+  EXPECT_FALSE(dispatcher.isBuffering()) << "starvation from before the reset was kept";
+}
+
 TEST(BufferingStateDispatcherTest, HasDataWhileNotBufferingNeverDispatches) {
   auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
   BufferingStateDispatcher dispatcher(

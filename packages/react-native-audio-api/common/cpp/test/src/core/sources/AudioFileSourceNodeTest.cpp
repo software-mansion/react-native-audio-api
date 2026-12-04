@@ -1,0 +1,163 @@
+#include <audioapi/core/OfflineAudioContext.h>
+#include <audioapi/core/destinations/AudioDestinationNode.h>
+#include <audioapi/core/sources/AudioFileSourceNode.h>
+#include <audioapi/core/utils/Constants.h>
+#include <audioapi/core/utils/graph/Graph.h>
+#include <audioapi/types/NodeOptions.h>
+#include <audioapi/utils/AudioBuffer.hpp>
+#include <gtest/gtest.h>
+#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/utils/TestWavFile.h>
+
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <memory>
+#include <string>
+#include <thread>
+#include <vector>
+
+using namespace audioapi;
+
+// NOLINTBEGIN
+
+/// Plays WAV files whose frame number n (counted from 1) holds the sample n / FRAME_NUMBER_SCALE,
+/// so the rendered output shows which frames of the file were played, and in what order.
+class AudioFileSourceNodeTest : public ::testing::Test {
+ protected:
+  using HostVertex = utils::graph::HostGraph::HostVertex;
+
+  static constexpr int SAMPLE_RATE = 44100;
+  static constexpr float FRAME_NUMBER_SCALE = 32768.0F;
+
+  std::string path = ::testing::TempDir() + "audio-file-source-node.wav";
+  std::shared_ptr<MockAudioEventHandlerRegistry> eventRegistry;
+  std::shared_ptr<OfflineAudioContext> context;
+  utils::graph::Graph *graph = nullptr;
+  HostVertex *destinationHostNode = nullptr;
+
+  void SetUp() override {
+    eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
+    context =
+        std::make_shared<OfflineAudioContext>(2, 60 * SAMPLE_RATE, SAMPLE_RATE, eventRegistry);
+    graph = context->getGraph().get();
+    destinationHostNode = graph->addNode(std::make_unique<AudioDestinationNode>(context));
+  }
+
+  void TearDown() override {
+    std::remove(path.c_str());
+  }
+
+  /// A source for a mono file of @p frameCount numbered frames, wired to the destination.
+  AudioFileSourceNode *addNumberedFileSource(size_t frameCount, AudioFileSourceOptions options) {
+    std::vector<float> samples(frameCount);
+    for (size_t frame = 0; frame < frameCount; ++frame) {
+      samples[frame] = static_cast<float>(frame + 1) / FRAME_NUMBER_SCALE;
+    }
+    test::writeFloatWavFile(path, samples, SAMPLE_RATE, 1);
+
+    options.filePath = path;
+    auto *hostNode = graph->addNode(std::make_unique<AudioFileSourceNode>(context, options));
+    EXPECT_TRUE(graph->addEdge(hostNode, destinationHostNode).is_ok());
+    return static_cast<AudioFileSourceNode *>(hostNode->handle->audioNode->asAudioNode());
+  }
+
+  /// Renders one quantum and appends the number of every frame heard in it. Silent samples are
+  /// skipped: the decoder runs on its own thread, so any quantum may find nothing decoded yet.
+  void renderQuantumInto(std::vector<long> &frameNumbers) {
+    DSPAudioBuffer out(RENDER_QUANTUM_SIZE, 2, static_cast<float>(SAMPLE_RATE));
+    context->processGraph(&out, RENDER_QUANTUM_SIZE);
+    for (size_t frame = 0; frame < RENDER_QUANTUM_SIZE; ++frame) {
+      const float sample = (*out.getChannel(0))[frame];
+      if (sample != 0.0F) {
+        frameNumbers.push_back(std::lround(sample * FRAME_NUMBER_SCALE));
+      }
+    }
+  }
+
+  /// Renders until @p condition holds for the frame numbers heard so far.
+  template <typename Condition>
+  std::vector<long> renderUntil(Condition condition) {
+    std::vector<long> frameNumbers;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!condition(frameNumbers) && std::chrono::steady_clock::now() < deadline) {
+      const size_t heardBefore = frameNumbers.size();
+      renderQuantumInto(frameNumbers);
+      if (frameNumbers.size() == heardBefore) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      }
+    }
+    return frameNumbers;
+  }
+
+  std::vector<long> renderUntilHeard(size_t frameCount) {
+    return renderUntil([frameCount](const std::vector<long> &frameNumbers) {
+      return frameNumbers.size() >= frameCount;
+    });
+  }
+};
+
+TEST_F(AudioFileSourceNodeTest, PlaysEveryFrameOfTheFileOnceAndInOrder) {
+  constexpr size_t FILE_FRAMES = 1000;
+  auto *fileSource = addNumberedFileSource(FILE_FRAMES, {});
+  fileSource->start(0);
+
+  const auto heard =
+      renderUntil([&](const std::vector<long> &) { return fileSource->isFinished(); });
+
+  ASSERT_TRUE(fileSource->isFinished());
+  ASSERT_EQ(heard.size(), FILE_FRAMES);
+  for (size_t frame = 0; frame < FILE_FRAMES; ++frame) {
+    ASSERT_EQ(heard[frame], static_cast<long>(frame + 1)) << "at output frame " << frame;
+  }
+}
+
+/// At rate 1 without pitch preservation the resampler reproduces its input, and the file is not
+/// a whole number of decoder chunks long, so the restart arrives part-way through a quantum.
+TEST_F(AudioFileSourceNodeTest, LoopRestartPlaysTheFileFromItsFirstFrame) {
+  constexpr size_t FILE_FRAMES = 300;
+  AudioFileSourceOptions options;
+  options.loop = true;
+  options.preservesPitch = false;
+  auto *fileSource = addNumberedFileSource(FILE_FRAMES, options);
+  fileSource->start(0);
+
+  const auto heard = renderUntilHeard(4 * FILE_FRAMES);
+
+  // The resampler holds its last frame while it waits for the restart; fold those repeats.
+  std::vector<long> played;
+  for (const long frameNumber : heard) {
+    if (played.empty() || played.back() != frameNumber) {
+      played.push_back(frameNumber);
+    }
+  }
+  // The first pass fades in from silence, which alters its samples; check the passes after it.
+  size_t restart = 1;
+  while (restart < played.size() && played[restart] > played[restart - 1]) {
+    ++restart;
+  }
+  ASSERT_GE(played.size(), restart + 2 * FILE_FRAMES);
+  for (size_t frame = 0; frame < 2 * FILE_FRAMES; ++frame) {
+    ASSERT_EQ(played[restart + frame], static_cast<long>(frame % FILE_FRAMES + 1))
+        << "at frame " << frame << " after the first restart";
+  }
+}
+
+TEST_F(AudioFileSourceNodeTest, SeekContinuesFromTheTargetFrame) {
+  constexpr size_t FILE_FRAMES = 30000;
+  constexpr long TARGET_FRAME = SAMPLE_RATE / 4;
+  auto *fileSource = addNumberedFileSource(FILE_FRAMES, {});
+  fileSource->start(0);
+  ASSERT_GE(renderUntilHeard(300).size(), 300U);
+
+  fileSource->seekToTime(static_cast<double>(TARGET_FRAME) / SAMPLE_RATE);
+  const auto heard = renderUntilHeard(1000);
+
+  ASSERT_GE(heard.size(), 1000U);
+  for (size_t frame = 0; frame < 1000; ++frame) {
+    ASSERT_EQ(heard[frame], TARGET_FRAME + 1 + static_cast<long>(frame))
+        << "at frame " << frame << " after the seek";
+  }
+}
+
+// NOLINTEND
