@@ -440,6 +440,7 @@ Result<NoneType, std::string> AudioRecorder::openInput(RouteLease route, InputOp
 
 std::shared_ptr<AudioFileWriter> AudioRecorder::endSession() {
   setSessionState({.phase = Phase::Idle});
+  input_->onSessionEnded();
   input_->close();
   ++session_.inputGeneration;
   session_.format.reset();
