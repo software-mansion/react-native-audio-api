@@ -10,6 +10,7 @@ import com.facebook.react.bridge.ReadableMap
 import com.swmansion.audioapi.system.AudioDeviceDescriptions
 import com.swmansion.audioapi.system.AudioEventEmitter
 import com.swmansion.audioapi.system.BroadcastSubscription
+import com.swmansion.audioapi.system.CommunicationRoute
 import com.swmansion.audioapi.system.SystemSubscription
 import java.lang.ref.WeakReference
 
@@ -23,12 +24,14 @@ class AudioSession(
   emitter: AudioEventEmitter,
   private val mainHandler: Handler,
   context: Context,
+  communicationRoute: CommunicationRoute,
 ) {
   private val focusListener: AudioFocusListener =
     AudioFocusListener(WeakReference(audioManager), emitter, mainHandler) {
       communicationSession.isActive
     }
-  private val communicationSession: CommunicationSession = CommunicationSession(audioManager, focusListener, emitter::emitRouteChange)
+  private val communicationSession: CommunicationSession =
+    CommunicationSession(audioManager, focusListener, communicationRoute, emitter::emitRouteChange)
 
   /** Registered only while JS observes volume, see [observeVolumeChanges]. */
   private val volumeChanges: SystemSubscription =

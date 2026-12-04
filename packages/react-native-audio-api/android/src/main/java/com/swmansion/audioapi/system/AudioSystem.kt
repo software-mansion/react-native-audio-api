@@ -2,6 +2,7 @@ package com.swmansion.audioapi.system
 
 import android.content.Context
 import android.media.AudioManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import com.facebook.react.bridge.ReactApplicationContext
@@ -18,6 +19,9 @@ import java.lang.ref.WeakReference
  */
 object AudioSystem {
   private val mainHandler = Handler(Looper.getMainLooper())
+
+  /** Shared by the session and routing; see [CommunicationRoute]. */
+  private lateinit var communicationRoute: CommunicationRoute
 
   /** Every lifetime subscription of the components; [cleanup] unregisters them all. */
   private val subscriptions = mutableListOf<SystemSubscription>()
@@ -46,10 +50,11 @@ object AudioSystem {
     val context = reactContext.get()!!.applicationContext
     val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
+    communicationRoute = CommunicationRoute(audioManager)
     permissions = AudioPermissions(reactContext)
     notifications = AudioNotifications(reactContext, emitter, context)
-    session = AudioSession(audioManager, emitter, mainHandler, context)
-    routing = AudioRouting(audioManager, reactContext, context, mainHandler, session, emitter)
+    session = AudioSession(audioManager, emitter, mainHandler, context, communicationRoute)
+    routing = AudioRouting(audioManager, reactContext, context, mainHandler, session, emitter, communicationRoute)
 
     // Last: route events reach the routing and the session as soon as they are registered.
     (notifications.subscriptions + routing.subscriptions).forEach { subscription ->
@@ -68,6 +73,12 @@ object AudioSystem {
 
     if (::routing.isInitialized) {
       routing.release()
+    }
+
+    // Last: the recording's teardown above can hand the route back to a session request that the
+    // session's own release, posted to the main thread, has not withdrawn yet.
+    if (::communicationRoute.isInitialized && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      communicationRoute.release()
     }
   }
 }

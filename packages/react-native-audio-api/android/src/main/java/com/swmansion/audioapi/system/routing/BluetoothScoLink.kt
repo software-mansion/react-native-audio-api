@@ -12,6 +12,7 @@ import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import com.swmansion.audioapi.LogTag
+import com.swmansion.audioapi.system.CommunicationRoute
 import java.lang.ref.WeakReference
 
 /**
@@ -19,11 +20,14 @@ import java.lang.ref.WeakReference
  *
  * The platform brings that link up for the communication device, never for a capture
  * stream's preferred device. Without it the stream opens on the headset and receives no
- * frames, so a recording on a headset mic has to bring the link up itself.
+ * frames, so a recording on a headset mic has to bring the link up itself. On Android 12+ it
+ * asks [communicationRoute] for the headset, which puts it above the communication session's
+ * own device request.
  */
 class BluetoothScoLink(
   private val audioManager: AudioManager,
   private val context: WeakReference<out Context>,
+  private val communicationRoute: CommunicationRoute,
 ) {
   /**
    * Whether this instance started the link, so it only tears down its own.
@@ -80,7 +84,7 @@ class BluetoothScoLink(
     connected = false
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      audioManager.clearCommunicationDevice()
+      communicationRoute.withdrawCapture()
     } else {
       @Suppress("DEPRECATION")
       audioManager.isBluetoothScoOn = false
@@ -98,7 +102,7 @@ class BluetoothScoLink(
         }
       val headset = scoOutputs.firstOrNull { it.address == headsetMic.address } ?: scoOutputs.firstOrNull()
 
-      if (headset == null || !audioManager.setCommunicationDevice(headset)) {
+      if (headset == null || !communicationRoute.requestForCapture(headset)) {
         Log.w(TAG, "Cannot route communication to the Bluetooth headset, its mic stays silent")
         return false
       }

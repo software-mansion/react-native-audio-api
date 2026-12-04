@@ -11,6 +11,7 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
 import com.swmansion.audioapi.system.AudioDeviceDescriptions
 import com.swmansion.audioapi.system.AudioEventEmitter
+import com.swmansion.audioapi.system.CommunicationRoute
 import com.swmansion.audioapi.system.SystemSubscription
 import com.swmansion.audioapi.system.session.AudioSession
 import java.lang.ref.WeakReference
@@ -26,8 +27,10 @@ class AudioRouting(
   mainHandler: Handler,
   private val session: AudioSession,
   private val emitter: AudioEventEmitter,
+  communicationRoute: CommunicationRoute,
 ) {
-  val inputRouter = AudioInputRouter(audioManager, BluetoothScoLink(audioManager, reactContext), ::dispatchRouteChange)
+  val inputRouter =
+    AudioInputRouter(audioManager, BluetoothScoLink(audioManager, reactContext, communicationRoute), ::dispatchRouteChange)
 
   /** Registered for the module's lifetime by the owner. */
   val subscriptions: List<SystemSubscription> =
