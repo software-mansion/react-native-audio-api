@@ -83,7 +83,7 @@ AudioDecodeStream::~AudioDecodeStream() {
 }
 
 AudioBufferResult AudioDecodeStream::read(size_t frameCount) {
-  if (!isOpen()) {
+  if (decoder_ == nullptr) {
     return Err("Cannot read from a closed decode stream");
   }
   if (frameCount == 0) {
@@ -93,7 +93,7 @@ AudioBufferResult AudioDecodeStream::read(size_t frameCount) {
 }
 
 AudioDecodeStream::SeekResult AudioDecodeStream::seek(double seconds) {
-  if (!isOpen()) {
+  if (decoder_ == nullptr) {
     return Err("Cannot seek in a closed decode stream");
   }
   if (!std::isfinite(seconds) || seconds < 0.0) {

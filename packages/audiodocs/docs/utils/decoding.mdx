@@ -271,7 +271,7 @@ Seek within the duration of the source; what a position past its end reads is no
 
 #### `close`
 
-Releases the decoder once the read or seek in progress, if any, has settled. Those still waiting behind it reject, as do those requested afterwards: await the reads you need before closing.
+Releases the decoder once the reads and seeks already requested have settled. Those requested afterwards reject.
 An open stream holds a decoder and a thread of its own: close it as soon as you are done with it. A stream that is never closed is only released when it is garbage collected.
 
 ##### Returns `undefined`

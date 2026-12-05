@@ -68,9 +68,8 @@ export default class AudioDecodeStream {
   }
 
   /**
-   * Releases the decoder once the read or seek in progress, if any, has
-   * settled. Those still waiting behind it reject, as do those requested
-   * afterwards: await the reads you need before closing.
+   * Releases the decoder once the reads and seeks already requested have
+   * settled. Those requested afterwards reject.
    */
   public close(): void {
     if (this.closed) {

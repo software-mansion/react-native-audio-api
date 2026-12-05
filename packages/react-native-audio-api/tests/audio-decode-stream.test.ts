@@ -304,9 +304,8 @@ describe('AudioDecodeStream', () => {
     expect(nativeStream.close).toHaveBeenCalledTimes(1);
   });
 
-  // Ordering and cancellation belong to the native stream: its lane runs the
-  // operations in the order it received them, and a close passes the ones
-  // still queued.
+  // Ordering belongs to the native stream: its lane runs the operations in the
+  // order it received them, a close after the ones requested before it.
   it('forwards each operation to the native stream as it is requested', async () => {
     const nativeStream = createNativeStream();
     const pendingReads: Array<(buffer: IAudioBuffer | null) => void> = [];

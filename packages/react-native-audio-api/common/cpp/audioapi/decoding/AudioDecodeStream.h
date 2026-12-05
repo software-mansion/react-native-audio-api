@@ -6,7 +6,6 @@
 #include <audioapi/utils/Macros.h>
 #include <audioapi/utils/Result.hpp>
 
-#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -19,8 +18,7 @@ namespace audioapi::audiodecoding {
 /// instead of decoding the whole source into one buffer. Memory then follows the size of a
 /// read, not the duration of the source.
 /// @note Not thread-safe. `read`, `seek` and `close` must never run concurrently; the owner
-/// serializes them. `stopAcceptingOperations` and the format getters, which return values fixed
-/// at open, are safe from any thread.
+/// serializes them. The format getters return values fixed at open and are safe from any thread.
 class AudioDecodeStream {
  public:
   using OpenResult = Result<std::unique_ptr<AudioDecodeStream>, std::string>;
@@ -47,13 +45,6 @@ class AudioDecodeStream {
   /// format: compressed formats seek to a frame boundary.
   [[nodiscard]] SeekResult seek(double seconds);
 
-  /// @brief Makes every `read` and `seek` that has not started fail as on a closed stream.
-  /// An owner that queues its operations calls it before queueing `close`: the stream then
-  /// closes after the operation in flight, not after every operation queued.
-  void stopAcceptingOperations() noexcept {
-    acceptsOperations_.store(false, std::memory_order_release);
-  }
-
   /// @brief Releases the decoder. Idempotent.
   void close();
 
@@ -78,12 +69,7 @@ class AudioDecodeStream {
   [[nodiscard]] static OpenResult
   open(const decoding::DecoderSource &source, size_t encodedSizeInBytes, const char *errorMessage);
 
-  [[nodiscard]] bool isOpen() const noexcept {
-    return decoder_ != nullptr && acceptsOperations_.load(std::memory_order_acquire);
-  }
-
   decoding::DecoderPtr decoder_;
-  std::atomic<bool> acceptsOperations_{true};
   const int numberOfChannels_;
   const float sampleRate_;
   const float duration_;

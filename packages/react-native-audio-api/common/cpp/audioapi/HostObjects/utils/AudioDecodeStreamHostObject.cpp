@@ -127,13 +127,10 @@ JSI_HOST_FUNCTION_IMPL(AudioDecodeStreamHostObject, close) {
     return jsi::Value::undefined();
   }
 
-  // The reads and seeks still queued fail instead of running: the stream closes after the
-  // operation in flight, not after all of them.
-  stream_->stopAcceptingOperations();
   lane_->schedule([stream = stream_]() { stream->close(); });
-  // Nothing runs on the lane after a close, so it is let go now rather than when the
+  // Nothing is scheduled on the lane after a close, so it is let go now rather than when the
   // collector reaches this object: a closed stream does not keep a worker thread. Its worker
-  // runs the close, then stops.
+  // runs the operations requested before the close, then the close, and stops.
   promiseVendor_.reset();
   lane_.reset();
   return jsi::Value::undefined();
