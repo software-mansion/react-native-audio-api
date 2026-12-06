@@ -49,8 +49,11 @@ void AudioScheduledSourceNode::stop(double when) {
     markEnded();
     AudioNode::disable();
     // The node never plays, so the render path will not fire onended. Defer a
-    // dispatch until the context clock reaches the requested stop time
-    onEndedEvent_.deferEmpty(context->getDeferredEvents(), when);
+    // dispatch until the context clock reaches the requested stop time. When the
+    // queue has no room left, fire right away rather than lose onended.
+    if (!onEndedEvent_.deferEmpty(context->getDeferredEvents(), when)) {
+      onEndedEvent_.dispatchEmptyFromAudioThread();
+    }
     return;
   }
 }

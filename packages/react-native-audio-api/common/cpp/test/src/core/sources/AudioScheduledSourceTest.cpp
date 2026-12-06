@@ -2,11 +2,13 @@
 #include <audioapi/core/destinations/AudioDestinationNode.h>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
 #include <audioapi/events/AudioEvent.h>
+#include <audioapi/events/DeferredEventQueue.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
 #include <memory>
+#include <vector>
 
 using namespace audioapi;
 
@@ -320,6 +322,40 @@ TEST_F(AudioScheduledSourceTest, DeferredEndedEventsDueInTheSameQuantumFireInDue
       .InSequence(dueTimeOrder)
       .WillOnce(testing::Return(true));
   laterNode.playFrames(RENDER_QUANTUM); // both due times have passed
+
+  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, testing::_))
+      .Times(testing::AnyNumber());
+}
+
+TEST_F(AudioScheduledSourceTest, EveryNodeStoppedBeforeStartFiresEndedWhenTheDeferredQueueIsFull) {
+  static constexpr size_t NODE_COUNT = DeferredEventQueue::MAX_PENDING_EVENTS + 1;
+  static constexpr uint64_t FIRST_CALLBACK_ID = 100;
+
+  // An onended may fire inside stop() or at its due time, but it must fire.
+  size_t endedCount = 0;
+  EXPECT_CALL(
+      *eventRegistry,
+      dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, testing::_, testing::_))
+      .WillRepeatedly([&endedCount](auto &&...) {
+        ++endedCount;
+        return true;
+      });
+
+  std::vector<std::unique_ptr<TestableAudioScheduledSourceNode>> nodes;
+  for (size_t i = 0; i < NODE_COUNT; ++i) {
+    auto node = std::make_unique<TestableAudioScheduledSourceNode>(context);
+    node->assignOnEndedCallbackId(FIRST_CALLBACK_ID + i);
+    node->start(2 * RENDER_QUANTUM_TIME);
+    nodes.push_back(std::move(node));
+  }
+  // Stopped before start, in one go: each stop() defers its node's onended.
+  for (auto &node : nodes) {
+    node->stop(RENDER_QUANTUM_TIME);
+  }
+  for (int quantum = 0; quantum < 3; ++quantum) {
+    nodes.front()->playFrames(RENDER_QUANTUM); // past the stop time
+  }
+  EXPECT_EQ(endedCount, NODE_COUNT) << "every node stopped before its start must fire onended";
 
   EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, testing::_))
       .Times(testing::AnyNumber());
