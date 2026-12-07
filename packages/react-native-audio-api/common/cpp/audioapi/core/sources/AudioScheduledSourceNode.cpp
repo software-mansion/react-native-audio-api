@@ -131,7 +131,7 @@ void AudioScheduledSourceNode::updatePlaybackInfo(
   if (isScheduled()) {
     // Stopped at or before its start: the node never plays, and finishes once the
     // stop time comes. Until then a later stop() can still move it past the start.
-    if (stopTime_ != -1.0 && stopFrame <= dsp::timeToSampleFrame(*startTime_, sampleRate)) {
+    if (stopTime_ && stopFrame <= dsp::timeToSampleFrame(*startTime_, sampleRate)) {
       startOffset = 0;
       nonSilentFramesToProcess = 0;
       finishIfStopFrameReached(stopFrame, lastFrame);
