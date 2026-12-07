@@ -42,7 +42,7 @@ PromiseResolver resolveWithDecodeStream(
     audiodecoding::AudioDecodeStream::OpenResult &&openResult,
     const std::shared_ptr<react::CallInvoker> &callInvoker) {
   if (openResult.is_err()) {
-    return rejectWithMessage(openResult.unwrap_err());
+    return rejectWith(openResult.unwrap_err());
   }
 
   std::shared_ptr<audiodecoding::AudioDecodeStream> stream = std::move(openResult).unwrap();
