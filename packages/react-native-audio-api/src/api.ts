@@ -6,7 +6,12 @@ export { default as AudioConsumer } from './core/inputs/AudioConsumer';
 export { default as AudioBufferQueueSourceNode } from './core/AudioBufferQueueSourceNode';
 export { default as AudioBufferSourceNode } from './core/AudioBufferSourceNode';
 export { default as AudioContext } from './core/AudioContext';
-export { decodeAudioData, decodePCMInBase64 } from './core/AudioDecoder';
+export {
+  decodeAudioData,
+  decodePCMInBase64,
+  openAudioDecodeStream,
+} from './core/AudioDecoder';
+export { default as AudioDecodeStream } from './core/AudioDecodeStream';
 export { concatAudioFiles, getAudioDuration } from './core/AudioFileUtils';
 export { default as AudioDestinationNode } from './core/AudioDestinationNode';
 export { default as AudioListener } from './core/AudioListener';
