@@ -40,10 +40,10 @@ class AudioSession(
     }
 
   fun setSystemOptions(
-    androidMode: String?,
-    androidCommunicationDevice: String?,
+    mode: AndroidAudioMode?,
+    communicationDevice: Result<CommunicationDevice>?,
   ) = runOnMain {
-    communicationSession.configure(androidMode, androidCommunicationDevice)
+    communicationSession.configure(mode, communicationDevice)
   }
 
   fun setActivity(
@@ -60,21 +60,21 @@ class AudioSession(
 
   /** Ignored while a communication session holds its own focus. */
   fun observeInterruptions(
-    focus: Int,
+    focus: AudioFocusType,
     enabled: Boolean,
   ) = runOnMain {
     if (communicationSession.isActive) {
       return@runOnMain
     }
     if (enabled) {
-      focusListener.requestAudioFocus(focus)
+      focusListener.requestAudioFocus(focus.focusGain)
     } else {
       focusListener.abandonAudioFocus()
     }
   }
 
   fun setCommunicationDevice(
-    device: String,
+    device: CommunicationDevice,
     onComplete: (String?) -> Unit,
   ) = runOnMain {
     onComplete(communicationSession.requestDevice(device))

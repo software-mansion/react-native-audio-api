@@ -8,6 +8,7 @@ import android.os.Looper
 import com.facebook.react.bridge.ReactApplicationContext
 import com.swmansion.audioapi.AudioAPIModule
 import com.swmansion.audioapi.system.notification.AudioNotifications
+import com.swmansion.audioapi.system.routing.AudioRouteEvents
 import com.swmansion.audioapi.system.routing.AudioRouting
 import com.swmansion.audioapi.system.session.AudioSession
 import java.lang.ref.WeakReference
@@ -54,10 +55,11 @@ object AudioSystem {
     permissions = AudioPermissions(reactContext)
     notifications = AudioNotifications(reactContext, emitter, context)
     session = AudioSession(audioManager, emitter, mainHandler, context, communicationRoute)
-    routing = AudioRouting(audioManager, reactContext, context, mainHandler, session, emitter, communicationRoute)
+    routing = AudioRouting(audioManager, context, emitter, communicationRoute)
+    val routeEvents = AudioRouteEvents(audioManager, context, mainHandler, RouteEventDispatch(routing, session))
 
     // Last: route events reach the routing and the session as soon as they are registered.
-    (notifications.subscriptions + routing.subscriptions).forEach { subscription ->
+    (notifications.subscriptions + routeEvents).forEach { subscription ->
       subscription.register()
       subscriptions += subscription
     }

@@ -14,6 +14,5 @@ class AudioEventEmitter(
     module.get()?.invokeHandlerWithEventNameAndEventBody(event.ordinal, body)
   }
 
-  /** [reason] is a `RouteChangeReason` of the JS union. */
-  fun emitRouteChange(reason: String) = emit(AudioEvent.ROUTE_CHANGE, mapOf("reason" to reason))
+  fun emitRouteChange(reason: RouteChangeReason) = emit(AudioEvent.ROUTE_CHANGE, mapOf("reason" to reason.eventName))
 }

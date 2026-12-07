@@ -9,11 +9,9 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
-import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.CommunicationRoute
-import java.lang.ref.WeakReference
 
 /**
  * The Bluetooth SCO link a headset mic carries its audio over.
@@ -26,7 +24,7 @@ import java.lang.ref.WeakReference
  */
 class BluetoothScoLink(
   private val audioManager: AudioManager,
-  private val context: WeakReference<out Context>,
+  private val context: Context,
   private val communicationRoute: CommunicationRoute,
 ) {
   /**
@@ -67,7 +65,6 @@ class BluetoothScoLink(
    * @return false when the link could not be requested or did not come up in time; the
    *   request stays in place until [tearDown] so a late connection is not left dangling.
    */
-  @RequiresApi(Build.VERSION_CODES.M)
   fun bringUp(headsetMic: AudioDeviceInfo): Boolean {
     connected = start(headsetMic) && awaitConnected()
     return connected
@@ -93,7 +90,6 @@ class BluetoothScoLink(
     }
   }
 
-  @RequiresApi(Build.VERSION_CODES.M)
   private fun start(headsetMic: AudioDeviceInfo): Boolean {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       val scoOutputs =
@@ -146,16 +142,14 @@ class BluetoothScoLink(
 
     // The state broadcast is sticky, so the last one can be read without a receiver.
     val lastScoState =
-      context.get()?.registerReceiver(null, IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED))
+      context.registerReceiver(null, IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED))
 
     return lastScoState?.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, AudioManager.SCO_AUDIO_STATE_ERROR) ==
       AudioManager.SCO_AUDIO_STATE_CONNECTED
   }
 
-  private fun hasPermission(permission: String): Boolean {
-    val context = this.context.get() ?: return false
-    return ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-  }
+  private fun hasPermission(permission: String): Boolean =
+    ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
   private companion object {
     const val TAG = LogTag.PREFIX + "BluetoothScoLink"

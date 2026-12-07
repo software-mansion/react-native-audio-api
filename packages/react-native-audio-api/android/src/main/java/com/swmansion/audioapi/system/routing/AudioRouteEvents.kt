@@ -15,8 +15,8 @@ import java.util.concurrent.Executor
 
 /**
  * The one subscription to the system's audio route events. Every callback arrives on the
- * handler's thread (the main thread) and only reports what changed; [Listener] is the one general
- * class which delagetes events to the correct handlers who acts on it.
+ * handler's thread (the main thread) and only reports what changed; [Listener] decides which
+ * components act on it (see [com.swmansion.audioapi.system.RouteEventDispatch]).
  */
 class AudioRouteEvents(
   private val audioManager: AudioManager,

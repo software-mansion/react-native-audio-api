@@ -1,6 +1,5 @@
 package com.swmansion.audioapi.system
 
-import android.os.Build
 import android.util.Log
 import com.swmansion.audioapi.LogTag
 
@@ -32,12 +31,8 @@ object NativeInputRouting {
    * [SYSTEM_DEFAULT_DEVICE_ID] to let the platform pick, or [ROUTING_FAILED].
    */
   @JvmStatic
-  fun acquireInputRoute(): Int {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-      return SYSTEM_DEFAULT_DEVICE_ID
-    }
-
-    return try {
+  fun acquireInputRoute(): Int =
+    try {
       val route = AudioSystem.routing.inputRouter.acquireInputRoute()
 
       if (route.routed) route.deviceId ?: SYSTEM_DEFAULT_DEVICE_ID else ROUTING_FAILED
@@ -45,7 +40,6 @@ object NativeInputRouting {
       Log.w(TAG, "Could not prepare the input route", exception)
       ROUTING_FAILED
     }
-  }
 
   /**
    * Called by the recorder once its capture stream is open.
@@ -53,10 +47,6 @@ object NativeInputRouting {
    */
   @JvmStatic
   fun captureStreamOpened(deviceId: Int) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-      return
-    }
-
     try {
       AudioSystem.routing.inputRouter.captureStreamOpened(deviceId.takeIf { it != SYSTEM_DEFAULT_DEVICE_ID })
     } catch (exception: RuntimeException) {
@@ -66,10 +56,6 @@ object NativeInputRouting {
 
   @JvmStatic
   fun releaseInputRoute() {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-      return
-    }
-
     try {
       AudioSystem.routing.inputRouter.releaseInputRoute()
     } catch (exception: RuntimeException) {

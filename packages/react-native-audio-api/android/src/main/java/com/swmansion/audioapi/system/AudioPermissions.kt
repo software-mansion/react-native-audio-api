@@ -16,7 +16,7 @@ class AudioPermissions(
   fun requestRecording(listener: PermissionListener) =
     request(Manifest.permission.RECORD_AUDIO, PermissionRequestListener.RECORDING_REQUEST_CODE, listener)
 
-  fun checkRecording(): String = permissionStatus(Manifest.permission.RECORD_AUDIO)
+  fun checkRecording(): PermissionStatus = permissionStatus(Manifest.permission.RECORD_AUDIO)
 
   fun requestNotifications(listener: PermissionListener) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -31,12 +31,12 @@ class AudioPermissions(
     }
   }
 
-  fun checkNotifications(): String =
+  fun checkNotifications(): PermissionStatus =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       permissionStatus(Manifest.permission.POST_NOTIFICATIONS)
     } else {
       // Granted at install time before Android 13.
-      "Granted"
+      PermissionStatus.GRANTED
     }
 
   private fun request(
@@ -48,18 +48,15 @@ class AudioPermissions(
     activity.requestPermissions(arrayOf(permission), requestCode, listener)
   }
 
-  /**
-   * "Denied" when the user refused and may still be asked again; "Undetermined" when never asked
-   * or after "Don't ask again", matching iOS, so the caller decides whether to request.
-   */
-  private fun permissionStatus(permission: String): String {
+  /** The caller decides from it whether to request; see [PermissionStatus]. */
+  private fun permissionStatus(permission: String): PermissionStatus {
     val context = reactContext.get()!!
     val activity = context.currentActivity
 
     return when {
-      context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED -> "Granted"
-      activity != null && ActivityCompat.shouldShowRequestPermissionRationale(activity, permission) -> "Denied"
-      else -> "Undetermined"
+      context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED -> PermissionStatus.GRANTED
+      activity != null && ActivityCompat.shouldShowRequestPermissionRationale(activity, permission) -> PermissionStatus.DENIED
+      else -> PermissionStatus.UNDETERMINED
     }
   }
 }

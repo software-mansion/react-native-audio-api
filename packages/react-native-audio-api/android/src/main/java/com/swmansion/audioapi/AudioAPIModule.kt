@@ -1,6 +1,5 @@
 package com.swmansion.audioapi
 
-import android.media.AudioManager
 import android.os.Build
 import android.util.Base64
 import androidx.annotation.RequiresApi
@@ -18,6 +17,9 @@ import com.swmansion.audioapi.system.ForegroundServiceManager
 import com.swmansion.audioapi.system.NativeFileInfo
 import com.swmansion.audioapi.system.NativeRecorderControl
 import com.swmansion.audioapi.system.PermissionRequestListener
+import com.swmansion.audioapi.system.session.AndroidAudioMode
+import com.swmansion.audioapi.system.session.AudioFocusType
+import com.swmansion.audioapi.system.session.CommunicationDevice
 import java.lang.ref.WeakReference
 import kotlin.concurrent.thread
 
@@ -71,7 +73,7 @@ class AudioAPIModule(
 
     mHybridData = initHybrid(jsContext, jsCallInvokerHolder)
     AudioSystem.initialize(WeakReference(this), reactContext)
-    NativeFileInfo.initialize(reactContext)
+    NativeFileInfo.initialize(context)
     injectJSIBindings()
 
     return true
@@ -102,10 +104,12 @@ class AudioAPIModule(
     ios: ReadableMap?,
     android: ReadableMap?,
   ) {
-    AudioSystem.session.setSystemOptions(
-      androidMode = android?.optionalString("mode"),
-      androidCommunicationDevice = android?.optionalString("communicationDevice"),
-    )
+    val communicationDevice =
+      android?.optionalString("communicationDevice")?.takeIf { it.isNotEmpty() }?.let { name ->
+        CommunicationDevice.fromJs(name)?.let { Result.success(it) }
+          ?: Result.failure(IllegalArgumentException(CommunicationDevice.unsupportedMessage(name)))
+      }
+    AudioSystem.session.setSystemOptions(AndroidAudioMode.fromJs(android?.optionalString("mode")), communicationDevice)
   }
 
   private fun ReadableMap.optionalString(key: String): String? = if (hasKey(key)) getString(key) else null
@@ -118,14 +122,7 @@ class AudioAPIModule(
     focusType: String?,
     enabled: Boolean,
   ) {
-    val focus =
-      when (focusType) {
-        "gainTransient" -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
-        "gainTransientMayDuck" -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
-        "gainTransientExclusive" -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE
-        else -> AudioManager.AUDIOFOCUS_GAIN
-      }
-    AudioSystem.session.observeInterruptions(focus, enabled)
+    AudioSystem.session.observeInterruptions(AudioFocusType.fromJs(focusType), enabled)
   }
 
   override fun activelyReclaimSession(enabled: Boolean) {
@@ -151,7 +148,7 @@ class AudioAPIModule(
       promise.reject(RECORDING_DISABLED_ERROR, RECORDING_DISABLED_MESSAGE)
       return
     }
-    promise.resolve(AudioSystem.permissions.checkRecording())
+    promise.resolve(AudioSystem.permissions.checkRecording().jsName)
   }
 
   override fun requestNotificationPermissions(promise: Promise) {
@@ -159,7 +156,7 @@ class AudioAPIModule(
   }
 
   override fun checkNotificationPermissions(promise: Promise) {
-    promise.resolve(AudioSystem.permissions.checkNotifications())
+    promise.resolve(AudioSystem.permissions.checkNotifications().jsName)
   }
 
   @RequiresApi(Build.VERSION_CODES.O)
@@ -167,7 +164,6 @@ class AudioAPIModule(
     promise.resolve(AudioSystem.routing.devicesInfo())
   }
 
-  @RequiresApi(Build.VERSION_CODES.M)
   override fun setInputDevice(
     deviceId: String?,
     promise: Promise?,
@@ -203,8 +199,13 @@ class AudioAPIModule(
       promise?.reject("E_INVALID_COMMUNICATION_DEVICE", "A communication device is required")
       return
     }
+    val communicationDevice = CommunicationDevice.fromJs(device)
+    if (communicationDevice == null) {
+      promise?.reject("E_COMMUNICATION_DEVICE", CommunicationDevice.unsupportedMessage(device))
+      return
+    }
 
-    AudioSystem.session.setCommunicationDevice(device) { error ->
+    AudioSystem.session.setCommunicationDevice(communicationDevice) { error ->
       if (error == null) {
         promise?.resolve(null)
       } else {

@@ -1,12 +1,11 @@
 package com.swmansion.audioapi.system
 
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.util.Log
-import com.facebook.react.bridge.ReactApplicationContext
 import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.notification.BaseNotification
-import java.lang.ref.WeakReference
 
 /**
  * Centralized manager for foreground service lifecycle.
@@ -20,7 +19,8 @@ import java.lang.ref.WeakReference
 object ForegroundServiceManager {
   private const val TAG = LogTag.PREFIX + "ForegroundServiceManager"
 
-  private lateinit var reactContext: WeakReference<ReactApplicationContext>
+  /** The application context, which lives as long as the process. */
+  private lateinit var context: Context
   private val subscribers = mutableSetOf<BaseNotification>()
   private var isServiceRunning = false
   private var startIntentSent = false
@@ -29,8 +29,8 @@ object ForegroundServiceManager {
    * never comes up cannot be restarted in a loop. */
   private var restartAfterDestroyPending = false
 
-  fun initialize(reactContext: WeakReference<ReactApplicationContext>) {
-    this.reactContext = reactContext
+  fun initialize(context: Context) {
+    this.context = context.applicationContext
   }
 
   /**
@@ -109,8 +109,6 @@ object ForegroundServiceManager {
   }
 
   private fun startForegroundService() {
-    val context = reactContext.get() ?: return
-
     try {
       val intent = Intent(context, CentralizedForegroundService::class.java)
       intent.action = CentralizedForegroundService.ACTION_START
@@ -129,8 +127,6 @@ object ForegroundServiceManager {
 
   private fun stopForegroundService() {
     startIntentSent = false
-
-    val context = reactContext.get() ?: return
 
     try {
       val intent = Intent(context, CentralizedForegroundService::class.java)
