@@ -10,7 +10,8 @@ import { MobileOnly, Optional } from '@site/src/components/Badges';
 # Encoding <MobileOnly />
 
 You can encode [`AudioBuffer`](../sources/audio-buffer.mdx)s into an audio file without creating an
-`AudioContext` using the exported [`encodeAudioData`](#encodeaudiodata) function.
+`AudioContext` using the exported [`encodeAudioData`](#encodeaudiodata) function. Every file it
+writes on a platform can be [decoded](./decoding.mdx#supported-formats) on the same platform.
 
 This is useful with the buffers delivered by
 [`AudioRecorder.onAudioReady`](../inputs/audio-recorder.mdx): collect them while
@@ -41,22 +42,13 @@ output. Each platform exposes a different set of them, making format support pla
 | `OpusWebm`   | WebM / Opus          | ❌  |   10+   |
 | `VorbisWebm` | WebM / Vorbis        | ❌  |   ✅    |
 
-:::caution Platform support
-Selecting a format the current platform cannot encode (for example `Caf` on Android or `OpusWebm`
-on iOS) fails with a descriptive error: `encodeAudioData` rejects and the recorder's
-`enableFileOutput` throws. If a device lacks a system encoder for the requested format, the error
-comes when the file is opened: `encodeAudioData` rejects and the recorder's start returns it. Use
-`Wav`, `M4A`, `Flac`, `Adts`, or `OpusOgg` for the widest cross-platform support. `OpusWebm`
-needs the system Opus encoder, which Android ships from Android 10 on.
-:::
-
 :::tip Crash safety
 `Adts`, `OpusOgg` and `Flac` files stay playable if the app crashes mid-recording. Only the audio
 not yet written to the file is lost, at most the last few KB. A recovered `Flac` file reports its
 duration as unknown.
 :::
 
-:::note Opus
+:::note Opus and Vorbis
 `OpusOgg` and, on Android, `VorbisWebm` are encoded by the package's bundled static libraries.
 With them disabled through
 [`disableStaticExternalLibs`](../other/build-time-flags.mdx#disablestaticexternallibs), `OpusOgg`
@@ -79,18 +71,13 @@ What a file of each codec can hold:
 | Opus          | `OpusOgg`, `OpusWebm` | 1–8 (`OpusWebm` on Android 1–2)         | always 48000         | from `bitRate`; when `preset.bitRate` is 0, bundled `OpusOgg` defaults to `96000 × ceil(channelCount / 2)` bps and the Android system encoder defaults to 96 kbps                             |
 
 - AAC rates: 8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100 and 48000 Hz. Other rates are rejected when the file is opened.
-- Uncompressed formats go past 7.1: channels 9 to 32 name no speakers and stay in the order they were given. The codecs stop at 8, the widest layout they define a channel order for. Opus could carry more without speaker positions, but such files are refused by most players, this library's decoder included.
+- Uncompressed formats go past 7.1: channels 9 to 32 name no speakers and stay in the order they were given. The codecs stop at 8, the widest layout they define a channel order for.
 - Missing channel counts are layouts the codec has no speaker arrangement for; they are rejected rather than written in the wrong order. A device's own encoder may take fewer channels (Android's built-in FLAC and WebM Opus encoders stop at 2), which `encodeAudioData` reports as an error.
 
 :::caution
 Inputs beyond a format's [limits](#codec-limits) are resampled and mixed down. For
-`encodeAudioData`, only an unset `channelCount` (including 0) is inferred from the first buffer
-and capped at the format's limit. An explicit count above the limit, such as 9 for
-`FileFormat.Wav`, is rejected during validation.
-
-48000 Hz is the highest rate the iOS and Android system encoders accept, so an explicit
-`preset.sampleRate` above it is rejected: `encodeAudioData` rejects and the recorder's
-[`enableFileOutput`](../inputs/audio-recorder.mdx#enablefileoutput) throws.
+`encodeAudioData`, an unset `channelCount` follows the first buffer, capped at the limit; an
+explicit one above it, such as 9 for `FileFormat.M4A`, is rejected.
 :::
 
 ## Methods
@@ -113,11 +100,9 @@ Buffers with different sample rates or channel counts can be mixed in one call: 
 and up- or down-mixed to the file's layout.
 
 :::caution Sample-rate changes between buffers
-When the sample rate changes from one buffer to the next, the encoder switches resamplers at that
-boundary. No audio is lost, but a faint click can be heard there: each input rate is band-limited
-to its own cutoff, so the two sides do not join seamlessly. The same applies to a recording whose
-input sample rate changes mid-way. Channel-count changes are seamless. To avoid the click, give
-every buffer the same sample rate, for example by decoding all of them with the same `sampleRate`.
+They can leave a faint click at the boundary, also when a recording's input rate changes; no audio
+is lost. Channel-count changes are seamless. To avoid the click, decode every buffer with the same
+`sampleRate`.
 :::
 
 The samples are captured when you call `encodeAudioData`: changes you make to the buffers
