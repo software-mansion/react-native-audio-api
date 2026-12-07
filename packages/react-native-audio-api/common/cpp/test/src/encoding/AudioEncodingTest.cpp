@@ -214,10 +214,22 @@ TEST(AudioEncodingTest, CapsAnUnsetChannelCountAtTheFormatsMaximum) {
   std::filesystem::remove(writtenPath(result.unwrap()));
 }
 
+TEST(AudioEncodingTest, KeepsEveryChannelOfAnUncompressedFile) {
+  const auto backend = makeBackend();
+  auto properties = makeProperties("encode-unset-wide", {.sampleRate = 0, .channelCount = 0});
+
+  auto result =
+      audioencoding::encodeAudioData({makeBuffer(4, 0.0F, sampleRate, 32)}, properties, backend);
+
+  ASSERT_TRUE(result.is_ok()) << result.unwrap_err();
+  EXPECT_EQ(createdFileLayout.channelCount, 32);
+  std::filesystem::remove(writtenPath(result.unwrap()));
+}
+
 TEST(AudioEncodingTest, RejectsMoreChannelsThanTheFormatHolds) {
   const auto backend = makeBackend();
   auto properties =
-      makeProperties("encode-too-wide", {.sampleRate = sampleRate, .channelCount = 9});
+      makeProperties("encode-too-wide", {.sampleRate = sampleRate, .channelCount = 33});
 
   auto result = audioencoding::encodeAudioData({makeBuffer(4, 0.0F)}, properties, backend);
 

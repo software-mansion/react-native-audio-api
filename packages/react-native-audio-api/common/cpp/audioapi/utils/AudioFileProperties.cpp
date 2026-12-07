@@ -1,5 +1,6 @@
 #include <audioapi/utils/AudioFileProperties.h>
 
+#include <audioapi/core/utils/Constants.h>
 #include <audioapi/core/utils/RecordingFileName.h>
 #include <audioapi/encoding/AdtsHeader.h>
 #include <audioapi/jsi/HostObject.h>
@@ -20,8 +21,9 @@ AudioFileProperties::AudioFileProperties(
 namespace {
 
 constexpr int MAX_FLAC_COMPRESSION_LEVEL = 8;
-/// 7.1, the widest layout every format other than ADTS defines a channel order for.
-constexpr int MAX_FILE_CHANNEL_COUNT = 8;
+/// 7.1, the widest layout the codecs define a channel order for. Opus could go on to 255 channels
+/// with mapping family 255, which opusfile, and so this library's own decoder, refuses to play.
+constexpr int MAX_CODEC_CHANNEL_COUNT = 8;
 
 /// The JS layer passes enums as plain numbers, so any value can arrive in one.
 template <typename Enum>
@@ -54,7 +56,24 @@ Result<NoneType, std::string> validateFileLayout(
 } // namespace
 
 int AudioFileProperties::maxChannelCount(FileFormat format) {
-  return format == FileFormat::ADTS ? adts::MAX_CHANNEL_CONFIGURATION : MAX_FILE_CHANNEL_COUNT;
+  switch (format) {
+    case FileFormat::WAV:
+    case FileFormat::CAF:
+    case FileFormat::AIFF:
+    case FileFormat::ULAW:
+    case FileFormat::ALAW:
+      return MAX_CHANNEL_COUNT;
+    case FileFormat::ADTS:
+      return adts::MAX_CHANNEL_CONFIGURATION;
+    case FileFormat::M4A:
+    case FileFormat::FLAC:
+    case FileFormat::ALAC:
+    case FileFormat::OPUS_OGG:
+    case FileFormat::OPUS_WEBM:
+    case FileFormat::VORBIS_WEBM:
+      return MAX_CODEC_CHANNEL_COUNT;
+  }
+  return MAX_CODEC_CHANNEL_COUNT;
 }
 
 Result<NoneType, std::string> AudioFileProperties::PathConfig::validate() const {

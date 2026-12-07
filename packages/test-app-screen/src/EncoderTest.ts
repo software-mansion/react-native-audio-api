@@ -12,8 +12,8 @@ import {
 import { ENCODABLE_FORMATS } from './RecorderTest';
 import { TestInterruptedError, isTestRunInterrupted } from './interruption';
 
-// Encodes a tone per channel in every format this platform writes, at 1 to the
-// format's maximum channels and from two input rates, decodes the file back and
+// Encodes a tone per channel in every format this platform writes, at 1 to 8
+// channels (16 and 32 too where the format holds them) and from two input rates, decodes the file back and
 // checks that each tone lands in its own channel, and that lossless files come
 // back whole. Then checks that every path-taking API accepts both `file://` URIs
 // and plain paths. The platform encoders (AVFoundation, MediaCodec) and decoders
@@ -27,9 +27,23 @@ const AMPLITUDE = 0.3;
 /** ADTS has no encoder-delay field, so its decoded length keeps AAC priming. */
 const DURATION_TOLERANCE_SECONDS = 0.1;
 
-/** ADTS headers stop at 6 channels; every other format holds 8. */
-const maxChannelsOf = (format: FileFormat) =>
-  format === FileFormat.Adts ? 6 : 8;
+const UNCOMPRESSED_FORMATS = [
+  FileFormat.Wav,
+  FileFormat.Caf,
+  FileFormat.Aiff,
+  FileFormat.Ulaw,
+  FileFormat.Alaw,
+];
+
+/**
+ * Channel counts to try: 1 to 8, as far as ADTS (6) goes, then 16 and 32 for
+ * uncompressed formats, whose channels past 7.1 name no speakers.
+ */
+const channelCountsOf = (format: FileFormat) => {
+  const speakerLayouts = format === FileFormat.Adts ? 6 : 8;
+  const counts = Array.from({ length: speakerLayouts }, (_, i) => i + 1);
+  return UNCOMPRESSED_FORMATS.includes(format) ? [...counts, 16, 32] : counts;
+};
 
 /**
  * Layouts the encoder must refuse because the codec has no layout with the
@@ -250,7 +264,7 @@ const runChannelCases = async (
   let cases = 0;
 
   for (const format of ENCODABLE_FORMATS) {
-    for (let channels = 1; channels <= maxChannelsOf(format); channels++) {
+    for (const channels of channelCountsOf(format)) {
       for (const inputRate of INPUT_SAMPLE_RATES) {
         if (isTestRunInterrupted()) {
           throw new TestInterruptedError();

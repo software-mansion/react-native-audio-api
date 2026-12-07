@@ -9,8 +9,14 @@
 namespace audioapi::ios {
 
 /// The layout of WAVE-ordered audio with @p channelCount channels. For 4 and 6 channels it is the
-/// Web Audio quad and 5.1 order. 0 for mono and stereo, which need no layout.
+/// Web Audio quad and 5.1 order. Past 7.1 the channels name no speakers and keep their index order.
+/// 0 for mono and stereo, which need no layout.
 inline AudioChannelLayoutTag waveLayoutTag(int channelCount) {
+  constexpr int WIDEST_SPEAKER_LAYOUT = 8;
+  if (channelCount > WIDEST_SPEAKER_LAYOUT) {
+    return kAudioChannelLayoutTag_DiscreteInOrder |
+        static_cast<AudioChannelLayoutTag>(channelCount);
+  }
   switch (channelCount) {
     case 3:
       return kAudioChannelLayoutTag_WAVE_3_0;
