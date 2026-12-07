@@ -39,7 +39,7 @@ output. Each platform exposes a different set of them, making format support pla
 | `Ulaw`       | WAV / µ-law          | ✅  |   ❌    |
 | `Alaw`       | WAV / a-law          | ✅  |   ❌    |
 | `OpusWebm`   | WebM / Opus          | ❌  |   10+   |
-| `VorbisWebm` | WebM / Vorbis        | ❌  |   ⚠️    |
+| `VorbisWebm` | WebM / Vorbis        | ❌  |   ✅    |
 
 :::caution Platform support
 Selecting a format the current platform cannot encode (for example `Caf` on Android or `OpusWebm`
@@ -47,8 +47,7 @@ on iOS) fails with a descriptive error: `encodeAudioData` rejects and the record
 `enableFileOutput` throws. If a device lacks a system encoder for the requested format, the error
 comes when the file is opened: `encodeAudioData` rejects and the recorder's start returns it. Use
 `Wav`, `M4A`, `Flac`, `Adts`, or `OpusOgg` for the widest cross-platform support. `OpusWebm`
-needs the system Opus encoder, which Android ships from Android 10 on. No Android version ships a
-Vorbis encoder, so `VorbisWebm` works only on devices whose manufacturer added one.
+needs the system Opus encoder, which Android ships from Android 10 on.
 :::
 
 :::tip Crash safety
@@ -58,24 +57,26 @@ duration as unknown.
 :::
 
 :::note Opus
-`OpusOgg` is encoded by the package's bundled static libraries. With them disabled through
-[`disableStaticExternalLibs`](../other/build-time-flags.mdx#disablestaticexternallibs), it is
-unavailable on iOS, and on Android it falls back to the system muxer, which writes OGG on Android
-14 and later.
+`OpusOgg` and, on Android, `VorbisWebm` are encoded by the package's bundled static libraries.
+With them disabled through
+[`disableStaticExternalLibs`](../other/build-time-flags.mdx#disablestaticexternallibs), `OpusOgg`
+is unavailable on iOS and on Android falls back to the system muxer, which writes OGG on Android
+14 and later. `VorbisWebm` then needs a system Vorbis encoder, which no Android version ships.
 :::
 
 ### Codec limits
 
 What a file of each codec can hold:
 
-| Codec         | Formats               | Channels                                | Sample rate (Hz)     | Bit depth                                                                                                                                                         |
-| :------------ | :-------------------- | :-------------------------------------- | :------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PCM           | `Wav`, `Caf`, `Aiff`  | 1–32                                    | up to 48000          | `bitDepth` (`Bit32` is float)                                                                                                                                     |
-| µ-law / a-law | `Ulaw`, `Alaw`        | 1–32                                    | up to 48000          | 8-bit                                                                                                                                                             |
-| AAC           | `M4A`, `Adts`         | iOS 1–8 (`Adts` 1–6), Android 1–3, 5, 6 | AAC rates, see below | from `bitRate`                                                                                                                                                    |
-| FLAC          | `Flac`                | 1–8, Android 1–2                        | up to 48000          | iOS 24, Android 16 or 24                                                                                                                                          |
-| ALAC          | `Alac`                | 1–3, 5–7                                | up to 48000          | `bitDepth`                                                                                                                                                        |
-| Opus          | `OpusOgg`, `OpusWebm` | 1–8 (`OpusWebm` on Android 1–2)         | always 48000         | from `bitRate`; when `preset.bitRate` is 0, bundled `OpusOgg` defaults to `96000 × ceil(channelCount / 2)` bps and the Android system encoder defaults to 96 kbps |
+| Codec         | Formats               | Channels                                | Sample rate (Hz)     | Bit depth                                                                                                                                                                                     |
+| :------------ | :-------------------- | :-------------------------------------- | :------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PCM           | `Wav`, `Caf`, `Aiff`  | 1–32                                    | up to 48000          | `bitDepth` (`Bit32` is float)                                                                                                                                                                 |
+| µ-law / a-law | `Ulaw`, `Alaw`        | 1–32                                    | up to 48000          | 8-bit                                                                                                                                                                                         |
+| AAC           | `M4A`, `Adts`         | iOS 1–8 (`Adts` 1–6), Android 1–3, 5, 6 | AAC rates, see below | from `bitRate`                                                                                                                                                                                |
+| FLAC          | `Flac`                | 1–8, Android 1–2                        | up to 48000          | iOS 24, Android 16 or 24                                                                                                                                                                      |
+| ALAC          | `Alac`                | 1–3, 5–7                                | up to 48000          | `bitDepth`                                                                                                                                                                                    |
+| Vorbis        | `VorbisWebm`          | 1–8                                     | up to 48000          | from `bitRate`, raised or lowered to the nearest the encoder takes (at 48000 Hz about 32–240 kbps per channel); when `preset.bitRate` is 0, libvorbis quality 0.4 (about 128 kbps for stereo) |
+| Opus          | `OpusOgg`, `OpusWebm` | 1–8 (`OpusWebm` on Android 1–2)         | always 48000         | from `bitRate`; when `preset.bitRate` is 0, bundled `OpusOgg` defaults to `96000 × ceil(channelCount / 2)` bps and the Android system encoder defaults to 96 kbps                             |
 
 - AAC rates: 8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100 and 48000 Hz. Other rates are rejected when the file is opened.
 - Uncompressed formats go past 7.1: channels 9 to 32 name no speakers and stay in the order they were given. The codecs stop at 8, the widest layout they define a channel order for. Opus could carry more without speaker positions, but such files are refused by most players, this library's decoder included.

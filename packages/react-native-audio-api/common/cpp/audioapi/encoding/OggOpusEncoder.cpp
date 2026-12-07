@@ -7,6 +7,7 @@
 #include <audioapi/encoding/ChannelRemixer.h>
 #include <audioapi/encoding/EncoderOutputSpec.h>
 #include <audioapi/encoding/OggStreamWriter.h>
+#include <audioapi/encoding/VorbisChannelOrder.h>
 #include <audioapi/external/include/opus/opus.h>
 #include <audioapi/external/include/opus/opus_multistream.h>
 #include <audioapi/utils/AudioBuffer.hpp>
@@ -51,22 +52,7 @@ constexpr unsigned char OPUS_HEAD_VERSION = 1;
 /// covers 1 to 8 channels in Vorbis order and carries the table.
 constexpr int CHANNEL_MAPPING_FAMILY_RTP = 0;
 constexpr int CHANNEL_MAPPING_FAMILY_VORBIS = 1;
-constexpr int MAX_VORBIS_CHANNELS = 8;
-
-/// For each channel in Vorbis order (RFC 7845 §5.1.1.2), the input channel that feeds it. Input
-/// above 2 channels is in WAVE order, the one the iOS and Android writers use: L R C LFE, then
-/// the surrounds, which for 4 and 6 channels is the Web Audio quad and 5.1 order.
-constexpr std::array<std::array<int, MAX_VORBIS_CHANNELS>, MAX_VORBIS_CHANNELS> kVorbisOrderSource =
-    {{
-        {0},                      // mono
-        {0, 1},                   // L R
-        {0, 2, 1},                // L C R            <- L R C
-        {0, 1, 2, 3},             // L R Ls Rs
-        {0, 2, 1, 3, 4},          // L C R Ls Rs      <- L R C Ls Rs
-        {0, 2, 1, 4, 5, 3},       // L C R Ls Rs LFE  <- L R C LFE Ls Rs
-        {0, 2, 1, 5, 6, 4, 3},    // L C R Ls Rs Cs LFE <- L R C LFE Cs Ls Rs
-        {0, 2, 1, 6, 7, 4, 5, 3}, // L C R Ls Rs Rls Rrs LFE <- L R C LFE Rls Rrs Ls Rs
-    }};
+constexpr int MAX_VORBIS_CHANNELS = vorbis_order::MAX_CHANNELS;
 
 constexpr unsigned int BITS_PER_BYTE = 8;
 constexpr unsigned int BYTE_MASK = 0xFFU;
@@ -235,7 +221,7 @@ encodePendingPacket(EncoderState &state, int64_t granulePosition, bool endOfStre
 Result<NoneType, std::string>
 queueFrames(EncoderState &state, const AudioBuffer &frames, int numFrames) {
   const int channelCount = state.channelCount;
-  const auto &sourceChannel = kVorbisOrderSource[channelCount - 1];
+  const auto &sourceChannel = vorbis_order::kSourceChannel[channelCount - 1];
   int consumed = 0;
   while (consumed < numFrames) {
     const int take = std::min(FRAMES_PER_PACKET - state.pendingFrames, numFrames - consumed);

@@ -8,6 +8,11 @@
 #include <audioapi/utils/AudioFileProperties.h>
 #include <audioapi/utils/FileSystem.hpp>
 
+#if !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED
+#include <audioapi/encoding/VorbisChannelOrder.h>
+#include <audioapi/external/include/vorbis/vorbisenc.h>
+#endif
+
 #include <media/NdkMediaCodec.h>
 #include <media/NdkMediaFormat.h>
 #include <media/NdkMediaMuxer.h>
@@ -21,6 +26,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <numeric>
@@ -707,9 +713,95 @@ class MediaCodecBackend : public IEncoderBackend {
 };
 
 // ---------------------------------------------------------------------------
+// AMediaMuxer writing one track to a file it owns.
+// ---------------------------------------------------------------------------
+
+class MuxerFile {
+ public:
+  MuxerFile() = default;
+  MuxerFile(const MuxerFile &) = delete;
+  MuxerFile &operator=(const MuxerFile &) = delete;
+  ~MuxerFile() {
+    (void)finish();
+  }
+
+  /// Creates the file; on failure leaves none behind.
+  std::string open(const std::string &filePath, int outputFormat) {
+    // AMediaMuxer refuses WebM output on a descriptor it cannot also read.
+    fd_ = ::open(filePath.c_str(), O_CREAT | O_RDWR | O_TRUNC, 0644);
+    if (fd_ < 0) {
+      return "Muxer: failed to open file descriptor";
+    }
+    muxer_ = AMediaMuxer_new(fd_, static_cast<OutputFormat>(outputFormat));
+    if (muxer_ == nullptr) {
+      ::close(fd_);
+      fd_ = -1;
+      file_system::removeFile(filePath);
+      return "Muxer: failed to create muxer";
+    }
+    return "";
+  }
+
+  /// Adds the track and starts the muxer; samples can be written after it.
+  std::string start(AMediaFormat *trackFormat) {
+    trackIndex_ = AMediaMuxer_addTrack(muxer_, trackFormat);
+    if (trackIndex_ < 0) {
+      return "Muxer: addTrack failed";
+    }
+    if (AMediaMuxer_start(muxer_) != AMEDIA_OK) {
+      return "Muxer: muxer start failed";
+    }
+    started_ = true;
+    return "";
+  }
+
+  [[nodiscard]] bool isStarted() const {
+    return started_;
+  }
+
+  /// @p data is the buffer @p info.offset counts from.
+  std::string write(const uint8_t *data, const AMediaCodecBufferInfo &info) {
+    AMediaCodecBufferInfo writeInfo = info;
+    if (AMediaMuxer_writeSampleData(muxer_, static_cast<size_t>(trackIndex_), data, &writeInfo) !=
+        AMEDIA_OK) {
+      return "Muxer: writeSampleData failed";
+    }
+    return "";
+  }
+
+  /// Writes the container index and closes the file. Safe to call more than once.
+  std::string finish() {
+    std::string err;
+    if (muxer_ != nullptr) {
+      // stop() writes the container index; without it the file cannot be played.
+      if (started_ && AMediaMuxer_stop(muxer_) != AMEDIA_OK) {
+        err = "Muxer: muxer stop failed";
+      }
+      started_ = false;
+      AMediaMuxer_delete(muxer_);
+      muxer_ = nullptr;
+    }
+    if (fd_ >= 0) {
+      if (::close(fd_) != 0 && err.empty()) {
+        err = "Muxer: failed to close file";
+      }
+      fd_ = -1;
+    }
+    return err;
+  }
+
+ private:
+  AMediaMuxer *muxer_{nullptr};
+  int fd_{-1};
+  ssize_t trackIndex_{-1};
+  bool started_{false};
+};
+
+// ---------------------------------------------------------------------------
 // Muxed backend — AAC in M4A, Opus and Vorbis in WebM, and Opus in Ogg (Android 14 and later)
 // via AMediaMuxer. encoding::createEncoder (EncoderFactory.cpp) sends Opus in Ogg to the bundled
-// encoder instead whenever the build has it, so Ogg reaches this backend only without it.
+// encoder instead whenever the build has it, so Ogg reaches this backend only without it. The same
+// holds for Vorbis, which goes to VorbisWebmBackend.
 // ---------------------------------------------------------------------------
 
 class MuxedBackend : public MediaCodecBackend {
@@ -758,26 +850,15 @@ class MuxedBackend : public MediaCodecBackend {
         return "MuxedBackend: unsupported codec";
     }
 
-    // AMediaMuxer refuses WebM output on a descriptor it cannot also read.
-    fd_ = ::open(filePath.c_str(), O_CREAT | O_RDWR | O_TRUNC, 0644);
-    if (fd_ < 0) {
-      return "MuxedBackend: failed to open file descriptor";
-    }
-    muxer_ = AMediaMuxer_new(fd_, static_cast<OutputFormat>(muxerFormat_));
-    if (muxer_ == nullptr) {
-      ::close(fd_);
-      fd_ = -1;
-      file_system::removeFile(filePath);
-      return "MuxedBackend: failed to create muxer";
+    std::string err = muxer_.open(filePath, muxerFormat_);
+    if (!err.empty()) {
+      return err;
     }
 
-    std::string err = startCodec(
+    err = startCodec(
         mime, static_cast<int>(effective.sampleRate), effective.channelCount, bitRate, isAac);
     if (!err.empty()) {
-      AMediaMuxer_delete(muxer_);
-      muxer_ = nullptr;
-      ::close(fd_);
-      fd_ = -1;
+      (void)muxer_.finish();
       file_system::removeFile(filePath);
       return err;
     }
@@ -791,18 +872,7 @@ class MuxedBackend : public MediaCodecBackend {
 
  protected:
   std::string onFormatChanged(AMediaFormat *outputFormat) override {
-    if (muxerStarted_) {
-      return "";
-    }
-    trackIndex_ = AMediaMuxer_addTrack(muxer_, outputFormat);
-    if (trackIndex_ < 0) {
-      return "MuxedBackend: addTrack failed";
-    }
-    if (AMediaMuxer_start(muxer_) != AMEDIA_OK) {
-      return "MuxedBackend: muxer start failed";
-    }
-    muxerStarted_ = true;
-    return "";
+    return muxer_.isStarted() ? "" : muxer_.start(outputFormat);
   }
 
   std::string onEncodedSample(const uint8_t *data, const AMediaCodecBufferInfo &info) override {
@@ -810,7 +880,7 @@ class MuxedBackend : public MediaCodecBackend {
     if ((info.flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG) != 0) {
       return "";
     }
-    if (!muxerStarted_) {
+    if (!muxer_.isStarted()) {
       // Some encoders emit the first frame before a format-changed event; the
       // muxer must be started first.
       AMediaFormat *outFormat = AMediaCodec_getOutputFormat(codec());
@@ -820,43 +890,226 @@ class MuxedBackend : public MediaCodecBackend {
         return err;
       }
     }
-    AMediaCodecBufferInfo writeInfo = info;
-    if (AMediaMuxer_writeSampleData(muxer_, static_cast<size_t>(trackIndex_), data, &writeInfo) !=
-        AMEDIA_OK) {
-      return "MuxedBackend: writeSampleData failed";
-    }
-    return "";
+    return muxer_.write(data, info);
   }
 
   std::string finalize() override {
     codec_.reset();
-    std::string err;
-    if (muxer_ != nullptr) {
-      // stop() writes the container index; without it the file cannot be played.
-      if (muxerStarted_ && AMediaMuxer_stop(muxer_) != AMEDIA_OK) {
-        err = "MuxedBackend: muxer stop failed";
-      }
-      muxerStarted_ = false;
-      AMediaMuxer_delete(muxer_);
-      muxer_ = nullptr;
-    }
-    if (fd_ >= 0) {
-      if (::close(fd_) != 0 && err.empty()) {
-        err = "MuxedBackend: failed to close file";
-      }
-      fd_ = -1;
-    }
-    return err;
+    return muxer_.finish();
   }
 
  private:
-  AMediaMuxer *muxer_{nullptr};
-  int fd_{-1};
+  MuxerFile muxer_;
   int muxerFormat_{AMEDIAMUXER_OUTPUT_FORMAT_MPEG_4};
-  ssize_t trackIndex_{-1};
-  bool muxerStarted_{false};
   std::string filePath_;
 };
+
+#if !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED
+
+// ---------------------------------------------------------------------------
+// Vorbis in WebM — the bundled libvorbisenc codes, AMediaMuxer writes the container. Android
+// ships a Vorbis decoder but no Vorbis encoder, so MediaCodec cannot do it.
+// ---------------------------------------------------------------------------
+
+class VorbisWebmBackend : public IEncoderBackend {
+ public:
+  VorbisWebmBackend() = default;
+  VorbisWebmBackend(const VorbisWebmBackend &) = delete;
+  VorbisWebmBackend &operator=(const VorbisWebmBackend &) = delete;
+  ~VorbisWebmBackend() override {
+    (void)muxer_.finish();
+    releaseCodec();
+  }
+
+  std::string open(
+      const AudioLayout &desired,
+      const std::string &filePath,
+      const AudioFileProperties::EncodingConfig &encoding,
+      const EncoderOutputSpec &outputSpec,
+      AudioLayout &effective) override {
+    (void)outputSpec;
+    effective = desired;
+    channelCount_ = desired.channelCount;
+    sampleRate_ = static_cast<int>(desired.sampleRate);
+    if (channelCount_ < 1 || channelCount_ > vorbis_order::MAX_CHANNELS) {
+      return "Vorbis files hold 1 to 8 channels";
+    }
+
+    std::string err = startCodec(static_cast<long>(encoding.bitRate));
+    if (!err.empty()) {
+      return err;
+    }
+
+    ogg_packet identification;
+    ogg_packet comments;
+    ogg_packet setup;
+    vorbis_analysis_headerout(&dsp_, &comment_, &identification, &comments, &setup);
+
+    err = muxer_.open(filePath, AMEDIAMUXER_OUTPUT_FORMAT_WEBM);
+    if (!err.empty()) {
+      releaseCodec();
+      return err;
+    }
+    // The muxer writes the comment header itself; MediaFormat carries the other two.
+    AMediaFormat *format = AMediaFormat_new();
+    AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, "audio/vorbis");
+    AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_SAMPLE_RATE, sampleRate_);
+    AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_CHANNEL_COUNT, channelCount_);
+    AMediaFormat_setBuffer(
+        format, "csd-0", identification.packet, static_cast<size_t>(identification.bytes));
+    AMediaFormat_setBuffer(format, "csd-1", setup.packet, static_cast<size_t>(setup.bytes));
+    err = muxer_.start(format);
+    AMediaFormat_delete(format);
+    if (!err.empty()) {
+      (void)muxer_.finish();
+      releaseCodec();
+      file_system::removeFile(filePath);
+      return err;
+    }
+    filePath_ = filePath;
+    return "";
+  }
+
+  std::string encode(const AudioBuffer &frames, int numFrames) override {
+    if (!codecReady_) {
+      return "VorbisWebmBackend: encoder not open";
+    }
+    float **buffer = vorbis_analysis_buffer(&dsp_, numFrames);
+    const auto &sourceChannel = vorbis_order::kSourceChannel[channelCount_ - 1];
+    for (int channel = 0; channel < channelCount_; ++channel) {
+      const float *source = frames.getChannel(sourceChannel[channel])->begin();
+      std::copy(source, source + numFrames, buffer[channel]);
+    }
+    vorbis_analysis_wrote(&dsp_, numFrames);
+    return writePackets();
+  }
+
+  std::string close() override {
+    if (!codecReady_) {
+      return "";
+    }
+    // Zero frames mark the end of the stream, so the last partial block is coded too.
+    vorbis_analysis_wrote(&dsp_, 0);
+    std::string err = writePackets();
+    std::string finishError = muxer_.finish();
+    releaseCodec();
+    return err.empty() ? finishError : err;
+  }
+
+  [[nodiscard]] size_t getFileSizeBytes() const override {
+    return file_system::fileSizeBytes(filePath_);
+  }
+
+ private:
+  /// libvorbis quality for an unset bit rate: about 128 kb/s for 44.1 kHz stereo, and valid for
+  /// every channel count and sample rate, which a fixed bit rate is not.
+  static constexpr float DEFAULT_QUALITY = 0.4F;
+  /// MediaCodec.BUFFER_FLAG_KEY_FRAME: every Vorbis audio packet decodes on its own.
+  static constexpr uint32_t KEY_FRAME_FLAG = 1;
+
+  /// Bisection stops once the bit rates it narrows down to are this close.
+  static constexpr long BIT_RATE_SEARCH_STEP = 1000;
+
+  [[nodiscard]] bool acceptsBitRate(long bitRate) const {
+    vorbis_info probe;
+    vorbis_info_init(&probe);
+    const bool accepted =
+        vorbis_encode_setup_managed(&probe, channelCount_, sampleRate_, -1, bitRate, -1) == 0;
+    vorbis_info_clear(&probe);
+    return accepted;
+  }
+
+  /// libvorbis takes a bit rate only within the range its tuned modes cover for the channel count
+  /// and sample rate: at 48 kHz about 32 to 240 kb/s per uncoupled channel, so 192 kb/s is too
+  /// little for 7.1. Past either end of it, the nearest bit rate it takes.
+  [[nodiscard]] long nearestAcceptedBitRate(long bitRate) const {
+    if (acceptsBitRate(bitRate)) {
+      return bitRate;
+    }
+    // A quality mode's bit rate is inside the range, so the end lies between it and the request.
+    vorbis_info probe;
+    vorbis_info_init(&probe);
+    const bool hasQualityMode =
+        vorbis_encode_init_vbr(&probe, channelCount_, sampleRate_, DEFAULT_QUALITY) == 0;
+    long accepted = probe.bitrate_nominal;
+    vorbis_info_clear(&probe);
+    if (!hasQualityMode || accepted <= 0) {
+      return bitRate;
+    }
+    long refused = bitRate;
+    while (std::abs(accepted - refused) > BIT_RATE_SEARCH_STEP) {
+      const long middle = std::midpoint(accepted, refused);
+      (acceptsBitRate(middle) ? accepted : refused) = middle;
+    }
+    return accepted;
+  }
+
+  std::string startCodec(long bitRate) {
+    vorbis_info_init(&info_);
+    const int status = bitRate > 0
+        ? vorbis_encode_init(
+              &info_, channelCount_, sampleRate_, -1, nearestAcceptedBitRate(bitRate), -1)
+        : vorbis_encode_init_vbr(&info_, channelCount_, sampleRate_, DEFAULT_QUALITY);
+    if (status != 0) {
+      vorbis_info_clear(&info_);
+      return "The Vorbis encoder has no mode for " + std::to_string(channelCount_) +
+          " channel(s) at " + std::to_string(sampleRate_) + " Hz";
+    }
+    vorbis_comment_init(&comment_);
+    vorbis_analysis_init(&dsp_, &info_);
+    vorbis_block_init(&dsp_, &block_);
+    codecReady_ = true;
+    return "";
+  }
+
+  void releaseCodec() {
+    if (!codecReady_) {
+      return;
+    }
+    vorbis_block_clear(&block_);
+    vorbis_dsp_clear(&dsp_);
+    vorbis_comment_clear(&comment_);
+    vorbis_info_clear(&info_);
+    codecReady_ = false;
+  }
+
+  /// Codes every block the analysis buffer holds and hands each packet to the muxer, stamped
+  /// with the first frame it decodes to: the end position of the packet before it.
+  std::string writePackets() {
+    while (vorbis_analysis_blockout(&dsp_, &block_) == 1) {
+      vorbis_analysis(&block_, nullptr);
+      vorbis_bitrate_addblock(&block_);
+      ogg_packet packet;
+      while (vorbis_bitrate_flushpacket(&dsp_, &packet) == 1) {
+        const AMediaCodecBufferInfo info{
+            .offset = 0,
+            .size = static_cast<int32_t>(packet.bytes),
+            .presentationTimeUs = packetStartFrame_ * 1'000'000 / sampleRate_,
+            .flags = KEY_FRAME_FLAG,
+        };
+        std::string err = muxer_.write(packet.packet, info);
+        if (!err.empty()) {
+          return err;
+        }
+        packetStartFrame_ = std::max<int64_t>(packetStartFrame_, packet.granulepos);
+      }
+    }
+    return "";
+  }
+
+  vorbis_info info_{};
+  vorbis_comment comment_{};
+  vorbis_dsp_state dsp_{};
+  vorbis_block block_{};
+  bool codecReady_{false};
+  int channelCount_{0};
+  int sampleRate_{0};
+  int64_t packetStartFrame_{0};
+  MuxerFile muxer_;
+  std::string filePath_;
+};
+
+#endif // !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED
 
 // ---------------------------------------------------------------------------
 // FLAC backend — MediaCodec FLAC encoder, raw stream written to file.
@@ -1118,8 +1371,14 @@ OpenEncoderResult AndroidEncoder::open(
       }
       break;
     case AudioCodec::OPUS:
-    case AudioCodec::VORBIS:
       backend_ = std::make_unique<MuxedBackend>();
+      break;
+    case AudioCodec::VORBIS:
+#if !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED
+      backend_ = std::make_unique<VorbisWebmBackend>();
+#else
+      backend_ = std::make_unique<MuxedBackend>();
+#endif
       break;
     default:
       return Err(std::string(toString(outputSpec.codec)) + " is not encodable on Android");

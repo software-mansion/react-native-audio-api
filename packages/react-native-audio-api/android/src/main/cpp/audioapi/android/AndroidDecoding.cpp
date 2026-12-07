@@ -5,6 +5,7 @@
 #include <audioapi/android/system/NativeFileInfo.hpp>
 
 #include <audioapi/dsp/r8brain/Resampler.hpp>
+#include <audioapi/encoding/VorbisChannelOrder.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 
 #include <android/api-level.h>
@@ -18,6 +19,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cerrno>
 #include <cmath>
@@ -30,6 +32,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -46,6 +49,7 @@ constexpr int64_t CODEC_TIMEOUT_US = 5000;
 constexpr auto CODEC_TIMEOUT = std::chrono::microseconds(CODEC_TIMEOUT_US);
 // Track mime the extractor uses for already-decoded PCM (e.g. WAV).
 constexpr const char *MIME_AUDIO_RAW = "audio/raw";
+constexpr const char *MIME_AUDIO_VORBIS = "audio/vorbis";
 constexpr size_t RAW_PACKET_INITIAL_BYTES = size_t{64} * 1024;
 constexpr size_t RAW_PACKET_MAX_BYTES = size_t{16} * 1024 * 1024;
 // Bail out of the drain loop if MediaCodec keeps saying "try again" after EOS
@@ -289,7 +293,9 @@ void compactConsumed(std::vector<float> &buffer, size_t &cursor) {
   cursor = 0;
 }
 
-void appendNativePcm(AndroidDecoderState &state, const uint8_t *bytes, size_t byteCount) {
+/// Returns the samples it appended.
+std::span<float>
+appendNativePcm(AndroidDecoderState &state, const uint8_t *bytes, size_t byteCount) {
   compactConsumed(state.nativeLeftover, state.nativeCursor);
   auto &pcm = state.nativeLeftover;
   const size_t base = pcm.size();
@@ -297,7 +303,7 @@ void appendNativePcm(AndroidDecoderState &state, const uint8_t *bytes, size_t by
     const size_t sampleCount = byteCount / sizeof(float);
     pcm.resize(base + sampleCount);
     std::memcpy(pcm.data() + base, bytes, sampleCount * sizeof(float));
-    return;
+    return std::span(pcm).subspan(base);
   }
   if (state.pcmEncoding == ENCODING_PCM_8) {
     pcm.resize(base + byteCount);
@@ -305,7 +311,7 @@ void appendNativePcm(AndroidDecoderState &state, const uint8_t *bytes, size_t by
     for (size_t i = 0; i < byteCount; ++i) {
       out[i] = (static_cast<float>(bytes[i]) - 128.0f) / 128.0f;
     }
-    return;
+    return std::span(pcm).subspan(base);
   }
   const size_t sampleCount = byteCount / sizeof(int16_t);
   pcm.resize(base + sampleCount);
@@ -316,6 +322,7 @@ void appendNativePcm(AndroidDecoderState &state, const uint8_t *bytes, size_t by
     std::memcpy(&sample, bytes + i * sizeof(int16_t), sizeof(sample));
     out[i] = static_cast<float>(sample) / 32768.0f;
   }
+  return std::span(pcm).subspan(base);
 }
 
 void setupResamplerIfNeeded(AndroidDecoderState &state) {
@@ -406,6 +413,22 @@ bool queueNextPacket(AndroidDecoderState &state, size_t index) {
   return true;
 }
 
+/// Android's Vorbis decoder hands channels out in the order the file stores them, Vorbis order,
+/// where every other decoder gives WAVE order.
+void reorderVorbisToWave(std::span<float> interleaved, int channels) {
+  if (channels < 3 || channels > vorbis_order::MAX_CHANNELS) {
+    return;
+  }
+  const auto &sourceChannel = vorbis_order::kSourceChannel[channels - 1];
+  std::array<float, vorbis_order::MAX_CHANNELS> frame{};
+  for (size_t start = 0; start + channels <= interleaved.size(); start += channels) {
+    for (int channel = 0; channel < channels; ++channel) {
+      frame[sourceChannel[channel]] = interleaved[start + channel];
+    }
+    std::copy_n(frame.begin(), channels, interleaved.begin() + static_cast<std::ptrdiff_t>(start));
+  }
+}
+
 // Appends the PCM of the codec output buffer at `index` to nativeLeftover and
 // hands the buffer back. Sets outputEnded at EOS. A buffer that is not ours
 // (a stale async index) is ignored, EOS flag included.
@@ -425,7 +448,10 @@ void drainOutputBuffer(
   const auto offset = std::min(static_cast<size_t>(std::max(info.offset, 0)), outBufSize);
   const auto size = std::min(static_cast<size_t>(std::max(info.size, 0)), outBufSize - offset);
   if (size > 0) {
-    appendNativePcm(state, outBuf + offset, size);
+    const auto pcm = appendNativePcm(state, outBuf + offset, size);
+    if (state.codecMime == MIME_AUDIO_VORBIS) {
+      reorderVorbisToWave(pcm, state.channels);
+    }
   }
   AMediaCodec_releaseOutputBuffer(codec, index, false);
   if ((info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) != 0) {
