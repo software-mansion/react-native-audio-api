@@ -2,6 +2,7 @@
 
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/types/ContextState.h>
+#include <audioapi/core/utils/Constants.h>
 #include <audioapi/jsi/ContextPromiseResolver.hpp>
 #include <audioapi/jsi/HostObject.h>
 #include <audioapi/jsi/JsiPromise.h>
@@ -24,7 +25,7 @@ class BaseAudioContextHostObject : public HostObject {
       const std::shared_ptr<BaseAudioContext> &context,
       jsi::Runtime *runtime,
       const std::shared_ptr<react::CallInvoker> &callInvoker,
-      int destinationChannelCount = 2);
+      int destinationChannelCount = DEFAULT_CHANNEL_COUNT);
 
   ~BaseAudioContextHostObject() override;
 
@@ -69,13 +70,13 @@ class BaseAudioContextHostObject : public HostObject {
   /// context keeps itself alive until its queued operation has run.
   template <
       std::derived_from<ContextPromiseResolver> Resolver = ContextStateResolver,
-      LifecycleOperation<std::shared_ptr<Resolver>> Operation>
+      LifecycleOperation<std::unique_ptr<Resolver>> Operation>
   jsi::Value createLifecyclePromise(ContextState nextState, Operation &&operation) {
     return promiseVendor_->createAsyncPromise(
         [context = context_, nextState, operation = std::forward<Operation>(operation)](
             Promise &&promise) {
-          auto resolver = std::make_shared<Resolver>(std::move(promise), context, nextState);
-          context->runLifecycleOperation(operation, resolver);
+          auto resolver = std::make_unique<Resolver>(std::move(promise), context, nextState);
+          context->runLifecycleOperation(operation, std::move(resolver));
         });
   }
 

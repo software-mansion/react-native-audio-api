@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useState } from 'react';
 import BrowserOnly from '@docusaurus/BrowserOnly';
 import styles from './styles.module.css';
 
@@ -47,17 +47,20 @@ const items = [
   },
 ];
 
-function RadonBannerInner(): JSX.Element {
-  const item = useRef(items[Math.floor(Math.random() * items.length)]);
+function RadonBannerInner(): React.JSX.Element {
+  const [item] = useState(
+    () => items[Math.floor(Math.random() * items.length)]
+  );
 
   return (
     <a
       href="https://ide.swmansion.com/?utm_source=gesture-handler"
-      className={styles.container}>
+      className={styles.container}
+    >
       <div className={styles.content}>
-        <p className={styles.text}>{item.current.text}</p>
+        <p className={styles.text}>{item.text}</p>
         <span className={styles.button}>
-          {item.current.button} <ArrowRight />
+          {item.button} <ArrowRight />
         </span>
       </div>
       <span className={styles.ellipseLeft} />

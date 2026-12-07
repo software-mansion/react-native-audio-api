@@ -1,9 +1,11 @@
+#include <audioapi/HostObjects/AudioConsumerHostObject.h>
 #include <audioapi/HostObjects/inputs/AudioRecorderHostObject.h>
 
 #include <audioapi/HostObjects/sources/AudioBufferHostObject.h>
-#include <audioapi/HostObjects/sources/RecorderAdapterNodeHostObject.h>
-#include <audioapi/core/inputs/ActiveRecorderHandle.h>
+#include <audioapi/core/AudioConsumer.h>
 #include <audioapi/core/inputs/AudioRecorder.h>
+#include <audioapi/core/inputs/IRecorderInput.h>
+#include <audioapi/core/inputs/RecordingSessionManager.h>
 #include <audioapi/events/IAudioEventHandlerRegistry.h>
 #include <audioapi/jsi/JsiPromise.h>
 #include <audioapi/jsi/JsiUtils.h>
@@ -11,9 +13,11 @@
 #include <audioapi/utils/AudioFileProperties.h>
 #include <audioapi/utils/AudioRecorderOptions.h>
 #include <audioapi/utils/Result.hpp>
+#include <atomic>
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace audioapi {
 
@@ -22,7 +26,10 @@ AudioRecorderHostObject::AudioRecorderHostObject(
     jsi::Runtime *runtime,
     const std::shared_ptr<react::CallInvoker> &callInvoker,
     AudioRecorderOptions options) {
-  audioRecorder_ = createPlatformAudioRecorder(audioEventHandlerRegistry, options);
+  audioRecorder_ = std::make_shared<AudioRecorder>(
+      audioEventHandlerRegistry,
+      createPlatformRecorderInput(options),
+      RecordingSessionManager::global());
 
   lifecycleLane_ = std::make_shared<SerialTaskExecutor>();
   promiseVendor_ = std::make_shared<PromiseVendor>(runtime, callInvoker, lifecycleLane_);
@@ -36,46 +43,80 @@ AudioRecorderHostObject::AudioRecorderHostObject(
       JSI_EXPORT_FUNCTION(AudioRecorderHostObject, disableFileOutput),
       JSI_EXPORT_FUNCTION(AudioRecorderHostObject, pause),
       JSI_EXPORT_FUNCTION(AudioRecorderHostObject, resume),
-      JSI_EXPORT_FUNCTION(AudioRecorderHostObject, connect),
-      JSI_EXPORT_FUNCTION(AudioRecorderHostObject, disconnect),
-      JSI_EXPORT_FUNCTION(AudioRecorderHostObject, setOnAudioReady),
-      JSI_EXPORT_FUNCTION(AudioRecorderHostObject, clearOnAudioReady),
+      JSI_EXPORT_FUNCTION(AudioRecorderHostObject, addConsumer),
+      JSI_EXPORT_FUNCTION(AudioRecorderHostObject, removeConsumer),
       JSI_EXPORT_FUNCTION(AudioRecorderHostObject, setOnError),
-      JSI_EXPORT_FUNCTION(AudioRecorderHostObject, clearOnError),
-      JSI_EXPORT_FUNCTION(AudioRecorderHostObject, getCurrentDuration));
+      JSI_EXPORT_FUNCTION(AudioRecorderHostObject, clearOnError));
 
-  addGetters(JSI_EXPORT_PROPERTY_GETTER(AudioRecorderHostObject, inputLatency));
+  addGetters(
+      JSI_EXPORT_PROPERTY_GETTER(AudioRecorderHostObject, inputLatency),
+      JSI_EXPORT_PROPERTY_GETTER(AudioRecorderHostObject, clock));
 }
 
 AudioRecorderHostObject::~AudioRecorderHostObject() {
+  // Runs on the JS thread while the runtime is still alive. A native caller (a notification
+  // action, iOS session deactivation) may hold the recorder past the runtime, and its last
+  // release must find no jsi::Function left to destroy.
+  audioRecorder_->clearOnErrorCallback();
   // Queued rather than called, so a start() still waiting on the lane cannot outlive this stop.
-  lifecycleLane_->schedule([audioRecorder = audioRecorder_]() {
-    ActiveRecorderHandle::global().stopAndReturnInfo(audioRecorder);
-  });
+  lifecycleLane_->schedule([audioRecorder = audioRecorder_] { audioRecorder->stop(); });
 }
+
+namespace {
+
+/// The recorder's duration for any runtime: a UI worklet can capture it and read
+/// `currentDuration` on the UI thread. It holds only the duration, never the recorder or a JS
+/// value, so reading it and destroying it are safe on any thread.
+class RecordingClock final : public HostObject {
+ public:
+  explicit RecordingClock(std::shared_ptr<const std::atomic<double>> recordedSeconds)
+      : recordedSeconds_(std::move(recordedSeconds)) {
+    addGetters(JSI_EXPORT_PROPERTY_GETTER(RecordingClock, currentDuration));
+  }
+
+  JSI_PROPERTY_GETTER_DECL(currentDuration) {
+    return {recordedSeconds_->load(std::memory_order_relaxed)};
+  }
+
+ private:
+  std::shared_ptr<const std::atomic<double>> recordedSeconds_;
+};
+
+PromiseResolver resolveWithUndefined() {
+  return [](jsi::Runtime &) -> std::variant<jsi::Value, std::string> {
+    return jsi::Value::undefined();
+  };
+}
+
+PromiseResolver rejectWith(std::string message) {
+  return [message = std::move(message)](jsi::Runtime &) -> std::variant<jsi::Value, std::string> {
+    return message;
+  };
+}
+
+std::shared_ptr<AudioConsumer> audioConsumerFrom(jsi::Runtime &runtime, const jsi::Value &value) {
+  auto hostObject = value.isObject()
+      ? value.getObject(runtime).getHostObject<AudioConsumerHostObject>(runtime)
+      : nullptr;
+  if (hostObject == nullptr) {
+    throw jsi::JSError(runtime, "Expected an AudioConsumer");
+  }
+  return hostObject->consumer();
+}
+
+} // namespace
 
 JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, start) {
   auto audioRecorder = audioRecorder_;
 
   return promiseVendor_->createAsyncPromise([audioRecorder]() -> PromiseResolver {
-    auto result = ActiveRecorderHandle::global().tryStart(audioRecorder);
+    auto result = audioRecorder->start();
 
-    return [result =
-                std::move(result)](jsi::Runtime &runtime) -> std::variant<jsi::Value, std::string> {
-      auto jsResult = jsi::Object(runtime);
+    if (result.is_err()) {
+      return rejectWith(result.unwrap_err());
+    }
 
-      jsResult.setProperty(
-          runtime,
-          "status",
-          jsi::String::createFromUtf8(runtime, result.is_ok() ? "success" : "error"));
-
-      if (!result.is_ok()) {
-        jsResult.setProperty(
-            runtime, "message", jsi::String::createFromUtf8(runtime, result.unwrap_err()));
-      }
-
-      return jsi::Value(std::move(jsResult));
-    };
+    return resolveWithUndefined();
   });
 }
 
@@ -83,34 +124,24 @@ JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, stop) {
   auto audioRecorder = audioRecorder_;
 
   return promiseVendor_->createAsyncPromise([audioRecorder]() -> PromiseResolver {
-    auto result = ActiveRecorderHandle::global().stopAndReturnInfo(audioRecorder);
+    auto result = audioRecorder->stop();
 
-    using returnValue = std::variant<jsi::Value, std::string>;
+    if (result.is_err()) {
+      return rejectWith(result.unwrap_err());
+    }
 
-    return [result = std::move(result)](jsi::Runtime &runtime) -> returnValue {
-      auto jsResult = jsi::Object(runtime);
-
-      jsResult.setProperty(
-          runtime,
-          "status",
-          jsi::String::createFromUtf8(runtime, result.is_ok() ? "success" : "error"));
-
-      if (result.is_ok()) {
-        const auto &info = result.unwrap();
-        auto pathsArray = jsi::Array(runtime, info.paths.size());
-        for (size_t i = 0; i < info.paths.size(); ++i) {
-          pathsArray.setValueAtIndex(
-              runtime, i, jsi::String::createFromUtf8(runtime, info.paths[i]));
-        }
-        jsResult.setProperty(runtime, "paths", pathsArray);
-        jsResult.setProperty(runtime, "size", info.size);
-        jsResult.setProperty(runtime, "duration", info.duration);
-      } else {
-        jsResult.setProperty(
-            runtime, "message", jsi::String::createFromUtf8(runtime, result.unwrap_err()));
+    return [info =
+                result.unwrap()](jsi::Runtime &runtime) -> std::variant<jsi::Value, std::string> {
+      auto pathsArray = jsi::Array(runtime, info.paths.size());
+      for (size_t i = 0; i < info.paths.size(); ++i) {
+        pathsArray.setValueAtIndex(runtime, i, jsi::String::createFromUtf8(runtime, info.paths[i]));
       }
 
-      return jsi::Value(std::move(jsResult));
+      auto fileInfo = jsi::Object(runtime);
+      fileInfo.setProperty(runtime, "paths", pathsArray);
+      fileInfo.setProperty(runtime, "size", info.size);
+      fileInfo.setProperty(runtime, "duration", info.duration);
+      return jsi::Value(std::move(fileInfo));
     };
   });
 }
@@ -126,31 +157,8 @@ JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, isPaused) {
 JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, enableFileOutput) {
   auto fileProperties = AudioFileProperties::CreateFromJSIValue(runtime, args[0]);
 
-  auto result = audioRecorder_->enableFileOutput(fileProperties);
-  auto jsResult = jsi::Object(runtime);
-
-  jsResult.setProperty(
-      runtime,
-      "status",
-      jsi::String::createFromUtf8(runtime, result.is_ok() ? "success" : "error"));
-
-  if (!result.is_ok()) {
-    jsResult.setProperty(
-        runtime, "message", jsi::String::createFromUtf8(runtime, result.unwrap_err()));
-  }
-
-  return jsResult;
+  return jsiutils::toJsResult(runtime, audioRecorder_->enableFileOutput(fileProperties));
 }
-
-namespace {
-
-PromiseResolver resolveWithUndefined() {
-  return [](jsi::Runtime &) -> std::variant<jsi::Value, std::string> {
-    return jsi::Value::undefined();
-  };
-}
-
-} // namespace
 
 /// Closing a file mid-recording joins the writer thread, so it runs on the lane like stop().
 JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, disableFileOutput) {
@@ -162,13 +170,11 @@ JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, disableFileOutput) {
   });
 }
 
-/// Through the handle rather than the recorder, so it is excluded against the notification
-/// and audio-session paths that also drive the occupant.
 JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, pause) {
   auto audioRecorder = audioRecorder_;
 
   return promiseVendor_->createAsyncPromise([audioRecorder]() -> PromiseResolver {
-    ActiveRecorderHandle::global().pause(audioRecorder);
+    audioRecorder->pause();
     return resolveWithUndefined();
   });
 }
@@ -177,53 +183,23 @@ JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, resume) {
   auto audioRecorder = audioRecorder_;
 
   return promiseVendor_->createAsyncPromise([audioRecorder]() -> PromiseResolver {
-    ActiveRecorderHandle::global().resume(audioRecorder);
+    auto result = audioRecorder->resume();
+
+    if (result.is_err()) {
+      return rejectWith(result.unwrap_err());
+    }
+
     return resolveWithUndefined();
   });
 }
 
-JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, connect) {
-  auto adapterNodeHostObject =
-      args[0].getObject(runtime).getHostObject<RecorderAdapterNodeHostObject>(runtime);
-
-  audioRecorder_->connect(adapterNodeHostObject->node_->handle);
-  return jsi::Value::undefined();
+JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, addConsumer) {
+  return jsiutils::toJsResult(
+      runtime, audioRecorder_->addConsumer(audioConsumerFrom(runtime, args[0])));
 }
 
-JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, disconnect) {
-  audioRecorder_->disconnect();
-
-  return jsi::Value::undefined();
-}
-
-JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, setOnAudioReady) {
-  auto options = args[0].getObject(runtime);
-
-  auto sampleRate = static_cast<float>(options.getProperty(runtime, "sampleRate").getNumber());
-  auto bufferLength = static_cast<size_t>(options.getProperty(runtime, "bufferLength").getNumber());
-  auto channelCount = static_cast<int>(options.getProperty(runtime, "channelCount").getNumber());
-  uint64_t callbackId =
-      std::stoull(options.getProperty(runtime, "callbackId").getString(runtime).utf8(runtime));
-
-  auto result =
-      audioRecorder_->setOnAudioReadyCallback(sampleRate, bufferLength, channelCount, callbackId);
-  auto jsResult = jsi::Object(runtime);
-
-  jsResult.setProperty(
-      runtime,
-      "status",
-      jsi::String::createFromUtf8(runtime, result.is_ok() ? "success" : "error"));
-
-  if (result.is_err()) {
-    jsResult.setProperty(
-        runtime, "message", jsi::String::createFromUtf8(runtime, result.unwrap_err()));
-  }
-
-  return jsResult;
-}
-
-JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, clearOnAudioReady) {
-  audioRecorder_->clearOnAudioReadyCallback();
+JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, removeConsumer) {
+  audioRecorder_->removeConsumer(audioConsumerFrom(runtime, args[0]));
   return jsi::Value::undefined();
 }
 
@@ -242,13 +218,13 @@ JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, clearOnError) {
   return jsi::Value::undefined();
 }
 
-JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, getCurrentDuration) {
-  double duration = audioRecorder_->getCurrentDuration();
-  return {duration};
-}
-
 JSI_PROPERTY_GETTER_IMPL(AudioRecorderHostObject, inputLatency) {
   return {audioRecorder_->getInputLatency()};
+}
+
+JSI_PROPERTY_GETTER_IMPL(AudioRecorderHostObject, clock) {
+  return jsi::Object::createFromHostObject(
+      runtime, std::make_shared<RecordingClock>(audioRecorder_->getDurationClock()));
 }
 
 } // namespace audioapi
