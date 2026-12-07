@@ -143,8 +143,8 @@ void AudioBufferSourceNodeHostObject::acquireBufferContent() {
   auto buffers =
       prepareNodeBuffers(assignedBuffer_ == nullptr ? nullptr : assignedBuffer_->acquireContent());
   auto event =
-      [handle = node_->handle, node = audioBufferSourceNode_, buffers](BaseAudioContext &) {
-        node->setBuffer(buffers.nodeBuffer, buffers.audioBuffer);
+      [handle = node_->handle, node = audioBufferSourceNode_, buffers](BaseAudioContext &context) {
+        node->setBuffer(buffers.nodeBuffer, buffers.audioBuffer, *context.getDisposer());
       };
   context_->scheduleAudioEvent(std::move(event));
 }

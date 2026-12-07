@@ -26,7 +26,8 @@ inline RenderQuantum nextQuantumOf(
   return {
       .startFrame = context.getCurrentSampleFrame(),
       .startTime = context.getCurrentTime(),
-      .frames = frames};
+      .frames = frames,
+      .disposer = context.getDisposer()};
 }
 
 } // namespace audioapi::test

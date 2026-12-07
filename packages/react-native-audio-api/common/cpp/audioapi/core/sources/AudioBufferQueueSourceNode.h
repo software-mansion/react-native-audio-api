@@ -5,7 +5,6 @@
 
 #include <audioapi/core/utils/buffer/QueueBufferProcessor.h>
 #include <cstddef>
-#include <list>
 #include <memory>
 
 namespace audioapi {
@@ -29,13 +28,12 @@ class AudioBufferQueueSourceNode : public AudioBufferBaseSourceNode {
       size_t bufferId,
       const std::shared_ptr<AudioBuffer> &tailBuffer);
 
+  /// @param disposer Destroys the removed buffer off the audio thread.
   /// @note Audio Thread only
-  void dequeueBuffer(size_t bufferId);
+  void dequeueBuffer(size_t bufferId, utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
+  /// @param disposer Destroys the removed buffers off the audio thread.
   /// @note Audio Thread only
-  void clearBuffers();
-
-  /// @note Audio Thread only
-  void disable() override;
+  void clearBuffers(utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
   void assignOnBufferEndedCallbackId(uint64_t callbackId);
 
@@ -53,6 +51,8 @@ class AudioBufferQueueSourceNode : public AudioBufferBaseSourceNode {
 
   bool endsWhenStartedEmpty() const final;
 
+  void disposeSpentBuffers(utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) final;
+
   void runBufferProcessor(
       const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
       size_t startOffset,
@@ -62,7 +62,7 @@ class AudioBufferQueueSourceNode : public AudioBufferBaseSourceNode {
 
  private:
   // User provided buffers
-  std::list<std::pair<size_t, std::shared_ptr<AudioBuffer>>> buffers_;
+  BufferQueue buffers_;
 
   bool addExtraTailFrames_ = false;
   std::shared_ptr<AudioBuffer> tailBuffer_;

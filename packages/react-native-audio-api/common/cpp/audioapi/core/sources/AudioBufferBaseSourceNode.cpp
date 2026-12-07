@@ -15,7 +15,6 @@ AudioBufferBaseSourceNode::AudioBufferBaseSourceNode(
     const std::shared_ptr<BaseAudioContext> &context,
     const BaseAudioBufferSourceOptions &options)
     : AudioScheduledSourceNode(context, options),
-      disposer_(*context->getDisposer()),
       vReadIndex_(0.0),
       pitchCorrection_(options.pitchCorrection),
       detuneParam_(
@@ -69,10 +68,18 @@ void AudioBufferBaseSourceNode::assignOnPositionChangedCallbackId(uint64_t callb
   positionChanged_.assignCallbackId(callbackId);
 }
 
+void AudioBufferBaseSourceNode::advanceWithoutRender(const RenderQuantum &quantum) {
+  AudioScheduledSourceNode::advanceWithoutRender(quantum);
+  if (isFinished()) {
+    disposeSpentBuffers(*quantum.disposer);
+  }
+}
+
 void AudioBufferBaseSourceNode::processNode(const RenderQuantum &quantum) {
   if (isEmpty()) {
     audioBuffer_->zero();
     if (isScheduled() && endsWhenStartedEmpty()) {
+      // An empty node holds no buffers, so there is nothing to dispose.
       playbackState_ = PlaybackState::FINISHED;
       disable();
       return;
@@ -90,6 +97,7 @@ void AudioBufferBaseSourceNode::processNode(const RenderQuantum &quantum) {
   }
 
   handleStopScheduled();
+  disposeSpentBuffers(*quantum.disposer);
 }
 
 void AudioBufferBaseSourceNode::processWithPitchCorrection(

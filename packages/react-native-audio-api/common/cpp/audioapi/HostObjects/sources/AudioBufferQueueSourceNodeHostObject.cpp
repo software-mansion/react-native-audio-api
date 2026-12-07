@@ -125,8 +125,8 @@ JSI_HOST_FUNCTION_IMPL(AudioBufferQueueSourceNodeHostObject, dequeueBuffer) {
   auto handle = node_->handle;
   auto event = [handle,
                 node = bufferQueueSourceNode_,
-                bufferId = static_cast<size_t>(args[0].getNumber())](BaseAudioContext &) {
-    node->dequeueBuffer(bufferId);
+                bufferId = static_cast<size_t>(args[0].getNumber())](BaseAudioContext &context) {
+    node->dequeueBuffer(bufferId, *context.getDisposer());
   };
   context_->scheduleAudioEvent(std::move(event));
 
@@ -135,8 +135,8 @@ JSI_HOST_FUNCTION_IMPL(AudioBufferQueueSourceNodeHostObject, dequeueBuffer) {
 
 JSI_HOST_FUNCTION_IMPL(AudioBufferQueueSourceNodeHostObject, clearBuffers) {
   auto handle = node_->handle;
-  auto event = [handle, node = bufferQueueSourceNode_](BaseAudioContext &) {
-    node->clearBuffers();
+  auto event = [handle, node = bufferQueueSourceNode_](BaseAudioContext &context) {
+    node->clearBuffers(*context.getDisposer());
   };
   context_->scheduleAudioEvent(std::move(event));
 

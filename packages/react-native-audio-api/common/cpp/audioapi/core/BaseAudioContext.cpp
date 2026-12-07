@@ -135,7 +135,10 @@ void BaseAudioContext::processGraph(DSPAudioBuffer *buffer, int numFrames) {
   // Every node is handed the same quantum; the frame counter advances only once all of them
   // have rendered.
   const RenderQuantum quantum{
-      .startFrame = getCurrentSampleFrame(), .startTime = getCurrentTime(), .frames = numFrames};
+      .startFrame = getCurrentSampleFrame(),
+      .startTime = getCurrentTime(),
+      .frames = numFrames,
+      .disposer = getDisposer()};
   // nodes left out of this quantum still get to see the clock (unpulled sources finish)
   graph_->advanceUnpulledNodes(quantum);
 

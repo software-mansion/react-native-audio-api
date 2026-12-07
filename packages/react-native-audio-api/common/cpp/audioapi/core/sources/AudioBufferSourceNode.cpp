@@ -56,22 +56,24 @@ void AudioBufferSourceNode::setLoopEnd(double loopEnd) {
 
 void AudioBufferSourceNode::setBuffer(
     const std::shared_ptr<AudioBuffer> &buffer,
-    const std::shared_ptr<DSPAudioBuffer> &audioBuffer) {
+    const std::shared_ptr<DSPAudioBuffer> &audioBuffer,
+    utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   if (isFinished()) {
     return;
   }
 
+  processor_->setBuffer(buffer);
+
   if (buffer_ != nullptr) {
-    disposer_.dispose(std::move(buffer_));
+    disposer.dispose(std::move(buffer_));
   }
 
   if (audioBuffer_ != nullptr) {
-    disposer_.dispose(std::move(audioBuffer_));
+    disposer.dispose(std::move(audioBuffer_));
   }
 
   buffer_ = buffer;
   audioBuffer_ = audioBuffer;
-  processor_->setBuffer(buffer_);
   applyStartToBuffer();
 }
 
@@ -107,11 +109,13 @@ void AudioBufferSourceNode::applyStartToBuffer() {
   }
 }
 
-void AudioBufferSourceNode::disable() {
-  AudioScheduledSourceNode::disable();
+void AudioBufferSourceNode::disposeSpentBuffers(utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+  if (!isFinished() || buffer_ == nullptr) {
+    return;
+  }
 
-  disposer_.dispose(std::move(buffer_));
-  buffer_ = nullptr;
+  processor_->setBuffer(nullptr);
+  disposer.dispose(std::move(buffer_));
 }
 
 void AudioBufferSourceNode::assignOnLoopEndedCallbackId(uint64_t callbackId) {

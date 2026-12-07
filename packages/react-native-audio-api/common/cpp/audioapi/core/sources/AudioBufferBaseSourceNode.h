@@ -43,14 +43,17 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
   void assignOnPositionChangedCallbackId(uint64_t callbackId);
 
  protected:
-  /// @brief The graph's disposer, which outlives every node of that graph. Buffers the node
-  /// lets go of on the audio thread are destroyed through it.
-  utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer_;
-
   // internal helper
   double vReadIndex_;
 
   void processNode(const RenderQuantum &quantum) final;
+  void advanceWithoutRender(const RenderQuantum &quantum) final;
+
+  /// @brief Hands the buffers the node no longer plays to `disposer`: the ones it played
+  /// through, and all of them once it has finished.
+  /// @note Audio Thread only, after every quantum the node renders, and once when it finishes
+  /// without being rendered
+  virtual void disposeSpentBuffers(utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) = 0;
 
   [[nodiscard]] virtual double getCurrentPosition() const = 0;
 

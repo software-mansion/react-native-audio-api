@@ -30,14 +30,13 @@ AudioBufferQueueSourceNode::AudioBufferQueueSourceNode(
 
   auto onBufferConsumed = [this](
                               size_t bufferId,
-                              std::shared_ptr<AudioBuffer> buffer,
+                              const std::shared_ptr<AudioBuffer> &buffer,
                               bool isLastInQueue,
                               bool fireBufferEndedEvent) {
     playedBuffersDuration_ += buffer->getDuration();
     if (fireBufferEndedEvent) {
       sendOnBufferEndedEvent(bufferId, isLastInQueue);
     }
-    disposer_.dispose(std::move(buffer));
   };
 
   processor_ = std::make_unique<QueueBufferProcessor>(&buffers_, onBufferConsumed);
@@ -74,13 +73,15 @@ void AudioBufferQueueSourceNode::enqueueBuffer(
   }
 }
 
-void AudioBufferQueueSourceNode::dequeueBuffer(const size_t bufferId) {
+void AudioBufferQueueSourceNode::dequeueBuffer(
+    const size_t bufferId,
+    utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   if (buffers_.empty()) {
     return;
   }
 
   if (buffers_.front().first == bufferId) {
-    disposer_.dispose(std::move(buffers_.front().second));
+    disposer.dispose(std::move(buffers_.front().second));
     buffers_.pop_front();
     vReadIndex_ = 0.0;
     return;
@@ -90,25 +91,20 @@ void AudioBufferQueueSourceNode::dequeueBuffer(const size_t bufferId) {
   // And keep vReadIndex_ at the same position.
   for (auto it = std::next(buffers_.begin()); it != buffers_.end(); ++it) {
     if (it->first == bufferId) {
-      disposer_.dispose(std::move(it->second));
+      disposer.dispose(std::move(it->second));
       buffers_.erase(it);
       return;
     }
   }
 }
 
-void AudioBufferQueueSourceNode::clearBuffers() {
+void AudioBufferQueueSourceNode::clearBuffers(utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   for (auto it = buffers_.begin(); it != buffers_.end(); ++it) {
-    disposer_.dispose(std::move(it->second));
+    disposer.dispose(std::move(it->second));
   }
 
   buffers_.clear();
   vReadIndex_ = 0.0;
-}
-
-void AudioBufferQueueSourceNode::disable() {
-  AudioScheduledSourceNode::disable();
-  clearBuffers();
 }
 
 void AudioBufferQueueSourceNode::assignOnBufferEndedCallbackId(uint64_t callbackId) {
@@ -139,6 +135,16 @@ void AudioBufferQueueSourceNode::sendOnBufferEndedEvent(size_t bufferId, bool is
 
 bool AudioBufferQueueSourceNode::isEmpty() const {
   return buffers_.empty();
+}
+
+void AudioBufferQueueSourceNode::disposeSpentBuffers(
+    utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+  for (auto &consumed : processor_->takeConsumedBuffers()) {
+    disposer.dispose(std::move(consumed.second));
+  }
+  if (isFinished() && !buffers_.empty()) {
+    clearBuffers(disposer);
+  }
 }
 
 bool AudioBufferQueueSourceNode::endsWhenStartedEmpty() const {
