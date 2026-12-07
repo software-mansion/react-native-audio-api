@@ -123,6 +123,30 @@ TEST(SeekDecoderDaemonTest, SeekWakesAPausedDaemon) {
   EXPECT_TRUE(eventually([&] { return !harness.daemon->isSeekPending(); }));
 }
 
+TEST(SeekDecoderDaemonTest, SeekBurstReleasesTheGateAndLandsOnTheLastTarget) {
+  DaemonHarness harness;
+  harness.fillThenDrain();
+
+  // A scrub sends seeks faster than the daemon wakes to take them: none may keep the gate set.
+  constexpr int seekCount = 256;
+  constexpr double lastTarget = 1.5;
+  for (int i = 0; i < seekCount - 1; ++i) {
+    harness.seek(0.001 * i);
+  }
+  harness.seek(lastTarget);
+
+  ASSERT_TRUE(eventually([&] { return !harness.daemon->isSeekPending(); }));
+  ASSERT_TRUE(harness.daemon->takeLandedSeek());
+
+  std::vector<DecoderData> chunks;
+  ASSERT_TRUE(eventually([&] {
+    chunks = harness.drain();
+    return !chunks.empty();
+  }));
+  EXPECT_EQ(chunks.front().state, StreamState::DISCONTINUOUS);
+  EXPECT_DOUBLE_EQ(chunks.front().timestamp, lastTarget);
+}
+
 TEST(SeekDecoderDaemonTest, DestroyingAWaitingDaemonDoesNotHang) {
   // Leaked if the join hangs, so the detached thread never outlives what it uses.
   auto *harness = new DaemonHarness();

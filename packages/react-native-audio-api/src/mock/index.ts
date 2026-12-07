@@ -1166,7 +1166,7 @@ class AudioDecodeStreamMock {
   read(frameCount: number): Promise<AudioBufferMock | null> {
     if (!Number.isSafeInteger(frameCount) || frameCount <= 0) {
       return Promise.reject(
-        new RangeErrorMock(
+        new globalThis.RangeError(
           `frameCount must be a positive integer: ${frameCount}`
         )
       );
@@ -1195,7 +1195,7 @@ class AudioDecodeStreamMock {
   seek(seconds: number): Promise<void> {
     if (!Number.isFinite(seconds) || seconds < 0) {
       return Promise.reject(
-        new RangeErrorMock(
+        new globalThis.RangeError(
           `seconds must be a non-negative finite number: ${seconds}`
         )
       );
@@ -1228,7 +1228,7 @@ const openAudioDecodeStream = (
     (!Number.isFinite(sampleRate) || sampleRate < 3000 || sampleRate > 768000)
   ) {
     return Promise.reject(
-      new RangeErrorMock(
+      new globalThis.RangeError(
         `sampleRate must be a number in [3000, 768000]: ${sampleRate}`
       )
     );
@@ -1421,13 +1421,6 @@ class IndexSizeErrorMock extends Error {
   }
 }
 
-class RangeErrorMock extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'RangeError';
-  }
-}
-
 class AudioApiErrorMock extends Error {
   constructor(message: string) {
     super(message);
@@ -1476,7 +1469,7 @@ export const NotSupportedError = NotSupportedErrorMock;
 export const InvalidAccessError = InvalidAccessErrorMock;
 export const InvalidStateError = InvalidStateErrorMock;
 export const IndexSizeError = IndexSizeErrorMock;
-export const RangeError = RangeErrorMock;
+export const RangeError = globalThis.RangeError;
 export const AudioApiError = AudioApiErrorMock;
 
 // Export functions
@@ -1608,7 +1601,7 @@ export default {
   InvalidAccessError: InvalidAccessErrorMock,
   InvalidStateError: InvalidStateErrorMock,
   IndexSizeError: IndexSizeErrorMock,
-  RangeError: RangeErrorMock,
+  RangeError: globalThis.RangeError,
   AudioApiError: AudioApiErrorMock,
 
   // Enums

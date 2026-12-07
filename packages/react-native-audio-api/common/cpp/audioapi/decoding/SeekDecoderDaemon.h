@@ -28,9 +28,8 @@ struct DecodedStreamInfo {
   bool isHlsStreaming = false;
 };
 
-struct SeekRequest {
-  double seconds = 0;
-};
+/// @brief Target position of a seek, in seconds.
+using SeekRequest = double;
 
 enum class StreamState : std::uint8_t { PLAYING, DISCONTINUOUS, END_OF_STREAM };
 
@@ -46,13 +45,6 @@ struct DecoderData {
   double timestamp{0.0};
   StreamState state{StreamState::PLAYING};
 };
-
-inline constexpr auto COMMAND_OVERFLOW_STRATEGY = OverflowStrategy::OVERWRITE_ON_FULL;
-inline constexpr auto COMMAND_WAIT_STRATEGY = WaitStrategy::ATOMIC_WAIT;
-inline constexpr auto COMMAND_CHANNEL_CAPACITY = 16;
-
-using CommandSender = Sender<SeekRequest, COMMAND_OVERFLOW_STRATEGY, COMMAND_WAIT_STRATEGY>;
-using CommandReceiver = Receiver<SeekRequest, COMMAND_OVERFLOW_STRATEGY, COMMAND_WAIT_STRATEGY>;
 
 inline constexpr auto FRAME_OVERFLOW_STRATEGY = OverflowStrategy::WAIT_ON_FULL;
 inline constexpr auto FRAME_WAIT_STRATEGY = WaitStrategy::ATOMIC_WAIT;
@@ -87,10 +79,10 @@ class SeekDecoderDaemon final {
 
   /// @brief Seeks to @p seconds. Requests that pile up before the daemon takes them collapse
   /// into the latest.
-  /// @note Audio thread only (single producer of the command channel).
+  /// @note Audio thread only (the only writer of the seek target).
   void requestSeek(double seconds);
 
-  /// @brief True from requestSeek until the daemon has taken every pending request.
+  /// @brief True from requestSeek until the daemon has performed the latest request.
   [[nodiscard]] bool isSeekPending() const;
 
   /// @brief Whether a seek landed since the last call. The frames read before it are stale
@@ -121,13 +113,17 @@ class SeekDecoderDaemon final {
   std::unique_ptr<decoding::AudioDecoderBackend> decoder_;
   DecodedStreamInfo info_;
 
-  CommandSender commandSender_;
-  CommandReceiver commandReceiver_;
   FrameSender frameSender_;
   /// @brief The audio thread's receiver — used only during seek to drain stale frames.
   std::shared_ptr<FrameReceiver> frameReceiverForDrain_;
 
-  std::atomic<int> pendingSeeks_{0};
+  /// @brief Target of the latest seek; written before @ref requestedSeekSeq_ is bumped.
+  std::atomic<double> seekTarget_{0.0};
+  /// @brief Bumped by every requestSeek. The gate is set while it differs from
+  /// @ref resolvedSeekSeq_, so a request superseded before the daemon saw it needs no release.
+  std::atomic<uint64_t> requestedSeekSeq_{0};
+  /// @brief The request the daemon last performed, published after its stale frames are drained.
+  std::atomic<uint64_t> resolvedSeekSeq_{0};
   /// @brief Set by the daemon when a seek succeeds, taken by takeLandedSeek().
   std::atomic<bool> seekLanded_{false};
 
@@ -143,9 +139,9 @@ class SeekDecoderDaemon final {
   /// and is joined before, everything it uses.
   std::thread daemonThread_;
 
-  /// @brief Drains the command queue and performs the latest seek.
+  /// @brief Performs the latest seek request, if one arrived since the last call.
   /// @return The seek if it succeeded; @c std::nullopt if none was pending or it failed.
-  std::optional<SeekRequest> processSeekCommands();
+  std::optional<SeekRequest> processPendingSeek();
 
   /// @brief Reads one quantum of frames from the decoder into @p data, handling EOF and loop-back.
   /// @param seekRequest if present, marks the chunk as @c StreamState::DISCONTINUOUS with that target.
