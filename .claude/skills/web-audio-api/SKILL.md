@@ -12,6 +12,7 @@ description: >
 
 # Skill: Web Audio API
 
+<<<<<<< Updated upstream
 ## Spec Reference
 
 Everything that has a counterpart in the Web Audio API specification must match it:
@@ -192,3 +193,15 @@ When in doubt, cross-check the spec. Key invariants that are easy to get wrong:
 ---
 
 _Maintenance: see [maintenance.md](maintenance.md)._
+=======
+- The spec is the source of truth: https://webaudio.github.io/web-audio-api/ (render quantum,
+  channel up/down-mixing, AudioParam automation, constructor defaults and error types). WPT in
+  `packages/react-native-audio-api/wpt_tests` checks conformance (`pnpm wpt`).
+- On web, `src/web-core/*.web.ts` wraps the browser's own nodes. The browser is authoritative:
+  wrappers may add validation for error parity, never business logic.
+- An RN-only feature that can work on web is implemented in web-core too; one that cannot gets
+  a stub that throws `NotSupportedError` (`web-core/NotSupportedOnWeb.web.ts`), while queries
+  with a truthful web answer return it. Both entry points export the same names:
+  `tests/platform-exports.typecheck.ts` fails otherwise.
+- Mark coverage in `packages/audiodocs/docs/other/web-audio-api-coverage.mdx`.
+>>>>>>> Stashed changes

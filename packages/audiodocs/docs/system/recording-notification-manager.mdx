@@ -14,6 +14,10 @@ It shows a standard notification with pause/resume and (optionally) stop actions
 `RecordingNotificationManager` is not available on iOS. For a recording indicator on the Lock Screen and in the Dynamic Island, use a [Live Activity](https://docs.expo.dev/versions/latest/sdk/widgets/) built with [`expo-widgets`](https://docs.expo.dev/versions/latest/sdk/widgets/).
 :::
 
+:::note Web
+`show()` rejects with `NotSupportedError`. `hide()` resolves, `isActive()` resolves with `false`, and listeners never fire.
+:::
+
 ## Example
 
 ```typescript

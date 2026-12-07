@@ -27,6 +27,7 @@ export { default as ConstantSourceNode } from './core/ConstantSourceNode';
 export { default as ConvolverNode } from './core/ConvolverNode';
 export { default as DelayNode } from './core/DelayNode';
 export { default as GainNode } from './core/GainNode';
+export { default as IIRFilterNode } from './core/IIRFilterNode';
 export { default as MediaElementAudioSourceNode } from './core/MediaElementAudioSourceNode';
 export { default as OfflineAudioContext } from './core/OfflineAudioContext';
 export { default as OscillatorNode } from './core/OscillatorNode';
@@ -35,7 +36,14 @@ export { default as StereoPannerNode } from './core/StereoPannerNode';
 export { default as PannerNode } from './core/PannerNode';
 export { default as WaveShaperNode } from './core/WaveShaperNode';
 
-export * from './errors';
+export {
+  AudioApiError,
+  IndexSizeError,
+  InvalidAccessError,
+  InvalidStateError,
+  RangeError,
+  NotSupportedError,
+} from './errors';
 export * from './system/types';
 export * from './types';
 
@@ -61,3 +69,7 @@ export {
   PlaybackNotificationEventName,
   PlaybackNotificationInfo,
 } from './system/notification';
+
+// Web loads its pitch-correction worklet at runtime; native pitch correction runs in the
+// C++ engine, so there is nothing to load.
+export async function LoadCustomWasm(_pathPrefix?: string): Promise<void> {}

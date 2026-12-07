@@ -1,2 +1,2 @@
 export * from './notification';
-export { default as AudioManager } from './AudioManager';
+export { default as AudioManager } from './AudioManager.web';

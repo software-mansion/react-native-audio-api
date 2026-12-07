@@ -1,39 +1,65 @@
 export const globalTag = '__rnaaCstStretch';
 const eventTitle = 'rnaaCstStretchLoaded';
 
-export let globalWasmPromise: Promise<void> | null = null;
+let globalWasmPromise: Promise<void> | null = null;
 
-const LoadCustomWasm = async (pathPrefix: string = '') => {
+/**
+ * Loads `${pathPrefix}/signalsmithStretch.mjs` once per page. The first call
+ * picks the prefix; later calls return the same promise. Rejects when the file
+ * cannot be loaded, and a later call then retries.
+ */
+const LoadCustomWasm = async (pathPrefix: string = ''): Promise<void> => {
   if (typeof window === 'undefined') {
-    return null;
+    return;
   }
 
   if (globalWasmPromise) {
     return globalWasmPromise;
   }
 
-  globalWasmPromise = new Promise<void>((resolve) => {
-    const loadScript = document.createElement('script');
-    document.head.appendChild(loadScript);
-    loadScript.type = 'module';
+  const moduleUrl = `${pathPrefix}/signalsmithStretch.mjs`;
 
+  globalWasmPromise = new Promise<void>((resolve, reject) => {
+    const loadScript = document.createElement('script');
+    loadScript.type = 'module';
     loadScript.textContent = `
-      import SignalsmithStretch from '${pathPrefix}/signalsmithStretch.mjs';
+      import SignalsmithStretch from '${moduleUrl}';
       window.${globalTag} = SignalsmithStretch;
       window.postMessage('${eventTitle}');
     `;
+
+    const cleanUp = () => {
+      window.removeEventListener('message', onScriptLoaded);
+      loadScript.remove();
+    };
 
     function onScriptLoaded(event: MessageEvent<string>) {
       if (event.data !== eventTitle) {
         return;
       }
 
+      cleanUp();
       resolve();
-      window.removeEventListener('message', onScriptLoaded);
     }
 
+    // An inline module script fires `error` when one of its imports fails to load.
+    loadScript.addEventListener('error', () => {
+      cleanUp();
+      globalWasmPromise = null;
+      reject(
+        new Error(
+          `react-native-audio-api: failed to load ${moduleUrl}, which pitchCorrection needs on web. ` +
+            'Copy it into your public folder with `npx setup-rn-audio-api-web`, ' +
+            'or call LoadCustomWasm(prefix) with the path you serve it from.'
+        )
+      );
+    });
+
     window.addEventListener('message', onScriptLoaded);
+    document.head.appendChild(loadScript);
   });
+
+  return globalWasmPromise;
 };
 
 export default LoadCustomWasm;

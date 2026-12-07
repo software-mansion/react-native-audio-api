@@ -9,12 +9,21 @@ export default class AudioParam {
   public readonly minValue: number;
   public readonly maxValue: number;
 
+  /** @internal */
+  public readonly audioParam: IAudioParam;
+  /** @internal */
+  public readonly context: BaseAudioContext;
+  /** @internal null for params not owned by an AudioNode (e.g. AudioListener params). */
+  public readonly owner: AudioNode | null;
+
   constructor(
-    public readonly audioParam: IAudioParam,
-    public readonly context: BaseAudioContext,
-    // null for params not owned by an AudioNode (e.g. AudioListener params)
-    public readonly owner: AudioNode | null = null
+    audioParam: IAudioParam,
+    context: BaseAudioContext,
+    owner: AudioNode | null = null
   ) {
+    this.audioParam = audioParam;
+    this.context = context;
+    this.owner = owner;
     this.value = audioParam.value;
     this.defaultValue = audioParam.defaultValue;
     this.minValue = audioParam.minValue;

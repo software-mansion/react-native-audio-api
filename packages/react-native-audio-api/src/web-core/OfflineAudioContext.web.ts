@@ -22,7 +22,16 @@ function createBrowserOfflineContext(
   throw new NotSupportedError('Invalid constructor arguments');
 }
 
+export interface OfflineAudioCompletionEvent {
+  type: 'complete';
+  target: OfflineAudioContext;
+  renderedBuffer: AudioBuffer;
+}
+
 export default class OfflineAudioContext extends BaseAudioContext<globalThis.OfflineAudioContext> {
+  public oncomplete: ((event: OfflineAudioCompletionEvent) => void) | null =
+    null;
+
   constructor(options: OfflineAudioContextOptions);
   constructor(numberOfChannels: number, length: number, sampleRate: number);
   constructor(
@@ -33,12 +42,15 @@ export default class OfflineAudioContext extends BaseAudioContext<globalThis.Off
     super(createBrowserOfflineContext(arg0, arg1, arg2));
   }
 
-  async decodeAudioDataSource(source: string): Promise<AudioBuffer> {
-    return this.decodeAudioData(source);
+  /** The rendered buffer's length in sample-frames. */
+  public get length(): number {
+    return this.context.length;
   }
 
   async startRendering(): Promise<AudioBuffer> {
-    return new AudioBuffer(await this.context.startRendering());
+    const renderedBuffer = new AudioBuffer(await this.context.startRendering());
+    this.oncomplete?.({ type: 'complete', target: this, renderedBuffer });
+    return renderedBuffer;
   }
 
   async resume(): Promise<void> {

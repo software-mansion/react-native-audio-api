@@ -56,9 +56,10 @@ export default class AudioScheduledSourceNode extends AudioNode {
   }
 
   /**
-   * EventTarget-style registration for the `ended` event, sharing one native
-   * subscription with the `onended`/`onended` handler. Other event types are
-   * ignored: the node dispatches nothing else.
+   * @internal Exists only for the WPT harness (audiosource-onended.html registers
+   * `ended` this way); apps use `onended`, the only form web supports. Shares
+   * one native subscription with `onended`; event types other than `ended` are
+   * ignored.
    */
   public addEventListener(
     type: string,
@@ -72,6 +73,7 @@ export default class AudioScheduledSourceNode extends AudioNode {
     this.syncEndedSubscription();
   }
 
+  /** @internal Counterpart of `addEventListener`, for the WPT harness. */
   public removeEventListener(
     type: string,
     listener: (event: EventEmptyType) => void

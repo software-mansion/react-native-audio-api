@@ -12,7 +12,7 @@ import OfflineAudioContext from './OfflineAudioContext.web';
 
 const MAX_INT16_VALUE = 32768.0;
 
-export default class AudioDecoder {
+class AudioDecoder {
   private static instance: AudioDecoder | null = null;
 
   // keep it a singleton pattern

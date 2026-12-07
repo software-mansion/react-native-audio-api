@@ -62,3 +62,4 @@ interface Spec extends TurboModule {
 const NativeAudioAPIModule = TurboModuleRegistry.get<Spec>('AudioAPIModule')!;
 
 export { NativeAudioAPIModule };
+export type { Spec };

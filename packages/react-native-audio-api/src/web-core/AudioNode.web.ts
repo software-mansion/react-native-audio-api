@@ -7,6 +7,7 @@ export default class AudioNode {
   readonly numberOfInputs: number;
   readonly numberOfOutputs: number;
 
+  /** @internal */
   readonly node: globalThis.AudioNode;
 
   constructor(context: BaseAudioContext, node: globalThis.AudioNode) {

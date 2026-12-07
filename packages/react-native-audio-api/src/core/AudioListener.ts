@@ -9,6 +9,7 @@ import type BaseAudioContext from './BaseAudioContext';
  * BaseAudioContext's listener.
  */
 export default class AudioListener {
+  /** @internal */
   readonly context: BaseAudioContext;
 
   readonly positionX: AudioParam;

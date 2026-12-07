@@ -93,11 +93,6 @@ export type SystemEventCallback<Name extends SystemEventName> = (
   event: SystemEvents[Name]
 ) => void;
 
-export type AudioAPIEventName = keyof AudioAPIEvents;
-export type AudioAPIEventCallback<Name extends AudioAPIEventName> = (
-  event: AudioAPIEvents[Name]
-) => void;
-
 export type AudioEventName = keyof AudioEvents;
 export type AudioEventCallback<Name extends AudioEventName> = (
   event: AudioEvents[Name]

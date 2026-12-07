@@ -2,7 +2,9 @@ import AudioParam from './AudioParam.web';
 import type BaseAudioContext from './BaseAudioContext.web';
 
 export default class AudioListener {
+  /** @internal */
   readonly context: BaseAudioContext;
+  /** @internal */
   readonly listener: globalThis.AudioListener;
 
   readonly positionX: AudioParam;
