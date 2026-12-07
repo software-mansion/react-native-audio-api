@@ -9,8 +9,7 @@
 namespace audioapi {
 
 /// @brief React Native's `CallInvoker` as an `IJsThreadInvoker`.
-/// @note The only shared header that may include React Native: everything else takes
-/// `IJsThreadInvoker`, so it also builds for hosts without React Native.
+/// @note Shared code takes `IJsThreadInvoker` instead, so it also builds for hosts without React Native.
 class ReactJsThreadInvoker final : public IJsThreadInvoker {
  public:
   explicit ReactJsThreadInvoker(std::shared_ptr<facebook::react::CallInvoker> callInvoker)

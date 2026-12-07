@@ -5,7 +5,7 @@ import {
   AudioDeviceInfo,
   AudioDevicesInfo,
   PermissionStatus,
-} from '../system/types';
+} from '../../system/types';
 
 type OptionsMap = { [key: string]: string | boolean | number | undefined };
 type NotificationOpResponse = { success: boolean; error?: string };

@@ -1,5 +1,5 @@
-import { registerAudioAPIModule } from '../src/AudioAPIModule';
-import type { AudioAPIModule } from '../src/AudioAPIModule';
+import { registerAudioAPIModule } from '../src/module';
+import type { AudioAPIModule } from '../src/module';
 import type { IAudioContext } from '../src/jsi-interfaces';
 
 registerAudioAPIModule({

@@ -2,6 +2,6 @@
 // public surface, consumed via `react-native-audio-api/development/react`.
 //
 // Add new experimental exports here. Once an API stabilizes, promote it into
-// the main package export (see `src/Audio`, exported from `src/api.ts`, for an
+// the main package export (see `src/react-native/Audio`, exported from `src/api.ts`, for an
 // example of a graduated feature).
 export {};

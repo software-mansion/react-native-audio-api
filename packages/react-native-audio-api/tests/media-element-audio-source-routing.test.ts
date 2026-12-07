@@ -8,7 +8,7 @@
 
 import AudioNode from '../src/core/AudioNode';
 import MediaElementAudioSourceNode from '../src/core/MediaElementAudioSourceNode';
-import { AudioFileSourceNode } from '../src/Audio/AudioFileSourceNode';
+import { AudioFileSourceNode } from '../src/react-native/Audio/AudioFileSourceNode';
 import { InvalidStateError } from '../src/errors';
 
 /** Stand-in for a native node HostObject that records its outgoing edges. */

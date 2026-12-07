@@ -1,8 +1,12 @@
 #import <XCTest/XCTest.h>
 
-#import <audioapi/ios/AudioAPIModule.h>
+#import <audioapi/ios/AudioAPIHost.h>
+#import <audioapi/ios/react-native/AudioAPIModule.h>
 #import <audioapi/ios/system/AudioEngine.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
+#import <audioapi/jsi/IJsThreadInvoker.h>
+
+#include <memory>
 
 @interface AudioAPIModule (TestingPrivate)
 
@@ -11,6 +15,12 @@
                          reject:(RCTPromiseRejectBlock)reject;
 
 @end
+
+/// The tests have no JS runtime to run the work on.
+class DroppingJsThreadInvoker final : public audioapi::IJsThreadInvoker {
+ public:
+  void invokeAsync(audioapi::JsThreadWork &&work) noexcept override {}
+};
 
 static void AppendAudioModuleEvent(NSMutableArray<NSString *> *eventLog, NSString *event)
 {
@@ -110,18 +120,20 @@ static NSArray<NSString *> *CopyAudioModuleEvents(NSMutableArray<NSString *> *ev
 
   self.eventLog = [[NSMutableArray alloc] init];
   self.module = [[AudioAPIModule alloc] init];
+  self.module.host =
+      [[AudioAPIHost alloc] initWithJsInvoker:std::make_shared<DroppingJsThreadInvoker>()];
   self.fakeAudioEngine = [[FakeAudioAPIModuleEngine alloc] init];
   self.fakeAudioEngine.eventLog = self.eventLog;
   self.fakeSessionManager = [[FakeAudioAPIModuleSessionManager alloc] init];
   self.fakeSessionManager.eventLog = self.eventLog;
-  self.module.audioEngine = self.fakeAudioEngine;
-  self.module.audioSessionManager = self.fakeSessionManager;
+  // Both properties are readonly; key-value coding sets their instance variables.
+  [self.module.host setValue:self.fakeAudioEngine forKey:@"audioEngine"];
+  [self.module.host setValue:self.fakeSessionManager forKey:@"audioSessionManager"];
 }
 
 - (void)tearDown
 {
-  [self.fakeAudioEngine cleanup];
-  [self.fakeSessionManager cleanup];
+  [self.module.host cleanup];
 
   self.module = nil;
   self.fakeAudioEngine = nil;

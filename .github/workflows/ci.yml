@@ -76,7 +76,7 @@ jobs:
             native:
               - *toolchain
               - 'packages/react-native-audio-api/common/**'
-              - 'packages/react-native-audio-api/src/specs/**'
+              - 'packages/react-native-audio-api/src/react-native/specs/**'
               - 'packages/react-native-audio-api/scripts/**'
               - 'packages/react-native-audio-api/package.json'
               - 'packages/react-native-audio-worklets/common/**'

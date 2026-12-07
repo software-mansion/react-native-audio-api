@@ -1,6 +1,6 @@
 #include <audioapi/android/AudioAPIHost.h>
-#include <audioapi/android/AudioAPIModule.h>
-#include <audioapi/react/ReactJsThreadInvoker.h>
+#include <audioapi/android/react-native/AudioAPIModule.h>
+#include <audioapi/react-native/ReactJsThreadInvoker.h>
 
 #include <memory>
 

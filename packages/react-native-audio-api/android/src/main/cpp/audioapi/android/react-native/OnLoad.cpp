@@ -1,4 +1,4 @@
-#include <audioapi/android/AudioAPIModule.h>
+#include <audioapi/android/react-native/AudioAPIModule.h>
 #include <audioapi/android/system/NativeAudioEvents.h>
 #include <audioapi/android/system/NativeInputRouting.h>
 #include <audioapi/android/system/NativeRecorderControl.h>

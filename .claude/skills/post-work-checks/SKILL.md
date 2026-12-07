@@ -158,14 +158,12 @@ pnpm --filter react-native-audio-api check:oldarch-spec
 `scripts/check-host-independence.js` keeps React Native inside its adapters, because the React
 Native build compiles a stray dependency fine and only another host (nitro-ui) breaks:
 
-- React headers in common C++ outside `common/cpp/audioapi/react/`.
-- React in iOS code outside `AudioAPIModule.{h,mm}`.
-- React in Android C++ outside `android/AudioAPIModule.{h,cpp}`.
+- React headers or types in C++ or Objective-C++ outside a `react-native/` folder.
 - `com.facebook.*` (other than fbjni and ProGuard) in Kotlin under `system/`.
-- `react-native` imports or Metro's `__DEV__` in any TS file reachable from `src/core-api.ts`
+- `src/react-native/` files, `react-native` imports or Metro's `__DEV__` in any TS file reachable from `src/core-api.ts`
   (platform variants included, `.web` excluded).
 
-`scripts/check-oldarch-spec.js` compares `src/specs/NativeAudioAPIModule.ts` with the
+`scripts/check-oldarch-spec.js` compares `src/react-native/specs/NativeAudioAPIModule.ts` with the
 hand-maintained `android/src/oldarch/NativeAudioAPIModuleSpec.java`: same methods, same order,
 same kind (a TS method returning a non-Promise value is `isBlockingSynchronousMethod`). Gradle only
 compiles that file with `newArchEnabled=false`, so drift breaks old-architecture apps silently.

@@ -11,7 +11,7 @@ namespace audioapi {
 using JsThreadWork = std::function<void(facebook::jsi::Runtime &)>;
 
 /// @brief Runs work on a JS runtime's thread. Supplied by the host: React Native wraps its
-/// `CallInvoker` (`react/ReactJsThreadInvoker.h`), nitro-ui its Nitro `Dispatcher`.
+/// `CallInvoker` (`react-native/ReactJsThreadInvoker.h`), nitro-ui its Nitro `Dispatcher`.
 ///
 /// Outlives its runtime: the event registries, pending promises and audio-thread callbacks keep
 /// queueing work after teardown, so once the runtime is gone `invokeAsync` must stay callable and

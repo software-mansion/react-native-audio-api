@@ -1,4 +1,4 @@
-import { audioAPIModule } from '../AudioAPIModule';
+import { audioAPIModule } from '../module';
 import { AudioApiError } from '../errors';
 import { IAudioDecoder } from '../jsi-interfaces';
 import { AudioDecodeStreamOptions, DecodeDataInput } from '../types';

@@ -1380,7 +1380,7 @@
   XCTAssertEqual(notifications.count, 0UL);
 }
 
-- (void)testResumeInputRebuildsWithTheInputAndNotifiesItBeforeStarting
+- (void)testResumeInputRebuildsWithTheInputWithoutNotifyingIt
 {
   NSMutableArray<NSArray *> *notifications = [self startRecordingWithPlayback:NO];
   [self.audioEngine suspendInput];
@@ -1394,9 +1394,8 @@
   XCTAssertEqual(self.audioEngine.state, AudioEngineStateRunning);
   XCTAssertNotNil(self.audioEngine.inputNode);
   XCTAssertTrue([self isSinkAttachedTo:recordingEngine]);
-  XCTAssertEqual(notifications.count, 1UL);
-  XCTAssertEqualObjects(
-      notifications.firstObject[0], @(AudioEngineInputNotificationHardwareChanged));
+  // The input reads its format itself once resumeInput: returns (see AudioEngine.h).
+  XCTAssertEqual(notifications.count, 0UL);
 }
 
 - (void)testResumeInputFailureTellsPlayingSources

@@ -22,7 +22,7 @@ packages/custom-node-generator/    # Code generation tooling
 
 ### Layers (from JS to hardware)
 
-1. **TypeScript API** (`src/`) — node implementations (`src/core/`), browser passthrough (`src/web-core/`), platform system APIs (`src/system/`), TurboModule specs (`src/specs/`), hooks, events, utils
+1. **TypeScript API** (`src/`) — node implementations (`src/core/`), browser passthrough (`src/web-core/`), platform system APIs (`src/system/`), the React Native adapter (`src/react-native/`: TurboModule specs, `<Audio>` component), hooks, events, utils
 2. **C++ Engine** (`common/cpp/audioapi/`) — node engine (`core/`), incremental/OS decoding (`decoding/`), SIMD DSP (`dsp/`), JSI HostObjects, audio events, third-party wrappers (`libs/` — FFmpeg, miniaudio, etc.), prebuilt binaries (`external/`)
 3. **Android Native** (`android/`) — CMake + Gradle, Kotlin module, C++ JNI glue (`src/main/cpp/`), Oboe 1.9.3 audio I/O
 4. **iOS Native** (`ios/audioapi/ios/`) — Objective-C++ (`.mm`), CocoaPods (`RNAudioAPI.podspec`), CoreAudio I/O
@@ -49,9 +49,10 @@ packages/custom-node-generator/    # Code generation tooling
 
 ### Native Module Entry Points
 
-- iOS: `ios/audioapi/ios/AudioAPIModule.mm` (React Native adapter) over `ios/audioapi/ios/AudioAPIHost.mm` (host-independent: engine, session, notifications, event registry)
-- Android: `android/src/main/java/com/swmansion/audioapi/AudioAPIModule.kt` + `android/src/main/cpp/audioapi/android/AudioAPIModule.cpp` (React Native adapter) over `android/src/main/cpp/audioapi/android/AudioAPIHost.cpp` (process-wide event registry); Kotlin system events reach JS through static-JNI `system/NativeAudioEvents`, never through the module
-- TurboModule spec: `src/specs/NativeAudioAPIModule.ts`
+- iOS: `ios/audioapi/ios/react-native/AudioAPIModule.mm` (React Native adapter) over `ios/audioapi/ios/AudioAPIHost.mm` (host-independent: engine, session, notifications, event registry)
+- Android: `android/src/main/java/com/swmansion/audioapi/AudioAPIModule.kt` + `android/src/main/cpp/audioapi/android/react-native/AudioAPIModule.cpp` (React Native adapter) over `android/src/main/cpp/audioapi/android/AudioAPIHost.cpp` (process-wide event registry); Kotlin system events reach JS through static-JNI `system/NativeAudioEvents`, never through the module
+- TurboModule spec: `src/react-native/specs/NativeAudioAPIModule.ts`
+- React Native code lives only in folders named `react-native/` (C++, Objective-C++, TypeScript) and in the Kotlin root package `com.swmansion.audioapi`; everything else is shared with other hosts (`check:host-independence`)
 
 ## Web Resources
 

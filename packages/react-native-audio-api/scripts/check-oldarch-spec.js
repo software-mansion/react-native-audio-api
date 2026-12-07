@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 
 const packageDir = path.resolve(__dirname, '..');
-const tsSpecFile = 'src/specs/NativeAudioAPIModule.ts';
+const tsSpecFile = 'src/react-native/specs/NativeAudioAPIModule.ts';
 const javaSpecFile = 'android/src/oldarch/NativeAudioAPIModuleSpec.java';
 
 // "name:sync" or "name:async" per method; a method is synchronous when it returns a value

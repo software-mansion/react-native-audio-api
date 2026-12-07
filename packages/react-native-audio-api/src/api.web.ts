@@ -36,9 +36,9 @@ export { default as AudioDecodeStream } from './web-core/AudioDecodeStream.web';
 export * from './web-core/custom';
 
 // React components (Audio tag)
-export * from './Audio';
-export { default as Audio } from './Audio';
-export { default as AudioControls } from './Audio/controls/AudioControls';
+export * from './react-native/Audio';
+export { default as Audio } from './react-native/Audio';
+export { default as AudioControls } from './react-native/Audio/controls/AudioControls';
 
 export function concatAudioFiles(
   _inputPaths: string[],

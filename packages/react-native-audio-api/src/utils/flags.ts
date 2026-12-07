@@ -1,4 +1,4 @@
-import { audioAPIModule } from '../AudioAPIModule';
+import { audioAPIModule } from '../module';
 
 /**
  * Internal: whether the native build includes FFmpeg (the `enableFFmpeg` build

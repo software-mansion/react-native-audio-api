@@ -4,8 +4,8 @@
 #include <mach/mach_time.h>
 
 #import <audioapi/core/AudioPlayer.h>
-#import <audioapi/core/inputs/ActiveRecorderHandle.h>
 #import <audioapi/core/inputs/AudioRecorder.h>
+#import <audioapi/core/inputs/RecordingSessionManager.h>
 #import <audioapi/core/utils/Constants.h>
 #import <audioapi/ios/core/IOSRecorderInput.h>
 #import <audioapi/ios/system/AudioEngine.h>
@@ -160,6 +160,11 @@ class IOSAudioPlayer : public AudioPlayer {
   self.startIfNecessaryCallCount += 1;
   self.sourceNodeIdsPresentAtLastStart = [self.attachedSourceNodeIds copy];
   return self.startIfNecessaryResult;
+}
+
+- (bool)startInputIfNecessary:(NSError **)error
+{
+  return [self startIfNecessary:error];
 }
 
 - (void)stopIfPossible
@@ -418,7 +423,7 @@ static std::unique_ptr<TestableIOSAudioPlayer> makePlayer()
   auto recorder = std::make_shared<audioapi::AudioRecorder>(
       nullptr,
       std::make_shared<audioapi::IOSRecorderInput>(audioapi::AudioRecorderOptions{}),
-      std::make_shared<audioapi::ActiveRecorderHandle>());
+      std::make_shared<audioapi::RecordingSessionManager>());
 
   XCTAssertTrue(recorder->start().is_ok());
   XCTAssertEqual(self.audioEngine.attachInputNodeCallCount, 1);

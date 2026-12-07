@@ -1,14 +1,13 @@
 #!/usr/bin/env node
 // Verifies that code shared by every host (React Native, nitro-ui, ...) does not depend on React
-// Native. Only each platform's React Native adapter may:
+// Native. React Native code lives in folders named `react-native/` and nowhere else:
 //
-//   - common C++: only `common/cpp/audioapi/react/` includes React headers.
-//   - iOS: only `AudioAPIModule.{h,mm}` imports React.
-//   - Android C++: only `AudioAPIModule.{h,cpp}` includes React headers.
-//   - Android Kotlin: nothing under `com.swmansion.audioapi.system` imports `com.facebook.*`
-//     beyond fbjni and ProGuard annotations; React Native's side sits in the root package.
-//   - TypeScript: nothing reachable from `src/core-api.ts` imports `react-native` or reads
-//     Metro's `__DEV__`; React Native's side is `src/AudioAPIModule/reactNative.ts`.
+//   - C++ and Objective-C++: only files in a `react-native/` folder use React headers or types.
+//   - TypeScript: nothing reachable from `src/core-api.ts` is in `src/react-native/`, imports
+//     `react-native` or reads Metro's `__DEV__`.
+//   - Kotlin has no such folder, as autolinking expects `AudioAPIPackage` in the root package:
+//     nothing under `com.swmansion.audioapi.system` imports `com.facebook.*` beyond fbjni and
+//     ProGuard annotations.
 //
 // The compilers cannot catch this: React Native is on every include path and in every
 // dependency graph of the React Native build, so a stray include builds fine there and only
@@ -49,26 +48,12 @@ const reactInclude = /^\s*#\s*(include|import)\s*[<"](ReactCommon|React|react|cx
 const cppSources = ['.h', '.hpp', '.cpp', '.mm', '.m'];
 
 checkLines(
-  filesUnder('common/cpp/audioapi', cppSources),
-  (line) => reactInclude.test(line) || /facebook::react\b/.test(line),
-  (file) => file.startsWith(path.join('common/cpp/audioapi', 'react') + path.sep),
-  'React in shared C++ (only common/cpp/audioapi/react/ may use it)'
-);
-
-const iosAdapter = /ios\/AudioAPIModule\.(h|mm)$/;
-checkLines(
-  filesUnder('ios/audioapi', cppSources),
+  ['common/cpp/audioapi', 'ios/audioapi', 'android/src/main/cpp'].flatMap((dir) =>
+    filesUnder(dir, cppSources)
+  ),
   (line) => reactInclude.test(line) || /\bRCT[A-Z]\w*/.test(line) || /facebook::react\b/.test(line),
-  (file) => iosAdapter.test(file),
-  'React in iOS code outside AudioAPIModule.{h,mm}'
-);
-
-const androidAdapter = /android\/AudioAPIModule\.(h|cpp)$/;
-checkLines(
-  filesUnder('android/src/main/cpp', cppSources),
-  (line) => reactInclude.test(line) || /facebook::react\b/.test(line),
-  (file) => androidAdapter.test(file),
-  'React in Android C++ outside AudioAPIModule.{h,cpp}'
+  (file) => file.split(path.sep).includes('react-native'),
+  'React in shared native code (only a react-native/ folder may use it)'
 );
 
 checkLines(
@@ -111,6 +96,9 @@ while (pending.length > 0) {
 
   const source = fs.readFileSync(file, 'utf8');
   const relativeFile = path.relative(packageDir, file);
+  if (relativeFile.startsWith(path.join('src', 'react-native') + path.sep)) {
+    violations.push(`${relativeFile}: reachable from src/core-api.ts`);
+  }
   for (const match of source.matchAll(importPattern)) {
     const specifier = match[1] ?? match[2] ?? match[3];
     if (specifier.startsWith('.')) {

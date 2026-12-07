@@ -1,6 +1,6 @@
 import { AudioEventEmitter, AudioEventSubscription } from '../events';
 import { SystemEventCallback, SystemEventName } from '../events/types';
-import { audioAPIModule } from '../AudioAPIModule';
+import { audioAPIModule } from '../module';
 import { parseNativeError } from './errors';
 import {
   AudioDevicesInfo,

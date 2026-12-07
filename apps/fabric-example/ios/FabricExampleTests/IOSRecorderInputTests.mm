@@ -2,11 +2,9 @@
 #import <XCTest/XCTest.h>
 #import <objc/runtime.h>
 
-#import <audioapi/core/OfflineAudioContext.h>
-#import <audioapi/core/inputs/ActiveRecorderHandle.h>
 #import <audioapi/core/inputs/AudioRecorder.h>
+#import <audioapi/core/inputs/RecordingSessionManager.h>
 #import <audioapi/core/sources/RecorderAdapterNode.h>
-#import <audioapi/core/utils/graph/NodeHandle.h>
 #import <audioapi/events/AudioEventPayload.h>
 #import <audioapi/events/AudioEventProducer.h>
 #import <audioapi/events/IAudioEventHandlerRegistry.h>
@@ -29,59 +27,6 @@ static NSString *NSStringFromStdString(const std::string &value) {
 
 namespace audioapi {
 
-/// Contexts take an event producer from their registry on construction, so
-/// tests need a registry even when no event is ever dispatched.
-class NullAudioEventHandlerRegistry : public IAudioEventHandlerRegistry {
-public:
-  uint64_t registerHandler(
-      AudioEvent eventName,
-      const std::shared_ptr<facebook::jsi::Function> &handler) override {
-    return 0;
-  }
-
-  void unregisterHandler(AudioEvent eventName, uint64_t listenerId) override {}
-
-  bool dispatchEvent(AudioEvent eventName, uint64_t listenerId,
-                     AudioEventPayload &&payload) noexcept override {
-    return false;
-  }
-
-  bool
-  dispatchEventFromAudioThread(AudioEventProducer &producer,
-                               AudioEvent eventName, uint64_t listenerId,
-                               AudioEventPayload &&payload) noexcept override {
-    return false;
-  }
-
-  std::shared_ptr<AudioEventProducer> createAudioEventProducer() override {
-    return std::make_shared<AudioEventProducer>(producerQueue_);
-  }
-
-private:
-  /// Only ever a binding target for the producers handed out above; nothing is
-  /// enqueued.
-  moodycamel::ConcurrentQueue<int> producerQueue_;
-};
-
-struct RecorderAdapterTestFixture {
-  std::shared_ptr<OfflineAudioContext> context;
-  std::shared_ptr<utils::graph::NodeHandle> handle;
-
-  RecorderAdapterNode *adapter() const {
-    return static_cast<RecorderAdapterNode *>(handle->audioNode.get());
-  }
-};
-
-static RecorderAdapterTestFixture makeRecorderAdapterFixture() {
-  RecorderAdapterTestFixture fixture;
-  fixture.context = std::make_shared<OfflineAudioContext>(
-      2, 512, 44100.0f, std::make_shared<NullAudioEventHandlerRegistry>());
-  auto adapterNode = std::make_unique<RecorderAdapterNode>(fixture.context);
-  fixture.handle =
-      std::make_shared<utils::graph::NodeHandle>(std::move(adapterNode));
-  return fixture;
-}
-
 /// Records every dispatched event so a test can read what reached JS.
 class RecordingEventRegistry : public IAudioEventHandlerRegistry {
 public:
@@ -93,9 +38,9 @@ public:
 
   std::vector<Dispatched> dispatched;
 
-  uint64_t registerHandler(
-      AudioEvent eventName,
-      const std::shared_ptr<facebook::jsi::Function> &handler) override {
+  uint64_t
+  registerHandler(AudioEvent eventName,
+                  RuntimeBound<facebook::jsi::Function> handler) override {
     return 0;
   }
 
@@ -233,10 +178,6 @@ public:
 @property(nonatomic, copy)
     AudioEngineInputNotificationBlock lastInputNotification;
 @property(nonatomic, strong) NSException *attachException;
-/// Makes startIfNecessary: report HardwareChanged and RecoveryFailed before it
-/// returns. The real engine reports the first from there when it has to rebuild
-/// its graph.
-@property(nonatomic, assign) BOOL reportsNotificationsFromStart;
 
 @end
 
@@ -283,13 +224,6 @@ public:
     self.rebuildAfterDeactivationCallCount += 1;
   }
 
-  if (self.reportsNotificationsFromStart && self.lastInputNotification != nil) {
-    self.lastInputNotification(AudioEngineInputNotificationHardwareChanged,
-                               nil);
-    self.lastInputNotification(AudioEngineInputNotificationRecoveryFailed,
-                               [AudioAPIError engineStartFailed:nil]);
-  }
-
   if (self.startIfNecessaryResult) {
     self.state = AudioEngineStateRunning;
     self.sessionDeactivationInvalidatedGraph = NO;
@@ -300,6 +234,10 @@ public:
   }
 
   return self.startIfNecessaryResult;
+}
+
+- (bool)startInputIfNecessary:(NSError **)error {
+  return [self startIfNecessary:error];
 }
 
 - (void)detachInputNode {
@@ -456,7 +394,7 @@ static void ClearFakeRecorderSharedAudioSession(void) {
   options.iosVoiceProcessing = voiceProcessing;
   auto recorder = std::make_shared<AudioRecorder>(
       _registry, std::make_shared<IOSRecorderInput>(options),
-      std::make_shared<ActiveRecorderHandle>());
+      std::make_shared<RecordingSessionManager>());
   recorder->setOnErrorCallback(42);
   return recorder;
 }
@@ -712,54 +650,34 @@ static void ClearFakeRecorderSharedAudioSession(void) {
 }
 
 - (void)testHardwareChangeNotificationRepreparesOutputsForTheNewInputFormat {
-  auto adapterFixture = makeRecorderAdapterFixture();
-  _recorder->connect(adapterFixture.handle);
+  auto adapter = std::make_shared<RecorderAdapterConsumer>(44100.0f);
+  XCTAssertTrue(_recorder->addConsumer(adapter).is_ok());
   XCTAssertTrue(_recorder->start().is_ok());
-  XCTAssertEqual(adapterFixture.adapter()->buff_.size(), 2U);
+  XCTAssertEqual(adapter->preparedChannelCount(), 2U);
 
   self.audioEngine.fakeAVAudioEngine.fakeInputNode.outputFormat =
       [[AVAudioFormat alloc] initStandardFormatWithSampleRate:32000 channels:1];
   self.audioEngine.lastInputNotification(
       AudioEngineInputNotificationHardwareChanged, nil);
 
-  XCTAssertEqual(adapterFixture.adapter()->buff_.size(), 1U);
+  XCTAssertEqual(adapter->preparedChannelCount(), 1U);
   XCTAssertTrue(_recorder->isRecording());
   XCTAssertEqual(_registry->dispatched.size(), 0UL);
 }
 
-/// The engine reports from inside the input's own startIfNecessary:, where the
-/// recorder already holds its control mutex. Forwarding a notification from
-/// there would deadlock, so the session runs off the test thread and is given a
-/// deadline.
-- (void)testNotificationsReportedFromInsideAnOwnEngineCallAreNotForwarded {
-  auto adapterFixture = makeRecorderAdapterFixture();
-  _recorder->connect(adapterFixture.handle);
-  self.audioEngine.reportsNotificationsFromStart = YES;
+/// The engine never notifies the input from its own start or resume (see
+/// AudioEngine.h), so the recorder must read a changed format itself.
+- (void)testResumeReadsTheInputFormatOnceTheEngineReturns {
+  auto adapter = std::make_shared<RecorderAdapterConsumer>(44100.0f);
+  XCTAssertTrue(_recorder->addConsumer(adapter).is_ok());
+  XCTAssertTrue(_recorder->start().is_ok());
+  _recorder->pause();
+  self.audioEngine.fakeAVAudioEngine.fakeInputNode.outputFormat =
+      [[AVAudioFormat alloc] initStandardFormatWithSampleRate:32000 channels:1];
 
-  XCTestExpectation *sessionReturned =
-      [self expectationWithDescription:@"start, pause and resume return"];
-  // Captured by value: after a deadlock the stuck thread keeps the recorder
-  // alive, so tearDown does not block on the same mutex.
-  auto recorder = _recorder;
-  FakeRecorderInputNode *inputNode =
-      self.audioEngine.fakeAVAudioEngine.fakeInputNode;
-  __block BOOL didResume = NO;
-  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-    if (recorder->start().is_ok()) {
-      recorder->pause();
-      inputNode.outputFormat =
-          [[AVAudioFormat alloc] initStandardFormatWithSampleRate:32000
-                                                         channels:1];
-      didResume = recorder->resume().is_ok();
-    }
-    [sessionReturned fulfill];
-  });
-  [self waitForExpectations:@[ sessionReturned ] timeout:5];
+  XCTAssertTrue(_recorder->resume().is_ok());
 
-  XCTAssertTrue(didResume);
-  // The format HardwareChanged announced is read once the engine call has
-  // returned.
-  XCTAssertEqual(adapterFixture.adapter()->buff_.size(), 1U);
+  XCTAssertEqual(adapter->preparedChannelCount(), 1U);
   XCTAssertEqual(_registry->dispatched.size(), 0UL);
 }
 
@@ -776,18 +694,18 @@ static void ClearFakeRecorderSharedAudioSession(void) {
   XCTAssertFalse(self.audioEngine.sessionDeactivationInvalidatedGraph);
 }
 
-- (void)testConnectWhileRecordingInitializesAdapterAndDisconnectClearsIt {
-  auto adapterFixture = makeRecorderAdapterFixture();
+- (void)testAddingAnAdapterWhileRecordingPreparesItAndRemovingClosesIt {
+  auto adapter = std::make_shared<RecorderAdapterConsumer>(44100.0f);
   XCTAssertTrue(_recorder->start().is_ok());
-  XCTAssertEqual(adapterFixture.adapter()->buff_.size(), 0U);
+  XCTAssertEqual(adapter->preparedChannelCount(), 0U);
 
-  _recorder->connect(adapterFixture.handle);
+  XCTAssertTrue(_recorder->addConsumer(adapter).is_ok());
 
-  XCTAssertEqual(adapterFixture.adapter()->buff_.size(), 2U);
+  XCTAssertEqual(adapter->preparedChannelCount(), 2U);
 
-  _recorder->disconnect();
+  _recorder->removeConsumer(adapter);
 
-  XCTAssertEqual(adapterFixture.adapter()->buff_.size(), 0U);
+  XCTAssertEqual(adapter->preparedChannelCount(), 0U);
 }
 
 - (void)testReceiverBlockFeedsTheRecordedFile {

@@ -1,5 +1,5 @@
 import { AudioEventEmitter, AudioEventSubscription } from '../../events';
-import { audioAPIModule } from '../../AudioAPIModule';
+import { audioAPIModule } from '../../module';
 import type {
   NotificationCallback,
   NotificationManager,

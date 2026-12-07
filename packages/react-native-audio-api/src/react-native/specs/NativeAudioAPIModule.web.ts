@@ -5,7 +5,7 @@ import {
   AudioDevicesInfo,
   AudioFocusType,
   PermissionStatus,
-} from '../system/types';
+} from '../../system/types';
 
 // copy of spec from NativeAudioAPIModule.ts
 type OptionsMap = {

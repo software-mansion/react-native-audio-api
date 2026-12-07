@@ -1,5 +1,5 @@
 #import <React/RCTBridge+Private.h>
-#import <audioapi/ios/AudioAPIModule.h>
+#import <audioapi/ios/react-native/AudioAPIModule.h>
 
 #ifdef RCT_NEW_ARCH_ENABLED
 #import <React/RCTCallInvoker.h>
@@ -13,7 +13,7 @@
 #import <audioapi/ios/utils/Log.h>
 
 #import <audioapi/core/inputs/ActiveRecorderHandle.h>
-#import <audioapi/react/ReactJsThreadInvoker.h>
+#import <audioapi/react-native/ReactJsThreadInvoker.h>
 
 using namespace audioapi;
 using namespace facebook::react;

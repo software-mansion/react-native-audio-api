@@ -139,11 +139,11 @@ Files: `packages/react-native-audio-api/src/core/`
 
 ### 6 — TurboModule spec (only if new native entry point needed)
 
-File: `src/specs/NativeAudioAPIModule.ts`
+File: `src/react-native/specs/NativeAudioAPIModule.ts`
 
 Only needed if the feature requires a _new_ RN native method (e.g. a permission check, a new audio session configuration). Most audio nodes do **not** need this — they are exposed entirely through JSI HostObjects.
 
-If needed: add the method signature to the spec and to `AudioAPINativeModule` (`src/AudioAPIModule/AudioAPIModule.ts`, which TS code calls through `audioAPIModule().native`), then implement on iOS (`AudioAPIModule.mm`) and Android (`AudioAPIModule.kt`, plus the checked-in old-architecture copy `android/src/oldarch/NativeAudioAPIModuleSpec.java`, which `check:oldarch-spec` compares with the TS spec).
+If needed: add the method signature to the spec and to `AudioAPINativeModule` (`src/module/AudioAPIModule.ts`, which TS code calls through `audioAPIModule().native`), then implement on iOS (`AudioAPIModule.mm`) and Android (`AudioAPIModule.kt`, plus the checked-in old-architecture copy `android/src/oldarch/NativeAudioAPIModuleSpec.java`, which `check:oldarch-spec` compares with the TS spec).
 
 ---
 
@@ -269,7 +269,7 @@ pnpm --filter react-native-audio-api check:enums  # if you touched a mirrored en
 | DSP math wrong                               | DSP helpers              | `dsp/` utilities                           |
 | Crash on audio thread                        | Thread safety violation  | `cross-thread` patterns — `audio-nodes.md` |
 | Platform-specific (only iOS or only Android) | Native layer             | `ios/` or `android/`                       |
-| Only in new RN architecture                  | TurboModule / JSI wiring | `src/specs/`, HostObject init              |
+| Only in new RN architecture                  | TurboModule / JSI wiring | `src/react-native/specs/`, HostObject init              |
 
 ---
 
