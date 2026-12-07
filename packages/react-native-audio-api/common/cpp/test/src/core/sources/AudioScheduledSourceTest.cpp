@@ -2,7 +2,6 @@
 #include <audioapi/core/destinations/AudioDestinationNode.h>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
 #include <audioapi/events/AudioEvent.h>
-#include <audioapi/events/DeferredEventQueue.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
@@ -266,10 +265,11 @@ TEST_F(AudioScheduledSourceTest, LaterStopReplacesAnEarlierStopThatPrecededTheSt
 }
 
 TEST_F(AudioScheduledSourceTest, EveryNodeStoppedBeforeStartFiresEnded) {
-  static constexpr size_t NODE_COUNT = DeferredEventQueue::MAX_PENDING_EVENTS + 1;
+  // More than the 16 pending events the removed deferred queue held (issue #1530).
+  static constexpr size_t NODE_COUNT = 17;
   static constexpr uint64_t FIRST_CALLBACK_ID = 100;
 
-  // More nodes than DeferredEventQueue can hold: none may lose its onended.
+  // None may lose its onended.
   size_t endedCount = 0;
   EXPECT_CALL(
       *eventRegistry,
