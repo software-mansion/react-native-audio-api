@@ -29,11 +29,9 @@ export {
   decodeAudioData,
   decodePCMInBase64,
   getAudioDuration,
+  openAudioDecodeStream,
 } from './web-core/AudioDecoder.web';
-
-export function isFfmpegEnabled(): boolean {
-  return true;
-}
+export { default as AudioDecodeStream } from './web-core/AudioDecodeStream.web';
 
 export * from './web-core/custom';
 
@@ -54,6 +52,7 @@ export type {
   ChannelCountMode,
   ChannelInterpretation,
   ContextState,
+  AudioTimestamp,
 } from './types';
 
 export type {

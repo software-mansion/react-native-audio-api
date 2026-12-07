@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { Platform } from 'react-native';
 
+import type AudioNode from '../core/AudioNode';
 import type BaseAudioContext from '../core/BaseAudioContext';
 import { probeDuration } from '../core/AudioFileUtils';
 import { NotSupportedError } from '../errors';
@@ -43,6 +44,9 @@ type UseAudioSourceLoaderParams = {
 
 type UseAudioSourceLoaderResult = {
   fileSourceRef: RefObject<AudioFileSourceNode | null>;
+  /** The tag's media element node, or `null` until one is created. */
+  mediaElementSourceRef: RefObject<AudioNode | null>;
+  setMediaElementSource: (mediaElementSource: AudioNode) => void;
   ready: boolean;
   duration: number;
   setDuration: Dispatch<SetStateAction<number>>;
@@ -71,10 +75,12 @@ export function useAudioSourceLoader({
   const [duration, setDuration] = useState(0);
 
   const fileSourceRef = useRef<AudioFileSourceNode>(null);
+  const mediaElementSourceRef = useRef<AudioNode | null>(null);
   const sourceRef = useRef<ArrayBuffer | string | null>(null);
   const isFetchingCancelled = useRef(false);
   const fullDataFetched = useRef(false);
 
+  /* oxlint-disable react/refs -- latest-value refs read only from loader callbacks; the Audio tag React Compiler pass is a follow-up */
   const onLoadStartRef = useRef(onLoadStart);
   onLoadStartRef.current = onLoadStart;
   const onLoadRef = useRef(onLoad);
@@ -89,6 +95,12 @@ export function useAudioSourceLoader({
   playbackRateRef.current = playbackRate;
   const preservesPitchRef = useRef(preservesPitch);
   preservesPitchRef.current = preservesPitch;
+  /* oxlint-enable react/refs */
+
+  const setMediaElementSource = useCallback((mediaElementSource: AudioNode) => {
+    mediaElementSourceRef.current = mediaElementSource;
+    fileSourceRef.current?.setOutput(mediaElementSource);
+  }, []);
 
   const disposeSource = useCallback(() => {
     fileSourceRef.current?.stopPositionTracking();
@@ -128,6 +140,7 @@ export function useAudioSourceLoader({
       loop,
       onEnded: () => {
         onEndedRef.current(nextDuration);
+        // oxlint-disable-next-line react/immutability -- respawns through this render's own callback after the source ends
         spawnFileSource();
       },
     });
@@ -135,6 +148,7 @@ export function useAudioSourceLoader({
     fileSource.setVolume(initialVolume);
     fileSource.setPlaybackRate(initialPlaybackRate);
     fileSource.setPreservesPitch(initialPreservesPitch);
+    fileSource.setOutput(mediaElementSourceRef.current ?? context.destination);
     fileSourceRef.current = fileSource;
     setDuration(nextDuration);
     onLoadRef.current();
@@ -224,6 +238,7 @@ export function useAudioSourceLoader({
       }
       setReady(false);
     }
+    // oxlint-disable-next-line react/preserve-manual-memoization -- reprobe on a sample-rate change, not on every context object
   }, [context?.sampleRate, path, source]);
 
   const loadForPlayback = useCallback(async (): Promise<boolean> => {
@@ -239,6 +254,7 @@ export function useAudioSourceLoader({
     fullDataFetched.current = false;
 
     if (!path) {
+      // oxlint-disable-next-line react/set-state-in-effect -- source changes are an external sync (native file source creation sets ready/duration); the Audio tag React Compiler pass is a follow-up
       setReady(false);
       setDuration(0);
       disposeSource();
@@ -279,6 +295,8 @@ export function useAudioSourceLoader({
 
   return {
     fileSourceRef,
+    mediaElementSourceRef,
+    setMediaElementSource,
     ready,
     duration,
     setDuration,

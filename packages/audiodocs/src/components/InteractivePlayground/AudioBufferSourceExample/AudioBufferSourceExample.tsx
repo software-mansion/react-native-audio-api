@@ -1,12 +1,12 @@
-import React, { useEffect, useRef, useState, useCallback, FC } from "react";
+import React, { useEffect, useRef, useState, useCallback, FC } from 'react';
 import {
   AudioContext,
   AudioBufferSourceNode,
   AudioBuffer,
   AnalyserNode,
-} from "react-native-audio-api";
-import styles from "../styles.module.css";
-import { WaveformVisualizer } from "../WaveformVisualizer";
+} from 'react-native-audio-api';
+import styles from '../styles.module.css';
+import { WaveformVisualizer } from '../WaveformVisualizer';
 
 const FFT_SIZE = 2048;
 
@@ -18,7 +18,7 @@ interface AudioBufferSourceExampleProps {
   loopEnd: number;
   pitchCorrection: boolean;
   onBufferLoad: (duration: number) => void;
-  theme: "light" | "dark";
+  theme: 'light' | 'dark';
 }
 
 const AudioBufferSourceExample: FC<AudioBufferSourceExampleProps> = (props) => {
@@ -35,55 +35,66 @@ const AudioBufferSourceExample: FC<AudioBufferSourceExampleProps> = (props) => {
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [audioLoaded, setAudioLoaded] = useState(false);
+  const [visualizedAnalyser, setVisualizedAnalyser] =
+    useState<AnalyserNode | null>(null);
 
   const audioContextRef = useRef<AudioContext | null>(null);
   const bufferSourceRef = useRef<AudioBufferSourceNode | null>(null);
   const audioBufferRef = useRef<AudioBuffer | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
 
-  const stopSound = useCallback(() => {
+  const stopSource = useCallback(() => {
     if (bufferSourceRef.current) {
       bufferSourceRef.current.onended = null; // Prevent onended from firing on manual stop
       bufferSourceRef.current.stop();
       bufferSourceRef.current = null;
     }
-    setIsPlaying(false);
   }, []);
+
+  const startSource = useCallback(
+    (ctx: AudioContext, buffer: AudioBuffer) => {
+      const source = ctx.createBufferSource({
+        pitchCorrection,
+      });
+
+      source.buffer = buffer;
+      source.playbackRate.value = playbackRate;
+      source.detune.value = detune;
+      source.loop = loop;
+      source.loopStart = loopStart;
+      source.loopEnd = loopEnd;
+
+      source.connect(analyserRef.current!);
+      source.start();
+      bufferSourceRef.current = source;
+
+      source.onended = () => {
+        if (source === bufferSourceRef.current) {
+          bufferSourceRef.current = null;
+          setIsPlaying(false);
+        }
+      };
+    },
+    [playbackRate, detune, loop, loopStart, loopEnd, pitchCorrection]
+  );
+
+  const stopSound = useCallback(() => {
+    stopSource();
+    setIsPlaying(false);
+  }, [stopSource]);
 
   const playSound = useCallback(async () => {
     const ctx = audioContextRef.current;
-    if (!ctx || !audioBufferRef.current) {
+    const buffer = audioBufferRef.current;
+    if (!ctx || !buffer) {
       return;
     }
 
-    if (bufferSourceRef.current) {
-      stopSound();
-    }
-
-    const source = await ctx.createBufferSource({
-      pitchCorrection: pitchCorrection,
-    });
-
-    source.buffer = audioBufferRef.current;
-    source.playbackRate.value = playbackRate;
-    source.detune.value = detune;
-    source.loop = loop;
-    source.loopStart = loopStart;
-    source.loopEnd = loopEnd;
-
+    stopSource();
     await ctx.resume();
-    source.connect(analyserRef.current!);
-    source.start();
-    bufferSourceRef.current = source;
+    startSource(ctx, buffer);
     setIsPlaying(true);
-
-    source.onended = () => {
-      if (source === bufferSourceRef.current) {
-        bufferSourceRef.current = null;
-        setIsPlaying(false);
-      }
-    };
-  }, [stopSound, playbackRate, detune, loop, loopStart, loopEnd, pitchCorrection]); 
+  }, [startSource, stopSource]);
 
   const handlePlayButtonClick = () => {
     if (isPlaying) {
@@ -106,7 +117,7 @@ const AudioBufferSourceExample: FC<AudioBufferSourceExampleProps> = (props) => {
 
       try {
         const response = await fetch(
-          "/react-native-audio-api/audio/music/example-music-01.mp3"
+          '/react-native-audio-api/audio/music/example-music-01.mp3'
         );
         const arrayBuffer = await response.arrayBuffer();
         const decoded = await ctx.decodeAudioData(arrayBuffer);
@@ -114,10 +125,11 @@ const AudioBufferSourceExample: FC<AudioBufferSourceExampleProps> = (props) => {
           return;
         }
         audioBufferRef.current = decoded;
+        setVisualizedAnalyser(analyser);
         setAudioLoaded(true);
         onBufferLoad(decoded.duration);
       } catch (err) {
-        console.warn("Error loading audio buffer:", err);
+        console.warn('Error loading audio buffer:', err);
       }
     };
 
@@ -128,12 +140,22 @@ const AudioBufferSourceExample: FC<AudioBufferSourceExampleProps> = (props) => {
     };
   }, [onBufferLoad]);
 
+  // pitchCorrection is fixed when a source is created, so a playing source is
+  // replaced by one built with the new value.
+  const appliedPitchCorrectionRef = useRef(pitchCorrection);
   useEffect(() => {
-    if (isPlaying) {
-      stopSound();
-      playSound();
+    if (appliedPitchCorrectionRef.current === pitchCorrection) {
+      return;
     }
-  }, [pitchCorrection]);
+    appliedPitchCorrectionRef.current = pitchCorrection;
+
+    const ctx = audioContextRef.current;
+    const buffer = audioBufferRef.current;
+    if (bufferSourceRef.current && ctx && buffer) {
+      stopSource();
+      startSource(ctx, buffer);
+    }
+  }, [pitchCorrection, startSource, stopSource]);
 
   useEffect(() => {
     const source = bufferSourceRef.current;
@@ -142,17 +164,14 @@ const AudioBufferSourceExample: FC<AudioBufferSourceExampleProps> = (props) => {
       return;
     }
 
-    const RAMP_TIME = 0.05; 
+    const RAMP_TIME = 0.05;
 
     source.playbackRate.setValueAtTime(
       playbackRate,
       ctx.currentTime + RAMP_TIME
     );
-    source.detune.setValueAtTime(
-      detune,
-      ctx.currentTime + RAMP_TIME
-    );
- 
+    source.detune.setValueAtTime(detune, ctx.currentTime + RAMP_TIME);
+
     source.loop = loop;
     source.loopStart = loopStart;
     source.loopEnd = loopEnd;
@@ -161,17 +180,17 @@ const AudioBufferSourceExample: FC<AudioBufferSourceExampleProps> = (props) => {
   return (
     <div className={styles.playerContainer}>
       <WaveformVisualizer
-        analyserNode={analyserRef.current}
+        analyserNode={visualizedAnalyser}
         fftSize={FFT_SIZE}
         theme={theme}
       />
 
       <button
         onClick={handlePlayButtonClick}
-        className={`${styles.playButton} ${isPlaying ? styles.playing : ""}`}
+        className={`${styles.playButton} ${isPlaying ? styles.playing : ''}`}
         disabled={!audioLoaded}
       >
-        {audioLoaded ? (isPlaying ? "Stop" : "Play") : "..."}
+        {audioLoaded ? (isPlaying ? 'Stop' : 'Play') : '...'}
       </button>
     </div>
   );

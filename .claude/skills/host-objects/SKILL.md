@@ -28,7 +28,7 @@ Golden references: `GainNodeHostObject.h/.cpp` (effect node), `OscillatorNodeHos
 - **ALWAYS register getters/setters/functions in the constructor.** Anything not added to `addGetters`/`addSetters`/`addFunctions` is silently missing from JS.
 - **Match property names exactly.** The string in `JSI_EXPORT_PROPERTY_GETTER` becomes the JS property name. A typo means the property doesn't exist in JS.
 - **Clear callback IDs in the destructor** for any HO that registers audio events. Otherwise the audio thread fires into a destroyed JS function.
-- **Call `setExternalMemoryPressure` once per native allocation, on the JS object whose collection frees it**, never again on objects that merely share it (see *External memory pressure*).
+- **Call `setExternalMemoryPressure` once per native allocation, on the JS object whose collection frees it**, never again on objects that merely share it (see _External memory pressure_).
 - **Use `jsiutils::throwException()`** from `audioapi/jsi/JsiUtils.h` when throwing a named JS error (for example, `InvalidAccessError`) instead of rebuilding the `Error` object in a HostObject.
 - **Shadow state must be initialized** from `options` in the constructor — JS may read a property before ever setting it.
 - **Typed node pointers are `T *const`.** Mirror `AudioNode *const audioNode_` — declare as `GainNode *const gainNode_;` (const pointer, mutable object), initialize in the ctor initializer list via `typedAudioNode<T>(node_)`. Never use `T *foo_ = nullptr`.
@@ -87,7 +87,7 @@ HostObjects/
 │   ├── AudioBufferQueueSourceNodeHostObject.h/.cpp
 │   ├── ConstantSourceNodeHostObject.h/.cpp
 │   ├── AudioBufferHostObject.h/.cpp               # Data container, not a node
-│   └── RecorderAdapterNodeHostObject.h/.cpp
+│   └── RecorderAdapterNodeHostObject.h/.cpp       # `consumer` getter: its AudioConsumerHostObject
 ├── inputs/
 │   └── AudioRecorderHostObject.h/.cpp
 ├── events/
@@ -97,8 +97,17 @@ HostObjects/
     ├── NodeOptionsParser.h      # Parses JS option objects into C++ structs
     │                            # Use setNumericOption (NumericOption concept) for scalar numbers
     ├── AudioDecoderHostObject.h/.cpp
+    ├── AudioDecodeStreamHostObject.h/.cpp  # Owns a serial lane (see below)
     └── AudioFileUtilsHostObject.h/.cpp
 ```
+
+**A HostObject wrapping an engine object that is not thread-safe owns a lane.** `AudioDecodeStreamHostObject` keeps an open decoder that `read`, `seek` and `close` must never touch concurrently, and whose calls must run in the order JS made them. It owns a `SerialTaskExecutor` and builds its `PromiseVendor` on it (`PromiseVendor(runtime, callInvoker, lane_)`): every promise body runs on that one worker, in call order, with no lock. A call that returns nothing to JS (`close`) is scheduled on the same lane directly, so it stays ordered with the promises. Build such a HostObject on the JS thread — inside the `PromiseResolver` when it is the result of an async open — because a lane takes a single producer. The engine logic itself lives outside `HostObjects/` (`decoding/AudioDecodeStream`), where the C++ tests can reach it.
+
+**Scheduling on a full lane blocks the JS thread.** `SerialTaskExecutor::schedule` waits when its queue (32 tasks by default) is full, and a HostObject function runs on the JS thread: a burst of unawaited `read` calls would hold it until the decoder caught up. Where JS may call without awaiting, the TypeScript wrapper forwards one operation at a time — `AudioDecodeStream.runInOrder` chains each `read`, `seek` and `close` on the one requested before it — so the lane never holds more than one operation and the burst waits in JS, in order. Keep the chain alive after a rejection (`result.then(() => undefined, () => undefined)`), or one failed read fails every later one.
+
+**A lane outlives what it served unless it is given up.** A `SerialTaskExecutor` keeps its worker thread for as long as it is referenced, and a HostObject lives until the collector reaches it: a closed decode stream kept an idle thread until then. `AudioDecodeStreamHostObject::close` schedules the close behind the operations already requested, then resets its `PromiseVendor` and its lane; `read` / `seek` throw once the vendor is gone. The operations still queued keep what they need to settle (the promise job captures the call invoker and its resolvers, not the vendor). The TypeScript wrapper rejects reads and seeks itself after `close()`, and adds nothing else: no queue of its own, no back pressure, no cancellation — the library gives the lane's ordering, and a caller that wants queued reads dropped on close chains its own promises. Promise functions JS has not collected yet may still hold the vendor for a while.
+
+**A HostObject destructor runs inside the garbage collector, on a thread it does not choose: it must not wait.** Dropping the last reference to a `SerialTaskExecutor` drains its queue and joins its worker, and that last reference is not always the HostObject's — the promise executor function `PromiseVendor` hands to JS captures the executor too, until JS collects it. `AudioDecodeStreamHostObject` therefore builds its lane with `ShutdownPolicy::Detach` (`utils/TaskOffloader.hpp`): its destructor asks the worker to stop and leaves it to run what is queued — never a thread started only to destroy another. The HostObject's own destructor hands the stream to that lane, because closing a decoder tears a codec down. An open decoder is also invisible to the collector unless it is reported: the stream's JS object carries a nominal `setExternalMemoryPressure`, plus the encoded bytes of an in-memory source.
 
 ---
 
@@ -149,15 +158,18 @@ The audio node's C++ state is read and written on the **audio thread**. JS runs 
 ### The Solution
 
 The HostObject maintains its own **copy** of the node's properties — the shadow state. This copy:
+
 - Is read/written **only by the JS thread**
 - Is always in sync with what JS last set
 - Is the source of truth for JS reads
 
 When JS sets a property:
+
 1. Update the shadow copy immediately (JS thread)
 2. Schedule an event on `CrossThreadEventScheduler` that will apply the change on the audio thread
 
 When JS reads a property:
+
 1. Return the shadow copy — **do not touch the C++ node**
 
 ```cpp
@@ -195,12 +207,12 @@ JSI_PROPERTY_SETTER_IMPL(OscillatorNodeHostObject, type) {
 
 ### When NOT to use shadow state
 
-| Scenario | Pattern |
-|---|---|
-| Primitive, only written by JS | Shadow state (standard) |
-| Non-primitive, only written by JS | Store in TS layer, pass to AudioNode when needed |
-| Primitive, can be written by audio thread | `std::atomic<T>` on the C++ node; read directly via getter |
-| Non-primitive, can be written by audio thread | Triple buffer pattern (see `AnalyserNode` for reference) |
+| Scenario                                      | Pattern                                                    |
+| --------------------------------------------- | ---------------------------------------------------------- |
+| Primitive, only written by JS                 | Shadow state (standard)                                    |
+| Non-primitive, only written by JS             | Store in TS layer, pass to AudioNode when needed           |
+| Primitive, can be written by audio thread     | `std::atomic<T>` on the C++ node; read directly via getter |
+| Non-primitive, can be written by audio thread | Triple buffer pattern (see `AnalyserNode` for reference)   |
 
 ### AudioParam is a special case
 
@@ -363,11 +375,11 @@ That bookkeeping — copy-on-write against playing nodes, tracking exposed views
 
 ### External memory pressure
 
-`setExternalMemoryPressure(amount)` attaches `amount` to that one JS object. Hermes keeps a single global total; the amount leaves it only when *that* object is collected. It never looks at what an object references and never prioritizes big objects: the total only moves the next collection earlier, and a collection removes everything unreachable in the generation it covers. Report memory on the JS object **whose collection frees it**, and report each byte **once**:
+`setExternalMemoryPressure(amount)` attaches `amount` to that one JS object. Hermes keeps a single global total; the amount leaves it only when _that_ object is collected. It never looks at what an object references and never prioritizes big objects: the total only moves the next collection earlier, and a collection removes everything unreachable in the generation it covers. Report memory on the JS object **whose collection frees it**, and report each byte **once**:
 
 - **Samples are reported by the AudioBuffer's JS object only.** Every AudioBuffer reaches JS through `AudioBufferHostObject::createJsObject` (`createAudioBuffer`, decoding, offline rendering, recorder `onAudioReady`). Nodes keep the TS `AudioBuffer` in `_buffer`, which keeps the credited object reachable, so the samples stay counted for as long as any node or user reference exists.
 - **Never credit a shared buffer per node.** It was `size × nodes`: on Android, about 210 unstarted source nodes on one 22 MB buffer hit Hermes' `Max heap size was exceeded` at `external ≈ 4.6 GB` and crashed with SIGSEGV in `mqt_v_js`, the #1285 signature. On iOS it never aborted, but ran about one full GC per node (2000 created-and-dropped nodes: 2120 GCs instead of 55). A credit on a young object also shrinks the young generation, so a large credit per newly created node forces a young-generation collection almost every time a node is created.
-- **Storage left behind is deliberately unreported.** `detachSharedChannel` gives the *buffer* the fresh copy, so a JS write or `getChannelData` on a channel nodes are playing leaves the old storage to those nodes, and `acquireContent` leaves a cut-off view its old storage. Nobody reports that copy: writing into a buffer after `start()` is rare, and under-reporting only delays a collection, whereas over-reporting aborts the runtime. (Handing the old storage to the holders' JS objects via `jsi::WeakObject`s was implemented and then removed as not worth the bookkeeping.) So `getChannelData` views report nothing, and a node's own credit (`getMemoryPressure()`) covers only its own state.
+- **Storage left behind is deliberately unreported.** `detachSharedChannel` gives the _buffer_ the fresh copy, so a JS write or `getChannelData` on a channel nodes are playing leaves the old storage to those nodes, and `acquireContent` leaves a cut-off view its old storage. Nobody reports that copy: writing into a buffer after `start()` is rare, and under-reporting only delays a collection, whereas over-reporting aborts the runtime. (Handing the old storage to the holders' JS objects via `jsi::WeakObject`s was implemented and then removed as not worth the bookkeeping.) So `getChannelData` views report nothing, and a node's own credit (`getMemoryPressure()`) covers only its own state.
 
 Verify with `HermesInternal.getInstrumentedStats().js_externalBytes` around `gc()` (both exist in debug builds) through `debugger-evaluate`.
 
@@ -467,4 +479,4 @@ Also add `createMyNode()` to the C++ `BaseAudioContext` factory — see the `aud
 
 ---
 
-*Maintenance: see [maintenance.md](maintenance.md).*
+_Maintenance: see [maintenance.md](maintenance.md)._

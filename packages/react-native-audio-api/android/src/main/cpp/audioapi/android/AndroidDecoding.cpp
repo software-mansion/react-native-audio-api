@@ -172,7 +172,7 @@ void onAsyncError(
   events.ready.notify_one();
 }
 
-bool writeAll(int fd, const std::vector<uint8_t> &data) {
+bool writeAll(int fd, const decoding::EncodedBytes &data) {
   size_t written = 0;
   while (written < data.size()) {
     const ssize_t chunk = ::write(fd, data.data() + written, data.size() - written);
@@ -191,7 +191,7 @@ bool writeAll(int fd, const std::vector<uint8_t> &data) {
 // so the file goes to the app's cache directory instead.
 decoding::DecoderResult attachMemoryExtractorViaTempFile(
     AMediaExtractor *extractor,
-    const std::vector<uint8_t> &data) {
+    const decoding::EncodedBytes &data) {
   std::string path = NativeFileInfo::getCacheDir() + "/audioapi-decode-XXXXXX";
   const int fd = ::mkostemp(path.data(), O_CLOEXEC);
   if (fd < 0) {
@@ -225,7 +225,7 @@ decoding::DecoderResult attachMemoryExtractorViaTempFile(
 struct AndroidDecoderState {
   // Declaration order matters: destroy codec before extractor; keep encoded
   // bytes / data source alive until the extractor is torn down.
-  std::vector<uint8_t> encodedMemory;
+  decoding::EncodedBytes encodedMemory;
   MemoryDataSourceContext memorySourceContext{};
   AndroidMemoryDataSource dataSource;
   MediaExtractorPtr extractor;
@@ -754,7 +754,7 @@ decoding::DecoderResult settleCodecOutputFormat(AndroidDecoderState &state) {
 
 decoding::DecoderResult attachMemoryExtractor(
     AndroidDecoderState &state,
-    std::vector<uint8_t> data) {
+    decoding::EncodedBytes data) {
   state.extractor.reset(AMediaExtractor_new());
   if (state.extractor == nullptr) {
     return Err("AndroidDecoder::open: AMediaExtractor_new failed");

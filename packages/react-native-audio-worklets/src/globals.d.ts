@@ -1,14 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare global {
   // eslint-disable-next-line no-var
-  var __createWorkletAudioContext:
-    | ((
-        sampleRate: number
-      ) => import('./WorkletAudioContext').IWorkletAudioContext)
-    | undefined;
-
-  // eslint-disable-next-line no-var
-  var __createWorkletNode:
+  var createWorkletNode:
     | ((
         audioContext: unknown,
         shareableWorklet: unknown,
@@ -21,7 +14,19 @@ declare global {
     | undefined;
 
   // eslint-disable-next-line no-var
-  var __createWorkletSourceNode:
+  var createRecorderWorklet:
+    | ((
+        shareableWorklet: unknown,
+        domain: import('./types').WorkletNodeDomain,
+        bufferLength: number,
+        smoothingTimeConstant: number,
+        uiRuntimeHolder: unknown,
+        uiSchedulerHolder: unknown
+      ) => any)
+    | undefined;
+
+  // eslint-disable-next-line no-var
+  var createWorkletSourceNode:
     | ((
         audioContext: unknown,
         shareableWorklet: unknown,
@@ -30,7 +35,7 @@ declare global {
     | undefined;
 
   // eslint-disable-next-line no-var
-  var __createWorkletProcessingNode:
+  var createWorkletProcessingNode:
     | ((
         audioContext: unknown,
         shareableWorklet: unknown,

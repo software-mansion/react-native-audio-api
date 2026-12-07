@@ -88,11 +88,10 @@ const installMockAudio = ({
       const eventName = errorMessage ? 'error' : 'loadedmetadata';
       listeners.get(eventName)?.();
     }),
-  } as unknown as HTMLAudioElement;
-  const AudioMock = jest.fn(() => audio);
+  };
+  const AudioMock = jest.fn(() => audio as unknown as HTMLAudioElement);
 
-  (globalThis as unknown as { Audio: typeof Audio }).Audio =
-    AudioMock as unknown as typeof Audio;
+  (globalThis as unknown as { Audio: typeof Audio }).Audio = AudioMock;
 
   return { audio, AudioMock };
 };
@@ -124,6 +123,22 @@ describe('getAudioDuration', () => {
     ).resolves.toBe(12.5);
     expect(fileUtils.probeDuration).toHaveBeenCalledWith(
       '/tmp/audio file.wav',
+      0,
+      undefined
+    );
+  });
+
+  it('keeps the percent sequences of a bare path, which name the file', async () => {
+    const fileUtils = createFileUtils();
+    installFileUtils(fileUtils);
+    installDecoder(createDecoder());
+
+    const { getAudioDuration } = loadAudioFileUtils();
+
+    await getAudioDuration('/tmp/clip%20mix.wav');
+
+    expect(fileUtils.probeDuration).toHaveBeenCalledWith(
+      '/tmp/clip%20mix.wav',
       0,
       undefined
     );
@@ -175,7 +190,7 @@ describe('getAudioDuration', () => {
     );
   });
 
-  it('does not decode audio data when probing duration', async () => {
+  it('does not decode audio data when probing duration', () => {
     const decoder = createDecoder();
     installDecoder(decoder);
     installFileUtils(createFileUtils());

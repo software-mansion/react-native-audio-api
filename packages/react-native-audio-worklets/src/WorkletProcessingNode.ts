@@ -12,7 +12,7 @@ export default class WorkletProcessingNode extends AudioNode {
     context: BaseAudioContext,
     callback: WorkletProcessingNodeCallback
   ) {
-    if (globalThis.__createWorkletProcessingNode == null) {
+    if (globalThis.createWorkletProcessingNode == null) {
       throw new NotSupportedError(
         'react-native-audio-worklets: worklet extensions are not installed.'
       );
@@ -21,7 +21,7 @@ export default class WorkletProcessingNode extends AudioNode {
     const workletsModule = AudioWorkletsModule.workletsModule;
     const shareableWorklet = workletsModule.createSerializable(callback);
 
-    const node = globalThis.__createWorkletProcessingNode(
+    const node = globalThis.createWorkletProcessingNode(
       context.context,
       shareableWorklet,
       AudioWorkletsModule.getAudioRuntime()

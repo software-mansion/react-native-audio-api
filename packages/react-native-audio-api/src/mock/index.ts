@@ -22,6 +22,7 @@ import type {
   ConstantSourceOptions,
   ConvolverOptions,
   DelayOptions,
+  AudioDecodeStreamOptions,
   DecodeDataInput,
   GainOptions,
   OscillatorOptions,
@@ -32,7 +33,7 @@ import type {
   DistanceModelType,
   WaveShaperOptions,
 } from '../types';
-import { FileDirectory, FileFormat } from '../types';
+import { AudioTimestamp, FileDirectory, FileFormat } from '../types';
 import { toFloat32Array } from '../utils';
 
 /* eslint-disable no-useless-constructor */
@@ -719,18 +720,6 @@ class AudioBufferSourceNodeMock extends AudioScheduledSourceNodeMock {
   }
 }
 
-class RecorderAdapterNodeMock extends AudioNodeMock {
-  public wasConnected: boolean = false;
-
-  constructor(context: BaseAudioContextMock) {
-    super(context, {});
-  }
-
-  getNode(): Record<string, unknown> {
-    return {};
-  }
-}
-
 class AudioBufferQueueSourceNodeMock extends AudioScheduledSourceNodeMock {
   private _onbufferended: ((event: { bufferId: string }) => void) | null = null;
   private eventEmitter = new MockAudioEventEmitter();
@@ -930,10 +919,6 @@ class BaseAudioContextMock {
     return new WaveShaperNodeMock(this, options);
   }
 
-  createRecorderAdapter(): RecorderAdapterNodeMock {
-    return new RecorderAdapterNodeMock(this);
-  }
-
   createBufferQueueSource(
     options?: AudioBufferQueueSourceOptions
   ): AudioBufferQueueSourceNodeMock {
@@ -948,6 +933,10 @@ class AudioContextMock extends BaseAudioContextMock {
 
   get outputLatency(): number {
     return 0.01;
+  }
+
+  getOutputTimestamp(): AudioTimestamp {
+    return { contextTime: 0, performanceTime: 0 };
   }
 
   close(): Promise<void> {
@@ -993,6 +982,10 @@ class OfflineAudioContextMock extends BaseAudioContextMock {
   }
 }
 
+class AudioConsumerMock {
+  constructor(_consumer?: unknown) {}
+}
+
 class AudioRecorderMock {
   private static lastCreated: AudioRecorderMock | null = null;
 
@@ -1003,6 +996,7 @@ class AudioRecorderMock {
   private eventEmitter = new MockAudioEventEmitter();
   private onAudioReadySubscription: MockEventSubscription | null = null;
   private onErrorSubscription: MockEventSubscription | null = null;
+  private consumers = new Set<AudioConsumerMock>();
 
   // Options only configure the native capture chain, so the mock ignores them.
   constructor(_options?: AudioRecorderOptions) {
@@ -1031,18 +1025,17 @@ class AudioRecorderMock {
     return Promise.resolve();
   }
 
-  start(): Promise<Result<{ path: string }>> {
+  start(): Promise<void> {
     this._isRecording = true;
     this._isPaused = false;
-    return Promise.resolve({ status: 'success', path: 'recording.m4a' });
+    return Promise.resolve();
   }
 
-  stop(): Promise<Result<FileInfo>> {
+  stop(): Promise<FileInfo> {
     this._isRecording = false;
     this._isPaused = false;
     this._currentDuration = 0;
     return Promise.resolve({
-      status: 'success',
       paths: ['/mock/path/recording.m4a'],
       size: 12345,
       duration: 5.0,
@@ -1059,11 +1052,11 @@ class AudioRecorderMock {
     return Promise.resolve();
   }
 
-  connect(_node: RecorderAdapterNodeMock): void {
-    if (_node.wasConnected) {
-      throw new Error('RecorderAdapterNode cannot be connected more than once');
-    }
-    _node.wasConnected = true;
+  connect(
+    _context: BaseAudioContextMock,
+    destination: AudioNodeMock
+  ): AudioNodeMock {
+    return destination;
   }
 
   disconnect(): void {}
@@ -1071,7 +1064,7 @@ class AudioRecorderMock {
   onAudioReady(
     _options: AudioRecorderCallbackOptions,
     callback: (event: Partial<Record<string, unknown>> | undefined) => void
-  ): Result<{}> {
+  ): void {
     if (this.onAudioReadySubscription) {
       this.onAudioReadySubscription.remove();
     }
@@ -1080,8 +1073,6 @@ class AudioRecorderMock {
       'audioReady',
       callback
     );
-
-    return { status: 'success' };
   }
 
   clearOnAudioReady(): void {
@@ -1089,6 +1080,19 @@ class AudioRecorderMock {
       this.onAudioReadySubscription.remove();
       this.onAudioReadySubscription = null;
     }
+  }
+
+  addConsumer(consumer: AudioConsumerMock): void {
+    if (this.consumers.has(consumer)) {
+      throw new InvalidStateErrorMock(
+        'AudioRecorder.addConsumer failed: Recorder consumer is already added.'
+      );
+    }
+    this.consumers.add(consumer);
+  }
+
+  removeConsumer(consumer: AudioConsumerMock): void {
+    this.consumers.delete(consumer);
   }
 
   isRecording(): boolean {
@@ -1101,6 +1105,10 @@ class AudioRecorderMock {
 
   getCurrentDuration(): number {
     return this._currentDuration;
+  }
+
+  get clock(): { readonly currentDuration: number } {
+    return { currentDuration: this._currentDuration };
   }
 
   getInputLatency(): number {
@@ -1136,6 +1144,96 @@ const decodeAudioData = (_audioData: ArrayBuffer): Promise<AudioBufferMock> => {
       sampleRate: 44100,
     })
   );
+};
+
+/** Hands out the one second of silence the mocked `decodeAudioData` returns. */
+class AudioDecodeStreamMock {
+  public readonly sampleRate: number;
+  public readonly numberOfChannels: number = 2;
+  public readonly duration: number = 1;
+
+  private position: number = 0;
+  private closed: boolean = false;
+
+  constructor(sampleRate: number = 44100) {
+    this.sampleRate = sampleRate;
+  }
+
+  private get length(): number {
+    return this.duration * this.sampleRate;
+  }
+
+  read(frameCount: number): Promise<AudioBufferMock | null> {
+    if (!Number.isSafeInteger(frameCount) || frameCount <= 0) {
+      return Promise.reject(
+        new RangeErrorMock(
+          `frameCount must be a positive integer: ${frameCount}`
+        )
+      );
+    }
+    if (this.closed) {
+      return Promise.reject(
+        new AudioApiErrorMock('Cannot read from a closed decode stream')
+      );
+    }
+
+    const length = Math.min(frameCount, this.length - this.position);
+    if (length <= 0) {
+      return Promise.resolve(null);
+    }
+
+    this.position += length;
+    return Promise.resolve(
+      new AudioBufferMock({
+        numberOfChannels: this.numberOfChannels,
+        length,
+        sampleRate: this.sampleRate,
+      })
+    );
+  }
+
+  seek(seconds: number): Promise<void> {
+    if (!Number.isFinite(seconds) || seconds < 0) {
+      return Promise.reject(
+        new RangeErrorMock(
+          `seconds must be a non-negative finite number: ${seconds}`
+        )
+      );
+    }
+    if (this.closed) {
+      return Promise.reject(
+        new AudioApiErrorMock('Cannot seek in a closed decode stream')
+      );
+    }
+
+    this.position = Math.min(
+      Math.round(seconds * this.sampleRate),
+      this.length
+    );
+    return Promise.resolve();
+  }
+
+  close(): void {
+    this.closed = true;
+  }
+}
+
+const openAudioDecodeStream = (
+  _input: DecodeDataInput,
+  options?: AudioDecodeStreamOptions
+): Promise<AudioDecodeStreamMock> => {
+  const sampleRate = options?.sampleRate;
+  if (
+    sampleRate !== undefined &&
+    (!Number.isFinite(sampleRate) || sampleRate < 3000 || sampleRate > 768000)
+  ) {
+    return Promise.reject(
+      new RangeErrorMock(
+        `sampleRate must be a number in [3000, 768000]: ${sampleRate}`
+      )
+    );
+  }
+  return Promise.resolve(new AudioDecodeStreamMock(sampleRate));
 };
 
 const decodePCMInBase64 = (_base64Data: string): Promise<AudioBufferMock> => {
@@ -1209,8 +1307,6 @@ const concatAudioFiles = (
 
   return Promise.resolve(outputPath);
 };
-
-const isFfmpegEnabled = (): boolean => false;
 
 class AudioManagerMock {
   static getDevicePreferredSampleRate(): number {
@@ -1342,6 +1438,8 @@ class AudioApiErrorMock extends Error {
 // Export classes with original API names (for compatibility)
 export const AnalyserNode = AnalyserNodeMock;
 export const AudioBuffer = AudioBufferMock;
+export const AudioConsumer = AudioConsumerMock;
+export const AudioDecodeStream = AudioDecodeStreamMock;
 export const AudioBufferQueueSourceNode = AudioBufferQueueSourceNodeMock;
 export const AudioBufferSourceNode = AudioBufferSourceNodeMock;
 export const AudioContext = AudioContextMock;
@@ -1362,7 +1460,6 @@ export const GainNode = GainNodeMock;
 export const MediaElementAudioSourceNode = MediaElementAudioSourceNodeMock;
 export const OfflineAudioContext = OfflineAudioContextMock;
 export const OscillatorNode = OscillatorNodeMock;
-export const RecorderAdapterNode = RecorderAdapterNodeMock;
 export const StereoPannerNode = StereoPannerNodeMock;
 export const PannerNode = PannerNodeMock;
 export const WaveShaperNode = WaveShaperNodeMock;
@@ -1388,7 +1485,7 @@ export {
   decodeAudioData,
   decodePCMInBase64,
   getAudioDuration,
-  isFfmpegEnabled,
+  openAudioDecodeStream,
   setMockSystemVolume,
   useSystemVolume,
 };
@@ -1396,6 +1493,8 @@ export {
 // Type exports to allow using classes as types
 export type AnalyserNode = AnalyserNodeMock;
 export type AudioBuffer = AudioBufferMock;
+export type AudioConsumer = AudioConsumerMock;
+export type AudioDecodeStream = AudioDecodeStreamMock;
 export type AudioBufferQueueSourceNode = AudioBufferQueueSourceNodeMock;
 export type AudioBufferSourceNode = AudioBufferSourceNodeMock;
 export type AudioContext = AudioContextMock;
@@ -1416,7 +1515,6 @@ export type GainNode = GainNodeMock;
 export type MediaElementAudioSourceNode = MediaElementAudioSourceNodeMock;
 export type OfflineAudioContext = OfflineAudioContextMock;
 export type OscillatorNode = OscillatorNodeMock;
-export type RecorderAdapterNode = RecorderAdapterNodeMock;
 export type StereoPannerNode = StereoPannerNodeMock;
 export type PannerNode = PannerNodeMock;
 export type WaveShaperNode = WaveShaperNodeMock;
@@ -1459,6 +1557,7 @@ export {
 export default {
   AnalyserNode: AnalyserNodeMock,
   AudioBuffer: AudioBufferMock,
+  AudioDecodeStream: AudioDecodeStreamMock,
   AudioBufferQueueSourceNode: AudioBufferQueueSourceNodeMock,
   AudioBufferSourceNode: AudioBufferSourceNodeMock,
   AudioContext: AudioContextMock,
@@ -1467,6 +1566,7 @@ export default {
   AudioNode: AudioNodeMock,
   AudioParam: AudioParamMock,
   AudioRecorder: AudioRecorderMock,
+  AudioConsumer: AudioConsumerMock,
   AudioScheduledSourceNode: AudioScheduledSourceNodeMock,
   BaseAudioContext: BaseAudioContextMock,
   BiquadFilterNode: BiquadFilterNodeMock,
@@ -1479,7 +1579,6 @@ export default {
   MediaElementAudioSourceNode: MediaElementAudioSourceNodeMock,
   OfflineAudioContext: OfflineAudioContextMock,
   OscillatorNode: OscillatorNodeMock,
-  RecorderAdapterNode: RecorderAdapterNodeMock,
   StereoPannerNode: StereoPannerNodeMock,
   PannerNode: PannerNodeMock,
   WaveShaperNode: WaveShaperNodeMock,
@@ -1489,9 +1588,9 @@ export default {
   decodeAudioData,
   decodePCMInBase64,
   getAudioDuration,
+  openAudioDecodeStream,
   changePlaybackSpeed,
   concatAudioFiles,
-  isFfmpegEnabled,
   useSystemVolume,
   setMockSystemVolume,
 
