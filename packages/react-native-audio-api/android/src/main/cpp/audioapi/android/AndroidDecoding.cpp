@@ -5,7 +5,7 @@
 #include <audioapi/android/system/NativeFileInfo.hpp>
 
 #include <audioapi/dsp/r8brain/Resampler.hpp>
-#include <audioapi/encoding/VorbisChannelOrder.h>
+#include <audioapi/encoding/utils/VorbisChannelOrder.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 
 #include <android/api-level.h>

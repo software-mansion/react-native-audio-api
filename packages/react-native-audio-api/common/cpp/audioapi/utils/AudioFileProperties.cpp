@@ -2,7 +2,7 @@
 
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/core/utils/RecordingFileName.h>
-#include <audioapi/encoding/AdtsHeader.h>
+#include <audioapi/encoding/utils/AdtsHeader.h>
 #include <audioapi/jsi/HostObject.h>
 #include <jsi/jsi.h>
 #include <memory>

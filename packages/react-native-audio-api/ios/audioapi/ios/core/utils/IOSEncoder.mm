@@ -2,8 +2,8 @@
 #import <AudioToolbox/AudioToolbox.h>
 #import <Foundation/Foundation.h>
 
-#include <audioapi/encoding/ChannelRemixer.h>
 #include <audioapi/encoding/EncoderOutputSpec.h>
+#include <audioapi/encoding/utils/ChannelRemixer.h>
 #include <audioapi/ios/core/utils/IOSEncoder.h>
 #include <audioapi/ios/core/utils/WaveChannelOrder.h>
 #include <audioapi/utils/AudioFileProperties.h>

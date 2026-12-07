@@ -1,5 +1,5 @@
 #include <audioapi/decoding/backends/MiniAudioDecoder.h>
-#include <audioapi/encoding/AdtsHeader.h>
+#include <audioapi/encoding/utils/AdtsHeader.h>
 
 #include <audioapi/libs/miniaudio/decoders/libopus/miniaudio_libopus.h>
 #include <audioapi/libs/miniaudio/decoders/libvorbis/miniaudio_libvorbis.h>

@@ -2,14 +2,14 @@
 
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/r8brain/Resampler.hpp>
-#include <audioapi/encoding/AdtsHeader.h>
-#include <audioapi/encoding/ChannelRemixer.h>
+#include <audioapi/encoding/utils/AdtsHeader.h>
+#include <audioapi/encoding/utils/ChannelRemixer.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/AudioFileProperties.h>
 #include <audioapi/utils/FileSystem.hpp>
 
 #if !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED
-#include <audioapi/encoding/VorbisChannelOrder.h>
+#include <audioapi/encoding/utils/VorbisChannelOrder.h>
 #include <audioapi/external/include/vorbis/vorbisenc.h>
 #endif
 

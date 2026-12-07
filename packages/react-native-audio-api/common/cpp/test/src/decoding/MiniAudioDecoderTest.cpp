@@ -1,5 +1,5 @@
 #include <audioapi/decoding/backends/MiniAudioDecoder.h>
-#include <audioapi/encoding/AdtsHeader.h>
+#include <audioapi/encoding/utils/AdtsHeader.h>
 #include <gtest/gtest.h>
 
 #include <array>

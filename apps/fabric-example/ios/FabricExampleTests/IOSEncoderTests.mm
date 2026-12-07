@@ -1,8 +1,8 @@
 #import <AVFoundation/AVFoundation.h>
 #import <XCTest/XCTest.h>
 
-#import <audioapi/encoding/AdtsHeader.h>
 #import <audioapi/encoding/EncoderCapabilities.h>
+#import <audioapi/encoding/utils/AdtsHeader.h>
 #import <audioapi/ios/core/utils/IOSEncoder.h>
 #import <audioapi/utils/AudioBuffer.hpp>
 #import <audioapi/utils/AudioFileProperties.h>
