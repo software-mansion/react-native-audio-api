@@ -17,10 +17,6 @@
 #include <optional>
 #include <vector>
 
-namespace audioapi::utils::graph {
-class HostGraph;
-} // namespace audioapi::utils::graph
-
 namespace audioapi {
 
 class AudioParam;
@@ -197,7 +193,6 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
 
  protected:
   friend class DelayNodeHostObject;
-  friend class utils::graph::HostGraph;
 
   std::shared_ptr<DSPAudioBuffer> audioBuffer_;
 
