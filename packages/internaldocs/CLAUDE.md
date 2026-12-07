@@ -1,6 +1,6 @@
 # packages/internaldocs/ — Internal documentation
 
-Docusaurus 3 site. Docs are MDX in `docs/`. Not published; run locally.
+Docusaurus 3 site. Docs are `.mdx` (or `.md`) in `docs/`. Not published; run locally.
 
 ## Commands
 
@@ -17,7 +17,7 @@ From the monorepo root: `pnpm docs:internal` / `pnpm docs:internal:build`.
 Write for a maintainer who was not in the design conversation. No chat-log voice.
 
 - **Here:** why the system is shaped this way, research outcomes, plans.
-- **Skills / `AGENTS.md`:** implementation checklists for agents.
+- **Skills (`.claude/skills/`):** rules for agents that no check can enforce.
 - **`packages/audiodocs`:** public JavaScript API.
 
 Prefer short pages. Split when a heading is a standalone topic. Cross-links use relative `.mdx` paths.
@@ -26,7 +26,7 @@ Shared MDX components live in `packages/docs-theme` and are re-exported from thi
 
 ## Sidebar
 
-Same pattern as `audiodocs`: topic folders, `_category_.json` (`label`, `position`), `sidebar_position` on pages. Do not create `architecture/`, `research/`, or `plans/` folders.
+Same pattern as `audiodocs`: topic folders, `_category_.json` (`label`, `position`), `sidebar_position` on pages. No `architecture/`, `research/` or `plans/` folders.
 
 When a subject already exists in `audiodocs` (`core`, `sources`, `effects`, …), reuse that folder name. Internal-only subjects get their own topic folder (`graph/`, `cpp-tests/`, …). Add a folder when the first page for that topic lands.
 

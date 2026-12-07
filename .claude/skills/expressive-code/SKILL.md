@@ -100,5 +100,3 @@ Use the appropriate documentation style for each programming language. C and C++
     - Reflecting a subjective mental image.
     - Writing a TODO without an actionable next step (and preferably an issue or concrete constraint).
   - A wrong comment is worse than none.
-
-_Maintenance: see [maintenance.md](maintenance.md)._
