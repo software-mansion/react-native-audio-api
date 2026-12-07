@@ -31,17 +31,21 @@ export function useDecodedAudio(
   context: BaseAudioContext,
   source: DecodableSource
 ): AudioBuffer | null {
-  const [buffer, setBuffer] = useState<AudioBuffer | null>(null);
+  // Tagged with what it was decoded from, so a new source reads null at once.
+  const [decoded, setDecoded] = useState<{
+    context: BaseAudioContext;
+    source: DecodableSource;
+    buffer: AudioBuffer;
+  } | null>(null);
 
   useEffect(() => {
     let isCancelled = false;
-    setBuffer(null);
 
     context
       .decodeAudioData(source)
-      .then((decoded) => {
+      .then((buffer) => {
         if (!isCancelled) {
-          setBuffer(decoded);
+          setDecoded({ context, source, buffer });
         }
       })
       .catch((error) => console.warn('Failed to decode audio', error));
@@ -51,7 +55,9 @@ export function useDecodedAudio(
     };
   }, [context, source]);
 
-  return buffer;
+  return decoded?.context === context && decoded.source === source
+    ? decoded.buffer
+    : null;
 }
 
 /** Selects the iOS playback category and activates the session. */

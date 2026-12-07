@@ -131,10 +131,12 @@ const Crossfade: FC = () => {
       if (track < 0 || track > LAST_TRACK || track === currentTrack) {
         return;
       }
-      progress.value = withTiming(track, {
-        duration: isPlaying ? SKIP_CROSSFADE_MS : SKIP_SWAP_MS,
-        easing: Easing.inOut(Easing.quad),
-      });
+      progress.set(
+        withTiming(track, {
+          duration: isPlaying ? SKIP_CROSSFADE_MS : SKIP_SWAP_MS,
+          easing: Easing.inOut(Easing.quad),
+        })
+      );
       setCurrentTrack(track);
     },
     [currentTrack, isPlaying, progress]
@@ -144,20 +146,22 @@ const Crossfade: FC = () => {
     activeOffsetX: [-SWIPE_ACTIVATION, SWIPE_ACTIVATION],
     failOffsetY: [-SWIPE_VERTICAL_TOLERANCE, SWIPE_VERTICAL_TOLERANCE],
     onActivate: () => {
-      swipeStartTrack.value = Math.round(progress.value);
+      swipeStartTrack.set(Math.round(progress.get()));
     },
     onUpdate: (event) => {
       // One swipe moves at most one track either way.
-      const start = swipeStartTrack.value;
+      const start = swipeStartTrack.get();
       const next = start - event.translationX / artworkSize;
-      progress.value = Math.min(
-        Math.min(LAST_TRACK, start + 1),
-        Math.max(Math.max(0, start - 1), next)
+      progress.set(
+        Math.min(
+          Math.min(LAST_TRACK, start + 1),
+          Math.max(Math.max(0, start - 1), next)
+        )
       );
     },
     onDeactivate: (event) => {
-      const start = swipeStartTrack.value;
-      const travelled = progress.value - start;
+      const start = swipeStartTrack.get();
+      const travelled = progress.get() - start;
       const direction = Math.sign(travelled);
       // Swiping left (negative velocity) moves forward through the list.
       const flickDirection = -Math.sign(event.velocityX);
@@ -176,7 +180,7 @@ const Crossfade: FC = () => {
         track = start + direction;
       }
       track = Math.min(LAST_TRACK, Math.max(0, track));
-      progress.value = withSpring(track, { damping: 100, stiffness: 300 });
+      progress.set(withSpring(track, { damping: 100, stiffness: 300 }));
       scheduleOnRN(setCurrentTrack, track);
     },
   });

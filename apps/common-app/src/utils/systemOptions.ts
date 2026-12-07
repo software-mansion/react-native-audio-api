@@ -70,6 +70,7 @@ const ANDROID_INPUT_PRESET_KEYS: Record<AndroidInputPreset, true> = {
 
 const ANDROID_OUTPUT_PROFILE_KEYS: Record<AndroidOutputProfile, true> = {
   media: true,
+  game: true,
   voiceCommunication: true,
 };
 

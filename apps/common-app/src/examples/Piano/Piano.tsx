@@ -214,11 +214,13 @@ const Piano: FC = () => {
     });
   }, [navigation, octave, scrollToOctave]);
 
-  useEffect(() => {
+  const [chordKeys, setChordKeys] = useState(pressedKeys);
+  if (chordKeys !== pressedKeys) {
+    setChordKeys(pressedKeys);
     if (pressedKeys.size > 0) {
       setLastChord([...pressedKeys].sort((a, b) => a - b));
     }
-  }, [pressedKeys]);
+  }
 
   const isLoading = loadedSamples < sampledMidis.length;
   const hasPlayed = lastChord.length > 0;

@@ -73,8 +73,15 @@ bool AndroidAudioPlayer::openAudioStreamLocked() {
       ->setErrorCallback(shared_from_this())
       ->setSampleRate(static_cast<int>(sampleRate_));
 
-  if (outputProfile_ == AndroidOutputProfile::VoiceCommunication) {
-    builder.setUsage(Usage::VoiceCommunication)->setContentType(ContentType::Speech);
+  switch (outputProfile_) {
+    case AndroidOutputProfile::Media:
+      break;
+    case AndroidOutputProfile::Game:
+      builder.setUsage(Usage::Game);
+      break;
+    case AndroidOutputProfile::VoiceCommunication:
+      builder.setUsage(Usage::VoiceCommunication)->setContentType(ContentType::Speech);
+      break;
   }
 
   auto result = builder.openStream(mStream_);

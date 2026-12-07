@@ -62,7 +62,7 @@ const LandingWidget: React.FC = () => {
         { id: activeSound.id, type: source, startedAt: activeSound.startedAt },
       ]);
     },
-    [sounds, activeSounds]
+    [mode, sounds, activeSounds]
   );
 
   useEffect(() => {

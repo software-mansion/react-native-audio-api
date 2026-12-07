@@ -2,6 +2,7 @@
 #include <audioapi/android/AndroidDecodingDataSource.h>
 #include <audioapi/android/ThroughputHintSession.h>
 #include <audioapi/android/core/utils/AndroidMediaFormat.h>
+#include <audioapi/android/system/NativeFileInfo.hpp>
 
 #include <audioapi/dsp/r8brain/Resampler.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
@@ -24,6 +25,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <memory>
@@ -71,7 +73,6 @@ struct MediaCodecDeleter {
 
 using MediaExtractorPtr = std::unique_ptr<AMediaExtractor, FnDeleter<AMediaExtractor_delete>>;
 using MediaCodecPtr = std::unique_ptr<AMediaCodec, MediaCodecDeleter>;
-using FilePtr = std::unique_ptr<FILE, FnDeleter<fclose>>;
 
 // Fields of a codec output format; 0 marks a key the format did not carry.
 struct CodecOutputFormat {
@@ -171,22 +172,47 @@ void onAsyncError(
   events.ready.notify_one();
 }
 
+bool writeAll(int fd, const decoding::EncodedBytes &data) {
+  size_t written = 0;
+  while (written < data.size()) {
+    const ssize_t chunk = ::write(fd, data.data() + written, data.size() - written);
+    if (chunk < 0 && errno == EINTR) {
+      continue;
+    }
+    if (chunk <= 0) {
+      return false;
+    }
+    written += static_cast<size_t>(chunk);
+  }
+  return true;
+}
+
+// tmpfile() tries /data/local/tmp and /tmp, which app processes cannot write to,
+// so the file goes to the app's cache directory instead.
 decoding::DecoderResult attachMemoryExtractorViaTempFile(
     AMediaExtractor *extractor,
-    FilePtr &tempFile,
     const decoding::EncodedBytes &data) {
-  tempFile.reset(tmpfile());
-  if (tempFile == nullptr || fwrite(data.data(), 1, data.size(), tempFile.get()) != data.size()) {
-    return Err("AndroidDecoder::open: temp file write failed");
-  }
-  fflush(tempFile.get());
-  const int fd = fileno(tempFile.get());
+  std::string path = NativeFileInfo::getCacheDir() + "/audioapi-decode-XXXXXX";
+  const int fd = ::mkostemp(path.data(), O_CLOEXEC);
   if (fd < 0) {
-    return Err("AndroidDecoder::open: fileno failed");
+    return Err(
+        "AndroidDecoder::open: failed to create temp file '" + path + "': " + std::strerror(errno));
+  }
+  // Unlinked at once: the file lives only while an fd is open on it, so it is
+  // never left behind in the cache directory.
+  ::unlink(path.c_str());
+
+  if (!writeAll(fd, data)) {
+    const std::string reason = std::strerror(errno);
+    ::close(fd);
+    return Err("AndroidDecoder::open: temp file write failed: " + reason);
   }
 
-  if (AMediaExtractor_setDataSourceFd(extractor, fd, 0, static_cast<off64_t>(data.size())) !=
-      AMEDIA_OK) {
+  const media_status_t status =
+      AMediaExtractor_setDataSourceFd(extractor, fd, 0, static_cast<off64_t>(data.size()));
+  // The extractor duplicates the fd; ours can be closed immediately.
+  ::close(fd);
+  if (status != AMEDIA_OK) {
     return Err("AndroidDecoder::open setDataSourceFd failed");
   }
   return Ok(None);
@@ -198,10 +224,9 @@ decoding::DecoderResult attachMemoryExtractorViaTempFile(
 // shared header so NDK types never leak into cross-platform code.
 struct AndroidDecoderState {
   // Declaration order matters: destroy codec before extractor; keep encoded
-  // bytes / temp file / data source alive until the extractor is torn down.
+  // bytes / data source alive until the extractor is torn down.
   decoding::EncodedBytes encodedMemory;
   MemoryDataSourceContext memorySourceContext{};
-  FilePtr tempFile;
   AndroidMemoryDataSource dataSource;
   MediaExtractorPtr extractor;
   // Outlives the codec, whose callbacks write into it until AMediaCodec_delete.
@@ -745,7 +770,7 @@ decoding::DecoderResult attachMemoryExtractor(
         std::move(data));
   }
 
-  return attachMemoryExtractorViaTempFile(extractor, state.tempFile, data);
+  return attachMemoryExtractorViaTempFile(extractor, data);
 }
 
 } // namespace

@@ -143,6 +143,7 @@ export function useBufferingSweep(
     width: sweepWidth,
     transform: [
       {
+        // oxlint-disable-next-line react/refs -- reads the Animated.Value above, not a ref
         translateX: sweepProgress.interpolate({
           inputRange: [0, 1],
           outputRange: [-sweepWidth, trackWidth],

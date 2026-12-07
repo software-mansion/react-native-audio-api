@@ -35,8 +35,13 @@ export default class AudioPlayer {
 
   constructor(
     private readonly audioContext: AudioContext,
-    private readonly callbacks: AudioPlayerCallbacks
+    private callbacks: AudioPlayerCallbacks
   ) {}
+
+  /** Swaps the ended handler, for an owner whose handler changes over time. */
+  setOnEnded = (onEnded: () => void) => {
+    this.callbacks = { ...this.callbacks, onEnded };
+  };
 
   play = async () => {
     if (this.isPlaying || !this.audioBuffer) {

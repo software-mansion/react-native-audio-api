@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useState } from 'react';
 import BrowserOnly from '@docusaurus/BrowserOnly';
 import styles from './styles.module.css';
 
@@ -48,7 +48,9 @@ const items = [
 ];
 
 function RadonBannerInner(): React.JSX.Element {
-  const item = useRef(items[Math.floor(Math.random() * items.length)]);
+  const [item] = useState(
+    () => items[Math.floor(Math.random() * items.length)]
+  );
 
   return (
     <a
@@ -56,9 +58,9 @@ function RadonBannerInner(): React.JSX.Element {
       className={styles.container}
     >
       <div className={styles.content}>
-        <p className={styles.text}>{item.current.text}</p>
+        <p className={styles.text}>{item.text}</p>
         <span className={styles.button}>
-          {item.current.button} <ArrowRight />
+          {item.button} <ArrowRight />
         </span>
       </div>
       <span className={styles.ellipseLeft} />

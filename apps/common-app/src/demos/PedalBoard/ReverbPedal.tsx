@@ -28,6 +28,7 @@ export default function ReverbPedal(props: PedalProps) {
   const power = usePedalRouting(props, chain, MAKEUP_GAIN);
 
   useEffect(() => {
+    // oxlint-disable-next-line react/immutability -- `buffer` is the convolver's only setter; it changes the native node, not React state
     convolver.buffer = makeReverbCurve(SPACE_DURATIONS[space], context);
   }, [convolver, context, space]);
 

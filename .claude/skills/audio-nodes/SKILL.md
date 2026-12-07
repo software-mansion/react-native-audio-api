@@ -197,7 +197,7 @@ Pausing is a state, not a stop. `pause()` / `resume(when)` move a node into and 
 
 Subclasses call `updatePlaybackInfo(currentTime, framesToProcess)` at the top of `processNode()` to transition the state machine and handle sample-accurate start/stop.
 
-When the node finishes, `AudioScheduledSourceNode::disable()` fires `ENDED` through its `EventCaller` (`dispatchEmptyFromAudioThread`); a node that will never render (stop-before-start) defers it with `EventCaller::deferEmpty` instead — see `thread-safety-itc`.
+When the node finishes, `AudioScheduledSourceNode::disable()` fires `ENDED` through its `EventCaller` (`dispatchEmptyFromAudioThread`). A stop at or before the start does not finish the node in `stop()` (a later `stop()` may still replace it, per spec): the node stays SCHEDULED and `updatePlaybackInfo` (or `advanceWithoutRender` when nothing pulls it) finishes it and fires `ENDED` once the clock reaches the stop time — see `thread-safety-itc`.
 
 A finished source hands what it no longer needs to `context->getDisposer()` in its `disable()`: the node itself lives until JS garbage-collects its HostObject, which can be long after the end (the `<Audio>` tag replaces its file source after every end). `AudioBufferSourceNode` disposes its buffer; `AudioFileSourceNode::releaseDecoder()` disposes its decoder daemon (whose destructor joins the decoding thread, so it must not run on the audio thread) and its `DecodedFrameReader`, which share the frame channel (about 4 MB). Every use of a member released this way checks it for null (`renderPreflight` renders silence without a decoder, so `start()` after the end is safe), and anything the JS thread reads from it is copied at construction (`isHlsStreaming_`).
 

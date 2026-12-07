@@ -72,7 +72,7 @@ The config lives in `fabric-example/.nanoicons.json` because the CLI links fonts
 
 ```sh
 cd apps/fabric-example
-node ../../node_modules/react-native-nano-icons/lib/commonjs/scripts/cli.js
+node node_modules/react-native-nano-icons/lib/commonjs/scripts/cli.js
 ```
 
 Commit the generated `assets/icons/nanoicons/*`, `ios/nanoicons-fonts/`, `Images.xcassets/nano.*.symbolset`, `android/app/src/main/assets/fonts/` and `res/drawable/nano_*` files. During development the `withNanoIcons` Metro plugin hot-reloads icon-font edits.
@@ -383,6 +383,8 @@ pnpm exec tsc --noEmit -p apps/common-app
 
 `fabric-example/metro.config.js` sets `watchFolders: [monorepoRoot, appsRoot]` so Metro hot-reloads changes in `common-app` and `packages/react-native-audio-api` without restarting.
 
-Its `resolveRequest` also resolves `@babel/runtime/*` from the app. The Babel preset injects those helper imports into workspace packages Metro compiles from source (`packages/*`), which sit outside the app's `node_modules` and don't declare `@babel/runtime`; under pnpm's isolated layout they would otherwise fail to resolve. Don't add `@babel/runtime` to the root or to those packages instead.
+Its `resolveRequest` also resolves `@babel/runtime/*` from the app. The Babel preset injects those helper imports into workspace packages Metro compiles from source (`packages/*`), which sit outside the app's `node_modules` and don't declare `@babel/runtime`; under pnpm's isolated layout they would otherwise fail to resolve. Don't add `@babel/runtime` to the root or to those packages instead. (`react-native-audio-api` declares it as a devDependency for its own Jest run; Metro still takes the app's copy through this redirect.)
 
 If you add a new workspace package that the app depends on, add its root to `watchFolders`.
+
+Every package `metro.config.js` requires (such as `react-native-nano-icons/metro`) must be a dependency of `fabric-example` itself. Xcode's and Gradle's bundle step runs `node …/react-native/cli.js` from this folder, so a package declared only in `common-app` breaks device and release builds. CI builds only debug simulator and emulator apps, which skip bundling, so the app's `check` script runs `bundle:ios` and `bundle:android` instead.

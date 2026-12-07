@@ -66,7 +66,7 @@ const AudioVisualizer: React.FC = () => {
 
   const audioContextRef = useRef<AudioContext | null>(null);
   const bufferSourceRef = useRef<AudioBufferSourceNode | null>(null);
-  const audioBufferRef = useRef<AudioBuffer | null>(null);
+  const [audioBuffer, setAudioBuffer] = useState<AudioBuffer | null>(null);
 
   const handlePlayPause = () => {
     if (isPlaying) {
@@ -77,7 +77,7 @@ const AudioVisualizer: React.FC = () => {
       }
 
       bufferSourceRef.current = audioContextRef.current.createBufferSource();
-      bufferSourceRef.current.buffer = audioBufferRef.current;
+      bufferSourceRef.current.buffer = audioBuffer;
       bufferSourceRef.current.connect(audioContextRef.current.destination);
 
       bufferSourceRef.current.start();
@@ -93,7 +93,7 @@ const AudioVisualizer: React.FC = () => {
 
     const fetchBuffer = async () => {
       setIsLoading(true);
-      audioBufferRef.current = await fetch(
+      const buffer = await fetch(
         'https://docs.swmansion.com/react-native-audio-api/audio/music/example-music-02.mp3'
       )
         .then((response) => response.arrayBuffer())
@@ -101,6 +101,7 @@ const AudioVisualizer: React.FC = () => {
           audioContextRef.current!.decodeAudioData(arrayBuffer)
         );
 
+      setAudioBuffer(buffer);
       setIsLoading(false);
     };
 
@@ -129,7 +130,7 @@ const AudioVisualizer: React.FC = () => {
           <Button
             onPress={handlePlayPause}
             title={isPlaying ? 'Pause' : 'Play'}
-            disabled={!audioBufferRef.current}
+            disabled={!audioBuffer}
           />
         </View>
       </View>

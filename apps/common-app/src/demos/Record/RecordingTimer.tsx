@@ -14,17 +14,23 @@ interface RecordingTimerProps {
 
 /** Elapsed recording time as `mm:ss` with dimmed centiseconds. */
 const RecordingTimer: React.FC<RecordingTimerProps> = ({ state }) => {
-  const [elapsed, setElapsed] = useState(0);
   const isActive =
     state === RecordingState.Recording || state === RecordingState.Paused;
+  const [elapsed, setElapsed] = useState(() =>
+    isActive ? Recorder.getCurrentDuration() : 0
+  );
+
+  const [wasActive, setWasActive] = useState(isActive);
+  if (wasActive !== isActive) {
+    setWasActive(isActive);
+    setElapsed(isActive ? Recorder.getCurrentDuration() : 0);
+  }
 
   useEffect(() => {
     if (!isActive) {
-      setElapsed(0);
       return;
     }
 
-    setElapsed(Recorder.getCurrentDuration());
     const interval = setInterval(
       () => setElapsed(Recorder.getCurrentDuration()),
       refreshIntervalMs

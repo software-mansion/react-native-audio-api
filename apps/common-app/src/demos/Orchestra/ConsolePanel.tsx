@@ -1,7 +1,7 @@
-import React, { FC, memo, useMemo, useRef, useState } from 'react';
+import React, { FC, memo, useState } from 'react';
 import {
+  GestureResponderEvent,
   LayoutChangeEvent,
-  PanResponder,
   StyleSheet,
   Text,
   View,
@@ -65,41 +65,33 @@ const KNOB_SIZE = 28;
 
 const XYPad: FC<XYPadProps> = ({ x, y, accent, onChange }) => {
   const [width, setWidth] = useState(0);
-  const sizeRef = useRef({ width: 0 });
-  const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
-
-  const responder = useMemo(() => {
-    const report = (locationX: number, locationY: number) => {
-      const padWidth = sizeRef.current.width;
-      if (padWidth === 0) {
-        return;
-      }
-      // The knob's centre travels inset by its radius, so it never leaves the pad.
-      onChangeRef.current(
-        clamp((locationX - KNOB_SIZE / 2) / (padWidth - KNOB_SIZE), 0, 1),
-        clamp(1 - (locationY - KNOB_SIZE / 2) / (PAD_HEIGHT - KNOB_SIZE), 0, 1)
-      );
-    };
-    return PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      // Keep the gesture when the finger drifts, instead of scrolling the page.
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: (event) =>
-        report(event.nativeEvent.locationX, event.nativeEvent.locationY),
-      onPanResponderMove: (event) =>
-        report(event.nativeEvent.locationX, event.nativeEvent.locationY),
-    });
-  }, []);
+  const report = (event: GestureResponderEvent) => {
+    if (width === 0) {
+      return;
+    }
+    const { locationX, locationY } = event.nativeEvent;
+    // The knob's centre travels inset by its radius, so it never leaves the pad.
+    onChange(
+      clamp((locationX - KNOB_SIZE / 2) / (width - KNOB_SIZE), 0, 1),
+      clamp(1 - (locationY - KNOB_SIZE / 2) / (PAD_HEIGHT - KNOB_SIZE), 0, 1)
+    );
+  };
 
   const onLayout = (event: LayoutChangeEvent) => {
-    sizeRef.current.width = event.nativeEvent.layout.width;
     setWidth(event.nativeEvent.layout.width);
   };
 
   return (
-    <View style={styles.pad} onLayout={onLayout} {...responder.panHandlers}>
+    <View
+      style={styles.pad}
+      onLayout={onLayout}
+      onStartShouldSetResponder={() => true}
+      onMoveShouldSetResponder={() => true}
+      // Keep the gesture when the finger drifts, instead of scrolling the page.
+      onResponderTerminationRequest={() => false}
+      onResponderGrant={report}
+      onResponderMove={report}
+    >
       <View pointerEvents="none" style={styles.verticalGuide} />
       <View pointerEvents="none" style={styles.horizontalGuide} />
       <View

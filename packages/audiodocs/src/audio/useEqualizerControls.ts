@@ -160,7 +160,7 @@ export default function useEqualizerControls(
     if (canvasRef?.current) {
       canvasRef.current.style.cursor = 'pointer';
     }
-  }, []);
+  }, [canvasRef]);
 
   const handleMouseDown = useCallback(
     (e: MouseEvent) => {

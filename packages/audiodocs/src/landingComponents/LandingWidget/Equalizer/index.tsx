@@ -2,8 +2,9 @@ import { useColorMode } from '@docusaurus/theme-common';
 import React, { useCallback, useRef } from 'react';
 
 import AudioManager from '@site/src/audio/AudioManager';
-import useEqualizerControls from '@site/src/audio/useEqualizerControls';
-import useIsPlaying from '@site/src/audio/useIsPlaying';
+import useEqualizerControls, {
+  EqualizerControl,
+} from '@site/src/audio/useEqualizerControls';
 import {
   createGradient,
   drawEQControlPoints,
@@ -20,34 +21,30 @@ import styles from './styles.module.css';
 interface EqRenderingContext {
   analyser: AnalyserNode;
   fftOutput: Uint8Array<ArrayBuffer>;
-  eqPoints: Point[];
+  /** The equalizer curve, rebuilt when the bands it was drawn for change. */
+  eqCurve: { bands: EqualizerControl[]; points: Point[] } | null;
 }
 
 const Equalizer: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  const isPlaying = useIsPlaying();
   const { colorMode } = useColorMode();
 
   const { equalizerBands } = useEqualizerControls(canvasRef);
 
-  const prepareRenderingContext = useCallback(
-    ({ canvas }: CanvasContext): EqRenderingContext => {
-      const analyser = AudioManager.analyser;
-      const { width, height } = getDrawingBounds(canvas);
+  const prepareRenderingContext = useCallback((): EqRenderingContext => {
+    const analyser = AudioManager.analyser;
 
-      return {
-        analyser,
-        fftOutput: new Uint8Array(analyser.frequencyBinCount),
-        eqPoints: getEqualizerResponse(0, width, 0, height),
-      };
-    },
-    [equalizerBands]
-  );
+    return {
+      analyser,
+      fftOutput: new Uint8Array(analyser.frequencyBinCount),
+      eqCurve: null,
+    };
+  }, []);
 
   const onDraw = useCallback(
     ({ canvas, ctx }: CanvasContext, renderingContext: EqRenderingContext) => {
-      const { analyser, fftOutput, eqPoints } = renderingContext;
+      const { analyser, fftOutput } = renderingContext;
 
       const cssWidth = Math.max(1, canvas.clientWidth || canvas.width);
       const cssHeight = Math.max(1, canvas.clientHeight || canvas.height);
@@ -59,6 +56,13 @@ const Equalizer: React.FC = () => {
       ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
 
       const { x, y, width, height } = getDrawingBounds(canvas);
+      if (renderingContext.eqCurve?.bands !== equalizerBands) {
+        renderingContext.eqCurve = {
+          bands: equalizerBands,
+          points: getEqualizerResponse(0, width, 0, height),
+        };
+      }
+      const eqPoints = renderingContext.eqCurve.points;
       const freqGradient = createGradient(ctx, 0, height, [250, 127, 124]); // #FA7F7C in RGB format
       const eqGradient = createGradient(
         ctx,
@@ -95,7 +99,7 @@ const Equalizer: React.FC = () => {
         colorMode === 'dark' ? '#ABBCF5' : '#001a72'
       );
     },
-    [isPlaying, colorMode]
+    [colorMode, equalizerBands]
   );
 
   return (

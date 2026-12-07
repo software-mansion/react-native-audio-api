@@ -15,18 +15,25 @@ const TICK_MS = 50;
 
 /** Counts down the seconds to a start every phone heard about, over the roll. */
 const CountIn: FC<CountInProps> = ({ transport, clockSync, accent }) => {
-  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
+  // Tagged with the start it counts to, so a count cut short by a stop never
+  // shows over the next start.
+  const [countdown, setCountdown] = useState<{
+    startAt: number;
+    secondsLeft: number | null;
+  } | null>(null);
 
   const playing = transport?.playing ?? false;
   const startAt = transport?.startAt ?? 0;
   useEffect(() => {
     if (!playing) {
-      setSecondsLeft(null);
       return;
     }
     const tick = () => {
       const remainingMs = clockSync.serverToLocal(startAt) - performance.now();
-      setSecondsLeft(remainingMs > 0 ? Math.ceil(remainingMs / 1000) : null);
+      setCountdown({
+        startAt,
+        secondsLeft: remainingMs > 0 ? Math.ceil(remainingMs / 1000) : null,
+      });
       return remainingMs > 0;
     };
     if (!tick()) {
@@ -40,6 +47,8 @@ const CountIn: FC<CountInProps> = ({ transport, clockSync, accent }) => {
     return () => clearInterval(timer);
   }, [playing, startAt, clockSync]);
 
+  const secondsLeft =
+    playing && countdown?.startAt === startAt ? countdown.secondsLeft : null;
   if (secondsLeft === null) {
     return null;
   }

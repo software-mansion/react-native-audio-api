@@ -6,7 +6,6 @@
 #include <audioapi/core/utils/Disposer.hpp>
 #include <audioapi/core/utils/graph/Graph.h>
 #include <audioapi/events/AudioEvent.h>
-#include <audioapi/events/DeferredEventQueue.hpp>
 #include <audioapi/events/EventCaller.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/CrossThreadEventScheduler.hpp>
@@ -110,15 +109,6 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
     // finalization that clears the callback id).
     audioEventScheduler_.processAllEvents(*this);
     gcAudioEventScheduler_.processAllEvents(*this);
-    deferredEvents_.dispatchDue(getCurrentTime());
-  }
-
-  /// @brief Queue for events whose emitter cannot fire them itself, dispatched
-  /// as `currentTime` reaches their due time. Owned here because the render
-  /// loop is the only thing that advances the clock.
-  /// @note Render-serialized only, like the queue itself.
-  [[nodiscard]] DeferredEventQueue &getDeferredEvents() {
-    return deferredEvents_;
   }
 
   /// @brief This context's dispatch lane, for nodes that emit events from the render thread.
@@ -219,8 +209,6 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
 
   std::shared_ptr<ConvolverThreadPool> convolverThreadPool_;
   std::shared_ptr<utils::graph::Graph> graph_;
-
-  DeferredEventQueue deferredEvents_;
 
   [[nodiscard]] virtual bool isDriverRunning() const = 0;
 };

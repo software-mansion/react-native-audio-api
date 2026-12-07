@@ -61,7 +61,7 @@ export interface AudioContextOptions {
   androidOutputProfile?: AndroidOutputProfile;
 }
 
-export type AndroidOutputProfile = 'media' | 'voiceCommunication';
+export type AndroidOutputProfile = 'media' | 'game' | 'voiceCommunication';
 
 /**
  * One moment on two clocks: the context's `currentTime` axis and the
@@ -368,6 +368,16 @@ export interface WaveShaperOptions extends AudioNodeOptions {
 }
 
 export type DecodeDataInput = number | string | ArrayBuffer;
+
+export interface AudioDecodeStreamOptions {
+  /**
+   * Sample rate of the decoded audio, in Hz. Defaults to the sample rate of the
+   * source; on web, where the browser resamples what it decodes, to 44100.
+   */
+  sampleRate?: number;
+  /** Options of the request that downloads a remote source. */
+  fetchOptions?: RequestInit;
+}
 export type AudioDurationInput = string | ArrayBuffer;
 
 export enum AutomationEventType {

@@ -120,7 +120,7 @@ const FrequencyResponseGraph: React.FC = () => {
     [filterFreq, filterGain, filterQ, filterType, gridColor, isFilterReady]
   );
 
-  const playAudio = () => {
+  const playAudio = (audio = selectedAudio) => {
     const context = audioContextRef.current;
     if (!context) {
       return;
@@ -130,7 +130,7 @@ const FrequencyResponseGraph: React.FC = () => {
     bufferSourceRef.current = null;
 
     const buffer =
-      selectedAudio === 'speech'
+      audio === 'speech'
         ? audioBuffersRef.current.speech
         : audioBuffersRef.current.music;
 
@@ -162,12 +162,6 @@ const FrequencyResponseGraph: React.FC = () => {
 
     playAudio();
   };
-
-  useEffect(() => {
-    if (isPlaying) {
-      playAudio();
-    }
-  }, [selectedAudio]);
 
   return (
     <DetailBox tag="BiquadFilterNode" info="interactive playground" startOpen>
@@ -203,7 +197,13 @@ const FrequencyResponseGraph: React.FC = () => {
 
         <Switch
           checked={!isSpeech}
-          onChange={(isMusic) => setSelectedAudio(isMusic ? 'music' : 'speech')}
+          onChange={(isMusic) => {
+            const audio = isMusic ? 'music' : 'speech';
+            setSelectedAudio(audio);
+            if (isPlaying) {
+              playAudio(audio);
+            }
+          }}
           leftLabel="Speech"
           rightLabel="Music"
           ariaLabel="Toggle between speech and music samples"
