@@ -34,28 +34,6 @@ void AudioScheduledSourceNode::stop(double when) {
   }
 
   stopTime_ = when;
-  if (isPaused()) {
-    // Nothing is playing, so there is no start to compare against: the node
-    // finishes once `when` comes, unless resume() gets it playing before then.
-    return;
-  }
-
-  auto context = context_.lock();
-  auto startFrame = dsp::timeToSampleFrame(startTime_, context->getSampleRate());
-  auto stopFrame = dsp::timeToSampleFrame(stopTime_, context->getSampleRate());
-  // if stop is requested before start, mark as finished
-  if (stopFrame <= startFrame) {
-    playbackState_ = PlaybackState::FINISHED;
-    markEnded();
-    AudioNode::disable();
-    // The node never plays, so the render path will not fire onended. Defer a
-    // dispatch until the context clock reaches the requested stop time. When the
-    // queue has no room left, fire right away rather than lose onended.
-    if (!onEndedEvent_.deferEmpty(context->getDeferredEvents(), when)) {
-      onEndedEvent_.dispatchEmptyFromAudioThread();
-    }
-    return;
-  }
 }
 
 void AudioScheduledSourceNode::pause() {
@@ -153,6 +131,15 @@ void AudioScheduledSourceNode::updatePlaybackInfo(
   }
 
   if (isScheduled()) {
+    // Stopped at or before its start: the node never plays, and finishes once the
+    // stop time comes. Until then a later stop() can still move it past the start.
+    if (stopTime_ != -1.0 && stopFrame <= dsp::timeToSampleFrame(startTime_, sampleRate)) {
+      startOffset = 0;
+      nonSilentFramesToProcess = 0;
+      finishIfStopFrameReached(stopFrame, lastFrame);
+      return;
+    }
+
     // not yet playing
     if (startFrame > lastFrame) {
       startOffset = 0;
