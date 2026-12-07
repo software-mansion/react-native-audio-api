@@ -522,4 +522,43 @@ TEST_F(AudioBufferQueueSourceTest, PausedNodeEndsAtQueuedStopTime) {
   }
 }
 
+TEST_F(AudioBufferQueueSourceTest, ResamplesBufferWhenSampleRateDiffersFromContext) {
+  constexpr int CONTEXT_SR = 48000;
+  constexpr int BUFFER_SR = 24000;
+  constexpr size_t BUFFER_FRAMES = 512;
+
+  auto ctx48 = std::make_shared<OfflineAudioContext>(1, CONTEXT_SR, CONTEXT_SR, eventRegistry);
+  auto dest48 = std::make_shared<AudioDestinationNode>(ctx48);
+  ctx48->initialize(dest48.get());
+
+  TestableQueueSourceNode node(ctx48);
+
+  auto buffer = std::make_shared<AudioBuffer>(BUFFER_FRAMES, 1, static_cast<float>(BUFFER_SR));
+  auto bufChannel = buffer->getChannel(0)->span();
+  for (size_t i = 0; i < BUFFER_FRAMES; ++i) {
+    bufChannel[i] = static_cast<float>(i) * 1e-4f;
+  }
+  node.resizeOutputBuffer(1);
+  node.enqueueBuffer(buffer, 0, nullptr);
+  node.start(0.0);
+
+  auto clockBuffer = std::make_shared<DSPAudioBuffer>(QUANTUM, 1, static_cast<float>(CONTEXT_SR));
+  constexpr size_t QUANTA = 2;
+  for (size_t q = 0; q < QUANTA; ++q) {
+    node.processNode(QUANTUM);
+    ctx48->processGraph(clockBuffer.get(), QUANTUM);
+    auto out = node.getOutputBuffer();
+    ASSERT_NE(out, nullptr);
+    auto channel = out->getChannel(0)->span();
+    for (int i = 0; i < QUANTUM; ++i) {
+      const float expected = static_cast<float>(q * QUANTUM + i) * 0.5f * 1e-4f;
+      ASSERT_NEAR(channel[i], expected, 1e-6f)
+          << "Unexpected resampled value at output frame " << (q * QUANTUM + i);
+    }
+  }
+
+  const double expectedPosition = static_cast<double>(QUANTA * QUANTUM) / CONTEXT_SR;
+  EXPECT_NEAR(node.getCurrentPosition(), expectedPosition, 1e-6);
+}
+
 // NOLINTEND
