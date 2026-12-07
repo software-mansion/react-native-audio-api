@@ -167,6 +167,46 @@ TEST_F(AudioFileSourceNodeTest, SeekContinuesFromTheTargetFrame) {
   }
 }
 
+/// At rate 0.5 a quantum reads half a decoder chunk, so a seek lands with part of a chunk unread.
+/// The resampled output steps by at most one frame number per sample while playback is continuous.
+TEST_F(AudioFileSourceNodeTest, RejectedSeekContinuesFromThePlayingPosition) {
+  constexpr size_t FILE_FRAMES = 30000;
+  AudioFileSourceOptions options;
+  options.preservesPitch = false;
+  options.playbackRate = 0.5F;
+  auto *fileSource = addNumberedFileSource(FILE_FRAMES, options);
+  fileSource->start(0);
+  const auto heardBefore = renderUntilHeard(300);
+  ASSERT_GE(heardBefore.size(), 300U);
+
+  // Every decoder backend rejects a seek to a non-finite time.
+  fileSource->seekToTime(std::nan(""));
+  auto heard = renderUntilHeard(1000);
+
+  ASSERT_GE(heard.size(), 1000U);
+  heard.insert(heard.begin(), heardBefore.back());
+  for (size_t frame = 1; frame < heard.size(); ++frame) {
+    const long step = heard[frame] - heard[frame - 1];
+    ASSERT_TRUE(step == 0 || step == 1)
+        << "jumped from " << heard[frame - 1] << " to " << heard[frame] << " at frame " << frame;
+  }
+}
+
+TEST_F(AudioFileSourceNodeTest, SeekAtPlaybackRateZeroMovesTheHeldPlayhead) {
+  constexpr size_t FILE_FRAMES = 30000;
+  constexpr double TARGET_TIME = 0.25;
+  auto *fileSource = addNumberedFileSource(FILE_FRAMES, {});
+  fileSource->start(0);
+  ASSERT_GE(renderUntilHeard(300).size(), 300U);
+
+  fileSource->setPlaybackRate(0.0F);
+  fileSource->seekToTime(TARGET_TIME);
+  renderUntil(
+      [&](const std::vector<long> &) { return fileSource->getCurrentTime() == TARGET_TIME; });
+
+  EXPECT_EQ(fileSource->getCurrentTime(), TARGET_TIME);
+}
+
 TEST_F(AudioFileSourceNodeTest, DisableReleasesTheDecoder) {
   auto *fileSource = addNumberedFileSource(1000, {});
   ASSERT_TRUE(holdsDecoder(*fileSource));

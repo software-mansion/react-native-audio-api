@@ -2,6 +2,7 @@ import {
   RefObject,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -198,6 +199,16 @@ export function useAudioSourceLoader({
     return spawn();
   }, [context, effectiveVolumeRef, headers, onEnded, onError]);
 
+  /** Creates the node for the loaded data and reports the source as loaded. */
+  const activateLoadedSource = useCallback((): boolean => {
+    if (!spawnFileSource()) {
+      return false;
+    }
+    onLoad();
+    setLoadReport({ path, ready: true });
+    return true;
+  }, [onLoad, path, spawnFileSource]);
+
   const loadPlaybackSource = useCallback(async (): Promise<boolean> => {
     if (!path) {
       return false;
@@ -232,16 +243,13 @@ export function useAudioSourceLoader({
       sourceRef.current = loadedSource;
       fullDataFetched.current = true;
 
-      if (spawnFileSource()) {
-        onLoad();
-        if (autoPlayRef.current) {
-          onAutoPlay();
-        }
-        setLoadReport({ path, ready: true });
-        return true;
+      if (!activateLoadedSource()) {
+        return false;
       }
-
-      return false;
+      if (autoPlayRef.current) {
+        onAutoPlay();
+      }
+      return true;
     } catch (error) {
       if (!isSuperseded()) {
         onError(error as Error);
@@ -250,14 +258,13 @@ export function useAudioSourceLoader({
       return false;
     }
   }, [
+    activateLoadedSource,
     forceDownload,
     headers,
     onAutoPlay,
     onError,
-    onLoad,
     onLoadStart,
     path,
-    spawnFileSource,
   ]);
 
   /**
@@ -316,11 +323,31 @@ export function useAudioSourceLoader({
   // A play() that has to download the source first shows it as loading until
   // the download finishes.
   const loadForPlay = useCallback((): Promise<boolean> => {
+    if (fullDataFetched.current && !fileSourceRef.current) {
+      // The data loaded but its node was not created, e.g. the playback rate
+      // was rejected: retry with the options as they are now.
+      try {
+        return Promise.resolve(activateLoadedSource());
+      } catch (error) {
+        onError(error as Error);
+        setLoadReport({ path, ready: false });
+        return Promise.resolve(false);
+      }
+    }
     if (!fullDataFetched.current && !pendingPlaybackLoadRef.current) {
       setLoadReport({ path, ready: false });
     }
     return loadForPlayback();
-  }, [loadForPlayback, path]);
+  }, [activateLoadedSource, loadForPlayback, onError, path]);
+
+  // Supersedes the loads of the previous source during the commit, before
+  // the passive cleanup below disposes it, so none of them is applied after
+  // the new source has rendered.
+  useLayoutEffect(() => {
+    return () => {
+      loadGenerationRef.current += 1;
+    };
+  }, [loadForPlayback, probeMetadataOnly]);
 
   useEffect(() => {
     fullDataFetched.current = false;

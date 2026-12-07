@@ -378,14 +378,14 @@ decoding::DecoderResult FfmpegDecoder::seekToTime(double seconds) {
   if (!isOpen() || audio_stream_index_ < 0 || outputSampleRate_ <= 0) {
     return Err("FfmpegDecoder::seekToTime failed: decoder is not open");
   }
+  if (!std::isfinite(seconds)) {
+    return Err("FfmpegDecoder::seekToTime failed: seconds is not finite");
+  }
   float dur = getDurationInSeconds();
   if (dur > 0 && std::isfinite(dur)) {
     seconds = std::clamp(seconds, 0.0, static_cast<double>(dur));
   } else {
     seconds = std::max(0.0, seconds);
-    if (!std::isfinite(seconds)) {
-      return Err("FfmpegDecoder::seekToTime failed: seconds is not finite");
-    }
   }
 
   auto ts = static_cast<int64_t>(seconds * static_cast<double>(AV_TIME_BASE));

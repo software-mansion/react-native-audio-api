@@ -60,6 +60,10 @@ bool SeekDecoderDaemon::isSeekPending() const {
   return pendingSeeks_.load(std::memory_order_acquire) > 0;
 }
 
+bool SeekDecoderDaemon::takeLandedSeek() {
+  return seekLanded_.exchange(false, std::memory_order_acq_rel);
+}
+
 void SeekDecoderDaemon::setLoop(bool loop) {
   loop_.store(loop, std::memory_order_release);
 }
@@ -100,6 +104,7 @@ std::optional<SeekRequest> SeekDecoderDaemon::processSeekCommands() {
     // Drain stale pre-seek frames out of the pipe so old audio doesn't play
     DecoderData drop;
     while (frameReceiverForDrain_->try_receive(drop) == ResponseStatus::SUCCESS) {}
+    seekLanded_.store(true, std::memory_order_release);
   }
 
   // Released whatever the seek outcome, as the commands are consumed either way, but only after

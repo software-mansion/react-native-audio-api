@@ -192,7 +192,13 @@ void AudioFileSourceNode::handleEndOfStreamPlayback(int framesToProcess) {
   const size_t drained = lastFillMode_ == FillMode::Wsola
       ? wsolaStretcher_.drainOutput(*audioBuffer_, frames, playbackRate_)
       : 0;
-  if (drained >= frames) {
+  if (drained > 0) {
+    // A partial tail holds its last sample to the end of the quantum, so the fade below starts on
+    // the next call from where the audio stopped instead of dropping what was drained.
+    for (size_t ch = 0; ch < audioBuffer_->getNumberOfChannels(); ++ch) {
+      float *data = audioBuffer_->getChannel(ch)->begin();
+      std::fill(data + drained, data + frames, data[drained - 1]);
+    }
     applyVolume();
     captureLastOutputFrame();
     return;
@@ -244,7 +250,6 @@ void AudioFileSourceNode::seekToTime(double seconds) {
   }
   endOfStreamPhase_ = EndOfStreamPhase::None;
   seekDecoderDaemon_->requestSeek(seconds);
-  frameReader_->discard();
 }
 
 void AudioFileSourceNode::releaseDecoder() {
@@ -374,6 +379,12 @@ bool AudioFileSourceNode::renderPreflight(int framesToProcess) {
     return true;
   }
 
+  // Only a seek that landed drops what is left of the chunk being read; after a rejected one
+  // playback continues from where it was.
+  if (seekDecoderDaemon_->takeLandedSeek()) {
+    frameReader_->discard();
+  }
+
   return false;
 }
 
@@ -416,6 +427,11 @@ void AudioFileSourceNode::processNode(int framesToProcess) {
   }
 
   if (playbackRate_ == 0.0f) {
+    // A seek moves the held playhead too; its frames wait for a nonzero rate.
+    if (frameReader_->peekState() == StreamState::DISCONTINUOUS) {
+      continueFromDiscontinuity();
+      advancePosition(0);
+    }
     renderHeldPlayhead();
     return;
   }

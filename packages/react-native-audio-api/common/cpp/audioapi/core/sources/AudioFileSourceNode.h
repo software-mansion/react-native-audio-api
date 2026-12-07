@@ -40,15 +40,18 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   void disable() override;
 
   /// @brief Schedules playback, or resumes it when the source is paused.
+  /// @note Audio thread only.
   void start(double when) override;
 
   /// @brief Sets linear gain applied when writing decoded samples.
+  /// @note Audio thread only.
   void setVolume(float v) {
     volume_ = v;
   }
 
   /// @brief Sets time-stretched playback speed for decoded file sources.
   /// @note No-op for HLS live streams — playback rate changes are not supported.
+  /// @note Audio thread only.
   void setPlaybackRate(float v);
 
   /// @brief True when the source is an FFmpeg HLS live/indefinite stream.
@@ -57,12 +60,15 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   }
 
   /// @brief When true, playback speed changes preserve the original pitch.
+  /// @note Audio thread only.
   void setPreservesPitch(bool v);
 
   /// @brief Stops decoding on the audio thread until playback is started again.
+  /// @note Audio thread only.
   void pause() override;
 
   /// @brief Enables looping at end-of-file.
+  /// @note Audio thread only.
   void setLoop(bool v) {
     if (seekDecoderDaemon_ != nullptr) {
       seekDecoderDaemon_->setLoop(v);
@@ -80,12 +86,16 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   }
 
   /// @brief Seeks asynchronously on a worker thread.
+  /// @note Audio thread only.
   void seekToTime(double seconds);
 
+  /// @brief Registers the JS callback for position-changed events. Pass 0 to unregister.
+  /// @note JS thread only.
   void assignOnPositionChangedCallbackId(uint64_t callbackId);
 
   /// @brief Registers the JS callback for buffering-state-change events.
   /// Pass 0 to unregister.
+  /// @note JS thread only.
   void assignOnBufferingStateChangeCallbackId(uint64_t callbackId);
 
   /// @brief True while the render thread has been unable to obtain a decoded

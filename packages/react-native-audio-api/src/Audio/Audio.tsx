@@ -23,6 +23,7 @@ import {
 } from './utils';
 import AudioControls from './controls/AudioControls';
 import { useAudioSourceLoader } from './useAudioSourceLoader';
+import { assertValidPlaybackRate } from './AudioFileSourceNode';
 import { RangeError } from '../errors';
 
 /**
@@ -214,6 +215,9 @@ const Audio = React.memo(
 
     const setPlaybackRate = useCallback(
       (nextPlaybackRate: number) => {
+        // Checked even without a source, so a rejected rate never reaches
+        // the source created later.
+        assertValidPlaybackRate(nextPlaybackRate);
         fileSourceRef.current?.setPlaybackRate(nextPlaybackRate);
         // Kept so the rate survives the node being replaced after `ended`.
         setPlaybackRateState(nextPlaybackRate);
@@ -233,6 +237,7 @@ const Audio = React.memo(
           fileSource?.getDuration() ?? duration
         );
         if (fileSource) {
+          seekTimeAwaitingSourceRef.current = null;
           fileSource.seekToTime(nextTime);
         } else {
           seekTimeAwaitingSourceRef.current = nextTime;

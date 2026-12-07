@@ -142,14 +142,14 @@ DecoderResult MiniAudioDecoder::seekToTime(double seconds) {
   if (!isOpen() || outputSampleRate_ <= 0) {
     return Err("MiniAudioDecoder::seekToTime failed: decoder is not open");
   }
+  if (!std::isfinite(seconds)) {
+    return Err("MiniAudioDecoder::seekToTime failed: seconds is not finite");
+  }
   const float dur = getDurationInSeconds();
   if (dur > 0 && std::isfinite(dur)) {
     seconds = std::clamp(seconds, 0.0, static_cast<double>(dur));
   } else {
     seconds = std::max(0.0, seconds);
-    if (!std::isfinite(seconds)) {
-      return Err("MiniAudioDecoder::seekToTime failed: seconds is not finite");
-    }
   }
 
   const auto frame =

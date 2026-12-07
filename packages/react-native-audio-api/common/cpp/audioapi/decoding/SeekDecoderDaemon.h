@@ -93,6 +93,11 @@ class SeekDecoderDaemon final {
   /// @brief True from requestSeek until the daemon has taken every pending request.
   [[nodiscard]] bool isSeekPending() const;
 
+  /// @brief Whether a seek landed since the last call. The frames read before it are stale
+  /// then; after a rejected seek they are still the ones to play.
+  /// @note Audio thread only, and only once isSeekPending() is false.
+  [[nodiscard]] bool takeLandedSeek();
+
   /// @brief Whether to loop back to the start at end of file.
   void setLoop(bool loop);
 
@@ -123,6 +128,8 @@ class SeekDecoderDaemon final {
   std::shared_ptr<FrameReceiver> frameReceiverForDrain_;
 
   std::atomic<int> pendingSeeks_{0};
+  /// @brief Set by the daemon when a seek succeeds, taken by takeLandedSeek().
+  std::atomic<bool> seekLanded_{false};
 
   std::atomic<bool> loop_;
   std::atomic<bool> idle_{true};

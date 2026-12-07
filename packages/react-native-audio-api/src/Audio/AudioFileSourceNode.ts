@@ -15,6 +15,15 @@ type AttachFileSourceOptions = {
 
 const MAX_PLAYBACK_RATE = 4;
 
+/** @throws RangeError when `value` is not a rate a file source accepts. */
+export function assertValidPlaybackRate(value: number): void {
+  if (!Number.isFinite(value) || value < 0 || value > MAX_PLAYBACK_RATE) {
+    throw new RangeError(
+      `playbackRate must be a non-negative number, less than or equal to ${MAX_PLAYBACK_RATE}.`
+    );
+  }
+}
+
 export class AudioFileSourceNode extends AudioScheduledSourceNode {
   private readonly emitter = new AudioEventEmitter(
     globalThis.AudioEventEmitter
@@ -100,11 +109,7 @@ export class AudioFileSourceNode extends AudioScheduledSourceNode {
   }
 
   setPlaybackRate(value: number): void {
-    if (!Number.isFinite(value) || value < 0 || value > MAX_PLAYBACK_RATE) {
-      throw new RangeError(
-        `playbackRate must be a non-negative number, less than or equal to ${MAX_PLAYBACK_RATE}.`
-      );
-    }
+    assertValidPlaybackRate(value);
     (this.node as IAudioFileSourceNode).playbackRate = value;
   }
 

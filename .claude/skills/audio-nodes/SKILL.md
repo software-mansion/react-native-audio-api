@@ -207,6 +207,7 @@ Pitfalls:
 
 - `start(double)` in this base class is a separate overload from `AudioBufferSourceNode::start(when, offset, duration)`. Calling `node->start(when)` on an ABSN skips the derived logic; the HostObject always passes three arguments, and so must tests.
 - `stop()` on a `FINISHED` node is ignored. JS does not guard a repeated `stop()`, and honouring it would take the stop-before-start branch again and fire a second `ended`.
+- `AudioFileSourceNode` seeks are asynchronous: `seekToTime` only posts the request, and the audio thread may touch the `DecodedFrameReader` again only once `isSeekPending()` clears. Drop reader state then, and only if `SeekDecoderDaemon::takeLandedSeek()` says the seek succeeded, so a rejected seek keeps playing from where it was. Every decoder backend's `seekToTime` must reject a non-finite target before it clamps: `std::clamp` passes NaN through, and the decoder then seeks to a garbage frame.
 - `AudioBufferBaseSourceNode::processNode` is `final` and returns early on `isEmpty()`. Whether a started-but-empty source ends there (`ended` fires) is `endsWhenStartedEmpty()`: the base default is true (spec: a null buffer forces `stop = currentTime`); `AudioBufferQueueSourceNode` overrides it to false because an empty queue is waiting for the next enqueue. The check runs per quantum on the audio thread on purpose, because the buffer setter legitimately acquires content assigned after `start()` but before the first render.
 
 ---

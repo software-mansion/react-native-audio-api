@@ -143,7 +143,9 @@ const Audio = React.memo(
 
       el.addEventListener('timeupdate', handleTimeUpdate);
       el.addEventListener('volumechange', handleVolumeChange);
-      setDuration(el.duration);
+      // NaN before metadata loads, Infinity for a live stream; the context
+      // reports an unknown duration as 0.
+      setDuration(Number.isFinite(el.duration) ? el.duration : 0);
       setCurrentTime(el.currentTime);
       lastElementVolumeRef.current = el.muted ? 0 : el.volume;
 
