@@ -46,16 +46,14 @@ Selecting a format the current platform cannot encode (for example `Caf` on Andr
 on iOS) fails with a descriptive error: `encodeAudioData` rejects and the recorder's
 `enableFileOutput` throws. If a device lacks a system encoder for the requested format, the error
 comes when the file is opened: `encodeAudioData` rejects and the recorder's start returns it. Use
-`Wav`, `M4A`, `Flac`, `Adts`, or `OpusOgg` for the widest cross-platform support. Stock Android
-has no Vorbis encoder, so `VorbisWebm` fails there unless the device ships one.
+`Wav`, `M4A`, `Flac`, `Adts`, or `OpusOgg` for the widest cross-platform support. Many Android
+devices have no Vorbis encoder, so `VorbisWebm` fails on them.
 :::
 
 :::tip Crash safety
-`Adts`, `OpusOgg` and `Flac` files stay decodable if the app crashes mid-recording:
-`Adts` frames each carry their own header, so recovery stops at the last complete frame written
-by the encoder. Queued PCM and any incomplete output frame are lost. Ogg pages stand alone
-(the last unwritten page is lost), and a FLAC file starts with its stream header followed by
-self-contained frames (the last few KB are lost, and the total length reads as unknown).
+`Adts`, `OpusOgg` and `Flac` files stay playable if the app crashes mid-recording. Only the audio
+not yet written to the file is lost, at most the last few KB. A recovered `Flac` file reports its
+duration as unknown.
 :::
 
 :::note Opus

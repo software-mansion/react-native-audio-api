@@ -36,44 +36,31 @@ inline AudioChannelLayoutTag waveLayoutTag(int channelCount) {
 /// query gives this order. Speakers WAVE has no bit for go after the rest, in label order.
 inline int waveOrderRank(AudioChannelLabel label) {
   switch (label) {
-    case kAudioChannelLabel_Left:
-      return 0;
-    case kAudioChannelLabel_Right:
-      return 1;
-    case kAudioChannelLabel_Center:
-      return 2;
-    case kAudioChannelLabel_LFEScreen:
-      return 3;
+    case kAudioChannelLabel_Left:                 // 0
+    case kAudioChannelLabel_Right:                // 1
+    case kAudioChannelLabel_Center:               // 2
+    case kAudioChannelLabel_LFEScreen:            // 3
+    case kAudioChannelLabel_LeftCenter:           // 6
+    case kAudioChannelLabel_RightCenter:          // 7
+    case kAudioChannelLabel_CenterSurround:       // 8
+    case kAudioChannelLabel_TopCenterSurround:    // 11
+    case kAudioChannelLabel_VerticalHeightLeft:   // 12
+    case kAudioChannelLabel_VerticalHeightCenter: // 13
+    case kAudioChannelLabel_VerticalHeightRight:  // 14
+    case kAudioChannelLabel_TopBackLeft:          // 15
+    case kAudioChannelLabel_TopBackCenter:        // 16
+    case kAudioChannelLabel_TopBackRight:         // 17
+      return static_cast<int>(label) - 1;
     case kAudioChannelLabel_RearSurroundLeft:
       return 4;
     case kAudioChannelLabel_RearSurroundRight:
       return 5;
-    case kAudioChannelLabel_LeftCenter:
-      return 6;
-    case kAudioChannelLabel_RightCenter:
-      return 7;
-    case kAudioChannelLabel_CenterSurround:
-      return 8;
     case kAudioChannelLabel_LeftSurround:
     case kAudioChannelLabel_LeftSurroundDirect:
       return 9;
     case kAudioChannelLabel_RightSurround:
     case kAudioChannelLabel_RightSurroundDirect:
       return 10;
-    case kAudioChannelLabel_TopCenterSurround:
-      return 11;
-    case kAudioChannelLabel_VerticalHeightLeft:
-      return 12;
-    case kAudioChannelLabel_VerticalHeightCenter:
-      return 13;
-    case kAudioChannelLabel_VerticalHeightRight:
-      return 14;
-    case kAudioChannelLabel_TopBackLeft:
-      return 15;
-    case kAudioChannelLabel_TopBackCenter:
-      return 16;
-    case kAudioChannelLabel_TopBackRight:
-      return 17;
     default:
       return 18 + static_cast<int>(label);
   }
