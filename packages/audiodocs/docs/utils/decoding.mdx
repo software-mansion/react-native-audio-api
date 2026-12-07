@@ -13,22 +13,38 @@ You can decode audio data independently, without creating an [`AudioContext`](..
 If you already have an audio context, you can decode audio data directly using its [`decodeAudioData`](../core/base-audio-context.mdx#decodeaudiodata) function;
 the decoded audio will then be automatically resampled to match the context's `sampleRate`.
 
-:::caution
-Supported file formats:
+## Supported formats
 
-- flac
-- mp3
-- ogg
-- opus
-- wav
-- aac
-- m4a
-- mp4
-- aif
-- aiff
-- caf (ios)
+Local files and in-memory data are decoded by the platform's system decoder, with the bundled
+[miniaudio](https://miniaud.io) decoder covering what it lacks. The table below lists which formats
+each platform can decode:
 
+| File type       | Container / codec       | iOS | Android |
+| :-------------- | :---------------------- | :-: | :-----: |
+| `.wav`          | WAV / PCM, µ-law, a-law | ✅  |   ✅    |
+| `.mp3`          | MP3                     | ✅  |   ✅    |
+| `.flac`         | FLAC                    | ✅  |   ✅    |
+| `.m4a`, `.mp4`  | MPEG-4 / AAC            | ✅  |   ✅    |
+| `.aac`          | ADTS / AAC              | ✅  |   ✅    |
+| `.aif`, `.aiff` | AIFF / PCM              | ✅  |   ✅    |
+| `.ogg`, `.oga`  | Ogg / Vorbis            | ✅  |   ✅    |
+| `.ogg`, `.opus` | Ogg / Opus              | ✅  |   ✅    |
+| `.caf`          | CAF                     | ✅  |   ❌    |
+| `.m4a`          | MPEG-4 / Apple Lossless | ✅  |   ❌    |
+| `.webm`         | WebM / Opus, Vorbis     | ❌  |   ✅    |
+
+Every file the [encoder](./encoding.mdx#supported-formats) writes on a platform decodes on the
+same platform.
+
+:::note Ogg on iOS
+Ogg Vorbis and Ogg Opus decode through the package's bundled static libraries. With them disabled
+through [`disableStaticExternalLibs`](../other/build-time-flags.mdx#disablestaticexternallibs),
+Android falls back to its slower system decoder. iOS has no system Ogg decoder, so Ogg files fail
+to decode there.
 :::
+
+Remote `http(s):` URLs are decoded by FFmpeg instead, which is off by default — see
+[Build-time flags](../other/build-time-flags.mdx#enableffmpeg).
 
 :::info
 On mobile, a local file is named by its path or by a `file://` URI. A URI is percent-encoded: `file:///tmp/my%20clip.wav` opens `my clip.wav`.
