@@ -96,10 +96,9 @@ jsi::Value HostObject::get(jsi::Runtime &runtime, const jsi::PropNameID &name) {
   {
     std::scoped_lock lock(hostFunctionCacheMutex_);
     auto &cache = hostFunctionCache_[&runtime];
-    if (auto cached = cache.find(nameAsString); cached != cache.end()) {
-      if (auto *cachedFunction = cached->second.get()) {
-        return {runtime, *cachedFunction};
-      }
+    if (auto cached = cache.find(nameAsString);
+        cached != cache.end() && cached->second.get() != nullptr) {
+      return {runtime, *cached->second.get()};
     }
   }
 

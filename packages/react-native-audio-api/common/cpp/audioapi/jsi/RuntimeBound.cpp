@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <mutex>
+#include <string>
 #include <utility>
 
 namespace audioapi::detail {
@@ -38,7 +39,13 @@ std::shared_ptr<RuntimeBoundStore> RuntimeBoundStore::of(jsi::Runtime &runtime) 
   auto global = runtime.global();
   auto existingHolder = global.getProperty(runtime, STORE_PROPERTY);
   if (existingHolder.isObject()) {
-    return existingHolder.getObject(runtime).getNativeState<StoreReleaser>(runtime)->store();
+    auto holder = existingHolder.getObject(runtime);
+    // Anything else under the name (set by JS before the first store) must not be read as ours.
+    if (!holder.hasNativeState<StoreReleaser>(runtime)) {
+      throw jsi::JSError(
+          runtime, std::string("globalThis.") + STORE_PROPERTY + " is taken by another object");
+    }
+    return holder.getNativeState<StoreReleaser>(runtime)->store();
   }
 
   auto store = std::make_shared<RuntimeBoundStore>();

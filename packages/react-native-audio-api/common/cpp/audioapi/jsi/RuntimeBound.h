@@ -102,8 +102,6 @@ class RuntimeBoundSlot final : public RuntimeBoundSlotBase {
 template <typename T>
 class RuntimeBound {
  public:
-  RuntimeBound() = default;
-
   /// @note JS thread only.
   RuntimeBound(facebook::jsi::Runtime &runtime, T &&value)
       : slot_(

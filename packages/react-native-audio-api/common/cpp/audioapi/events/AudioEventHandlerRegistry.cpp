@@ -52,7 +52,7 @@ uint64_t AudioEventHandlerRegistry::registerHandler(
     RuntimeBound<jsi::Function> handler) {
   auto listenerId = listenerIdCounter_.fetch_add(1, std::memory_order_relaxed);
   std::scoped_lock lock(eventHandlersMutex_);
-  eventHandlers_[eventName][listenerId] = std::move(handler);
+  eventHandlers_[eventName].insert_or_assign(listenerId, std::move(handler));
   return listenerId;
 }
 
