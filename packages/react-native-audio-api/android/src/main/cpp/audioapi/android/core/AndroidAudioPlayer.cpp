@@ -113,6 +113,12 @@ bool AndroidAudioPlayer::openAudioStreamLocked() {
 }
 
 bool AndroidAudioPlayer::rebuildStreamLocked() {
+  // The old stream may still be playing, and on some Android versions its callbacks run after
+  // close() returns. Every callback holds a render pass while it touches renderBuffer_, so once
+  // the passes drain, the ones that follow see isInitialized_ false and the buffer can be replaced.
+  // Callers that restart the stream read the gate's state before this disarms it.
+  isInitialized_.store(false, std::memory_order_release);
+  renderGate_->disarmAndWait();
   cleanupLocked();
   return openAudioStreamLocked();
 }
