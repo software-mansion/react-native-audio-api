@@ -56,7 +56,7 @@ class AudioPermissions(
 
   /** The caller decides from it whether to request; see [PermissionStatus]. */
   private fun permissionStatus(permission: String): PermissionStatus {
-    val context = reactContext.get()!!
+    val context = reactContext.get() ?: return PermissionStatus.UNDETERMINED
     val activity = context.currentActivity
 
     return when {

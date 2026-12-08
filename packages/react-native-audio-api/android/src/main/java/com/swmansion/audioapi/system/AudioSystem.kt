@@ -36,10 +36,10 @@ object AudioSystem {
 
   /**
    * For callers Android can start before [initialize]: the foreground service and the
-   * notification receivers.
+   * notification receivers. Null again after [cleanup].
    */
-  val notificationsIfReady: AudioNotifications?
-    get() = if (::notifications.isInitialized) notifications else null
+  var notificationsIfReady: AudioNotifications? = null
+    private set
 
   /**
    * [applicationContext] is held for the process's lifetime. [artworkLoader] comes from the host
@@ -57,6 +57,7 @@ object AudioSystem {
     NativeFileInfo.initialize(context)
     communicationRoute = CommunicationRoute(audioManager)
     notifications = AudioNotifications(context, emitter, artworkLoader)
+    notificationsIfReady = notifications
     session = AudioSession(audioManager, emitter, mainHandler, context, communicationRoute)
     routing = AudioRouting(audioManager, context, emitter, communicationRoute)
     val routeEvents = AudioRouteEvents(audioManager, context, mainHandler, RouteEventDispatch(routing, session))
@@ -69,6 +70,7 @@ object AudioSystem {
   }
 
   fun cleanup() {
+    notificationsIfReady = null
     if (::notifications.isInitialized) {
       notifications.release()
     }

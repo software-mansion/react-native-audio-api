@@ -21,8 +21,12 @@ object AudioDeviceDescriptions {
     Arguments.createArray().also { array -> devices.forEach { array.pushMap(describe(it)) } }
 
   private fun name(device: AudioDeviceInfo): String =
-    // Built-in mics share one product name and differ only by address (bottom, back, top).
-    if (device.type == AudioDeviceInfo.TYPE_BUILTIN_MIC && device.address.isNotEmpty()) {
+    // Built-in mics share one product name and differ only by address (bottom, back, top), which
+    // Android reports from 9 (API 28).
+    if (device.type == AudioDeviceInfo.TYPE_BUILTIN_MIC &&
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+      device.address.isNotEmpty()
+    ) {
       "${device.productName} (${device.address})"
     } else {
       device.productName.toString()
