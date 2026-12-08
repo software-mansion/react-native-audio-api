@@ -151,7 +151,7 @@ void NodeAudioPlayer::run() {
 
     {
       const auto pass = renderGate_->enter();
-      if (!pass || isPaused_.load(std::memory_order_acquire)) {
+      if (!pass.isAdmitted() || isPaused_.load(std::memory_order_acquire)) {
         continue;
       }
 

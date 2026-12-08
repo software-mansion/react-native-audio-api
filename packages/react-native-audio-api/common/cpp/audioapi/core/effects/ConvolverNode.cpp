@@ -1,4 +1,3 @@
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/effects/ConvolverNode.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/types/NodeOptions.h>
@@ -17,11 +16,9 @@
 #include <vector>
 
 namespace audioapi {
-ConvolverNode::ConvolverNode(
-    const std::shared_ptr<BaseAudioContext> &context,
-    const ConvolverOptions &options)
-    : AudioNode(context, options),
-      gainCalibrationSampleRate_(context->getSampleRate()),
+ConvolverNode::ConvolverNode(float sampleRate, const ConvolverOptions &options)
+    : AudioNode(sampleRate, options),
+      gainCalibrationSampleRate_(sampleRate),
       internalBufferIndex_(0),
       scaleFactor_(1.0f),
       intermediateBuffer_(nullptr),
@@ -34,26 +31,22 @@ void ConvolverNode::setBuffer(
     const std::shared_ptr<ConvolverThreadPool> &threadPool,
     const std::shared_ptr<DSPAudioBuffer> &internalBuffer,
     const std::shared_ptr<DSPAudioBuffer> &intermediateBuffer,
-    float scaleFactor) {
-  std::shared_ptr<BaseAudioContext> context = context_.lock();
-  if (context == nullptr) {
-    return;
-  }
-
+    float scaleFactor,
+    utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   if (buffer_ != nullptr) {
-    context->getDisposer()->dispose(std::move(buffer_));
+    disposer.dispose(std::move(buffer_));
   }
 
   for (auto &convolver : convolvers_) {
-    context->getDisposer()->dispose(std::move(convolver));
+    disposer.dispose(std::move(convolver));
   }
 
   if (internalBuffer_ != nullptr) {
-    context->getDisposer()->dispose(std::move(internalBuffer_));
+    disposer.dispose(std::move(internalBuffer_));
   }
 
   if (intermediateBuffer_ != nullptr) {
-    context->getDisposer()->dispose(std::move(intermediateBuffer_));
+    disposer.dispose(std::move(intermediateBuffer_));
   }
 
   buffer_ = buffer;
@@ -102,12 +95,12 @@ float ConvolverNode::calculateNormalizationScale(const std::shared_ptr<AudioBuff
 }
 
 // processing pipeline: audioBuffer_ (input) -> intermediateBuffer_ -> audioBuffer_ (output)
-void ConvolverNode::processNode(int framesToProcess) {
+void ConvolverNode::processNode(const RenderQuantum &quantum) {
   if (buffer_ == nullptr) {
     return;
   }
 
-  if (framesToProcess != RENDER_QUANTUM_SIZE) {
+  if (quantum.frames != RENDER_QUANTUM_SIZE) {
 #ifdef ANDROID
     __android_log_print(
         ANDROID_LOG_WARN,
@@ -127,7 +120,7 @@ void ConvolverNode::processNode(int framesToProcess) {
     return;
   }
 
-  if (internalBufferIndex_ < framesToProcess) {
+  if (internalBufferIndex_ < quantum.frames) {
     performConvolution(audioBuffer_); // reads from audioBuffer_, result goes to intermediateBuffer_
     audioBuffer_->zero();
     if (intermediateBuffer_->getNumberOfChannels() == 4) {
@@ -148,15 +141,15 @@ void ConvolverNode::processNode(int framesToProcess) {
   }
 
   audioBuffer_->zero();
-  audioBuffer_->copy(*internalBuffer_, 0, 0, framesToProcess);
-  auto remainingFrames = static_cast<int>(internalBufferIndex_ - framesToProcess);
+  audioBuffer_->copy(*internalBuffer_, 0, 0, quantum.frames);
+  auto remainingFrames = static_cast<int>(internalBufferIndex_ - quantum.frames);
   if (remainingFrames > 0) {
     for (size_t ch = 0; ch < internalBuffer_->getNumberOfChannels(); ++ch) {
-      internalBuffer_->getChannel(ch)->copyWithin(framesToProcess, 0, remainingFrames);
+      internalBuffer_->getChannel(ch)->copyWithin(quantum.frames, 0, remainingFrames);
     }
   }
 
-  internalBufferIndex_ -= framesToProcess;
+  internalBufferIndex_ -= quantum.frames;
 
   for (int i = 0; i < audioBuffer_->getNumberOfChannels(); ++i) {
     audioBuffer_->getChannel(i)->scale(scaleFactor_);

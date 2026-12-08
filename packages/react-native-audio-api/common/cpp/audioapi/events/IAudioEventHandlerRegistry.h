@@ -44,6 +44,10 @@ class IAudioEventHandlerRegistry {
       AudioEvent eventName,
       uint64_t listenerId,
       AudioEventPayload &&payload) noexcept = 0;
+
+  /// @brief Drops every JS handler and refuses events from then on. Called while the handlers'
+  /// runtime is still alive, because the registry may outlive it.
+  virtual void invalidate() {}
 };
 
 } // namespace audioapi

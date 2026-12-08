@@ -23,9 +23,9 @@
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/effects/IIRFilterNode.h>
 #include <audioapi/core/utils/Constants.h>
+#include <audioapi/dsp/AudioUtils.h>
 #include <audioapi/types/NodeOptions.h>
 
 #include <algorithm>
@@ -35,14 +35,13 @@
 
 namespace audioapi {
 
-IIRFilterNode::IIRFilterNode(
-    const std::shared_ptr<BaseAudioContext> &context,
-    const IIRFilterOptions &options)
-    : AudioNode(context, options),
+IIRFilterNode::IIRFilterNode(float sampleRate, const IIRFilterOptions &options)
+    : AudioNode(sampleRate, options),
+      nyquistFrequency_(dsp::getNyquistFrequency(sampleRate)),
       feedforward_(createNormalizedArray(options.feedforward, options.feedback[0])),
       feedback_(createNormalizedArray(options.feedback, options.feedback[0])),
-      xBuffers_(BUFFER_LENGTH, MAX_CHANNEL_COUNT, context->getSampleRate()),
-      yBuffers_(BUFFER_LENGTH, MAX_CHANNEL_COUNT, context->getSampleRate()),
+      xBuffers_(BUFFER_LENGTH, MAX_CHANNEL_COUNT, sampleRate),
+      yBuffers_(BUFFER_LENGTH, MAX_CHANNEL_COUNT, sampleRate),
       dominantPoleRadius_(computeDominantPoleRadius(feedback_)) {}
 
 // Compute Z-transform of the filter
@@ -67,10 +66,8 @@ void IIRFilterNode::getFrequencyResponse(
     float *magResponseOutput,
     float *phaseResponseOutput,
     size_t length) const {
-  float nyquist = getNyquistFrequency();
-
   for (size_t k = 0; k < length; ++k) {
-    float normalizedFreq = frequencyArray[k] / nyquist;
+    float normalizedFreq = frequencyArray[k] / nyquistFrequency_;
 
     if (normalizedFreq < 0.0f || normalizedFreq > 1.0f) {
       // Out-of-bounds frequencies should return NaN.
@@ -96,7 +93,7 @@ void IIRFilterNode::getFrequencyResponse(
 // y[n] = sum(b[k] * x[n - k], k = 0, M) - sum(a[k] * y[n - k], k = 1, N)
 // where b[k] are the feedforward coefficients and a[k] are the feedback coefficients of the filter
 
-void IIRFilterNode::processNode(int framesToProcess) {
+void IIRFilterNode::processNode(const RenderQuantum &quantum) {
   int numChannels = static_cast<int>(audioBuffer_->getNumberOfChannels());
 
   size_t feedforwardLength = feedforward_.getSize();
@@ -106,7 +103,7 @@ void IIRFilterNode::processNode(int framesToProcess) {
   constexpr int mask = BUFFER_LENGTH - 1;
 
   for (int c = 0; c < numChannels; ++c) {
-    auto channel = audioBuffer_->getChannel(c)->subSpan(framesToProcess);
+    auto channel = audioBuffer_->getChannel(c)->subSpan(quantum.frames);
 
     auto &x = xBuffers_[c];
     auto &y = yBuffers_[c];
@@ -237,7 +234,7 @@ int IIRFilterNode::computeTailFrames() const {
   if (!std::isfinite(frames) || frames <= 0.0) {
     return 0;
   }
-  const int cap = static_cast<int>(kMaxTailSeconds * getContextSampleRate());
+  const int cap = static_cast<int>(kMaxTailSeconds * getSampleRate());
   return std::min(static_cast<int>(frames), cap);
 }
 

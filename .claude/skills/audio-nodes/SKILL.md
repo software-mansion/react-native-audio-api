@@ -70,26 +70,20 @@ common/cpp/audioapi/core/
 
 ```cpp
 // Constructor — JS thread, allocations OK
-GainNode::GainNode(const std::shared_ptr<BaseAudioContext> &context, const GainOptions &options)
-    : AudioNode(context, options) {
-  // Preallocate the AudioBuffer used during processing
-  audioBuffer_ = std::make_shared<AudioBuffer>(channelCount_, context->getBufferSize());
-
+GainNode::GainNode(float sampleRate, const GainOptions &options)
+    : AudioNode(sampleRate, options) {
   // Preallocate params — they own their internal AudioBuffer too
   gainParam_ = std::make_shared<AudioParam>(
-      options.gain, -3.4028234663852886e+38f, 3.4028234663852886e+38f, context);
+      options.gain, -3.4028234663852886e+38f, 3.4028234663852886e+38f, sampleRate);
 }
 
 // processNode — audio thread, NO allocations
-std::shared_ptr<AudioBuffer> GainNode::processNode(
-    const std::shared_ptr<AudioBuffer> &processingBuffer,
-    int framesToProcess) {
+void GainNode::processNode(const RenderQuantum &quantum) {
   // Already-allocated buffer reused each render quantum
-  auto gainValues = gainParam_->processARateParam(framesToProcess, time);
-  for (size_t i = 0; i < processingBuffer->getNumberOfChannels(); i++) {
-    processingBuffer->getChannel(i)->multiply(*gainValues->getChannel(0), framesToProcess);
+  auto gainValues = gainParam_->processARateParam(quantum);
+  for (size_t i = 0; i < audioBuffer_->getNumberOfChannels(); i++) {
+    audioBuffer_->getChannel(i)->multiply(*gainValues->getChannel(0), quantum.frames);
   }
-  return processingBuffer;
 }
 ```
 
@@ -117,6 +111,10 @@ Key invariants:
 - **Cycles run only through a cycle breaker.** `GraphObject::canBreakCycle()` (true for `DelayNode`) is the one thing the graph knows about delays; a DelayNode is a single ordinary vertex. `HostGraph::addEdge` rejects a cycle only when it avoids every breaker (`hasPath(to, from, throughCycleBreakers=false)`). After every edge change `HostGraph::markCycleBreakers()` finds each breaker that reaches itself, and the event for that change writes `GraphObject::breaksCycle_`, so flags and edges change together. For a node with `breaksCycle_` set: the toposort skips its input edges (it sits BEFORE its inputs, so settle and compaction must not assume array order), `process()` calls `processReader()` (DelayNode only reads its ring), and after the whole graph rendered `BaseAudioContext::processGraph` runs `processAfterGraph()` → `processWriter()` (DelayNode writes the inputs at `max(delay, RENDER_QUANTUM_SIZE)`, the spec's in-cycle clamp). `processWriter` must write inputs straight into node state, never through the output buffer: two delays feeding each other read each other's output in that step. Outside a cycle the delay is one `processNode` (write, then read), so sub-quantum delays are exact with no ordering rule (issue #1491). Deleting a ghost needs no flag update: `markDeletions` deletes a node only when all its inputs go too, so a ghost on a breaker's cycle goes only together with that breaker.
 - **Unrendered inputs are skipped, and orphaned cycles are collected.** `AudioGraph::advanceUnpulledNodes` records `rendersThisQuantum_`; `GraphObject::process` ignores inputs that do not render, because their buffers hold stale output and a tail-only consumer would otherwise never see silence. `markDeletions` assumes every orphaned node goes and withdraws the ones with a surviving input (or not destructible) until stable, which also removes a feedback loop whose nodes only wait on each other.
 - **A param's `ownerNode` must be the vertex that is processed.** `AudioParamHostObject`'s `ownerNode` gets the `bridge -> owner` edge, which pulls the bridge and orders it first, except when the owner breaks a cycle: the toposort skips a breaker's input edges, so a DelayNode in a feedback loop can read `delayTime` before its bridge rendered this quantum (open PR #1492 review item). Verify graph-dependent behavior with a graph-level render (`DelayGraphTest`), not a `processNode` unit test.
+- **Never keep another object's `HostVertex *`.** Only a vertex's owner (its `HostNode`) may hold it: the vertex is deleted once that owner is released, and a new vertex can reuse the address. Anything else keeps the node's `NodeHandle` as a `weak_ptr`, locks it when needed and calls `Graph::vertexOf` (a held handle keeps the vertex from being collected). `AudioParamHostObject::owner_` works this way, because JS may keep `node.gain` after dropping `node`; the TS `AudioParam` does not hold its owner.
+- **A node co-owns what it reads while rendering, unless the context owns it.** `BridgeNode` holds its `AudioParam` and `PannerNode` holds its `AudioListener` as `shared_ptr`s: their other owners are HostObjects that JS releases in any order, possibly mid-render. The context needs no co-owner: it owns the graph that owns the node, and every HostObject that reaches a node keeps the context alive (`BaseAudioContext::getGraph()` returns a pointer that owns the context). Nodes and params do not store the context at all: their constructors take what they need from it while being built (`AudioNode` and every `AudioParam` take the immutable sample rate as a `float`), render code reads the clock from the `RenderQuantum` a render hook is handed and never sees the context, and HostObjects reach the context through their own `context_` for anything on the control thread (scheduling, `getCurrentTime()`).
+- **An audio-thread setter never assigns over a heap-owning member.** JS may already have released the old value, so the swap can hold its last reference: hand it to the disposer (`disposer.dispose(std::exchange(member_, std::move(value)))`), and make the event lambda `mutable` and move its capture in, so the lambda holds nothing when it is destroyed. `OscillatorNode::replacePeriodicWave`, `WaveShaperNode::setCurve` and `ConvolverNode::setBuffer` follow this; cover a new one with an `AudioThreadGuard::Scope` test expecting zero violations (skipped under sanitizers, where the guard is off). Where the disposer comes from: such a setter takes a `utils::Disposer<DISPOSER_PAYLOAD_SIZE> &` as its last parameter and the event lambda passes `*context.getDisposer()`. What a node drops while rendering goes to `*quantum.disposer` instead: the buffer sources hand theirs over in `disposeSpentBuffers`, which `AudioBufferBaseSourceNode` calls after every quantum it renders (`processNode`) and once when it finishes unrendered (`advanceWithoutRender`, where no buffer is ever used up), so `disable()` frees nothing and no node keeps a disposer member. The queue's processor splices each used-up buffer into a list the node empties there. A disposed value travels as raw bytes (`DisposalPayload` copies its storage), so only dispose types that survive a byte copy (`shared_ptr`, `unique_ptr`, `vector`); a `std::list` points back at its own sentinel and crashes the worker. No node method takes the context to reach the disposer.
+- **Anything a setter needs that must be built or looked up on the context happens on the JS thread, before the event.** `BaseAudioContext::getBasicWaveForm` builds a wave on first use and its cache is unsynchronized, so the `type` setter of `OscillatorNodeHostObject` fetches the wave and the event only installs it (`OscillatorNode::setType(type, wave, disposer)`).
 
 ---
 
@@ -183,10 +181,11 @@ enum class PlaybackState {
 };
 ```
 
-Pausing is a state, not a stop. `pause()` / `resume(when)` move a node into and out of `PAUSED`. Only the HostObjects of sources that offer pausing call them: `AudioBufferQueueSourceNodeHostObject` maps its JS `pause` / `resume` straight onto them, with no forwarding methods on the node. Never fake a pause with `stop(0)`, `UNSCHEDULED`, or a side flag: `stop()` on a started node takes the stop-before-start branch, whose `AudioNode::disable()` excludes the node from the pull for good, so a later resume renders silence (the 1.0.0 queue-source bug). The rules `PAUSED` carries:
+Pausing is a state, not a stop. `pause()` / `resume(when)` move a node into and out of `PAUSED`. Only the HostObjects of sources that offer pausing call them: `AudioBufferQueueSourceNodeHostObject` maps its JS `pause` / `resume` straight onto them, with no forwarding methods on the node. Never fake a pause with `stop(0)`, `UNSCHEDULED`, or a side flag: a stop time of 0 has always passed, so the node finishes in the next quantum and its `disable()` excludes it from the pull for good; a later resume renders silence (the 1.0.0 queue-source bug). The rules `PAUSED` carries:
 
 - `stopTime_` is an absolute context time and survives a pause. `updatePlaybackInfo` finishes a paused node in the quantum holding its stop time; `resume(when)` keeps the node paused when the stop time is not after `when`.
-- `stop(when)` while paused only records `stopTime_` (there is no start to compare against).
+- `stop(when)` only records `stopTime_`, in every state but `FINISHED`. The render path (`updatePlaybackInfo`) or, for a node nobody pulls, `advanceWithoutRender()` ends the node once the clock gets there, always through the virtual `disable()`, so subclass cleanup (releasing buffers, stopping the decoder daemon) runs for every stop. JS `stop()` passes 0.
+- A stop time at or before the start time means the node never plays: it stays `SCHEDULED` (so not destructible) until the stop time and ends then.
 - `canBeDestructed()` is true while paused: only the JS handle can resume the node.
 - `AudioFileSourceNode` resumes through `start()` (its JS `play()`), not `resume()`: the base `start()` keeps `stopTime_`, and a stop time already passed ends the node a quantum later without audio.
 - `MediaElementAudioSourceNode` is a plain one-input pass-through: an `<Audio>` tag's file source reaches it through an ordinary graph edge, so lifetime and silence follow the normal graph rules (a node is removed only when its inputs go too). Do not give it a pointer to the file source or a side channel to pull from: the earlier design did (raw `AudioFileSourceNode *`, a binding id, a `canBeDestructed()` override tied to the source's pause state), and it crashed on the audio thread once the graph freed the file source first, left the media node in the graph forever after a play-to-end, and lost the route on the replacement source `<Audio>` spawns after every playthrough. The route lives in JS: `useAudioSourceLoader` keeps the tag's output (`mediaElementSourceRef`) and hands it to every file source it spawns (`AudioFileSourceNode.setOutput`); the TS `MediaElementAudioSourceNode` takes the tag over in its constructor for good. That matches the spec ("the rendered audio will no longer be heard directly", from creation, not from `connect()`) and Chrome, which also throws `InvalidStateError` for a second node on the same element, even after the first is disconnected or its context closed — the spec itself does not require that error.
@@ -194,7 +193,7 @@ Pausing is a state, not a stop. `pause()` / `resume(when)` move a node into and 
 
 `hasEnded()` is the one piece of this state readable off the audio thread (an atomic set before `ENDED` is dispatched, exposed as the `hasEnded` HostObject getter). JS wrappers that guard calls by state keep the transitions they request themselves, because native applies `start`/`pause`/`resume` a quantum after the call, and read only the ending from native.
 
-Subclasses call `updatePlaybackInfo(currentTime, framesToProcess)` at the top of `processNode()` to transition the state machine and handle sample-accurate start/stop.
+Subclasses call `updatePlaybackInfo(quantum.startFrame, audioBuffer_, quantum.frames, startOffset, nonSilentFrames)` at the top of `processNode()` to transition the state machine and handle sample-accurate start/stop.
 
 When the node finishes, `AudioScheduledSourceNode::disable()` fires `ENDED` through its `EventCaller` (`dispatchEmptyFromAudioThread`). A stop at or before the start does not finish the node in `stop()` (a later `stop()` may still replace it, per spec): the node stays SCHEDULED and `updatePlaybackInfo` (or `advanceWithoutRender` when nothing pulls it) finishes it and fires `ENDED` once the clock reaches the stop time — see `thread-safety-itc`.
 
@@ -203,7 +202,7 @@ A source only advances its state machine while it is being pulled. Once disconne
 Pitfalls:
 
 - `start(double)` in this base class is a separate overload from `AudioBufferSourceNode::start(when, offset, duration)`. Calling `node->start(when)` on an ABSN skips the derived logic; the HostObject always passes three arguments, and so must tests.
-- `stop()` on a `FINISHED` node is ignored. JS does not guard a repeated `stop()`, and honouring it would take the stop-before-start branch again and fire a second `ended`.
+- `stop()` on a `FINISHED` node is ignored; JS does not guard a repeated `stop()`. Until the node has finished, a later `stop()` replaces the stop time (spec: the last call applies).
 - `AudioBufferBaseSourceNode::processNode` is `final` and returns early on `isEmpty()`. Whether a started-but-empty source ends there (`ended` fires) is `endsWhenStartedEmpty()`: the base default is true (spec: a null buffer forces `stop = currentTime`); `AudioBufferQueueSourceNode` overrides it to false because an empty queue is waiting for the next enqueue. The check runs per quantum on the audio thread on purpose, because the buffer setter legitimately acquires content assigned after `start()` but before the first render.
 
 ---
@@ -213,13 +212,11 @@ Pitfalls:
 ```cpp
 protected:
   /// @note Audio Thread only
-  virtual std::shared_ptr<AudioBuffer> processNode(
-      const std::shared_ptr<AudioBuffer> &processingBuffer,
-      int framesToProcess) = 0;
+  virtual void processNode(const RenderQuantum &quantum) = 0;
 ```
 
-- `processingBuffer` — already contains the mixed input from all connected input nodes. Modify in-place and return it.
-- `framesToProcess` — number of samples per channel to process, typically 128 (RENDER_QUANTUM_SIZE).
+- `audioBuffer_` — already contains the mixed input from all connected input nodes. Modify it in place.
+- `quantum` — a `RenderQuantum` (`core/utils/RenderQuantum.h`), the only thing a render hook is handed: `startFrame` and `startTime` are the context clock (its `currentTime` during this quantum) and `frames` is the number of samples per channel to produce, at most `RENDER_QUANTUM_SIZE`. `BaseAudioContext::processGraph` builds one value and hands the same one to every node, then advances the clock. The struct holds per-quantum data only: anything long-lived a node needs while rendering is a member it took at construction (its sample rate, its `EventCaller`s). The one exception is `disposer`, the graph's disposer, which outlives every node: render code frees through it rather than keeping its own reference. Render code never sees the context, so it cannot call what is wrong on the audio thread (`getGraph()`, `scheduleAudioEvent`, `getBasicWaveForm`).
 - Called by `AudioNode::processAudio()` which handles input mixing, channel count modes, and deduplication (via `lastRenderedFrame_`).
 
 ---
@@ -237,9 +234,7 @@ class MyNode : public AudioNode {
 
  protected:
   /// @note Audio Thread only
-  std::shared_ptr<AudioBuffer> processNode(
-      const std::shared_ptr<AudioBuffer> &processingBuffer,
-      int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 };
 ```
 
@@ -252,8 +247,8 @@ void setValue(float value);
 void setValueAtTime(float value, double startTime);
 
 /// Audio-Thread only methods (idempotent per quantum — see below)
-std::shared_ptr<DSPAudioBuffer> processARateParam(int framesToProcess, double time);
-float processKRateParam(double time); // k-rate is quantum-wide
+std::shared_ptr<DSPAudioBuffer> processARateParam(const RenderQuantum &quantum);
+float processKRateParam(const RenderQuantum &quantum); // k-rate is quantum-wide
 ```
 
 ---
@@ -267,7 +262,7 @@ gainParam_ = std::make_shared<AudioParam>(
     defaultValue,
     minValue,
     maxValue,
-    context
+    context->getSampleRate()
 );
 ```
 
@@ -277,7 +272,7 @@ gainParam_ = std::make_shared<AudioParam>(
 
   ```cpp
   // Call processARateParam() for per-sample values — returns AudioBuffer, no allocation
-  auto gainValues = gainParam_->processARateParam(framesToProcess, time);
+  auto gainValues = gainParam_->processARateParam(quantum);
   float *values = gainValues->getChannel(0)->getData();
   // values[i] is the gain for frame i
   ```
@@ -285,7 +280,7 @@ gainParam_ = std::make_shared<AudioParam>(
 - **K-rate (control-rate)**: one value per render quantum — use when the parameter changes slowly
   ```cpp
   // Call processKRateParam() for a single quantum-wide value
-  float gain = gainParam_->processKRateParam(time);
+  float gain = gainParam_->processKRateParam(quantum);
   // Single value for the whole block
   ```
 
@@ -303,13 +298,14 @@ clamping via `finalizeKRate` / `finalizeARate`.
   and returning float; its arity is deduced. It processes each child, folds `Fn` over them,
   and clamps to its own nominal range. No `inputBuffer_`.
 
-`processKRateParam(time)` / `processARateParam(frames, time)` are **idempotent**: a repeat
-call with the same arguments returns the cached result and does **not** re-consume modulation.
-This is why a composite and a node can both read the same child param in one quantum. It also
-means `processNode()` should read `context->getCurrentTime()` **once** and thread that same
-`double` into every param call so the cache keys match (the context clock is constant within a
-quantum). Consequently, unit tests that re-process the same node must advance the clock (e.g.
-`context->processGraph(buffer.get(), frames)`) between renders.
+`processKRateParam(quantum)` / `processARateParam(quantum)` are **idempotent**: a repeat
+call for the same quantum returns the cached result and does **not** re-consume modulation.
+This is why a composite and a node can both read the same child param in one quantum. The cache
+key is the quantum's `startFrame` (plus `frames` for a-rate), an integer, so a param evaluates
+k-rate automation at `quantum.startTime` and a-rate automation at the time of each frame from
+`startFrame` on. Consequently, a unit test that re-processes the same node must hand it a
+later quantum (`test::quantumAt(time, sampleRate, frames)` or, after rendering through a
+context, `test::nextQuantumOf(*context, frames)`, both in `test/src/RenderQuantumTestUtils.h`).
 
 **Clamping (§ 1.6.3):** automation intrinsic values are computed **without** clamping (see
 `getValueAtTimeUnmodulated` / `ParamRenderQueue`). Clip only in `finalizeKRate` /
@@ -426,14 +422,16 @@ Do **not** gate `GraphObject::process()` on `isProcessable()` of inputs: CONDITI
    - Preallocate all buffers you'll need in `private:` state
 
 3. **Constructor** (runs on JS thread)
-   - Call `AudioNode(context, options)` base constructor with correct `numberOfInputs`, `numberOfOutputs`
+   - Take `float sampleRate` instead of the context when the sample rate is all the constructor reads (every effect, analysis and destination node); only scheduled sources, which also need the event registry, producer or disposer, take `const std::shared_ptr<BaseAudioContext> &`
+   - Call `AudioNode(sampleRate, options)` base constructor with correct `numberOfInputs`, `numberOfOutputs`
    - Create all `AudioParam` instances with correct default/min/max values from the Web Audio spec
    - Preallocate any DSP state buffers (IIR delay lines, ring buffers, etc.)
-   - Do NOT call `context_->...` in `processNode()` for anything that could block
+   - Do NOT call anything on the context in `processNode()` that could block
 
-4. **processNode()** (runs on audio thread)
-   - Call `context_.lock()` to get a `shared_ptr<BaseAudioContext>` — return early if null
-   - Call `context->getCurrentTime()` for automation timing
+4. **processNode(const RenderQuantum &quantum)** (runs on audio thread)
+   - `quantum` carries the context clock and the frame count (see "processNode() Signature"). Nothing inside the engine owns or stores the context (see `thread-safety-itc`, Driver synchronization), and no render hook receives it; a node that needs something from it takes that as a constructor argument. Audio events get the context as their `BaseAudioContext &` argument and hand a node method only the part it needs: the disposer (`*context.getDisposer()`) to a setter that replaces heap-owning state, the current time to a method that compares against "now" (`resume(when, context.getCurrentTime())`)
+   - Use `quantum.startTime` / `quantum.startFrame` for timing; `getSampleRate()` is the node's copy of the context's sample rate
+   - `AudioNode.h` and `AudioParam.h` do not include `BaseAudioContext.h`: a `.cpp` (node or HostObject) that calls anything on the context, typically a source's constructor, includes `<audioapi/core/BaseAudioContext.h>` itself. The C++ test binary does not compile the node HostObjects, so a missing include there shows up only in a native build
    - Use `processARateParam()` or `processKRateParam()` to read param values
    - Process samples in-place on `processingBuffer`
    - No allocations, no locks, no blocking I/O

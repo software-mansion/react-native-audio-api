@@ -47,7 +47,7 @@ class AudioRecorderTest : public ::testing::Test {
   RecorderAdapterConsumer *connectAdapter() {
     adapterContext_ = std::make_shared<OfflineAudioContext>(
         2, 512, 48000.0F, std::make_shared<MockAudioEventHandlerRegistry>());
-    adapterNode_ = std::make_unique<RecorderAdapterNode>(adapterContext_);
+    adapterNode_ = std::make_unique<RecorderAdapterNode>(adapterContext_->getSampleRate());
     EXPECT_TRUE(recorder_->addConsumer(adapterNode_->consumer()).is_ok());
     return adapterNode_->consumer().get();
   }

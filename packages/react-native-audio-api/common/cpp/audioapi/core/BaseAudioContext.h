@@ -62,7 +62,9 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   [[nodiscard]] bool isClosed() const {
     return state_.load(std::memory_order_acquire) == ContextState::CLOSED;
   }
-  [[nodiscard]] float getSampleRate() const;
+  [[nodiscard]] float getSampleRate() const {
+    return sampleRate_;
+  }
   [[nodiscard]] double getCurrentTime() const;
   [[nodiscard]] std::size_t getCurrentSampleFrame() const;
 
@@ -90,7 +92,16 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
       bool disableNormalization,
       int length) const;
 
+  /// @brief The shared wave of a basic oscillator type, built the first time it is asked for.
+  /// @note JS thread only: building a wave allocates its tables, and the cache is unsynchronized.
+  /// An audio-thread change of type gets the wave fetched here, on the JS thread.
   std::shared_ptr<PeriodicWave> getBasicWaveForm(OscillatorType type);
+
+  /// @brief The graph, sharing ownership of this context: whoever holds the returned pointer keeps
+  /// the context alive. Node and param HostObjects hold it, so a context is destroyed only after
+  /// the last HostObject that can reach one of its nodes.
+  /// @note Not callable while the context is being constructed or destroyed; the context itself
+  /// uses `graph_`.
   std::shared_ptr<utils::graph::Graph> getGraph() const;
   std::shared_ptr<IAudioEventHandlerRegistry> getAudioEventHandlerRegistry() const;
   utils::DisposerImpl<DISPOSER_PAYLOAD_SIZE> *getDisposer() const;
@@ -102,13 +113,7 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   virtual std::shared_ptr<ConvolverThreadPool> getConvolverThreadPool();
 
   void processAudioEvents() {
-    // Drain JS-thread scheduler first, then the GC-thread scheduler.
-    // This preserves causality for the common case where a JS-thread
-    // produced event logically happens-before a GC-thread cleanup event
-    // on the same node (e.g. `onEnded = id` followed by HostObject
-    // finalization that clears the callback id).
     audioEventScheduler_.processAllEvents(*this);
-    gcAudioEventScheduler_.processAllEvents(*this);
   }
 
   /// @brief This context's dispatch lane, for nodes that emit events from the render thread.
@@ -137,20 +142,6 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   /// (GC) thread. Uses a dedicated SPSC channel so the main
   /// `audioEventScheduler_` stays single-producer (JS thread).
   ///
-  /// Call this from JSI HostObject destructors (which on Hermes fire on the
-  /// concurrent GC thread) instead of `scheduleAudioEvent`, otherwise the
-  /// GC thread and the JS thread will race on the same SPSC channel.
-  ///
-  /// @note Unlike `scheduleAudioEvent`, this does NOT fall through to a
-  /// synchronous `event(*this)` when the context is not RUNNING. The
-  /// finalizer thread must never touch context state directly, and the
-  /// event handler itself must be safe to skip if the audio thread never
-  /// drains it (e.g. context already closed).
-  template <typename F>
-  bool scheduleGCEvent(F &&event) noexcept {
-    return gcAudioEventScheduler_.scheduleEvent(std::forward<F>(event));
-  }
-
   /// @brief Runs a lifecycle control operation (resume / suspend / close / offline start)
   /// under `driverMutex_`, handing it this context and @p resolver. The context HostObject
   /// queues these on its serial promise lane, so operations on one context run FIFO and never
@@ -182,7 +173,7 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   }
 
  private:
-  std::atomic<float> sampleRate_;
+  const float sampleRate_;
   std::shared_ptr<IAudioEventHandlerRegistry> audioEventHandlerRegistry_;
   /// context's own lane into the registry's dispatch queue, shared with every node it owns.
   std::shared_ptr<AudioEventProducer> audioEventProducer_;
@@ -198,18 +189,14 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   std::shared_ptr<PeriodicWave> cachedSawtoothWave_ = nullptr;
   std::shared_ptr<PeriodicWave> cachedTriangleWave_ = nullptr;
   static constexpr size_t AUDIO_SCHEDULER_CAPACITY = 1024;
-  static constexpr size_t GC_AUDIO_SCHEDULER_CAPACITY = 256;
   CrossThreadEventScheduler<BaseAudioContext> audioEventScheduler_;
-  /// Dedicated single-producer SPSC scheduler for events produced on the
-  /// JS runtime's finalizer (GC) thread. Keeps `audioEventScheduler_`
-  /// single-producer (JS thread) and avoids the MPSC-on-SPSC data race.
-  CrossThreadEventScheduler<BaseAudioContext> gcAudioEventScheduler_;
-
-  std::unique_ptr<utils::DisposerImpl<DISPOSER_PAYLOAD_SIZE>> disposer_;
 
   std::shared_ptr<ConvolverThreadPool> convolverThreadPool_;
-  std::shared_ptr<utils::graph::Graph> graph_;
 
+ protected:
+  const std::unique_ptr<utils::graph::Graph> graph_;
+
+ private:
   [[nodiscard]] virtual bool isDriverRunning() const = 0;
 };
 

@@ -7,11 +7,36 @@
 
 namespace audioapi {
 
+class AudioThreadGate;
+
+/// @brief Taken first in a callback: AudioThreadGate::waitForQuiescence() waits for its whole
+/// scope. Not admitted when the gate was disarmed at entry.
+class AudioThreadPass {
+ public:
+  /// @note Audio callback thread only.
+  explicit AudioThreadPass(AudioThreadGate &gate);
+  DELETE_COPY_AND_MOVE(AudioThreadPass);
+  /// @note Audio callback thread only.
+  ~AudioThreadPass();
+
+  /// @note Audio callback thread only, within the pass's scope.
+  [[nodiscard]] bool isAdmitted() const {
+    return isAdmitted_;
+  }
+
+ private:
+  AudioThreadGate &gate_;
+  bool isAdmitted_;
+};
+
 /// @brief Admits audio-thread callbacks only while armed; disarmAndWait() returns once none is
 /// inside. Lock-free. Known elsewhere as rundown protection (the Windows kernel's name).
 ///
-/// Each side stores one atomic and loads the other, so all four operations are seq_cst: with
-/// acquire/release both loads can miss the other's store (store-buffering).
+/// Each side stores one atomic and then loads the other: a pass increments `callbacksInFlight_`
+/// and loads `armed_`, a disarm stores `armed_` and the wait loads `callbacksInFlight_`. Those four
+/// are seq_cst: with acquire/release both loads can miss the other's store (store-buffering). The
+/// decrement when a pass ends is only a release: the wait's seq_cst load acquires it, so everything
+/// the callback did happens-before whatever the waiter does once waitForQuiescence() returns.
 class AudioThreadGate {
  public:
   /// @note Any thread, before sharing the gate with callbacks.
@@ -20,29 +45,9 @@ class AudioThreadGate {
   /// @note Any thread, once all passes are gone and no further access is possible.
   ~AudioThreadGate() = default;
 
-  /// @brief Taken first in a callback: waitForQuiescence() waits for its whole scope. Empty when
-  /// disarmed at entry.
-  class Pass {
-   public:
-    /// @note Audio callback thread only.
-    explicit Pass(AudioThreadGate &gate);
-    DELETE_COPY_AND_MOVE(Pass);
-    /// @note Audio callback thread only.
-    ~Pass();
-
-    /// @note Audio callback thread only, within the pass's scope.
-    explicit operator bool() const {
-      return isAdmitted_;
-    }
-
-   private:
-    AudioThreadGate &gate_;
-    bool isAdmitted_;
-  };
-
   /// @note Audio callback thread only.
-  [[nodiscard]] Pass enter() {
-    return Pass(*this);
+  [[nodiscard]] AudioThreadPass enter() {
+    return AudioThreadPass(*this);
   }
 
   /// @note Any thread. Serialize with other lifecycle operations.
@@ -65,6 +70,8 @@ class AudioThreadGate {
   }
 
  private:
+  friend class AudioThreadPass;
+
   std::atomic<bool> armed_{false};
   std::atomic<uint32_t> callbacksInFlight_{0};
 };

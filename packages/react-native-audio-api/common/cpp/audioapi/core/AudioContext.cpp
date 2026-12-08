@@ -30,7 +30,7 @@ AudioContext::AudioContext(
   // Context starts SUSPENDED with no audio-thread consumer. Let the producer
   // drain the channels itself until start()/resume() hands draining to the
   // audio callback (same pattern as OfflineAudioContext before rendering).
-  getGraph()->enableProducerSelfDrain();
+  graph_->enableProducerSelfDrain();
 }
 
 AudioContext::~AudioContext() {
@@ -58,7 +58,7 @@ bool AudioContext::tryStartDriver() {
     isPlayerBound_ = true;
   }
 
-  getGraph()->disableProducerSelfDrain();
+  graph_->disableProducerSelfDrain();
 
   if (audioPlayer_->start()) {
     isInitialized_.store(true, std::memory_order_release);
@@ -68,7 +68,7 @@ bool AudioContext::tryStartDriver() {
     return true;
   }
 
-  getGraph()->enableProducerSelfDrain();
+  graph_->enableProducerSelfDrain();
   return false;
 }
 
@@ -89,7 +89,7 @@ void AudioContext::stopDriver() {
 
   // No audio-thread consumer after stop; allow producer self-drain for any
   // remaining graph mutations (and flush events already queued).
-  getGraph()->enableProducerSelfDrain();
+  graph_->enableProducerSelfDrain();
 
   // safe to call because the caller holds the driver mutex
   processAudioEvents();
@@ -109,11 +109,11 @@ bool AudioContext::resume(std::unique_ptr<ContextStateResolver> promise) {
 
   bool result = false;
   if (isInitialized_.load(std::memory_order_acquire)) {
-    getGraph()->disableProducerSelfDrain();
+    graph_->disableProducerSelfDrain();
     if (audioPlayer_->resume()) {
       result = true;
     } else {
-      getGraph()->enableProducerSelfDrain();
+      graph_->enableProducerSelfDrain();
     }
   } else {
     result = tryStartDriver();
@@ -141,7 +141,7 @@ bool AudioContext::suspend(std::unique_ptr<ContextStateResolver> promise) {
 
     // Audio callback is no longer the consumer; enable self-drain so graph
     // mutations while suspended cannot fill the bounded channel and block.
-    getGraph()->enableProducerSelfDrain();
+    graph_->enableProducerSelfDrain();
     processAudioEvents();
   }
 
@@ -201,7 +201,7 @@ void AudioContext::onStreamFail() {
   waitForRenderQuiescence();
 
   // The failed driver was the only consumer of the graph channels.
-  getGraph()->enableProducerSelfDrain();
+  graph_->enableProducerSelfDrain();
 
   // safe to call because the driver mutex is held
   processAudioEvents();

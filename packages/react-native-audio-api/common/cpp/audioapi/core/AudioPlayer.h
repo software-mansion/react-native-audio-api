@@ -54,8 +54,8 @@ class AudioPlayer {
   [[nodiscard]] virtual bool isRunning() const = 0;
 
   /// @brief Waits for in-flight renders after stop()/suspend().
-  /// @note A backend that handles lifecycle calls inside a render must skip the wait on that
-  /// render thread.
+  /// @note Virtual only for `NodeAudioPlayer`, whose close/suspend run inside a render and must
+  /// skip the wait on that render thread.
   virtual void waitForRenderQuiescence() const {
     renderGate_->waitForQuiescence();
   }
