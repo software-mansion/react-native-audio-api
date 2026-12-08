@@ -2,6 +2,7 @@
 
 #include <audioapi/core/AudioNode.h>
 #include <audioapi/core/AudioParam.h>
+#include <audioapi/core/utils/Disposer.hpp>
 #include <audioapi/dsp/Convolver.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 
@@ -20,11 +21,10 @@ struct ConvolverOptions;
 
 class ConvolverNode : public AudioNode {
  public:
-  explicit ConvolverNode(
-      const std::shared_ptr<BaseAudioContext> &context,
-      const ConvolverOptions &options);
+  explicit ConvolverNode(float sampleRate, const ConvolverOptions &options);
 
   /// @param threadPool The context-owned pool
+  /// @param disposer Destroys the replaced impulse response and convolvers off the audio thread.
   /// @note Audio Thread only
   void setBuffer(
       const std::shared_ptr<AudioBuffer> &buffer,
@@ -32,12 +32,13 @@ class ConvolverNode : public AudioNode {
       const std::shared_ptr<ConvolverThreadPool> &threadPool,
       const std::shared_ptr<DSPAudioBuffer> &internalBuffer,
       const std::shared_ptr<DSPAudioBuffer> &intermediateBuffer,
-      float scaleFactor);
+      float scaleFactor,
+      utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
   float calculateNormalizationScale(const std::shared_ptr<AudioBuffer> &buffer) const;
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 
   /// @brief Tail length equals the impulse-response length in frames. A
   /// freshly loaded IR makes the convolver ring for at least its own length

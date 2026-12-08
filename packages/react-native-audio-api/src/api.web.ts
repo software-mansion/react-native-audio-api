@@ -29,7 +29,9 @@ export {
   decodeAudioData,
   decodePCMInBase64,
   getAudioDuration,
+  openAudioDecodeStream,
 } from './web-core/AudioDecoder.web';
+export { default as AudioDecodeStream } from './web-core/AudioDecodeStream.web';
 
 export * from './web-core/custom';
 
@@ -43,6 +45,13 @@ export function concatAudioFiles(
   _outputPath: string
 ): Promise<string> {
   return Promise.reject(new Error('concatAudioFiles is not supported on web.'));
+}
+
+export function encodeAudioData(
+  _input: unknown,
+  _options?: unknown
+): Promise<never> {
+  return Promise.reject(new Error('encodeAudioData is not supported on web.'));
 }
 
 export type {

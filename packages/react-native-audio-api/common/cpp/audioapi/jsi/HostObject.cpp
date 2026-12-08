@@ -1,5 +1,6 @@
 #include <audioapi/jsi/HostObject.h>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -92,11 +93,13 @@ std::vector<jsi::PropNameID> HostObject::getPropertyNames(jsi::Runtime &rt) {
 
 jsi::Value HostObject::get(jsi::Runtime &runtime, const jsi::PropNameID &name) {
   auto nameAsString = name.utf8(runtime);
-  auto &hostFunctionCache = hostFunctionCache_.get(runtime);
-
-  auto cachedFunction = hostFunctionCache.find(nameAsString);
-  if (cachedFunction != hostFunctionCache.end()) {
-    return cachedFunction->second.asFunction(runtime);
+  {
+    std::scoped_lock lock(hostFunctionCacheMutex_);
+    auto &cache = hostFunctionCache_[&runtime];
+    if (auto cached = cache.find(nameAsString);
+        cached != cache.end() && cached->second.get() != nullptr) {
+      return {runtime, *cached->second.get()};
+    }
   }
 
   auto getter = getters_->find(nameAsString);
@@ -116,9 +119,12 @@ jsi::Value HostObject::get(jsi::Runtime &runtime, const jsi::PropNameID &name) {
         std::placeholders::_3,
         std::placeholders::_4);
 
-    return hostFunctionCache
-        .emplace(nameAsString, jsi::Function::createFromHostFunction(runtime, name, 0, dispatcher))
-        .first->second.asFunction(runtime);
+    auto hostFunction = jsi::Function::createFromHostFunction(runtime, name, 0, dispatcher);
+    jsi::Value result(runtime, hostFunction);
+    std::scoped_lock lock(hostFunctionCacheMutex_);
+    hostFunctionCache_[&runtime].insert_or_assign(
+        nameAsString, RuntimeBound<jsi::Function>(runtime, std::move(hostFunction)));
+    return result;
   }
 
   return jsi::Value::undefined();

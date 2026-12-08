@@ -7,6 +7,7 @@ import type {
   ChannelCountMode,
   ChannelInterpretation,
   ContextState,
+  EncodedFileInfo,
   FileInfo,
   FilePresetType,
   OfflineAudioContextOptions,
@@ -22,6 +23,7 @@ import type {
   ConstantSourceOptions,
   ConvolverOptions,
   DelayOptions,
+  AudioDecodeStreamOptions,
   DecodeDataInput,
   GainOptions,
   OscillatorOptions,
@@ -1145,6 +1147,96 @@ const decodeAudioData = (_audioData: ArrayBuffer): Promise<AudioBufferMock> => {
   );
 };
 
+/** Hands out the one second of silence the mocked `decodeAudioData` returns. */
+class AudioDecodeStreamMock {
+  public readonly sampleRate: number;
+  public readonly numberOfChannels: number = 2;
+  public readonly duration: number = 1;
+
+  private position: number = 0;
+  private closed: boolean = false;
+
+  constructor(sampleRate: number = 44100) {
+    this.sampleRate = sampleRate;
+  }
+
+  private get length(): number {
+    return this.duration * this.sampleRate;
+  }
+
+  read(frameCount: number): Promise<AudioBufferMock | null> {
+    if (!Number.isSafeInteger(frameCount) || frameCount <= 0) {
+      return Promise.reject(
+        new RangeErrorMock(
+          `frameCount must be a positive integer: ${frameCount}`
+        )
+      );
+    }
+    if (this.closed) {
+      return Promise.reject(
+        new AudioApiErrorMock('Cannot read from a closed decode stream')
+      );
+    }
+
+    const length = Math.min(frameCount, this.length - this.position);
+    if (length <= 0) {
+      return Promise.resolve(null);
+    }
+
+    this.position += length;
+    return Promise.resolve(
+      new AudioBufferMock({
+        numberOfChannels: this.numberOfChannels,
+        length,
+        sampleRate: this.sampleRate,
+      })
+    );
+  }
+
+  seek(seconds: number): Promise<void> {
+    if (!Number.isFinite(seconds) || seconds < 0) {
+      return Promise.reject(
+        new RangeErrorMock(
+          `seconds must be a non-negative finite number: ${seconds}`
+        )
+      );
+    }
+    if (this.closed) {
+      return Promise.reject(
+        new AudioApiErrorMock('Cannot seek in a closed decode stream')
+      );
+    }
+
+    this.position = Math.min(
+      Math.round(seconds * this.sampleRate),
+      this.length
+    );
+    return Promise.resolve();
+  }
+
+  close(): void {
+    this.closed = true;
+  }
+}
+
+const openAudioDecodeStream = (
+  _input: DecodeDataInput,
+  options?: AudioDecodeStreamOptions
+): Promise<AudioDecodeStreamMock> => {
+  const sampleRate = options?.sampleRate;
+  if (
+    sampleRate !== undefined &&
+    (!Number.isFinite(sampleRate) || sampleRate < 3000 || sampleRate > 768000)
+  ) {
+    return Promise.reject(
+      new RangeErrorMock(
+        `sampleRate must be a number in [3000, 768000]: ${sampleRate}`
+      )
+    );
+  }
+  return Promise.resolve(new AudioDecodeStreamMock(sampleRate));
+};
+
 const decodePCMInBase64 = (_base64Data: string): Promise<AudioBufferMock> => {
   return Promise.resolve(
     new AudioBufferMock({
@@ -1215,6 +1307,25 @@ const concatAudioFiles = (
   }
 
   return Promise.resolve(outputPath);
+};
+
+const encodeAudioData = (
+  input: AudioBufferMock | AudioBufferMock[],
+  _options?: unknown
+): Promise<EncodedFileInfo> => {
+  if (Array.isArray(input) && input.length === 0) {
+    return Promise.reject(
+      new AudioApiErrorMock(
+        'encodeAudioData requires at least one AudioBuffer.'
+      )
+    );
+  }
+
+  return Promise.resolve({
+    path: 'file:///mock/AudioAPI/encoded.m4a',
+    size: 0,
+    duration: 0,
+  });
 };
 
 class AudioManagerMock {
@@ -1348,6 +1459,7 @@ class AudioApiErrorMock extends Error {
 export const AnalyserNode = AnalyserNodeMock;
 export const AudioBuffer = AudioBufferMock;
 export const AudioConsumer = AudioConsumerMock;
+export const AudioDecodeStream = AudioDecodeStreamMock;
 export const AudioBufferQueueSourceNode = AudioBufferQueueSourceNodeMock;
 export const AudioBufferSourceNode = AudioBufferSourceNodeMock;
 export const AudioContext = AudioContextMock;
@@ -1392,7 +1504,9 @@ export {
   concatAudioFiles,
   decodeAudioData,
   decodePCMInBase64,
+  encodeAudioData,
   getAudioDuration,
+  openAudioDecodeStream,
   setMockSystemVolume,
   useSystemVolume,
 };
@@ -1401,6 +1515,7 @@ export {
 export type AnalyserNode = AnalyserNodeMock;
 export type AudioBuffer = AudioBufferMock;
 export type AudioConsumer = AudioConsumerMock;
+export type AudioDecodeStream = AudioDecodeStreamMock;
 export type AudioBufferQueueSourceNode = AudioBufferQueueSourceNodeMock;
 export type AudioBufferSourceNode = AudioBufferSourceNodeMock;
 export type AudioContext = AudioContextMock;
@@ -1463,6 +1578,7 @@ export {
 export default {
   AnalyserNode: AnalyserNodeMock,
   AudioBuffer: AudioBufferMock,
+  AudioDecodeStream: AudioDecodeStreamMock,
   AudioBufferQueueSourceNode: AudioBufferQueueSourceNodeMock,
   AudioBufferSourceNode: AudioBufferSourceNodeMock,
   AudioContext: AudioContextMock,
@@ -1493,8 +1609,10 @@ export default {
   decodeAudioData,
   decodePCMInBase64,
   getAudioDuration,
+  openAudioDecodeStream,
   changePlaybackSpeed,
   concatAudioFiles,
+  encodeAudioData,
   useSystemVolume,
   setMockSystemVolume,
 

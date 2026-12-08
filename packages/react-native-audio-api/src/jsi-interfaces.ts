@@ -30,6 +30,8 @@ import type {
   DistanceModelType,
   WaveShaperOptions,
   AudioFileSourceOptions,
+  AudioEncoderOptions,
+  EncodedFileInfo,
 } from './types';
 
 // IMPORTANT: use only IClass, because it is a part of contract between cpp host object and js layer
@@ -46,7 +48,6 @@ export interface IBaseAudioContext {
   readonly listener: IAudioListener;
   readonly sampleRate: number;
   readonly currentTime: number;
-  readonly decoder: IAudioDecoder;
 
   readonly state: string;
   // passing subscriptionId(uint_64 in cpp, string in js) to the cpp
@@ -110,7 +111,6 @@ export interface IOfflineAudioContext extends IBaseAudioContext {
 }
 
 export interface IAudioNode {
-  readonly context: BaseAudioContext;
   readonly numberOfInputs: number;
   readonly numberOfOutputs: number;
   channelCount: number;
@@ -131,7 +131,6 @@ export interface IAudioNode {
 
 export interface IDelayNode extends IAudioNode {
   readonly delayTime: IAudioParam;
-  maxDelayTime: number;
 }
 
 export interface IGainNode extends IAudioNode {
@@ -235,7 +234,6 @@ export interface IConstantSourceNode extends IAudioScheduledSourceNode {
 }
 
 export interface IAudioBufferSourceNode extends IAudioBufferBaseSourceNode {
-  buffer: IAudioBuffer | null;
   loop: boolean;
   loopSkip: boolean;
   loopStart: number;
@@ -280,7 +278,6 @@ export interface IAudioFileSourceNode extends IAudioScheduledSourceNode {
 export interface IMediaElementAudioSourceNode extends IAudioNode {}
 
 export interface IConvolverNode extends IAudioNode {
-  readonly buffer: IAudioBuffer | null;
   normalize: boolean;
 
   setBuffer: (audioBuffer: IAudioBuffer | null) => void;
@@ -333,7 +330,6 @@ export interface IPeriodicWave {}
 
 export interface IAnalyserNode extends IAudioNode {
   fftSize: number;
-  readonly frequencyBinCount: number;
   minDecibels: number;
   maxDecibels: number;
   smoothingTimeConstant: number;
@@ -381,8 +377,6 @@ export interface IAudioRecorder {
   setOnError: (options: { callbackId: string }) => void;
   clearOnError: () => void;
 
-  getFilePath: () => string | null;
-
   readonly inputLatency: number;
   readonly clock: RecordingClock;
 }
@@ -402,6 +396,32 @@ export interface IAudioDecoder {
     inputChannelCount: number,
     interleaved?: boolean
   ) => Promise<IAudioBuffer>;
+  openStreamWithMemoryBlock: (
+    arrayBuffer: ArrayBuffer,
+    sampleRate: number
+  ) => Promise<IAudioDecodeStream>;
+  openStreamWithFilePath: (
+    sourcePath: string,
+    sampleRate: number
+  ) => Promise<IAudioDecodeStream>;
+}
+
+export interface IAudioDecodeStream {
+  readonly sampleRate: number;
+  readonly numberOfChannels: number;
+  readonly duration: number;
+
+  /** Resolves with `null` once the source has ended. */
+  read: (frameCount: number) => Promise<IAudioBuffer | null>;
+  seek: (seconds: number) => Promise<void>;
+  close: () => void;
+}
+
+export interface IAudioEncoder {
+  encode: (
+    buffers: IAudioBuffer[],
+    options: Required<AudioEncoderOptions>
+  ) => Promise<EncodedFileInfo>;
 }
 
 export interface IAudioFileUtils {

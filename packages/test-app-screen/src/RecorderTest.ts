@@ -44,7 +44,7 @@ export const recorderPlaybackTest = (
 };
 
 // Formats the current platform can encode, per the audio recorder docs matrix.
-const ENCODABLE_FORMATS: FileFormat[] =
+export const ENCODABLE_FORMATS: FileFormat[] =
   Platform.OS === 'ios'
     ? [
         FileFormat.Wav,

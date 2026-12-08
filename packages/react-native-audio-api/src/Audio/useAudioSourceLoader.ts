@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Platform } from 'react-native';
 
 import type AudioNode from '../core/AudioNode';
 import type BaseAudioContext from '../core/BaseAudioContext';
@@ -16,6 +15,7 @@ import { NotSupportedError } from '../errors';
 import { NativeAudioAPIModule } from '../specs';
 import { isFfmpegEnabled } from '../utils/flags';
 import { base64ToArrayBuffer } from '../utils';
+import { isAndroidReleaseAssetName } from '../utils/androidReleaseAsset';
 import {
   isRemoteHttpUrl,
   loadRemoteHttpSource,
@@ -80,6 +80,7 @@ export function useAudioSourceLoader({
   const isFetchingCancelled = useRef(false);
   const fullDataFetched = useRef(false);
 
+  /* oxlint-disable react/refs -- latest-value refs read only from loader callbacks; the Audio tag React Compiler pass is a follow-up */
   const onLoadStartRef = useRef(onLoadStart);
   onLoadStartRef.current = onLoadStart;
   const onLoadRef = useRef(onLoad);
@@ -94,6 +95,7 @@ export function useAudioSourceLoader({
   playbackRateRef.current = playbackRate;
   const preservesPitchRef = useRef(preservesPitch);
   preservesPitchRef.current = preservesPitch;
+  /* oxlint-enable react/refs */
 
   const setMediaElementSource = useCallback((mediaElementSource: AudioNode) => {
     mediaElementSourceRef.current = mediaElementSource;
@@ -138,6 +140,7 @@ export function useAudioSourceLoader({
       loop,
       onEnded: () => {
         onEndedRef.current(nextDuration);
+        // oxlint-disable-next-line react/immutability -- respawns through this render's own callback after the source ends
         spawnFileSource();
       },
     });
@@ -175,16 +178,10 @@ export function useAudioSourceLoader({
           headers,
           forceDownload
         );
-      } else if (
-        Platform.OS === 'android' &&
-        !__DEV__ &&
-        !path.startsWith('file://')
-      ) {
+      } else if (isAndroidReleaseAssetName(path)) {
         const base64Payload =
           await NativeAudioAPIModule.readAndroidReleaseAssetBytesAsBase64(path);
         sourceRef.current = base64ToArrayBuffer(base64Payload);
-      } else if (path.startsWith('file://')) {
-        sourceRef.current = path.replace('file://', '');
       } else {
         sourceRef.current = path;
       }
@@ -235,6 +232,7 @@ export function useAudioSourceLoader({
       }
       setReady(false);
     }
+    // oxlint-disable-next-line react/preserve-manual-memoization -- reprobe on a sample-rate change, not on every context object
   }, [context?.sampleRate, path, source]);
 
   const loadForPlayback = useCallback(async (): Promise<boolean> => {
@@ -250,6 +248,7 @@ export function useAudioSourceLoader({
     fullDataFetched.current = false;
 
     if (!path) {
+      // oxlint-disable-next-line react/set-state-in-effect -- source changes are an external sync (native file source creation sets ready/duration); the Audio tag React Compiler pass is a follow-up
       setReady(false);
       setDuration(0);
       disposeSource();

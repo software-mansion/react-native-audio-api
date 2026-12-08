@@ -9,13 +9,11 @@
 
 namespace audioapi {
 
-class BaseAudioContext;
-
 /// @brief Represents the position and orientation of the person listening to
 /// the audio scene (https://webaudio.github.io/web-audio-api/#AudioListener).
 class AudioListener {
  public:
-  explicit AudioListener(const std::shared_ptr<BaseAudioContext> &context);
+  explicit AudioListener(float sampleRate);
 
   /// @note JS Thread only
   [[nodiscard]] std::shared_ptr<AudioParam> getPositionXParam() const {
@@ -50,7 +48,7 @@ class AudioListener {
   /// Multiple PannerNodes share these params; calling processARateParam from
   /// each panner would advance automation and zero modulation inputs repeatedly.
   /// @note Audio-thread only.
-  void processForQuantum(int framesToProcess, double time, std::size_t sampleFrame);
+  void processForQuantum(const RenderQuantum &quantum);
 
   [[nodiscard]] std::span<const float> positionXValues() const {
     return positionXValues_;

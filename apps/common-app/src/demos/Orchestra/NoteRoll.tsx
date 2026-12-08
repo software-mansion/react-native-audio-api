@@ -62,11 +62,15 @@ const NoteRoll: FC<NoteRollProps> = ({
   const msPerBeat = 60000 / bpm;
 
   // Every transport start begins from the top of the score.
-  useEffect(() => {
-    cancelAnimation(position);
-    position.value = 0;
+  const [startedEpoch, setStartedEpoch] = useState(epoch);
+  if (startedEpoch !== epoch) {
+    setStartedEpoch(epoch);
     setBeat(0);
     setLit(new Set());
+  }
+  useEffect(() => {
+    cancelAnimation(position);
+    position.set(0);
   }, [epoch, position]);
 
   useEffect(() => {

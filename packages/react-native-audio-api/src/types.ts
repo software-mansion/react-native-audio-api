@@ -61,7 +61,7 @@ export interface AudioContextOptions {
   androidOutputProfile?: AndroidOutputProfile;
 }
 
-export type AndroidOutputProfile = 'media' | 'voiceCommunication';
+export type AndroidOutputProfile = 'media' | 'game' | 'voiceCommunication';
 
 /**
  * One moment on two clocks: the context's `currentTime` axis and the
@@ -165,39 +165,93 @@ export interface AudioRecorderOptions {
   iosVoiceProcessing?: boolean;
 }
 
-export interface AudioRecorderFileOptions {
-  channelCount?: number;
-  rotateIntervalBytes?: number;
-
+/**
+ * Options of {@link encodeAudioData}. The recorder's
+ * {@link AudioRecorderFileOptions} extends them with its recording-only
+ * fields.
+ */
+export interface AudioEncoderOptions {
+  /** Defaults to {@link FileFormat.M4A}. */
   format?: FileFormat;
+  /**
+   * Sample rate (at most 48000 Hz) and encoding quality of the file. Defaults
+   * to `FilePreset.High`; for `encodeAudioData`, with the first buffer's sample
+   * rate, capped at 48000 Hz.
+   */
   preset?: FilePresetType;
+  /**
+   * Of the file, 1 to 8 (1 to 6 for `FileFormat.Adts`; `FileFormat.Alac` has no 4-
+   * or 8-channel layout and rejects both; on Android `M4A` and `Adts` also
+   * reject 4, 7 and 8, and the device's encoder may take fewer: stock Android's
+   * FLAC and WebM Opus encoders take 2). Defaults to 2 for the recorder and to
+   * the first buffer's channel count, capped at the format's maximum, for
+   * `encodeAudioData`. Above 2, channels are in WAVE order: L, R, C, LFE, then
+   * the surrounds, which for 4 and 6 channels is the Web Audio quad (L, R, SL,
+   * SR) and 5.1 (L, R, C, LFE, SL, SR) order.
+   */
+  channelCount?: number;
 
+  /** Defaults to {@link FileDirectory.Cache}. */
   directory?: FileDirectory;
+  /** Defaults to `'AudioAPI'`. */
   subDirectory?: string;
 
   /**
    * Names the output file outright — no timestamp is added, so supply whatever
    * identity you need (a session id, your own timestamp). Left unset, the
-   * library generates `recording_<timestamp>` instead.
+   * library generates `recording_<timestamp>` for the recorder and
+   * `encoded_<timestamp>` for `encodeAudioData`.
    *
    * Give a bare name: no extension (it follows from `format`), no path
-   * separators and no `..`. With `rotateIntervalBytes` set, `_001`, `_002`, …
-   * are appended, because one recording then spans several files.
+   * separators and no `..`.
    *
-   * An existing file of the same name is overwritten, with a warning in the
-   * native log, so make the name unique per recording yourself.
+   * An existing file is never overwritten: when the name is taken, `_1`, `_2`,
+   * … is appended, so read the path the call returns.
    */
   fileName?: string;
+}
+
+export interface AudioRecorderFileOptions extends AudioEncoderOptions {
+  /**
+   * Splits the recording into files of about this size. `_001`, `_002`, … are
+   * then appended to the file name, because one recording spans several files.
+   */
+  rotateIntervalBytes?: number;
 
   androidFlushIntervalMs?: number;
 }
 
-export interface FileInfo {
-  paths: string[];
-  /** The size of the recorded file (in MB). */
+/** What {@link FileInfo} and {@link EncodedFileInfo} share. */
+export interface AudioFileStats {
+  /** The size of the written file or files (in MB). */
   size: number;
-  /** The duration of the recording (in seconds). */
+  /** The duration of the audio (in seconds). */
   duration: number;
+}
+
+/** What `AudioRecorder.stop()` produced: one file, or several when rotating. */
+export interface FileInfo extends AudioFileStats {
+  paths: string[];
+  /**
+   * Files of `paths` missing some audio, each with the first error that hit it:
+   * a write that failed, or a file that could not be finalized cleanly. They
+   * keep everything else. Absent when every file is complete.
+   */
+  incompleteFiles?: IncompleteFile[];
+}
+
+/** A file of a recording that is missing some audio. */
+export interface IncompleteFile {
+  /** A `file://` URI, as listed in {@link FileInfo.paths}. */
+  path: string;
+  /** The first error that hit the file. */
+  error: string;
+}
+
+/** The one file {@link encodeAudioData} wrote. */
+export interface EncodedFileInfo extends AudioFileStats {
+  /** A `file://` URI. */
+  path: string;
 }
 
 /**
@@ -368,6 +422,16 @@ export interface WaveShaperOptions extends AudioNodeOptions {
 }
 
 export type DecodeDataInput = number | string | ArrayBuffer;
+
+export interface AudioDecodeStreamOptions {
+  /**
+   * Sample rate of the decoded audio, in Hz. Defaults to the sample rate of the
+   * source; on web, where the browser resamples what it decodes, to 44100.
+   */
+  sampleRate?: number;
+  /** Options of the request that downloads a remote source. */
+  fetchOptions?: RequestInit;
+}
 export type AudioDurationInput = string | ArrayBuffer;
 
 export enum AutomationEventType {

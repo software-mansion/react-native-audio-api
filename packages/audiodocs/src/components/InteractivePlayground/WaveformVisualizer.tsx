@@ -11,6 +11,9 @@ export const WaveformVisualizer: FC<{
   theme: string;
 }> = ({ analyserNode, fftSize, theme }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const attachCanvas = useCallback((canvas: HTMLCanvasElement | null) => {
+    canvasRef.current = canvas;
+  }, []);
   const animationFrameRef = useRef<number | null>(null);
 
   const drawWaveform = useCallback(
@@ -91,7 +94,7 @@ export const WaveformVisualizer: FC<{
   return (
     <ResponsiveCanvas
       onDraw={handleCanvasDraw}
-      canvasRef={canvasRef}
+      canvasRef={attachCanvas}
       throttleMs={16}
     />
   );

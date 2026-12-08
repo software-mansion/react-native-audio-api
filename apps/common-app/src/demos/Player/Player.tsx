@@ -21,8 +21,10 @@ import { colors, layout } from '../../styles';
 import AudioPlayer from '../../utils/AudioPlayer';
 import { audioContext } from '../../singletons';
 import { activatePlaybackSession } from '../../utils/audio';
-import { TRACKS, type Track } from '../Crossfade/tracks';
-import { createMoodChain, type Mood } from './moodFilters';
+import { TRACKS } from '../Crossfade/tracks';
+import type { Track } from '../Crossfade/tracks';
+import { createMoodChain } from '../../utils/moodFilters';
+import type { Mood } from '../../utils/moodFilters';
 import { createPlaybackPosition } from './playbackPosition';
 import PlayerSheet, { miniPlayerHeight, SheetState } from './PlayerSheet';
 
@@ -107,14 +109,13 @@ const Player: FC = () => {
 
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
-  const onTrackEndedRef = useRef(() => {});
   const [position] = useState(createPlaybackPosition);
   // The app-wide context lives as long as the app, so the player can too.
   const [moodChain] = useState(() => createMoodChain(audioContext));
   const [player] = useState(() => {
     const created = new AudioPlayer(audioContext, {
       onPositionChanged: position.set,
-      onEnded: () => onTrackEndedRef.current(),
+      onEnded: () => {},
     });
     created.setOutput(moodChain.input);
     return created;
@@ -243,8 +244,8 @@ const Player: FC = () => {
 
   // A finished track moves on to the next one, like a playlist.
   useEffect(() => {
-    onTrackEndedRef.current = playNext;
-  }, [playNext]);
+    player.setOnEnded(playNext);
+  }, [player, playNext]);
 
   useEffect(
     () => () => {

@@ -5,20 +5,17 @@ import {
   AudioContextOptions,
 } from 'react-native-audio-api';
 
+import { sampleTrackNames, sampleTracks } from '../../utils/sampleTracks';
+import type { SampleTrackName } from '../../utils/sampleTracks';
 import { describeCall, Log, logAction } from './log';
 import { usePolled } from './usePolled';
 import { useRecreatable } from './useRecreatable';
 
-const SAMPLE_TRACKS = {
-  'Music sample': require('../../demos/Crossfade/tracks/track1.mp3'),
-  'Voice sample': require('../../examples/AudioPlayback/voice-sample-landing.mp3'),
-};
-
 export const LAST_TAKE = 'Last take';
-export type PlaybackSourceName = typeof LAST_TAKE | keyof typeof SAMPLE_TRACKS;
+export type PlaybackSourceName = typeof LAST_TAKE | SampleTrackName;
 export const PLAYBACK_SOURCE_NAMES: PlaybackSourceName[] = [
   LAST_TAKE,
-  ...(Object.keys(SAMPLE_TRACKS) as (keyof typeof SAMPLE_TRACKS)[]),
+  ...sampleTrackNames,
 ];
 
 const CALLS = {
@@ -78,9 +75,11 @@ export function usePlayback(log: Log, lastTakePath: string | null) {
 
   useEffect(() => {
     log(describeCall('new AudioContext', options));
+    /* oxlint-disable react/immutability -- handler properties are the context's only subscription API (no addEventListener) */
     context.onstatechange = () =>
       log(`context.onstatechange: ${context.state}`);
     context.onerror = () => log('context.onerror');
+    /* oxlint-enable react/immutability */
 
     return () => {
       if (sourceRef.current) {
@@ -94,7 +93,7 @@ export function usePlayback(log: Log, lastTakePath: string | null) {
   const play = useCallback(
     async (sourceName: PlaybackSourceName, loop: boolean) => {
       const input =
-        sourceName === LAST_TAKE ? lastTakePath : SAMPLE_TRACKS[sourceName];
+        sourceName === LAST_TAKE ? lastTakePath : sampleTracks[sourceName];
       if (input === null) {
         log('play: no take recorded yet');
         return;

@@ -126,7 +126,7 @@ For full API see [api.md](api.md#resulthpp--rust-style-resultte).
 
 ### `BoundedPriorityQueue.hpp` — fixed-capacity sorted queue
 
-Non-thread-safe `std::multiset` backed by an in-object block pool. Fixed compile-time capacity, node recycling, zero heap allocation — safe to use on the audio thread. `push` returns `false` when full instead of growing. Used by `ParamQueueBase` (AudioParam automation) and `DeferredEventQueue`.
+Non-thread-safe `std::multiset` backed by an in-object block pool. Fixed compile-time capacity, node recycling, zero heap allocation — safe to use on the audio thread. `push` returns `false` when full instead of growing. Used by `ParamQueueBase` (AudioParam automation).
 
 **Do not back this with `std::pmr`.** A `monotonic_buffer_resource` + `unsynchronized_pool_resource` needs a buffer whose size depends on the standard library's private bookkeeping, and libstdc++ needs far more of it than libc++ — a buffer sized against libc++ threw `std::bad_alloc` short of capacity on the Linux CI runner while passing locally on macOS. The block pool needs exactly `Capacity * SLOT_SIZE` bytes everywhere.
 
@@ -150,16 +150,23 @@ For full API see [api.md](api.md#benchmarkhpp--timing-utilities-devdebug-only).
 
 ---
 
+### `AndroidLogTag.h` — logcat tags
+
+Every logcat tag starts with `RNAudioAPI.`, so library lines can be filtered (`adb logcat | grep RNAudioAPI`). C++ writes `__android_log_print(level, RN_AUDIO_API_LOG_TAG("Component"), …)`; Kotlin writes `const val TAG = LogTag.PREFIX + "Component"` (`com.swmansion.audioapi.LogTag`). Never pass a bare string literal as a tag.
+
+---
+
 ### `Path.h` — path strings and file:// URLs
 
 ```cpp
 audioapi::path::lowercaseExtension(path)            // "wav" for "/tmp/Take.WAV", "" when none
 audioapi::path::hasExtension(path, {"m4a", "mp4"})  // lowercase, no leading dot
 audioapi::path::hasNonFileProtocol(path)            // http://, content://, ...
-audioapi::path::normalizeFilePath(pathOrFileUrl)    // strips file:// and percent-decodes
+audioapi::path::fromFileUrl(fileUrlOrPath)          // file:// URL: strips and percent-decodes; plain path: unchanged
+audioapi::path::toFileUrl(path)                     // inverse: file:// + percent-encoding
 ```
 
-Pure string work, never touches the disk (that is `FileSystem.hpp`). The extension comes from the file name only, so a dot in a directory name is not mistaken for one. `decoding::pathHasExtension` is a different, older suffix match used by the decoder.
+Pure string work, never touches the disk (that is `FileSystem.hpp`). JS passes local paths and `file://` URLs to native unchanged; `fromFileUrl` runs once, at the JSI boundary (`AudioDecoderHostObject`, `AudioFileUtilsHostObject`, `NodeOptionsParser`). Engine code below it only ever sees decoded filesystem paths, so never decode again there — percent-decoding is not idempotent and would turn a literal `%20` in a file name into a space. `toFileUrl` escapes every byte ≥ 0x80 itself instead of trusting `std::isalnum`, which follows the C locale and would let UTF-8 bytes through raw under e.g. Latin-1. The extension comes from the file name only, so a dot in a directory name is not mistaken for one. `decoding::pathHasExtension` is a different, older suffix match used by the decoder.
 
 ### `FileSystem.hpp` — path queries without `stat`
 
@@ -185,9 +192,15 @@ audioapi::GB_IN_BYTES   // 1024^3.0
 
 ---
 
-### `encoding/ChannelRemixer.h` — encoder input → file channel count
+### `encoding/utils/ChannelRemixer.h` — encoder input → file channel count
 
 Every encoder (iOS `IOSEncoder`, Android `AndroidEncoder`, common `OggOpusEncoder`) brings its input to the file's channel count through this, before any resampling: `ChannelRemixer(inputChannels, fileChannels, maxFrames, sampleRate)`, then `remix(channels, frames)` returns the file's channel pointers (the caller's own when the counts match). It applies `AudioBuffer::copy` speaker rules (quad and 5.1 mixed, LFE dropped, other counts discrete in order), so all file formats on both platforms get the same channels. Don't hand channel mapping to a platform converter (`AVAudioConverter.channelMap`, discrete layouts): it differs per platform and dropped the right channel on stereo → mono.
+
+Above 2 channels the remixed channels are in WAVE order (L R C LFE, then the surrounds; Web Audio quad and 5.1 for 4 and 6), and every writer declares that order its own way: Android WAV a `WAVE_FORMAT_EXTENSIBLE` mask, `OggOpusEncoder` channel mapping family 1 and Android's `VorbisWebmBackend` (bundled libvorbisenc into `AMediaMuxer` WebM, identification and setup headers as `csd-0` / `csd-1`) after permuting into Vorbis order (`vorbis_order::kSourceChannel` in `encoding/utils/VorbisChannelOrder.h`), `IOSEncoder` an `AVAudioChannelLayout` on both the input format (`initWithCommonFormat:channels:` returns nil above 2) and the file settings. AAC and ALAC files on iOS only take their own centre-first layouts, so `IOSEncoder` asks the encoder for them (`kAudioFormatProperty_AvailableEncodeChannelLayoutTags`), gives the file the one holding the input's speakers and lets `AVAudioConverter` reorder by speaker label; ALAC ignores any other layout and declares its own, so a positional write mislabels every channel. The converter silently drops channels whose labels the target lacks, which is why ALAC refuses 4 and 8 channels: no layout it offers there (C L R Cs, front-centre 7.1) holds the input's speakers, so the lookup returns none. Per-format channel limits live in `AudioFileProperties::maxChannelCount`. Only the uncompressed formats (WAV, CAF, AIFF, µ-law, a-law) go past 7.1, up to `MAX_CHANNEL_COUNT`: channels 9+ name no speakers, so `waveLayoutTag` gives `kAudioChannelLayoutTag_DiscreteInOrder | n` (AVFoundation still needs a layout) and the Android WAV writer a zero mask. Opus stays at 8 although family 255 holds 255 channels: opusfile, and so `MiniAudioDecoder`, refuses family 255 (`OP_EIMPL`). Android pitfalls the suite found: `c2.android.aac.encoder` reads its input in the MPEG order of the AAC channel configuration (C L R …, LFE last), so `AndroidEncoder` permutes into it (`aacOrderSource`) and refuses 4, 7 and 8 channels, which no configuration holds with the input's speakers; a MediaCodec encoder may configure fewer channels than asked without failing (`c2.android.flac.encoder` takes 2), so `startCodec` compares the codec's output-format channel count; `AMediaMuxer` refuses WebM on a write-only descriptor. Android's Vorbis decoder (MediaCodec, which WebM falls to past miniaudio) outputs Vorbis order, so `AndroidDecoding` permutes `audio/vorbis` output back to WAVE order with the same table. libvorbisenc refuses a bit rate outside its tuned modes (at 48 kHz about 32–240 kb/s per uncoupled channel, so `FilePreset.High`'s 192 kb/s fails 7.1); `VorbisWebmBackend::nearestAcceptedBitRate` bisects towards a quality mode's bit rate instead of hardcoding libvorbis's tables. `MiniAudioDecoder` reorders instead of mixing by asking for the file's speakers sorted by `ma_channel` (WAVE order), and refuses ADTS, which dr_mp3 otherwise decodes as MP3 noise. Decoders must give the same WAVE order back: `IOSDecoding` ranks Core Audio labels by WAVE mask bit (`waveOrderRank` in `ios/audioapi/ios/core/utils/WaveChannelOrder.h`, next to `waveLayoutTag`, the layout `IOSEncoder` gives its input), because the label numbers put Ls/Rs before Rls/Rrs and Cs and so misorder 6.1 and 7.1. The Test Screen's "encoder" button (`encoderTest` in `packages/test-app-screen/src/EncoderTest.ts`) checks this per format, channel count and input rate on each platform; for lossless formats it also requires the exact length and an unbroken tone in every channel (a resampler mishandling block boundaries clicks there). It then checks that the path-taking APIs accept both `file://` URIs and plain paths. It tests general behaviour; it is not a list of regression cases for individual fixes.
+
+Because the remix comes first, the rate converter after it always runs on the file's channel count. A channel-only input change therefore keeps the converter and rebuilds just the remixer. A rate change, or `close()`, must drain the converter first. r8brain holds back a group delay's worth of output: push silence until the output reaches `inputFrames × outRate / inRate` with `r8b::MultiChannelResampler::drain` (bounded by `getDrainSteps()` steps of `r8b::DRAIN_STEP_FRAMES`), which every streaming user calls rather than looping itself: `OggOpusEncoder`, `AndroidEncoder`, and the Android decoder at end of stream (without it, an MP3/AAC/FLAC decoded at another rate lost its last ~35 ms). `FfmpegDecoder` resamples with libswresample instead: it flushes swr once at end of stream (`convertAndAppend(nullptr, 0)`, skipped for HLS) and re-inits it on seek, or the last ~16 frames were lost and leaked into the next read after a seek. The iOS OS decoder needs nothing: `ExtAudioFile` with a client sample rate flushes its own converter. That bound comes from r8brain's own input latency (`getInLenBeforeOutPos(0)`), which grows with the downsampling ratio (about 1700 frames at 44.1 → 48 kHz, 57000 at 192 → 8 kHz); a fixed 64-step bound dropped up to 200 ms of tail. `AVAudioConverter` needs `primeMethod = Normal` (`None` starts every converter with about 3 ms of zeros) and an `EndOfStream` input pass (`IOSEncoder::drainConverter`). Without a drain, `encodeAudioData` with many short buffers lost nearly all of its audio.
+
+Call `convertToBuffer` until it stops returning `HaveData` (`convertAndWrite` in `IOSEncoder`), never once per chunk. When resampling, one chunk's output can overflow the output buffer (4096 frames at 44.1 → 48 kHz is 4458.2 frames for a 4458-frame buffer); the converter then keeps the rest of the no-copy input buffer and reads it on the next call, after `encode()` has refilled that memory with the next chunk. That clicked at every chunk boundary of M4A/WAV/FLAC files.
 
 ## `common/cpp/audioapi/core/utils/` — Node and context utilities
 
@@ -241,7 +254,8 @@ RAII mutex wrapper that can hold `nullptr` (no-op). Supports `Locker::tryLock(mu
 
 ### Other `core/utils/` classes
 
-- **`AudioDecoder.h`** — decodes audio files to `AudioBuffer` (FFmpeg, conditional). Read the header.
+- **`AudioThreadGate.h`** — lock-free "armed flag + in-flight count": an audio callback takes `enter()` first; a control thread `disarmAndWait()`s for every pass taken before it. Use it for any "stop the callback, then free what it reads" hand-off; never hand-roll one with acquire/release (store-buffering race, see `thread-safety-itc`).
+- Decoding lives in `common/cpp/audioapi/decoding/`, not here. `AudioDecoding.h` decodes a whole source to an `AudioBuffer` (`decodeWithFilePath`, `decodeWithMemoryBlock`) and exposes the loop both paths share, `audiodecoding::decodeFrames(decoder, maxFrames)`: it reads up to `maxFrames` from the decoder's current position and returns `nullptr` once nothing is left. `AudioDecodeStream.h` keeps a decoder open to pull bounded chunks (`read`, `seek`, `close`); it is not thread-safe, its owner serializes the calls. Reuse `decodeFrames` instead of writing another `readPcmFrames` loop: successive calls are sample-exact with one whole decode, which `AudioDecodeStreamTest` checks for several chunk sizes, with and without resampling.
 - **`AudioFileWriter.h`** — writes PCM to audio files. Read the header.
 - **`AudioRecorderCallback.h`** — the JS `onAudioReady` `AudioConsumer` (resamples/remixes on the recorder's effects worker). Internal.
 - **`worklets/WorkletsRunner.h`** — manages JS worklet execution on the audio thread. Internal.
@@ -252,7 +266,7 @@ RAII mutex wrapper that can hold `nullptr` (no-op). Supports `Locker::tryLock(mu
 
 ### `AudioUtils.h` — inline DSP math
 
-Provides `timeToSampleFrame()`, `sampleFrameToTime()`, `linearInterpolate()`, `linearToDecibels()`, `decibelsToLinear()`, `uint8ToFloat()` (LE int16 bytes → float).
+Provides `timeToSampleFrame()`, `sampleFrameToTime()`, `getNyquistFrequency()`, `linearInterpolate()`, `linearToDecibels()`, `decibelsToLinear()`, `uint8ToFloat()` (LE int16 bytes → float).
 
 For full API see [api.md](api.md#audioutilshpp--inline-dsp-math).
 
@@ -325,6 +339,10 @@ isDataBlobString(data); // true if starts with 'blob:'
 ```
 
 Use before passing a URL/path to decoder or streaming APIs to determine the source type.
+
+### `androidReleaseAsset.ts`
+
+`isAndroidReleaseAssetName(source)` is true only in an Android release build for a string with no `file://` and no leading `/`: the `res/raw` name `Image.resolveAssetSource` gives a bundled `require`d file. Those go through `NativeAudioAPIModule.readAndroidReleaseAssetBytesAsBase64`; every other string reaches native as a file. Checking only for `file://` sent absolute paths to the asset reader, which never found them, so users had to add `file://` themselves. Kept out of `paths.ts` so that module stays free of `react-native`. Used by `AudioDecoder` and `useAudioSourceLoader`.
 
 ---
 

@@ -7,7 +7,6 @@
 namespace audioworklets {
 
 WorkletNodeHostObject::WorkletNodeHostObject(
-    const std::shared_ptr<audioapi::utils::graph::Graph> &graph,
     const std::shared_ptr<audioapi::BaseAudioContext> &context,
     const std::shared_ptr<worklets::WorkletRuntime> &uiRuntime,
     const std::shared_ptr<worklets::UIScheduler> &uiScheduler,
@@ -15,7 +14,7 @@ WorkletNodeHostObject::WorkletNodeHostObject(
     WorkletNodeDomain domain,
     const WorkletNodeOptions &options)
     : audioapi::AudioNodeHostObject(
-          graph,
+          context,
           std::make_unique<WorkletNode>(
               context,
               UIWorkletsRunner(uiRuntime, uiScheduler, serializableWorklet),

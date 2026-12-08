@@ -9,6 +9,8 @@ packages:
   - apps/common-app
   - apps/fabric-example
 
+workspaceConcurrency: 16
+
 # 1 Week gate
 minimumReleaseAge: 10080
 

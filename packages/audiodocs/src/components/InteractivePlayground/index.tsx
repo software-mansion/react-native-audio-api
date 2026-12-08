@@ -11,9 +11,11 @@ import Reset from '@site/static/img/reset.svg';
 
 import styles from './styles.module.css';
 
-interface PlaygroundHookResult {
-  example: FC<any>;
-  props: Record<string, any>;
+type ExampleTheme = 'light' | 'dark';
+
+interface PlaygroundHookResult<Props extends { theme: ExampleTheme }> {
+  example: FC<Props>;
+  props: Omit<Props, 'theme'>;
   code: string;
   controls: ReactNode;
   upload?: ReactNode;
@@ -24,14 +26,16 @@ interface PlaygroundHookResult {
   header?: ReactNode;
 }
 
-interface InteractivePlaygroundProps {
-  usePlayground: () => PlaygroundHookResult;
+interface InteractivePlaygroundProps<Props extends { theme: ExampleTheme }> {
+  usePlayground: () => PlaygroundHookResult<Props>;
   tag: string;
 }
 
-const PlaygroundContent: FC<{ usePlayground: () => PlaygroundHookResult }> = ({
+function PlaygroundContent<Props extends { theme: ExampleTheme }>({
   usePlayground,
-}) => {
+}: {
+  usePlayground: () => PlaygroundHookResult<Props>;
+}) {
   const { colorMode } = useColorMode();
   const [isCodeVisible, setIsCodeVisible] = useState(false);
   const {
@@ -49,7 +53,7 @@ const PlaygroundContent: FC<{ usePlayground: () => PlaygroundHookResult }> = ({
 
       <div className={styles.topRow}>
         <div className={styles.previewBox}>
-          <Example {...exampleProps} theme={colorMode} />
+          <Example {...({ ...exampleProps, theme: colorMode } as Props)} />
         </div>
         <div className={styles.controlsBox}>{controls}</div>
       </div>
@@ -79,12 +83,12 @@ const PlaygroundContent: FC<{ usePlayground: () => PlaygroundHookResult }> = ({
       )}
     </>
   );
-};
+}
 
-const InteractivePlayground: FC<InteractivePlaygroundProps> = ({
+function InteractivePlayground<Props extends { theme: ExampleTheme }>({
   usePlayground,
   tag,
-}) => {
+}: InteractivePlaygroundProps<Props>) {
   const [key, setKey] = useState(0);
 
   const resetPlayground = () => {
@@ -114,6 +118,6 @@ const InteractivePlayground: FC<InteractivePlaygroundProps> = ({
       )}
     </BrowserOnly>
   );
-};
+}
 
 export default InteractivePlayground;

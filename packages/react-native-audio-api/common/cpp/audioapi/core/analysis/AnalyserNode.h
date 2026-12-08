@@ -19,9 +19,7 @@ struct AnalyserOptions;
 
 class AnalyserNode : public AudioNode {
  public:
-  explicit AnalyserNode(
-      const std::shared_ptr<BaseAudioContext> &context,
-      const AnalyserOptions &options);
+  explicit AnalyserNode(float sampleRate, const AnalyserOptions &options);
 
   /// @note JS Thread only
   [[nodiscard]] float getMinDecibels() const {
@@ -73,7 +71,7 @@ class AnalyserNode : public AudioNode {
   void getByteTimeDomainData(uint8_t *data, int length);
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 
  private:
   std::atomic<int> fftSize_;

@@ -97,8 +97,17 @@ HostObjects/
     ├── NodeOptionsParser.h      # Parses JS option objects into C++ structs
     │                            # Use setNumericOption (NumericOption concept) for scalar numbers
     ├── AudioDecoderHostObject.h/.cpp
+    ├── AudioDecodeStreamHostObject.h/.cpp  # Owns a serial lane (see below)
     └── AudioFileUtilsHostObject.h/.cpp
 ```
+
+**A HostObject wrapping an engine object that is not thread-safe owns a lane.** `AudioDecodeStreamHostObject` keeps an open decoder that `read`, `seek` and `close` must never touch concurrently, and whose calls must run in the order JS made them. It owns a `SerialTaskExecutor` and builds its `PromiseVendor` on it (`PromiseVendor(runtime, callInvoker, lane_)`): every promise body runs on that one worker, in call order, with no lock. A call that returns nothing to JS (`close`) is scheduled on the same lane directly, so it stays ordered with the promises. Build such a HostObject on the JS thread — inside the `PromiseResolver` when it is the result of an async open — because a lane takes a single producer. The engine logic itself lives outside `HostObjects/` (`decoding/AudioDecodeStream`), where the C++ tests can reach it.
+
+**Scheduling on a full lane blocks the JS thread.** `SerialTaskExecutor::schedule` waits when its queue (32 tasks by default) is full, and a HostObject function runs on the JS thread: a burst of unawaited `read` calls would hold it until the decoder caught up. Where JS may call without awaiting, the TypeScript wrapper forwards one operation at a time — `AudioDecodeStream.runInOrder` chains each `read`, `seek` and `close` on the one requested before it — so the lane never holds more than one operation and the burst waits in JS, in order. Keep the chain alive after a rejection (`result.then(() => undefined, () => undefined)`), or one failed read fails every later one.
+
+**A lane outlives what it served unless it is given up.** A `SerialTaskExecutor` keeps its worker thread for as long as it is referenced, and a HostObject lives until the collector reaches it: a closed decode stream kept an idle thread until then. `AudioDecodeStreamHostObject::close` schedules the close behind the operations already requested, then resets its `PromiseVendor` and its lane; `read` / `seek` throw once the vendor is gone. The operations still queued keep what they need to settle (the promise job captures the call invoker and its resolvers, not the vendor). The TypeScript wrapper rejects reads and seeks itself after `close()`, and adds nothing else: no queue of its own, no back pressure, no cancellation — the library gives the lane's ordering, and a caller that wants queued reads dropped on close chains its own promises. Promise functions JS has not collected yet may still hold the vendor for a while.
+
+**A HostObject destructor runs inside the garbage collector, on a thread it does not choose: it must not wait.** Dropping the last reference to a `SerialTaskExecutor` drains its queue and joins its worker, and that last reference is not always the HostObject's — the promise executor function `PromiseVendor` hands to JS captures the executor too, until JS collects it. `AudioDecodeStreamHostObject` therefore builds its lane with `ShutdownPolicy::Detach` (`utils/TaskOffloader.hpp`): its destructor asks the worker to stop and leaves it to run what is queued — never a thread started only to destroy another. The HostObject's own destructor hands the stream to that lane, because closing a decoder tears a codec down. An open decoder is also invisible to the collector unless it is reported: the stream's JS object carries a nominal `setExternalMemoryPressure`, plus the encoded bytes of an in-memory source.
 
 ---
 
@@ -192,9 +201,11 @@ JSI_PROPERTY_SETTER_IMPL(OscillatorNodeHostObject, type) {
   auto event = [oscillatorNode, type](BaseAudioContext &) {
     oscillatorNode->setType(type);
   };
-  oscillatorNode->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 }
 ```
+
+`context_` is the `std::shared_ptr<BaseAudioContext>` that `AudioNodeHostObject` and `AudioParamHostObject` keep. Nodes and params have no `scheduleAudioEvent` of their own: only HostObjects schedule, and they do it on the context.
 
 ### When NOT to use shadow state
 
@@ -218,7 +229,7 @@ JSI_PROPERTY_SETTER_IMPL(AudioParamHostObject, value) {
   auto event = [param = param_, v = static_cast<float>(value.getNumber())](BaseAudioContext &) {
     param->setValue(v);
   };
-  param_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 }
 ```
 
@@ -239,47 +250,43 @@ OscillatorNodeHostObject::OscillatorNodeHostObject(...) {
 ### Primitives
 
 ```cpp
-float v       = static_cast<float>(args[0].getNumber());
-double d      = args[0].getNumber();
-int i         = static_cast<int>(args[0].getNumber());
-bool b        = args[0].getBool();
-std::string s = args[0].getString(runtime).utf8(runtime);
+float v       = static_cast<float>(args[0].asNumber());
+double d      = args[0].asNumber();
+int i         = static_cast<int>(args[0].asNumber());
+bool b        = args[0].asBool();
+std::string s = args[0].asString(runtime).utf8(runtime);
 ```
+
+`asX()` throws on a wrong type, but not always the same exception: `asNumber()` / `asBool()` throw `jsi::JSINativeException`, `asString()` / `asObject()` throw `jsi::JSError`. A C++ `catch (const jsi::JSError &)` therefore misses the first two; JS sees an `Error` either way. `getX()` only `assert`s, so in release a wrong type reads garbage (and `getHostObject<T>` on the wrong object is undefined behaviour, while `asHostObject<T>` throws). Use `getX()` only right after an `isX()` check on the same value. Don't add `isX()` + `JSError` guards in front of `asX()`. Most existing HostObjects still use `getX()`.
 
 ### Optional arguments — check count first
 
+`args` holds exactly `count` values; reading `args[count]` is out of bounds, and `asX()` cannot catch it.
+
 ```cpp
 // args[2] is optional, default -1
-double duration = (count > 2 && !args[2].isUndefined()) ? args[2].getNumber() : -1.0;
+double duration = (count > 2 && !args[2].isUndefined()) ? args[2].asNumber() : -1.0;
 ```
 
 Use `jsiutils::argToString(runtime, args, count, index, defaultValue)` for optional string args.
 
 ### TypedArrays (Float32Array, Uint8Array, etc.)
 
-JS typed arrays are passed as objects with a `.buffer` property:
+Read a typed-array argument with `jsiutils::typedArrayElements<T>` (`jsi/JsiUtils.h`). It returns
+a `std::span<T>` over exactly the elements the view covers:
 
 ```cpp
 JSI_HOST_FUNCTION_IMPL(AnalyserNodeHostObject, getByteFrequencyData) {
-  auto arrayBuffer = args[0]
-      .getObject(runtime)
-      .getPropertyAsObject(runtime, "buffer")
-      .getArrayBuffer(runtime);
-  auto data   = arrayBuffer.data(runtime);
-  auto length = static_cast<int>(arrayBuffer.size(runtime));
-
-  auto analyserNode = std::static_pointer_cast<AnalyserNode>(node_);
-  analyserNode->getByteFrequencyData(data, length);
+  auto data = jsiutils::typedArrayElements<uint8_t>(runtime, args[0]);
+  analyserNode_->getByteFrequencyData(data.data(), static_cast<int>(data.size()));
   return jsi::Value::undefined();
 }
 ```
 
-For Float32Arrays (reinterpret the bytes):
-
-```cpp
-auto rawValues = reinterpret_cast<float *>(arrayBuffer.data(runtime));
-auto length    = static_cast<int>(arrayBuffer.size(runtime) / sizeof(float));
-```
+Never read `.buffer` and use `arrayBuffer.data()` / `size()` directly: the buffer can be shared
+with other views, so a `subarray()` (non-zero `byteOffset`, shorter `byteLength`) would read or
+write the wrong elements. Use `const T` for inputs. The span points into JS memory — copy it
+before handing it to another thread.
 
 ### HostObject arguments (node-to-node)
 
@@ -296,6 +303,8 @@ JSI_HOST_FUNCTION_IMPL(AudioNodeHostObject, connect) {
   return jsi::Value::undefined();
 }
 ```
+
+`connect` / `disconnect` trust their destination argument: the TS `AudioNode` rejects a destination from another context (`this.context !== destination.context`, `InvalidAccessError`) before it unwraps `destination.node`, and that comparison is also what stops a non-node value from reaching `getObject`, which asserts on a non-object. Keep such checks in TS for any new method that takes a node or param; the HostObject does not repeat them.
 
 ### Extracting a HostObject's inner C++ object
 
@@ -363,6 +372,8 @@ That bookkeeping — copy-on-write against playing nodes, tracking exposed views
 `AudioBufferSourceNodeHostObject` holds the assigned `AudioBufferHostObject` and hands samples to the audio thread in exactly one place, `acquireBufferContent`, which runs on `start()` and on a `setBuffer()` made after start. A `setBuffer()` before start only records the buffer and publishes its channel count; the node reads nothing until acquire, so every JS write made in between is played and nothing has to track content versions. `SharedAudioBuffer::acquireContent` both cuts off the live views and returns the storage-sharing buffer the node plays.
 
 `AudioBufferQueueSourceNodeHostObject::enqueueBuffer` reuses the same mechanism: a buffer of the queue's width is shared through `SharedAudioBuffer::acquireContent` instead of copied, only a buffer of another width is mixed into a private copy, and the TS wrapper calls `invalidateChannelDataCache` after every enqueue. The stretcher is configured inline on the JS thread by the host base `initStretch`, once per node and with no audio event: the audio thread touches it only once the node has content, and the first content is always scheduled behind that call. Audio events are `FatFunction<72, …>`; a handle, a node pointer, two `shared_ptr`s and one scalar already fill the slot, so derive what you can on the audio thread (the queue event reads the width off its content) instead of capturing it.
+
+`AudioEncoderHostObject::encode` (`encodeAudioData`) is the off-thread reader of the same kind: it calls `acquireContent` on every input buffer on the JS thread before `createAsyncPromise`, so the worker reads a snapshot no JS write can race, and `src/core/AudioEncoder.ts` calls `invalidateChannelDataCache` right after the native call. Any new API that reads an `AudioBuffer` off the JS thread follows this pair rather than deep-copying or capturing `getSamples()`.
 
 ### External memory pressure
 

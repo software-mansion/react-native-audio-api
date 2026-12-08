@@ -2,10 +2,11 @@
 #include <audioapi/android/AndroidDecodingDataSource.h>
 #include <audioapi/android/ThroughputHintSession.h>
 #include <audioapi/android/core/utils/AndroidMediaFormat.h>
+#include <audioapi/android/system/NativeFileInfo.hpp>
 
 #include <audioapi/dsp/r8brain/Resampler.hpp>
+#include <audioapi/encoding/utils/VorbisChannelOrder.h>
 #include <audioapi/utils/AudioBuffer.hpp>
-#include <audioapi/utils/Path.h>
 
 #include <android/api-level.h>
 #include <media/NdkMediaCodec.h>
@@ -18,17 +19,20 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cerrno>
 #include <cmath>
 #include <condition_variable>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -45,6 +49,7 @@ constexpr int64_t CODEC_TIMEOUT_US = 5000;
 constexpr auto CODEC_TIMEOUT = std::chrono::microseconds(CODEC_TIMEOUT_US);
 // Track mime the extractor uses for already-decoded PCM (e.g. WAV).
 constexpr const char *MIME_AUDIO_RAW = "audio/raw";
+constexpr const char *MIME_AUDIO_VORBIS = "audio/vorbis";
 constexpr size_t RAW_PACKET_INITIAL_BYTES = size_t{64} * 1024;
 constexpr size_t RAW_PACKET_MAX_BYTES = size_t{16} * 1024 * 1024;
 // Bail out of the drain loop if MediaCodec keeps saying "try again" after EOS
@@ -71,7 +76,6 @@ struct MediaCodecDeleter {
 
 using MediaExtractorPtr = std::unique_ptr<AMediaExtractor, FnDeleter<AMediaExtractor_delete>>;
 using MediaCodecPtr = std::unique_ptr<AMediaCodec, MediaCodecDeleter>;
-using FilePtr = std::unique_ptr<FILE, FnDeleter<fclose>>;
 
 // Fields of a codec output format; 0 marks a key the format did not carry.
 struct CodecOutputFormat {
@@ -171,22 +175,47 @@ void onAsyncError(
   events.ready.notify_one();
 }
 
+bool writeAll(int fd, const decoding::EncodedBytes &data) {
+  size_t written = 0;
+  while (written < data.size()) {
+    const ssize_t chunk = ::write(fd, data.data() + written, data.size() - written);
+    if (chunk < 0 && errno == EINTR) {
+      continue;
+    }
+    if (chunk <= 0) {
+      return false;
+    }
+    written += static_cast<size_t>(chunk);
+  }
+  return true;
+}
+
+// tmpfile() tries /data/local/tmp and /tmp, which app processes cannot write to,
+// so the file goes to the app's cache directory instead.
 decoding::DecoderResult attachMemoryExtractorViaTempFile(
     AMediaExtractor *extractor,
-    FilePtr &tempFile,
     const decoding::EncodedBytes &data) {
-  tempFile.reset(tmpfile());
-  if (tempFile == nullptr || fwrite(data.data(), 1, data.size(), tempFile.get()) != data.size()) {
-    return Err("AndroidDecoder::open: temp file write failed");
-  }
-  fflush(tempFile.get());
-  const int fd = fileno(tempFile.get());
+  std::string path = NativeFileInfo::getCacheDir() + "/audioapi-decode-XXXXXX";
+  const int fd = ::mkostemp(path.data(), O_CLOEXEC);
   if (fd < 0) {
-    return Err("AndroidDecoder::open: fileno failed");
+    return Err(
+        "AndroidDecoder::open: failed to create temp file '" + path + "': " + std::strerror(errno));
+  }
+  // Unlinked at once: the file lives only while an fd is open on it, so it is
+  // never left behind in the cache directory.
+  ::unlink(path.c_str());
+
+  if (!writeAll(fd, data)) {
+    const std::string reason = std::strerror(errno);
+    ::close(fd);
+    return Err("AndroidDecoder::open: temp file write failed: " + reason);
   }
 
-  if (AMediaExtractor_setDataSourceFd(extractor, fd, 0, static_cast<off64_t>(data.size())) !=
-      AMEDIA_OK) {
+  const media_status_t status =
+      AMediaExtractor_setDataSourceFd(extractor, fd, 0, static_cast<off64_t>(data.size()));
+  // The extractor duplicates the fd; ours can be closed immediately.
+  ::close(fd);
+  if (status != AMEDIA_OK) {
     return Err("AndroidDecoder::open setDataSourceFd failed");
   }
   return Ok(None);
@@ -198,10 +227,9 @@ decoding::DecoderResult attachMemoryExtractorViaTempFile(
 // shared header so NDK types never leak into cross-platform code.
 struct AndroidDecoderState {
   // Declaration order matters: destroy codec before extractor; keep encoded
-  // bytes / temp file / data source alive until the extractor is torn down.
+  // bytes / data source alive until the extractor is torn down.
   decoding::EncodedBytes encodedMemory;
   MemoryDataSourceContext memorySourceContext{};
-  FilePtr tempFile;
   AndroidMemoryDataSource dataSource;
   MediaExtractorPtr extractor;
   // Outlives the codec, whose callbacks write into it until AMediaCodec_delete.
@@ -237,6 +265,11 @@ struct AndroidDecoderState {
   std::unique_ptr<r8b::MultiChannelResampler> resampler;
   std::unique_ptr<AudioBuffer> resampleIn;
   std::unique_ptr<AudioBuffer> resampleOut;
+  // Frames into and out of the current resampler, so the drain at end of
+  // stream knows how much output is still held back.
+  int64_t resamplerInputFrames = 0;
+  int64_t resamplerOutputFrames = 0;
+  bool resamplerDrained = false;
 
   // Decoding is a chain of short bursts on threads in two processes; none of
   // them stays busy long enough for the CPU governor to raise clocks, which
@@ -260,7 +293,9 @@ void compactConsumed(std::vector<float> &buffer, size_t &cursor) {
   cursor = 0;
 }
 
-void appendNativePcm(AndroidDecoderState &state, const uint8_t *bytes, size_t byteCount) {
+/// Returns the samples it appended.
+std::span<float>
+appendNativePcm(AndroidDecoderState &state, const uint8_t *bytes, size_t byteCount) {
   compactConsumed(state.nativeLeftover, state.nativeCursor);
   auto &pcm = state.nativeLeftover;
   const size_t base = pcm.size();
@@ -268,7 +303,7 @@ void appendNativePcm(AndroidDecoderState &state, const uint8_t *bytes, size_t by
     const size_t sampleCount = byteCount / sizeof(float);
     pcm.resize(base + sampleCount);
     std::memcpy(pcm.data() + base, bytes, sampleCount * sizeof(float));
-    return;
+    return std::span(pcm).subspan(base);
   }
   if (state.pcmEncoding == ENCODING_PCM_8) {
     pcm.resize(base + byteCount);
@@ -276,7 +311,7 @@ void appendNativePcm(AndroidDecoderState &state, const uint8_t *bytes, size_t by
     for (size_t i = 0; i < byteCount; ++i) {
       out[i] = (static_cast<float>(bytes[i]) - 128.0f) / 128.0f;
     }
-    return;
+    return std::span(pcm).subspan(base);
   }
   const size_t sampleCount = byteCount / sizeof(int16_t);
   pcm.resize(base + sampleCount);
@@ -287,6 +322,7 @@ void appendNativePcm(AndroidDecoderState &state, const uint8_t *bytes, size_t by
     std::memcpy(&sample, bytes + i * sizeof(int16_t), sizeof(sample));
     out[i] = static_cast<float>(sample) / 32768.0f;
   }
+  return std::span(pcm).subspan(base);
 }
 
 void setupResamplerIfNeeded(AndroidDecoderState &state) {
@@ -299,6 +335,9 @@ void setupResamplerIfNeeded(AndroidDecoderState &state) {
 
   state.outputRate = state.requestedOutputSampleRate > 0 ? state.requestedOutputSampleRate
                                                          : state.nativeSampleRate;
+  state.resamplerInputFrames = 0;
+  state.resamplerOutputFrames = 0;
+  state.resamplerDrained = false;
 
   if (state.outputRate == state.nativeSampleRate) {
     state.resampler.reset();
@@ -374,6 +413,22 @@ bool queueNextPacket(AndroidDecoderState &state, size_t index) {
   return true;
 }
 
+/// Android's Vorbis decoder hands channels out in the order the file stores them, Vorbis order,
+/// where every other decoder gives WAVE order.
+void reorderVorbisToWave(std::span<float> interleaved, int channels) {
+  if (channels < 3 || channels > vorbis_order::MAX_CHANNELS) {
+    return;
+  }
+  const auto &sourceChannel = vorbis_order::kSourceChannel[channels - 1];
+  std::array<float, vorbis_order::MAX_CHANNELS> frame{};
+  for (size_t start = 0; start + channels <= interleaved.size(); start += channels) {
+    for (int channel = 0; channel < channels; ++channel) {
+      frame[sourceChannel[channel]] = interleaved[start + channel];
+    }
+    std::copy_n(frame.begin(), channels, interleaved.begin() + static_cast<std::ptrdiff_t>(start));
+  }
+}
+
 // Appends the PCM of the codec output buffer at `index` to nativeLeftover and
 // hands the buffer back. Sets outputEnded at EOS. A buffer that is not ours
 // (a stale async index) is ignored, EOS flag included.
@@ -393,7 +448,10 @@ void drainOutputBuffer(
   const auto offset = std::min(static_cast<size_t>(std::max(info.offset, 0)), outBufSize);
   const auto size = std::min(static_cast<size_t>(std::max(info.size, 0)), outBufSize - offset);
   if (size > 0) {
-    appendNativePcm(state, outBuf + offset, size);
+    const auto pcm = appendNativePcm(state, outBuf + offset, size);
+    if (state.codecMime == MIME_AUDIO_VORBIS) {
+      reorderVorbisToWave(pcm, state.channels);
+    }
   }
   AMediaCodec_releaseOutputBuffer(codec, index, false);
   if ((info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) != 0) {
@@ -526,6 +584,37 @@ size_t availableFrames(const std::vector<float> &buffer, size_t cursor, int chan
   return (buffer.size() - cursor) / static_cast<size_t>(channels);
 }
 
+void appendResampled(AndroidDecoderState &state, int frames) {
+  const auto channels = static_cast<size_t>(state.channels);
+  compactConsumed(state.outLeftover, state.outCursor);
+  const size_t base = state.outLeftover.size();
+  state.outLeftover.resize(base + static_cast<size_t>(frames) * channels);
+  state.resampleOut->interleaveTo(state.outLeftover.data() + base, static_cast<size_t>(frames));
+}
+
+// r8brain holds back a group delay's worth of output, so the last input frames
+// only come out once silence is pushed after them. Returns the output frames
+// that brought; 0 once nothing more is held back (true end of stream).
+size_t drainResampler(AndroidDecoderState &state) {
+  if (state.resamplerDrained) {
+    return 0;
+  }
+  state.resamplerDrained = true;
+  state.resampleIn->zero();
+  size_t drained = 0;
+  state.resampler->drain(
+      *state.resampleIn,
+      *state.resampleOut,
+      state.resamplerInputFrames,
+      state.resamplerOutputFrames,
+      [&](const AudioBuffer &, int count) {
+        appendResampled(state, count);
+        drained += static_cast<size_t>(count);
+        return true;
+      });
+  return drained;
+}
+
 // Pulls native PCM through the resampler, appending output-rate PCM to
 // outLeftover. Returns the number of output frames produced; 0 means true EOF
 // (native stream exhausted). The resampler has warm-up latency and may emit 0
@@ -555,7 +644,9 @@ size_t produceResampled(AndroidDecoderState &state) {
     const int channels = state.channels;
     const size_t availIn = availableFrames(state.nativeLeftover, state.nativeCursor, channels);
     if (availIn == 0) {
-      return 0; // Codec fully drained and no leftover: genuine EOF.
+      // Codec fully drained and no leftover: flush what the resampler holds,
+      // then report the genuine EOF.
+      return drainResampler(state);
     }
 
     const auto inFrames = static_cast<int>(std::min<size_t>(availIn, RESAMPLE_MAX_IN_FRAMES));
@@ -564,16 +655,14 @@ size_t produceResampled(AndroidDecoderState &state) {
     state.nativeCursor += static_cast<size_t>(inFrames) * static_cast<size_t>(channels);
 
     const int outFrames = state.resampler->process(*state.resampleIn, inFrames, *state.resampleOut);
+    state.resamplerInputFrames += inFrames;
     if (outFrames <= 0) {
       // Resampler still warming up: feed more input rather than signalling EOF.
       continue;
     }
 
-    compactConsumed(state.outLeftover, state.outCursor);
-    const size_t base = state.outLeftover.size();
-    state.outLeftover.resize(base + static_cast<size_t>(outFrames) * static_cast<size_t>(channels));
-    state.resampleOut->interleaveTo(
-        state.outLeftover.data() + base, static_cast<size_t>(outFrames));
+    state.resamplerOutputFrames += outFrames;
+    appendResampled(state, outFrames);
     return static_cast<size_t>(outFrames);
   }
 }
@@ -745,7 +834,7 @@ decoding::DecoderResult attachMemoryExtractor(
         std::move(data));
   }
 
-  return attachMemoryExtractorViaTempFile(extractor, state.tempFile, data);
+  return attachMemoryExtractorViaTempFile(extractor, data);
 }
 
 } // namespace
@@ -772,8 +861,9 @@ decoding::DecoderResult AndroidDecoder::open(const decoding::LocalFileSource &so
   // through the media HTTP service, which is unavailable to app processes on
   // some devices ("NdkMediaExtractor: can't create http service", status
   // -10002). Local files must use the fd overload.
-  const std::string filePath = path::normalizeFilePath(source.path);
-  const int fd = ::open(filePath.c_str(), O_RDONLY | O_CLOEXEC);
+  // source.path is already a decoded filesystem path; decoding it again would
+  // turn a literal "%20" in a file name into a space.
+  const int fd = ::open(source.path.c_str(), O_RDONLY | O_CLOEXEC);
   if (fd < 0) {
     return Err(
         "AndroidDecoder::open: failed to open '" + source.path + "': " + std::strerror(errno));

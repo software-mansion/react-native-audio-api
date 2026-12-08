@@ -31,7 +31,27 @@ const OscillatorExample: FC<OscillatorExampleProps> = ({
   const audioContextRef = useRef<AudioContext | null>(null);
   const oscillatorRef = useRef<OscillatorNode | null>(null);
   const gainRef = useRef<GainNode | null>(null);
-  const analyserRef = useRef<AnalyserNode | null>(null);
+  const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
+
+  // Created on the first Play, so the page opens no AudioContext until then.
+  const ensureAudioGraph = useCallback(() => {
+    if (audioContextRef.current) {
+      return audioContextRef.current;
+    }
+
+    const ctx = new AudioContext();
+    const g = ctx.createGain();
+    const analyserNode = ctx.createAnalyser();
+    analyserNode.fftSize = FFT_SIZE;
+
+    g.connect(analyserNode);
+    analyserNode.connect(ctx.destination);
+
+    audioContextRef.current = ctx;
+    gainRef.current = g;
+    setAnalyser(analyserNode);
+    return ctx;
+  }, []);
 
   const stopSound = useCallback(() => {
     if (oscillatorRef.current) {
@@ -47,9 +67,7 @@ const OscillatorExample: FC<OscillatorExampleProps> = ({
       return;
     }
 
-    const ctx = audioContextRef.current;
-    if (!ctx) return;
-
+    const ctx = ensureAudioGraph();
     const osc = ctx.createOscillator();
 
     osc.type = type;
@@ -73,26 +91,16 @@ const OscillatorExample: FC<OscillatorExampleProps> = ({
 
     oscillatorRef.current = osc;
     setIsPlaying(true);
-  }, [type, frequency, detune, volume, isPlaying, stopSound]);
+  }, [type, frequency, detune, volume, isPlaying, stopSound, ensureAudioGraph]);
 
-  useEffect(() => {
-    const ctx = new AudioContext();
-    audioContextRef.current = ctx;
-
-    const g = ctx.createGain();
-    gainRef.current = g;
-
-    const analyser = ctx.createAnalyser();
-    analyser.fftSize = FFT_SIZE;
-    analyserRef.current = analyser;
-
-    g.connect(analyser);
-    analyser.connect(ctx.destination);
-
-    return () => {
-      ctx.close();
-    };
-  }, []);
+  useEffect(
+    () => () => {
+      audioContextRef.current?.close();
+      audioContextRef.current = null;
+      oscillatorRef.current = null;
+    },
+    []
+  );
 
   useEffect(() => {
     const osc = oscillatorRef.current;
@@ -104,20 +112,13 @@ const OscillatorExample: FC<OscillatorExampleProps> = ({
       const safeVolume =
         type === 'square' || type === 'sawtooth' ? volume * 0.3 : volume;
       g.gain.value = safeVolume;
-
-      if (osc.type !== type) {
-        if (isPlaying) {
-          stopSound();
-          playSound();
-        }
-      }
     }
-  }, [frequency, detune, volume, type, isPlaying, playSound, stopSound]);
+  }, [frequency, detune, volume, type]);
 
   return (
     <div className={styles.oscillatorContainer}>
       <WaveformVisualizer
-        analyserNode={analyserRef.current}
+        analyserNode={analyser}
         fftSize={FFT_SIZE}
         theme={theme}
       />

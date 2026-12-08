@@ -71,6 +71,9 @@ export const SpectrumVisualizer: FC<SpectrumVisualizerProps> = ({
   theme,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const attachCanvas = useCallback((canvas: HTMLCanvasElement | null) => {
+    canvasRef.current = canvas;
+  }, []);
   const animationFrameRef = useRef<number | null>(null);
   const spectrumRef = useRef<Uint8Array | null>(null);
   const responseBuffersRef = useRef<ResponseBuffers>(createResponseBuffers());
@@ -218,7 +221,7 @@ export const SpectrumVisualizer: FC<SpectrumVisualizerProps> = ({
   return (
     <ResponsiveCanvas
       onDraw={handleCanvasDraw}
-      canvasRef={canvasRef}
+      canvasRef={attachCanvas}
       throttleMs={16}
     />
   );

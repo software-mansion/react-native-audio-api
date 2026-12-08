@@ -1,6 +1,7 @@
 #include <audioapi/HostObjects/utils/JsEnumParser.h>
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
+#include <audioapi/core/utils/RenderQuantum.h>
 #include <audioapi/decoding/AudioDecoding.h>
 #include <audioapi/events/AudioEventProducer.h>
 #include <audioapi/events/IAudioEventHandlerRegistry.h>
@@ -23,11 +24,7 @@ BaseAudioContext::BaseAudioContext(
       audioEventProducer_(audioEventHandlerRegistry->createAudioEventProducer()),
       stateChangeEvent_(audioEventHandlerRegistry),
       audioEventScheduler_(AUDIO_SCHEDULER_CAPACITY),
-      gcAudioEventScheduler_(GC_AUDIO_SCHEDULER_CAPACITY),
-      disposer_(
-          std::make_unique<utils::DisposerImpl<DISPOSER_PAYLOAD_SIZE>>(AUDIO_SCHEDULER_CAPACITY)),
-      graph_(std::make_shared<utils::graph::Graph>(AUDIO_SCHEDULER_CAPACITY, disposer_.get())),
-      deferredEvents_(audioEventHandlerRegistry, audioEventProducer_) {}
+      graph_(std::make_unique<utils::graph::Graph>(AUDIO_SCHEDULER_CAPACITY)) {}
 
 BaseAudioContext::~BaseAudioContext() {
   audioEventProducer_->release();
@@ -41,10 +38,6 @@ ContextState BaseAudioContext::getState() const {
   }
 
   return ContextState::SUSPENDED;
-}
-
-float BaseAudioContext::getSampleRate() const {
-  return sampleRate_.load(std::memory_order_acquire);
 }
 
 std::size_t BaseAudioContext::getCurrentSampleFrame() const {
@@ -108,7 +101,7 @@ std::shared_ptr<PeriodicWave> BaseAudioContext::getBasicWaveForm(OscillatorType 
 }
 
 std::shared_ptr<utils::graph::Graph> BaseAudioContext::getGraph() const {
-  return graph_;
+  return {shared_from_this(), graph_.get()};
 }
 
 std::shared_ptr<IAudioEventHandlerRegistry> BaseAudioContext::getAudioEventHandlerRegistry() const {
@@ -116,7 +109,7 @@ std::shared_ptr<IAudioEventHandlerRegistry> BaseAudioContext::getAudioEventHandl
 }
 
 utils::DisposerImpl<DISPOSER_PAYLOAD_SIZE> *BaseAudioContext::getDisposer() const {
-  return disposer_.get();
+  return graph_->getDisposer();
 }
 
 std::shared_ptr<ConvolverThreadPool> BaseAudioContext::getConvolverThreadPool() {
@@ -139,12 +132,19 @@ void BaseAudioContext::processGraph(DSPAudioBuffer *buffer, int numFrames) {
   graph_->processEvents();
   // sorting, deleting, and deciding which to process
   graph_->process();
+  // Every node is handed the same quantum; the frame counter advances only once all of them
+  // have rendered.
+  const RenderQuantum quantum{
+      .startFrame = getCurrentSampleFrame(),
+      .startTime = getCurrentTime(),
+      .frames = numFrames,
+      .disposer = getDisposer()};
   // nodes left out of this quantum still get to see the clock (unpulled sources finish)
-  graph_->advanceUnpulledNodes(getCurrentSampleFrame());
+  graph_->advanceUnpulledNodes(quantum);
 
   buffer->zero(0, numFrames);
   for (auto &&[node, inputs] : graph_->iter()) {
-    node.process(inputs, numFrames);
+    node.process(quantum, inputs);
 
     if (node.isContextOutput()) {
       buffer->sum(*node.asAudioNode()->getOutputBuffer(), 0, 0, numFrames);
@@ -152,7 +152,7 @@ void BaseAudioContext::processGraph(DSPAudioBuffer *buffer, int numFrames) {
   }
   // A node breaking a cycle rendered ahead of its inputs, which exist only now.
   for (auto &&[node, inputs] : graph_->iterCycleBreaking()) {
-    node.processAfterGraph(inputs, numFrames);
+    node.processAfterGraph(quantum, inputs);
   }
 
   currentSampleFrame_.fetch_add(numFrames, std::memory_order_release);

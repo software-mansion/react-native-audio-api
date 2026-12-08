@@ -57,7 +57,7 @@ public:
   explicit MyProcessorNode(const std::shared_ptr<BaseAudioContext> &context);
 
 protected:
-  void processNode(int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 
 // highlight-start
 private:
@@ -90,13 +90,13 @@ public:
 namespace audioapi {
     MyProcessorNode::MyProcessorNode(const std::shared_ptr<BaseAudioContext> &context)
         // highlight-next-line
-        : AudioNode(context) {}
+        : AudioNode(context->getSampleRate()) {}
 
-    void MyProcessorNode::processNode(int framesToProcess) {
+    void MyProcessorNode::processNode(const RenderQuantum &quantum) {
       // highlight-start
       for (int channel = 0; channel < audioBuffer_->getNumberOfChannels(); ++channel) {
         auto *samples = audioBuffer_->getChannel(channel);
-        for (size_t i = 0; i < framesToProcess; ++i) {
+        for (int i = 0; i < quantum.frames; ++i) {
           (*samples)[i] *= gain_;
         }
       }
@@ -126,9 +126,7 @@ using namespace facebook;
 class MyProcessorNodeHostObject : public AudioNodeHostObject {
 public:
   explicit MyProcessorNodeHostObject(const std::shared_ptr<BaseAudioContext> &context)
-      : AudioNodeHostObject(
-            context->getGraph(),
-            std::make_unique<MyProcessorNode>(context)) {
+      : AudioNodeHostObject(context, std::make_unique<MyProcessorNode>(context)) {
     // highlight-start
     addGetters(JSI_EXPORT_PROPERTY_GETTER(MyProcessorNodeHostObject, gain));
     addSetters(JSI_EXPORT_PROPERTY_SETTER(MyProcessorNodeHostObject, gain));

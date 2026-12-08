@@ -1,5 +1,5 @@
 import NativeSlider from '@react-native-community/slider';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { colors } from '../styles';
@@ -59,10 +59,11 @@ const Slider: React.FC<SliderProps> = ({
 }) => {
   const isLogarithmic = scale === 'logarithmic';
   const [displayValue, setDisplayValue] = useState(value);
-
-  useEffect(() => {
+  const [syncedValue, setSyncedValue] = useState(value);
+  if (syncedValue !== value) {
+    setSyncedValue(value);
     setDisplayValue(value);
-  }, [value]);
+  }
 
   const fromNative = (sliderValue: number) =>
     isLogarithmic ? progressToValue(sliderValue, min, max) : sliderValue;

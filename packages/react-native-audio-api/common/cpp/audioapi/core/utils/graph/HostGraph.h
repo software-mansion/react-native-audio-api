@@ -133,6 +133,11 @@ class HostGraph {
   /// @brief Current number of nodes (including ghosts).
   [[nodiscard]] size_t nodeCount() const;
 
+  /// @brief The vertex holding `handle`, ghost or not, or nullptr once it is collected.
+  /// @note The vertex stays valid while the caller holds `handle`: collection waits until the
+  /// vertex holds its handle's last reference.
+  [[nodiscard]] HostVertex *vertexOf(const NodeHandle &handle) const;
+
  private:
   std::vector<HostVertex *> nodes;
   /// Guards access to `nodes` and the per-node adjacency mutated by the

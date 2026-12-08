@@ -110,17 +110,16 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   }
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 
  private:
   std::shared_ptr<AudioFileDecoderState> decoderState_;
   /// @brief Handles the drained / stopped / seeking short-circuit states before decoding.
   /// @return a finished output buffer when the render should bail out early, std::nullopt otherwise.
-  /// @note Audio thread only. On success @p outContext holds a locked context.
+  /// @note Audio thread only.
   std::optional<std::shared_ptr<DSPAudioBuffer>> renderPreflight(
       const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-      int framesToProcess,
-      std::shared_ptr<BaseAudioContext> &outContext);
+      int framesToProcess);
 
   float volume_;
   WsolaTimeStretcher wsolaStretcher_;

@@ -34,7 +34,6 @@ class IOSAudioPlayer : public AudioPlayer {
   IOSAudioPlayer(
       const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
       float sampleRate,
-      std::atomic<uint32_t> &currentRenders,
       std::mutex *driverMutex,
       AudioContextLatencyHint latencyHint);
   ~IOSAudioPlayer() override;
@@ -221,13 +220,7 @@ class TestableIOSAudioPlayer : public IOSAudioPlayer {
   TestableIOSAudioPlayer(
       const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
       float sampleRate)
-      : currentRendersStorage_(0),
-        IOSAudioPlayer(
-            renderAudio,
-            sampleRate,
-            currentRendersStorage_,
-            nullptr,
-            AudioContextLatencyHint::INTERACTIVE)
+      : IOSAudioPlayer(renderAudio, sampleRate, nullptr, AudioContextLatencyHint::INTERACTIVE)
   {
   }
 
@@ -248,11 +241,12 @@ class TestableIOSAudioPlayer : public IOSAudioPlayer {
 
   void setRunning(bool isRunning)
   {
-    isRunning_->store(isRunning, std::memory_order_release);
+    if (isRunning) {
+      renderGate_->arm();
+    } else {
+      renderGate_->disarm();
+    }
   }
-
- private:
-  std::atomic<uint32_t> currentRendersStorage_;
 };
 
 struct TestAudioOutput {

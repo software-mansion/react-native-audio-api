@@ -2,7 +2,9 @@
 #include <audioapi/HostObjects/effects/IIRFilterNodeHostObject.h>
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/effects/IIRFilterNode.h>
+#include <audioapi/jsi/JsiUtils.h>
 #include <audioapi/types/NodeOptions.h>
+#include <algorithm>
 #include <memory>
 
 namespace audioapi {
@@ -11,8 +13,8 @@ IIRFilterNodeHostObject::IIRFilterNodeHostObject(
     const std::shared_ptr<BaseAudioContext> &context,
     const IIRFilterOptions &options)
     : AudioNodeHostObject(
-          context->getGraph(),
-          std::make_unique<IIRFilterNode>(context, options),
+          context,
+          std::make_unique<IIRFilterNode>(context->getSampleRate(), options),
           options),
       iirFilterNode_(typedAudioNode<IIRFilterNode>(node_)) {
 
@@ -20,20 +22,15 @@ IIRFilterNodeHostObject::IIRFilterNodeHostObject(
 }
 
 JSI_HOST_FUNCTION_IMPL(IIRFilterNodeHostObject, getFrequencyResponse) {
-  auto arrayBufferFrequency =
-      args[0].getObject(runtime).getPropertyAsObject(runtime, "buffer").getArrayBuffer(runtime);
-  auto *frequencyArray = reinterpret_cast<float *>(arrayBufferFrequency.data(runtime));
-  auto length = static_cast<size_t>(arrayBufferFrequency.size(runtime) / sizeof(float));
+  auto frequencies = jsiutils::typedArrayElements<float>(runtime, args[0]);
+  auto magResponseOut = jsiutils::typedArrayElements<float>(runtime, args[1]);
+  auto phaseResponseOut = jsiutils::typedArrayElements<float>(runtime, args[2]);
 
-  auto arrayBufferMag =
-      args[1].getObject(runtime).getPropertyAsObject(runtime, "buffer").getArrayBuffer(runtime);
-  auto *magResponseOut = reinterpret_cast<float *>(arrayBufferMag.data(runtime));
-
-  auto arrayBufferPhase =
-      args[2].getObject(runtime).getPropertyAsObject(runtime, "buffer").getArrayBuffer(runtime);
-  auto *phaseResponseOut = reinterpret_cast<float *>(arrayBufferPhase.data(runtime));
-
-  iirFilterNode_->getFrequencyResponse(frequencyArray, magResponseOut, phaseResponseOut, length);
+  iirFilterNode_->getFrequencyResponse(
+      frequencies.data(),
+      magResponseOut.data(),
+      phaseResponseOut.data(),
+      std::min({frequencies.size(), magResponseOut.size(), phaseResponseOut.size()}));
 
   return jsi::Value::undefined();
 }
