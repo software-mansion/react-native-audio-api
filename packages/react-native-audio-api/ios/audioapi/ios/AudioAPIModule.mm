@@ -15,6 +15,7 @@
 
 #import <audioapi/core/inputs/ActiveRecorderHandle.h>
 #import <audioapi/events/AudioEventHandlerRegistry.h>
+#import <audioapi/react/ReactJsThreadInvoker.h>
 
 using namespace audioapi;
 using namespace facebook::react;
@@ -83,9 +84,10 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(install)
 
   assert(jsiRuntime != nullptr);
 
-  _eventHandler = std::make_shared<AudioEventHandlerRegistry>(jsCallInvoker);
+  auto jsInvoker = std::make_shared<audioapi::ReactJsThreadInvoker>(jsCallInvoker);
+  _eventHandler = std::make_shared<AudioEventHandlerRegistry>(jsInvoker);
 
-  audioapi::AudioAPIModuleInstaller::injectJSIBindings(jsiRuntime, jsCallInvoker, _eventHandler);
+  audioapi::AudioAPIModuleInstaller::injectJSIBindings(jsiRuntime, jsInvoker, _eventHandler);
 
   AUDIO_LOG_DEBUG("Installed JSI bindings");
   return @YES;

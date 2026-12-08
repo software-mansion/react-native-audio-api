@@ -9,10 +9,8 @@
 namespace audioapi {
 
 AudioEventHandlerRegistry::AudioEventHandlerRegistry(
-    const std::shared_ptr<react::CallInvoker> &callInvoker)
-    : callInvoker_(callInvoker),
-      dispatchQueue_(kDispatchCapacity),
-      nonAudioProducer_(dispatchQueue_) {
+    const std::shared_ptr<JsThreadInvoker> &jsInvoker)
+    : jsInvoker_(jsInvoker), dispatchQueue_(kDispatchCapacity), nonAudioProducer_(dispatchQueue_) {
   // Dispatch worker: wait for an item, dequeue it, then hop to the JS thread.
   workerThread_ = std::thread([this] {
     while (true) {
@@ -27,7 +25,7 @@ AudioEventHandlerRegistry::AudioEventHandlerRegistry(
       }
 
       auto weak = weak_from_this();
-      callInvoker_->invokeAsync([weak, capturedItem = std::move(item)](jsi::Runtime &runtime) {
+      jsInvoker_->invokeAsync([weak, capturedItem = std::move(item)](jsi::Runtime &runtime) {
         if (auto self = weak.lock()) {
           self->handleEventOnJSThread(
               runtime, capturedItem.event, capturedItem.listenerId, capturedItem.payload);

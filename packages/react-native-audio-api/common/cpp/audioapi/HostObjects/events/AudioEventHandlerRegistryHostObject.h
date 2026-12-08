@@ -2,7 +2,7 @@
 
 #include <audioapi/jsi/HostObject.h>
 
-#include <ReactCommon/CallInvoker.h>
+#include <audioapi/jsi/JsThreadInvoker.h>
 #include <jsi/jsi.h>
 #include <memory>
 
