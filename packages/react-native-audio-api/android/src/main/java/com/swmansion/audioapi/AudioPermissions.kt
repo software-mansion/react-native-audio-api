@@ -3,7 +3,6 @@ package com.swmansion.audioapi
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.core.app.ActivityCompat
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.modules.core.PermissionAwareActivity
 import com.swmansion.audioapi.system.PermissionStatus
@@ -17,7 +16,8 @@ class AudioPermissions(
   fun requestRecording(listener: PermissionRequestListener) =
     request(Manifest.permission.RECORD_AUDIO, PermissionRequestListener.RECORDING_REQUEST_CODE, listener)
 
-  fun checkRecording(): PermissionStatus = permissionStatus(Manifest.permission.RECORD_AUDIO)
+  fun checkRecording(): PermissionStatus =
+    reactContext.get()?.let { PermissionStatus.ofRecording(it, it.currentActivity) } ?: PermissionStatus.UNDETERMINED
 
   /** Same contract as [requestRecording]. */
   fun requestNotifications(listener: PermissionRequestListener) {
@@ -34,12 +34,7 @@ class AudioPermissions(
   }
 
   fun checkNotifications(): PermissionStatus =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      permissionStatus(Manifest.permission.POST_NOTIFICATIONS)
-    } else {
-      // Granted at install time before Android 13.
-      PermissionStatus.GRANTED
-    }
+    reactContext.get()?.let { PermissionStatus.ofNotifications(it, it.currentActivity) } ?: PermissionStatus.UNDETERMINED
 
   private fun request(
     permission: String,
@@ -53,17 +48,5 @@ class AudioPermissions(
       return
     }
     activity.requestPermissions(arrayOf(permission), requestCode, listener)
-  }
-
-  /** The caller decides from it whether to request; see [PermissionStatus]. */
-  private fun permissionStatus(permission: String): PermissionStatus {
-    val context = reactContext.get() ?: return PermissionStatus.UNDETERMINED
-    val activity = context.currentActivity
-
-    return when {
-      context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED -> PermissionStatus.GRANTED
-      activity != null && ActivityCompat.shouldShowRequestPermissionRationale(activity, permission) -> PermissionStatus.DENIED
-      else -> PermissionStatus.UNDETERMINED
-    }
   }
 }

@@ -6,9 +6,9 @@ import android.content.Context
 import android.util.Log
 import androidx.annotation.RequiresPermission
 import androidx.core.app.NotificationManagerCompat
-import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.AudioEventEmitter
 import com.swmansion.audioapi.system.ForegroundServiceManager
+import com.swmansion.audioapi.system.LogTag
 import java.util.concurrent.ConcurrentHashMap
 
 /**

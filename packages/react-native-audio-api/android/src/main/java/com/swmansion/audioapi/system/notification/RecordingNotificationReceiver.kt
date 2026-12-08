@@ -4,10 +4,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.AudioEvent
 import com.swmansion.audioapi.system.AudioEventEmitter
 import com.swmansion.audioapi.system.AudioSystem
+import com.swmansion.audioapi.system.LogTag
 import com.swmansion.audioapi.system.NativeRecorderControl
 import com.swmansion.audioapi.system.RecorderState
 import java.util.concurrent.Executors

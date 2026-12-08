@@ -152,7 +152,7 @@ For full API see [api.md](api.md#benchmarkhpp--timing-utilities-devdebug-only).
 
 ### `AndroidLogTag.h` — logcat tags
 
-Every logcat tag starts with `RNAudioAPI.`, so library lines can be filtered (`adb logcat | grep RNAudioAPI`). C++ writes `__android_log_print(level, RN_AUDIO_API_LOG_TAG("Component"), …)`; Kotlin writes `const val TAG = LogTag.PREFIX + "Component"` (`com.swmansion.audioapi.LogTag`). Never pass a bare string literal as a tag.
+Every logcat tag starts with `RNAudioAPI.`, so library lines can be filtered (`adb logcat | grep RNAudioAPI`). C++ writes `__android_log_print(level, RN_AUDIO_API_LOG_TAG("Component"), …)`; Kotlin writes `const val TAG = LogTag.PREFIX + "Component"` (`com.swmansion.audioapi.system.LogTag`: in `system/`, which nitro-audio-api compiles too). Never pass a bare string literal as a tag.
 
 ---
 

@@ -7,7 +7,10 @@
 //     `react-native` or reads Metro's `__DEV__`.
 //   - Kotlin has no such folder, as autolinking expects `AudioAPIPackage` in the root package:
 //     nothing under `com.swmansion.audioapi.system` imports `com.facebook.*` beyond fbjni and
-//     ProGuard annotations.
+//     ProGuard annotations, nor the root package (nitro-audio-api compiles system/ alone).
+//   - TypeScript: no top-level declaration reachable from `src/core-api.ts` is named like a JSI
+//     global (`src/module/globals.d.ts`). A bundler that scope-hoists modules into one
+//     script (NitroUI's) turns it into a global that replaces the native one.
 //
 // The compilers cannot catch this: React Native is on every include path and in every
 // dependency graph of the React Native build, so a stray include builds fine there and only
@@ -63,6 +66,14 @@ checkLines(
   'React Native (or its Fresco) in Kotlin under system/ (move it to the root package)'
 );
 
+// nitro-audio-api compiles system/ through a symlink, without the root package (the RN adapter).
+checkLines(
+  filesUnder('android/src/main/java/com/swmansion/audioapi/system', ['.kt', '.java']),
+  (line) => /^\s*import\s+com\.swmansion\.audioapi\.(?!system\.)/.test(line),
+  () => false,
+  'Kotlin under system/ importing the React Native adapter package (other hosts compile system/ alone)'
+);
+
 // TypeScript: walk the import graph from the host-independent entry, resolving each relative
 // import the way Metro does for a native build (platform variants included, `.web` excluded).
 const tsCandidates = ['.native.ts', '.ios.ts', '.android.ts', '.ts', '.tsx'];
@@ -82,6 +93,16 @@ function resolveImport(fromFile, specifier) {
   }
   return resolved;
 }
+
+const jsiGlobals = new Set(
+  [
+    ...fs
+      .readFileSync(path.join(packageDir, 'src/module/globals.d.ts'), 'utf8')
+      .matchAll(/^\s*var (\w+)\s*:/gm),
+  ].map((match) => match[1])
+);
+const topLevelDeclaration =
+  /^(?:export\s+)?(?:default\s+)?(?:abstract\s+)?(?:class|function\*?|const|let|var|enum)\s+(\w+)/;
 
 const importPattern = /(?:import|export)\s[^'"]*?from\s+['"]([^'"]+)['"]|import\s*\(?\s*['"]([^'"]+)['"]|require\(\s*['"]([^'"]+)['"]\s*\)/g;
 const visited = new Set();
@@ -111,6 +132,12 @@ while (pending.length > 0) {
     }
   }
   source.split('\n').forEach((line, index) => {
+    const declared = line.match(topLevelDeclaration)?.[1];
+    if (declared !== undefined && jsiGlobals.has(declared)) {
+      violations.push(
+        `${relativeFile}:${index + 1}: top-level '${declared}' shares its name with a JSI global, which a scope-hoisting bundler replaces\n    ${line.trim()}`
+      );
+    }
     if (/\b__DEV__\b/.test(line) && !/^\s*(\/\/|\*)/.test(line)) {
       violations.push(
         `${relativeFile}:${index + 1}: reads Metro's __DEV__, reachable from src/core-api.ts\n    ${line.trim()}`
@@ -120,7 +147,7 @@ while (pending.length > 0) {
 }
 
 if (violations.length > 0) {
-  console.error(`❌ Shared code depends on React Native (${violations.length}):\n`);
+  console.error(`❌ Shared code is not host-independent (${violations.length}):\n`);
   console.error(violations.join('\n'));
   console.error(
     '\nKeep React Native in its adapters (see the turbo-modules skill, "Host-independent bootstrap").'

@@ -7,13 +7,13 @@ let registered: AudioAPIModule | undefined;
 
 function isInstalled(): boolean {
   return (
-    globalThis.createAudioContext != null &&
-    globalThis.createOfflineAudioContext != null &&
-    globalThis.createAudioRecorder != null &&
-    globalThis.createAudioBuffer != null &&
-    globalThis.createAudioDecoder != null &&
-    globalThis.createAudioFileUtils != null &&
-    globalThis.AudioEventEmitter != null
+    globalThis.__createAudioContext != null &&
+    globalThis.__createOfflineAudioContext != null &&
+    globalThis.__createAudioRecorder != null &&
+    globalThis.__createAudioBuffer != null &&
+    globalThis.__createAudioDecoder != null &&
+    globalThis.__createAudioFileUtils != null &&
+    globalThis.__AudioEventEmitter != null
   );
 }
 

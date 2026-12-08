@@ -36,7 +36,7 @@ its file), `detach` at the end (drain, close every listed consumer, move the wri
 `finalize` closes the file with no mutex held. Disabling the file mid-session drops the buffers
 still queued for the effects worker. `push()` also drops a buffer, before any consumer sees it, when no pool slot is free (the worker fell `POOL_SIZE` buffers behind).
 A new consumer is an `AudioConsumer` subclass, never a new slot: `AudioRecorderCallback` (JS
-`onAudioReady`, created by the installer's `createAudioReadyConsumer` and added by JS `onAudioReady`) and the adapter's `RecorderAdapterConsumer`
+`onAudioReady`, created by the installer's `__createAudioReadyConsumer` and added by JS `onAudioReady`) and the adapter's `RecorderAdapterConsumer`
 (added by JS `AudioRecorder.connect` through `addConsumer`, from the node HostObject's `consumer`
 getter) are listed with `AudioRecorder::addConsumer` / `removeConsumer`; the recorder knows no
 concrete consumer but the file. The adapter is split in two: `RecorderAdapterConsumer` owns the

@@ -95,19 +95,19 @@ function createNativeContext(extra: Record<string, unknown> = {}) {
 
 let emitter: RecordingEventEmitter;
 let nativeContext: ReturnType<typeof createNativeContext>;
-const createAudioContext = globalThis.createAudioContext;
-const createOfflineAudioContext = globalThis.createOfflineAudioContext;
+const createAudioContext = globalThis.__createAudioContext;
+const createOfflineAudioContext = globalThis.__createOfflineAudioContext;
 
 beforeEach(() => {
   emitter = new RecordingEventEmitter();
-  globalThis.AudioEventEmitter = emitter as any;
+  globalThis.__AudioEventEmitter = emitter as any;
   nativeContext = createNativeContext();
-  globalThis.createAudioContext = jest.fn(() => nativeContext);
+  globalThis.__createAudioContext = jest.fn(() => nativeContext);
 });
 
 afterEach(() => {
-  globalThis.createAudioContext = createAudioContext;
-  globalThis.createOfflineAudioContext = createOfflineAudioContext;
+  globalThis.__createAudioContext = createAudioContext;
+  globalThis.__createOfflineAudioContext = createOfflineAudioContext;
 });
 
 describe('AudioContext stateChange subscription', () => {
@@ -188,7 +188,7 @@ describe('OfflineAudioContext stateChange subscription', () => {
     nativeContext = createNativeContext({
       startRendering: jest.fn(() => Promise.resolve(renderedBuffer)),
     });
-    globalThis.createOfflineAudioContext = jest.fn(() => nativeContext);
+    globalThis.__createOfflineAudioContext = jest.fn(() => nativeContext);
 
     const context = new OfflineAudioContext(1, 1, 44100);
     const onstatechange = jest.fn();

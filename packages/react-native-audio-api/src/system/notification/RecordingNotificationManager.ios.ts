@@ -14,7 +14,7 @@ class RecordingNotificationManager implements NotificationManager<
 
   constructor() {
     this.audioEventEmitter = new AudioEventEmitter(
-      globalThis.AudioEventEmitter
+      globalThis.__AudioEventEmitter
     );
   }
 

@@ -5,7 +5,6 @@ import android.media.AudioManager
 import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
-import com.swmansion.audioapi.LogTag
 
 /**
  * The only writer of the process's communication device (Android 12+). Two callers ask for one:

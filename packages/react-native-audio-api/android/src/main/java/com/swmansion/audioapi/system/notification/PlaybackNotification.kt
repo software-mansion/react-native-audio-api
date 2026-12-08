@@ -14,7 +14,6 @@ import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
 import androidx.core.net.toUri
 import androidx.media.app.NotificationCompat.MediaStyle
-import com.swmansion.audioapi.R
 import com.swmansion.audioapi.system.AudioEvent
 import com.swmansion.audioapi.system.AudioEventEmitter
 import java.io.File
@@ -222,17 +221,26 @@ class PlaybackNotification(
 
   private fun skipForwardIcon(): Int =
     if (skipIntervalSeconds == DEFAULT_SKIP_INTERVAL_SECONDS) {
-      R.drawable.skip_forward_15
+      libraryDrawable("skip_forward_15", android.R.drawable.ic_media_ff)
     } else {
-      R.drawable.skip_forward
+      libraryDrawable("skip_forward", android.R.drawable.ic_media_ff)
     }
 
   private fun skipBackwardIcon(): Int =
     if (skipIntervalSeconds == DEFAULT_SKIP_INTERVAL_SECONDS) {
-      R.drawable.skip_backward_15
+      libraryDrawable("skip_backward_15", android.R.drawable.ic_media_rew)
     } else {
-      R.drawable.skip_backward
+      libraryDrawable("skip_backward", android.R.drawable.ic_media_rew)
     }
+
+  /**
+   * One of the drawables in this library's `res/`, looked up by name: each host merges them into
+   * the app under its own `R` class (React Native's library, nitro-ui's runtime library).
+   */
+  private fun libraryDrawable(
+    name: String,
+    fallback: Int,
+  ): Int = context.resources.getIdentifier(name, "drawable", context.packageName).takeIf { it != 0 } ?: fallback
 
   private fun updateInternal(info: NotificationOptions) {
     if (applySkipInterval(info)) {
@@ -492,7 +500,7 @@ class PlaybackNotification(
     when (name) {
       "play" -> android.R.drawable.ic_media_play
       "pause" -> android.R.drawable.ic_media_pause
-      "stop" -> R.drawable.stop
+      "stop" -> libraryDrawable("stop", android.R.drawable.ic_media_pause)
       "nextTrack" -> android.R.drawable.ic_media_next
       "previousTrack" -> android.R.drawable.ic_media_previous
       "skip_forward" -> android.R.drawable.ic_media_ff

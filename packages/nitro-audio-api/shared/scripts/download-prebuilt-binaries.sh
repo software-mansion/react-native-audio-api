@@ -1,0 +1,1 @@
+../../../react-native-audio-api/scripts/download-prebuilt-binaries.sh
