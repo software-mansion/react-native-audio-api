@@ -12,27 +12,33 @@ using namespace audioapi;
 
 namespace {
 
-/// Stands in for a JS value: counts its destructions, so a test can tell when, and how often, the
-/// value that a runtime lent to C++ is destroyed.
-class CountedValue {
+/// Stands in for a JS value: a jsi handle with no runtime behind it that counts its releases, so a
+/// test can tell when, and how often, the value that a runtime lent to C++ is destroyed.
+class CountedValue : public facebook::jsi::Pointer {
  public:
-  explicit CountedValue(std::atomic<int> &destroyed) : destroyed_(&destroyed) {}
-  CountedValue(CountedValue &&other) noexcept
-      : destroyed_(std::exchange(other.destroyed_, nullptr)) {}
-  CountedValue &operator=(CountedValue &&) = delete;
-  CountedValue(const CountedValue &) = delete;
-  CountedValue &operator=(const CountedValue &) = delete;
-  ~CountedValue() {
-    if (destroyed_ != nullptr) {
-      destroyed_->fetch_add(1);
-    }
-  }
+  explicit CountedValue(std::atomic<int> &destroyed) : Pointer(new CountedRelease(destroyed)) {}
 
  private:
-  std::atomic<int> *destroyed_;
+  class CountedRelease final : public facebook::jsi::Runtime::PointerValue {
+   public:
+    explicit CountedRelease(std::atomic<int> &destroyed) : destroyed_(destroyed) {}
+
+    void invalidate() noexcept override {
+      destroyed_.fetch_add(1);
+      delete this;
+    }
+
+   private:
+    std::atomic<int> &destroyed_;
+  };
 };
 
 } // namespace
+
+static_assert(detail::RuntimeBindable<facebook::jsi::Function>);
+static_assert(detail::RuntimeBindable<facebook::jsi::Value>);
+static_assert(!detail::RuntimeBindable<std::shared_ptr<facebook::jsi::Function>>);
+static_assert(!detail::RuntimeBindable<std::shared_ptr<CountedValue>>);
 
 TEST(RuntimeBoundTest, ValueLivesUntilItsLastHandleIsGone) {
   auto store = std::make_shared<detail::RuntimeBoundStore>();

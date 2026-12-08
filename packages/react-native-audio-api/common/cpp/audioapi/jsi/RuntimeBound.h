@@ -5,6 +5,7 @@
 #include <cassert>
 
 #include <audioapi/utils/Macros.h>
+#include <concepts>
 #include <memory>
 #include <mutex>
 #include <unordered_set>
@@ -13,6 +14,10 @@
 namespace audioapi {
 
 namespace detail {
+
+template <typename T>
+concept RuntimeBindable =
+    std::derived_from<T, facebook::jsi::Pointer> || std::same_as<T, facebook::jsi::Value>;
 
 class RuntimeBoundSlotBase {
  public:
@@ -54,7 +59,7 @@ class RuntimeBoundStore {
   std::unordered_set<RuntimeBoundSlotBase *> slots_;
 };
 
-template <typename T>
+template <RuntimeBindable T>
 class RuntimeBoundSlot final : public RuntimeBoundSlotBase {
  public:
   RuntimeBoundSlot(std::shared_ptr<RuntimeBoundStore> store, T &&value)
@@ -99,7 +104,7 @@ class RuntimeBoundSlot final : public RuntimeBoundSlotBase {
 /// which a plain `jsi::Function` held by C++ would.
 ///
 /// @note `get()` only on the runtime's JS thread, like any use of the value.
-template <typename T>
+template <detail::RuntimeBindable T>
 class RuntimeBound {
  public:
   /// @note JS thread only.
