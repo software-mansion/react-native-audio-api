@@ -1,33 +1,30 @@
 ---
 name: turbo-modules
 description: >
-  TurboModule spec, JSI binding installation, and platform native module entry points. Use when
-  adding a native method to NativeAudioAPIModule.ts, wiring a top-level HostObject through
-  AudioAPIModuleInstaller, debugging "native module not found" or "undefined is not a function" for
-  a global, or working on the install() bootstrap on iOS and Android.
-  Trigger phrases: "native module not found", "install()", "NativeAudioAPIModule",
-  "AudioAPIModuleInstaller", "JSI global", "TurboModule spec", "module bootstrap",
-  "undefined is not a function".
+  TurboModule spec, JSI global installation and native module lifecycle of react-native-audio-api.
+  Use when adding a native method to NativeAudioAPIModule.ts, adding or changing a JSI global in
+  AudioAPIModuleInstaller, changing install() or invalidate() on iOS or Android, or sending a
+  system event from Kotlin to JS. Trigger phrases: "NativeAudioAPIModule",
+  "AudioAPIModuleInstaller", "JSI global", "TurboModule spec", "invalidate",
+  "buildPayloadFromJniMap".
 ---
 
 # TurboModules and installation
 
-Entry points: `src/specs/NativeAudioAPIModule.ts` (spec), `ios/audioapi/ios/AudioAPIModule.mm`,
-`android/src/main/java/com/swmansion/audioapi/AudioAPIModule.kt`, and
-`AudioAPIModuleInstaller.h`, which installs the JS globals declared in `src/AudioAPIModule/globals.d.ts`.
-
 | Need | Goes through |
 | --- | --- |
-| Platform, session, permission, notification API | a TurboModule method |
-| Audio processing object (context, node, recorder, decoder) | a HostObject installed as a global |
+| Platform, session, permission, notification API | a method in `src/specs/NativeAudioAPIModule.ts`, implemented in `AudioAPIModule.mm` and `AudioAPIModule.kt` |
+| Engine object (context, recorder, buffer, decoder) | a factory global in `AudioAPIModuleInstaller.h`, declared in `src/AudioAPIModule/globals.d.ts` |
 
-- A spec method must be mocked in `src/specs/NativeAudioAPIModule.web.ts`; `pnpm typecheck` fails
-  otherwise.
-- Keep an installer global's factory tolerant of missing arguments so an old JS bundle runs on a
+- A new spec method needs a hand-written mirror in `src/specs/NativeAudioAPIModule.web.ts` (its
+  own `Spec` copy plus the mock object); no check catches a missing one.
+- Keep an installer global's factory tolerant of missing arguments, so an old JS bundle runs on a
   new binary.
-- iOS: the AVAudioEngine is created lazily. Readers must nil-guard or call
-  `createAudioEngineIfNeeded`; `restartAudioEngine` must not resurrect an engine without a graph.
-- On reload, `invalidate` tears the engine down before HostObjects die: put teardown in cleanup
-  paths, not destructors, and not inside methods that already hold the engine lock.
-- Android events go through `buildPayloadFromJniMap`; a missing case silently becomes an empty
-  payload. Add the case and match the iOS payload shape.
+- iOS: `AudioEngine` creates its AVAudioEngine lazily, on first node attach: nil-guard reads or
+  call `createAudioEngineIfNeeded`.
+- On reload, `invalidate` tears the engine down before HostObjects die: put engine teardown in the
+  `cleanup` paths it calls, not in destructors, and not inside methods that already hold the
+  engine lock.
+- An Android system event with a body needs a case in `buildPayloadFromJniMap`
+  (`JniEventPayloadParser.cpp`): without one the body is silently dropped (`EmptyPayload`). Match
+  the iOS payload shape.

@@ -20,6 +20,10 @@ web), maintained by Software Mansion. pnpm monorepo: the library is `packages/re
 - Android foreground service: its lifetime follows the notification's visibility, never recorder
   or player state. Keep new communication-session state in `system/CommunicationSession.kt`, not
   `MediaSessionManager`.
+- Comment only what the code can't say: why a choice was made, contracts, invariants, spec
+  deviations. Never restate the code, narrate the change or refer to the conversation. Bad:
+  `// Lock the mutex before reading`. Good: `// Leaf lock: never drop a recorder shared_ptr under
+  it, or its destructor runs here.`
 
 ## Checks
 
