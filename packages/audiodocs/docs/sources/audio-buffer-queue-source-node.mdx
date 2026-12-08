@@ -200,13 +200,13 @@ Resumes audio playback with a specified delay. If no time is given, it resumes i
 
 Inherits all events from [`AudioScheduledSourceNode`](./audio-scheduled-source-node.mdx#events).
 
-### `onpositionchanged` <MobileOnly />
+### `onpositionchanged`
 
 Sets (or removes) a callback that will be fired after processing a certain part of the audio.
 Frequency is defined by `onpositionchangedInterval`. By setting this callback you can achieve pause functionality.
 You can remove the callback by passing `null`.
 
-### `onpositionchangedInterval` <MobileOnly />
+### `onpositionchangedInterval`
 
 Allows to set frequency for `onpositionchanged` event. Value that can be set is around `1000/x` Hz.
 
