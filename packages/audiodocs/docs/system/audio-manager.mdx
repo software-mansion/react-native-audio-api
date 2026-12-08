@@ -1,5 +1,6 @@
 ---
 sidebar_position: 1
+sidebar_label: AudioManager
 ---
 
 import {
@@ -11,14 +12,10 @@ import {
   Experimental,
 } from '@site/src/components/Badges';
 
-# AudioManager
+# AudioManager <MobileOnly />
 
 The `AudioManager` is a layer of an abstraction between user and a system.
 It provides a set of system-specific functions that are invoked directly in native code, by related system.
-
-:::info Web
-The browser owns the audio session, devices and permissions. On web, `getDevicePreferredSampleRate` and `getSystemVolume` throw `NotSupportedError`, and the permission methods, `getDevicesInfo`, `setInputDevice` and `setCommunicationDevice` reject with it. Session and observation calls (`setSystemOptions`, `setAudioSessionActivity`, `disableSessionManagement`, `observeAudioInterruptions`, `activelyReclaimSession`, `observeVolumeChanges`, `addSystemEventListener`) do nothing, and `getCommunicationDevice` resolves with `null`.
-:::
 
 ## Example
 
@@ -57,7 +54,7 @@ function App() {
 
 ## Methods
 
-### `setSystemOptions` <MobileOnly /> {#setsystemoptions}
+### `setSystemOptions`
 
 | Parameter |                         Type                         | Description                                                                                                                                                                                                                                                                              |
 | :-------: | :--------------------------------------------------: | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -67,7 +64,7 @@ function App() {
 
 On Android 12 (API 31) or later, set `android: { mode: 'inCommunication' }` before activating the session to request Android's communication audio mode. The optional `android.communicationDevice` requests `'speaker'`, `'earpiece'`, or `'systemDefault'` as the initial route. Existing Android behavior is unchanged when `android.mode` is omitted.
 
-### `setAudioSessionActivity` <MobileOnly /> {#setaudiosessionactivity}
+### `setAudioSessionActivity`
 
 | Parameter |   Type    | Description                                                                                                                                                                                                                                                                                                                                                                                           |
 | :-------: | :-------: | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -99,7 +96,7 @@ Returns the device Android currently selected for communication, including an ac
 
 #### Returns `Promise<AudioDeviceInfo | null>`, which resolves with `null` below Android 12 (API 31).
 
-On iOS both calls are no-op. On web `setCommunicationDevice` rejects with `NotSupportedError` and `getCommunicationDevice` resolves with `null`.
+On iOS both calls are no-op.
 
 :::info
 `androidInputPreset: 'voiceCommunication'` on `AudioRecorder` requests the Android capture path. `androidOutputProfile: 'voiceCommunication'` on `AudioContext` classifies Oboe playback as voice communication. `android: { mode: 'inCommunication' }` in `setSystemOptions` owns Android focus, mode, and communication-device routing. These APIs request platform voice-processing facilities; acoustic echo cancellation, noise suppression, and automatic gain control remain device- and route-dependent.

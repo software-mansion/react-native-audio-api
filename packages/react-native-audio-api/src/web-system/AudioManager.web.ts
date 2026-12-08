@@ -79,9 +79,8 @@ class AudioManager implements IAudioManager {
     return notSupported('setCommunicationDevice');
   }
 
-  // No communication device can be selected on web, so none is.
   getCommunicationDevice(): Promise<AudioDeviceInfo | null> {
-    return Promise.resolve(null);
+    return notSupported('getCommunicationDevice');
   }
 }
 
