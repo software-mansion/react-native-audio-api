@@ -9,27 +9,22 @@ namespace audioapi {
 
 SeekDecoderDaemon::SeekDecoderDaemon(
     const SeekDecoderDaemonOptions &options,
-    std::shared_ptr<AudioFileDecoderState> sharedState,
-    CommandReceiver commandReceiver,
     FrameSender frameSender,
     std::shared_ptr<FrameReceiver> frameReceiver)
-    : sharedState_(std::move(sharedState)),
-      commandReceiver_(std::move(commandReceiver)),
-      frameSender_(std::move(frameSender)),
-      frameReceiverForDrain_(std::move(frameReceiver)) {
+    : frameSender_(std::move(frameSender)),
+      frameReceiverForDrain_(std::move(frameReceiver)),
+      loop_(options.loop) {
   auto decoderResult = decoding::createDecoder(options.source);
   if (decoderResult.is_err()) {
     return;
   }
 
   decoder_ = std::move(decoderResult).unwrap();
-
-  sharedState_->channelCount.store(decoder_->outputChannels(), std::memory_order_release);
-  sharedState_->sampleRate.store(
-      static_cast<float>(decoder_->outputSampleRate()), std::memory_order_release);
-  sharedState_->duration.store(decoder_->getDurationInSeconds(), std::memory_order_release);
-  sharedState_->loop.store(options.loop, std::memory_order_release);
-  sharedState_->isHlsStreaming.store(decoder_->isHlsStreaming(), std::memory_order_release);
+  info_ = DecodedStreamInfo{
+      .channelCount = decoder_->outputChannels(),
+      .sampleRate = static_cast<float>(decoder_->outputSampleRate()),
+      .duration = decoder_->getDurationInSeconds(),
+      .isHlsStreaming = decoder_->isHlsStreaming()};
 
   daemonThread_ = std::thread(&SeekDecoderDaemon::threadFunction, this);
 }
@@ -45,43 +40,67 @@ bool SeekDecoderDaemon::isOpen() const {
   return decoder_ != nullptr;
 }
 
-void SeekDecoderDaemon::requestStop() {
-  daemonRunning_.store(false, std::memory_order_release);
-  sharedState_->wakeDaemon();
+const DecodedStreamInfo &SeekDecoderDaemon::info() const {
+  return info_;
 }
 
-std::optional<SeekRequest> SeekDecoderDaemon::processSeekCommands() {
-  SeekRequest seekReq;
-  SeekRequest latestReq;
-  bool seekHappened = false;
-  int drainedCount = 0;
+void SeekDecoderDaemon::requestSeek(double seconds) {
+  // The target goes in before the bump: a daemon that sees the new sequence reads its target.
+  seekTarget_.store(seconds);
+  requestedSeekSeq_.fetch_add(1);
+  wake();
+}
 
-  // Fast-drain the command SPSC pipe to grab ONLY the final target position
-  while (commandReceiver_.try_receive(seekReq) == ResponseStatus::SUCCESS) {
-    latestReq = seekReq;
-    seekHappened = true;
-    drainedCount++;
-  }
+bool SeekDecoderDaemon::isSeekPending() const {
+  return requestedSeekSeq_.load() != resolvedSeekSeq_.load();
+}
 
-  if (!seekHappened) {
+bool SeekDecoderDaemon::takeLandedSeek() {
+  return seekLanded_.exchange(false);
+}
+
+void SeekDecoderDaemon::setLoop(bool loop) {
+  loop_.store(loop);
+}
+
+void SeekDecoderDaemon::setIdle(bool idle) {
+  idle_.store(idle);
+  wake();
+}
+
+void SeekDecoderDaemon::requestStop() {
+  daemonRunning_.store(false);
+  wake();
+}
+
+void SeekDecoderDaemon::wake() {
+  wakeSequence_.fetch_add(1);
+  wakeSequence_.notify_one();
+}
+
+std::optional<SeekRequest> SeekDecoderDaemon::processPendingSeek() {
+  const auto requestedSeq = requestedSeekSeq_.load();
+  if (requestedSeq == resolvedSeekSeq_.load()) {
     return std::nullopt;
   }
+  // A request landing after the sequence number was read may already have replaced the target: this
+  // seek then goes to the newer target, and the gate stays set until the next pass repeats it.
+  const SeekRequest latestReq = seekTarget_.load();
 
-  bool seekSucceeded =
-      decoder_ && decoder_->isOpen() && decoder_->seekToTime(latestReq.seconds).is_ok();
+  const bool seekSucceeded = decoder_->isOpen() && decoder_->seekToTime(latestReq).is_ok();
 
-  // Always release the gate — we consumed the commands regardless of seek outcome
-  sharedState_->pendingOffloadedSeeks.fetch_sub(drainedCount, std::memory_order_release);
-
-  if (!seekSucceeded) {
-    return std::nullopt;
+  if (seekSucceeded) {
+    // Drain stale pre-seek frames out of the pipe so old audio doesn't play
+    DecoderData drop;
+    while (frameReceiverForDrain_->try_receive(drop) == ResponseStatus::SUCCESS) {}
+    seekLanded_.store(true);
   }
 
-  // Drain stale pre-seek frames out of the pipe so old audio doesn't play
-  DecoderData drop;
-  while (frameReceiverForDrain_->try_receive(drop) == ResponseStatus::SUCCESS) {}
+  // Released whatever the seek outcome, but only after the drain: the gate is what keeps the
+  // audio thread off the frame receiver meanwhile.
+  resolvedSeekSeq_.store(requestedSeq);
 
-  return latestReq;
+  return seekSucceeded ? std::optional{latestReq} : std::nullopt;
 }
 
 bool SeekDecoderDaemon::decodeNextChunk(
@@ -91,48 +110,34 @@ bool SeekDecoderDaemon::decodeNextChunk(
     return false;
   }
 
-  const float playbackRate = sharedState_->playbackRate.load(std::memory_order_acquire);
-
-  if (playbackRate == 0.0f) {
-    data.size = 0;
-    if (seekRequest.has_value()) {
-      data.state = StreamState::DISCONTINUOUS;
-      data.timestamp = seekRequest->seconds;
-    } else {
-      data.state = StreamState::PLAYING;
-      data.timestamp = decoder_->getCurrentPositionInSeconds();
-    }
-    return true;
-  }
+  const auto markChunk = [&data, &seekRequest](double timestamp) {
+    // After seeks mark the chunk as discontinuous with the target seek time
+    const auto seekRequestAvailable = seekRequest.has_value();
+    data.state = seekRequestAvailable ? StreamState::DISCONTINUOUS : StreamState::PLAYING;
+    data.timestamp = seekRequestAvailable ? *seekRequest : timestamp;
+  };
 
   // Decode at a fixed rate into the pipeline. Playback speed is applied later by WSOLA/resampling
   // on the audio thread (same model as Chromium's AudioRendererAlgorithm buffer + FillBuffer).
-  size_t framesRead = decoder_->readPcmFrames(data.interleavedBuffer.data(), RENDER_QUANTUM_SIZE);
+  size_t framesRead =
+      decoder_->readPcmFrames(data.interleavedBuffer.data(), DecoderData::MAX_FRAMES);
 
   if (framesRead > 0) {
     data.size = framesRead;
-    // After seeks mark the chunk as discontinuous with the target seek time
-    if (seekRequest.has_value()) {
-      data.state = StreamState::DISCONTINUOUS;
-      data.timestamp = seekRequest->seconds;
-    } else {
-      data.state = StreamState::PLAYING;
-      data.timestamp = decoder_->getCurrentPositionInSeconds();
-    }
+    markChunk(decoder_->getCurrentPositionInSeconds());
     return true;
   }
 
   // HLS live streams have no true EOF — wait for the next segment instead of stopping.
-  if (sharedState_->isHlsStreaming.load(std::memory_order_acquire)) {
+  if (info_.isHlsStreaming) {
     return false;
   }
 
   // If loop is enabled and we hit EOF, attempt to seek back to the start and read again
-  if (sharedState_->loop.load(std::memory_order_acquire) && decoder_->seekToTime(0).is_ok()) {
+  if (loop_.load() && decoder_->seekToTime(0).is_ok()) {
     data.state = StreamState::DISCONTINUOUS;
     data.timestamp = 0.0;
-    framesRead = decoder_->readPcmFrames(data.interleavedBuffer.data(), RENDER_QUANTUM_SIZE);
-    data.size = framesRead;
+    data.size = decoder_->readPcmFrames(data.interleavedBuffer.data(), DecoderData::MAX_FRAMES);
     return true;
   }
 
@@ -145,25 +150,30 @@ bool SeekDecoderDaemon::decodeNextChunk(
 void SeekDecoderDaemon::threadFunction() {
   DecoderData localData;
   bool hasPendingChunk = false;
+  // Kept until a chunk carries it: an HLS read can come back empty right after the seek.
+  std::optional<SeekRequest> unmarkedSeek;
 
   while (true) {
-    // Read before the running check and the command drain, so a stop, seek or start whose wake
+    // Read before the running check and the seek check, so a stop, seek or start whose wake
     // lands anywhere in this pass ends the paused wait below at once instead of being missed.
-    const auto wakeSeen = sharedState_->wakeSequence.load(std::memory_order_acquire);
-    if (!daemonRunning_.load(std::memory_order_acquire)) {
+    const auto wakeSeen = wakeSequence_.load();
+    if (!daemonRunning_.load()) {
       break;
     }
-    auto seekResult = processSeekCommands();
-    if (seekResult.has_value()) {
+    if (auto seekResult = processPendingSeek(); seekResult.has_value()) {
       hasPendingChunk = false;
+      unmarkedSeek = seekResult;
     }
 
     if (!hasPendingChunk) {
-      hasPendingChunk = decodeNextChunk(localData, seekResult);
+      hasPendingChunk = decodeNextChunk(localData, unmarkedSeek);
+      if (hasPendingChunk) {
+        unmarkedSeek.reset();
+      }
     }
 
     if (!hasPendingChunk) {
-      if (sharedState_->isHlsStreaming.load(std::memory_order_acquire)) {
+      if (info_.isHlsStreaming) {
         std::this_thread::sleep_for(SLEEP_DURATION_ON_FULL);
       }
       continue;
@@ -171,9 +181,9 @@ void SeekDecoderDaemon::threadFunction() {
 
     if (frameSender_.try_send(localData) == ResponseStatus::SUCCESS) {
       hasPendingChunk = false;
-    } else if (sharedState_->isPaused.load(std::memory_order_acquire)) {
-      // Not playing, so nothing will consume frames: wait for start, a seek or stop.
-      sharedState_->wakeSequence.wait(wakeSeen, std::memory_order_acquire);
+    } else if (idle_.load()) {
+      // Nothing will consume frames: wait for start, a seek or stop.
+      wakeSequence_.wait(wakeSeen);
     } else {
       std::this_thread::sleep_for(SLEEP_DURATION_ON_FULL);
     }

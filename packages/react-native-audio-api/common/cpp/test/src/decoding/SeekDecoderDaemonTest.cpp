@@ -36,8 +36,6 @@ bool eventually(Condition condition, std::chrono::milliseconds timeout = 2000ms)
 /// A daemon decoding a 2 s mono WAV, wired as AudioFileSourceNode wires it.
 struct DaemonHarness {
   std::string path = ::testing::TempDir() + "seek-decoder-daemon.wav";
-  std::shared_ptr<AudioFileDecoderState> state = std::make_shared<AudioFileDecoderState>();
-  CommandSender commands;
   std::shared_ptr<FrameReceiver> frames;
   std::unique_ptr<SeekDecoderDaemon> daemon;
 
@@ -47,17 +45,11 @@ struct DaemonHarness {
         channels::spsc::channel<DecoderData, FRAME_OVERFLOW_STRATEGY, FRAME_WAIT_STRATEGY>(
             FRAME_CHANNEL_CAPACITY);
     frames = std::make_shared<FrameReceiver>(std::move(frameReceiver));
-    auto [commandSender, commandReceiver] =
-        channels::spsc::channel<SeekRequest, COMMAND_OVERFLOW_STRATEGY, COMMAND_WAIT_STRATEGY>(
-            COMMAND_CHANNEL_CAPACITY);
-    commands = std::move(commandSender);
     daemon = std::make_unique<SeekDecoderDaemon>(
         SeekDecoderDaemonOptions{
             .source = decoding::LocalFileSource{.path = path, .sampleRate = 0},
             .contextSampleRate = static_cast<float>(sampleRate),
             .loop = false},
-        state,
-        std::move(commandReceiver),
         std::move(frameSender),
         frames);
   }
@@ -88,17 +80,14 @@ struct DaemonHarness {
     ASSERT_LE(drained, static_cast<size_t>(FRAME_CHANNEL_CAPACITY));
   }
 
-  /// What AudioFileSourceNode::seekToTime does.
+  /// What AudioFileSourceNode::seekToTime does for the daemon.
   void seek(double seconds) {
-    state->pendingOffloadedSeeks.fetch_add(1, std::memory_order_acq_rel);
-    commands.send(SeekRequest{seconds});
-    state->wakeDaemon();
+    daemon->requestSeek(seconds);
   }
 
   /// What AudioFileSourceNode::start does for the daemon.
   void start() {
-    state->isPaused.store(false, std::memory_order_release);
-    state->wakeDaemon();
+    daemon->setIdle(false);
   }
 };
 
@@ -131,8 +120,31 @@ TEST(SeekDecoderDaemonTest, SeekWakesAPausedDaemon) {
   // not read here: the daemon drains stale frames from the same receiver just after it releases
   // the gate, and the channel takes one receiver at a time.)
   harness.seek(0.5);
-  EXPECT_TRUE(eventually(
-      [&] { return harness.state->pendingOffloadedSeeks.load(std::memory_order_acquire) == 0; }));
+  EXPECT_TRUE(eventually([&] { return !harness.daemon->isSeekPending(); }));
+}
+
+TEST(SeekDecoderDaemonTest, SeekBurstReleasesTheGateAndLandsOnTheLastTarget) {
+  DaemonHarness harness;
+  harness.fillThenDrain();
+
+  // A scrub sends seeks faster than the daemon wakes to take them: none may keep the gate set.
+  constexpr int seekCount = 256;
+  constexpr double lastTarget = 1.5;
+  for (int i = 0; i < seekCount - 1; ++i) {
+    harness.seek(0.001 * i);
+  }
+  harness.seek(lastTarget);
+
+  ASSERT_TRUE(eventually([&] { return !harness.daemon->isSeekPending(); }));
+  ASSERT_TRUE(harness.daemon->takeLandedSeek());
+
+  std::vector<DecoderData> chunks;
+  ASSERT_TRUE(eventually([&] {
+    chunks = harness.drain();
+    return !chunks.empty();
+  }));
+  EXPECT_EQ(chunks.front().state, StreamState::DISCONTINUOUS);
+  EXPECT_DOUBLE_EQ(chunks.front().timestamp, lastTarget);
 }
 
 TEST(SeekDecoderDaemonTest, DestroyingAWaitingDaemonDoesNotHang) {

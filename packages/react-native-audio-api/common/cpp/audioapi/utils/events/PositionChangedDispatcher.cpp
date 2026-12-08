@@ -12,21 +12,9 @@ PositionChangedDispatcher::PositionChangedDispatcher(
     std::shared_ptr<AudioEventProducer> audioEventProducer,
     int intervalInFrames,
     bool shouldFlush)
-    : positionChangedEvent_(audioEventHandlerRegistry, std::move(audioEventProducer)),
+    : EventCaller(audioEventHandlerRegistry, std::move(audioEventProducer)),
       shouldFlush_(shouldFlush),
       intervalInFrames_(intervalInFrames) {}
-
-void PositionChangedDispatcher::assignCallbackId(uint64_t callbackId) noexcept {
-  positionChangedEvent_.assignCallbackId(callbackId);
-}
-
-uint64_t PositionChangedDispatcher::getCallbackId() const noexcept {
-  return positionChangedEvent_.getCallbackId();
-}
-
-bool PositionChangedDispatcher::hasCallback() const noexcept {
-  return positionChangedEvent_.hasCallback();
-}
 
 void PositionChangedDispatcher::setIntervalInFrames(int intervalInFrames) {
   intervalInFrames_ = std::max(0, intervalInFrames);
@@ -47,7 +35,7 @@ void PositionChangedDispatcher::advance(int framesPlayed, double position) {
 
 void PositionChangedDispatcher::tryDispatch(double position, bool forceFlush) {
   if (hasCallback() && (forceFlush || accumulatedFrames_ > intervalInFrames_)) {
-    positionChangedEvent_.dispatchFromAudioThread(DoubleValuePayload{.value = position});
+    dispatchFromAudioThread(DoubleValuePayload{.value = position});
 
     accumulatedFrames_ = 0;
     if (forceFlush) {
