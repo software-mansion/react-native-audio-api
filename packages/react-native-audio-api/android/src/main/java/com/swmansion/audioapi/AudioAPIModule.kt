@@ -125,6 +125,12 @@ class AudioAPIModule(
     AudioSystem.session.observeInterruptions(AudioFocusType.fromJs(focusType), enabled)
   }
 
+  override fun observeRecordingInterruptions(enabled: Boolean) {
+    AudioSystem.session.observeRecordingInterruptions(enabled)
+  }
+
+  override fun isRecordingSilenced(): Boolean = AudioSystem.session.isRecordingSilenced()
+
   override fun activelyReclaimSession(enabled: Boolean) {
     // nothing to do on Android
   }

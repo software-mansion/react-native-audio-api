@@ -13,8 +13,9 @@ import java.lang.ref.WeakReference
 
 /**
  * The app's audio session on Android: audio focus and interruptions, the voice-communication
- * session, and the system volume. Focus and the communication session are confined to the main
- * thread; every method here may be called from any thread.
+ * session, the system volume, and the recorder being silenced by the system. Focus, the
+ * communication session and recording-silence observation are confined to the main thread; every
+ * method here may be called from any thread.
  */
 class AudioSession(
   private val audioManager: AudioManager,
@@ -29,6 +30,9 @@ class AudioSession(
     }
   private val communicationSession: CommunicationSession =
     CommunicationSession(audioManager, focusListener, communicationRoute, emitter::emitRouteChange)
+
+  /** Emits `interruption` when the system silences the recording, see [observeRecordingInterruptions]. */
+  private val recordingSilence = RecordingSilenceListener(audioManager, emitter, mainHandler)
 
   /** Registered only while JS observes volume, see [observeVolumeChanges]. */
   private val volumeChanges: SystemSubscription =
@@ -93,6 +97,19 @@ class AudioSession(
     }
   }
 
+  /** Observes the recorder being silenced by the system, without requesting audio focus. API 29+. */
+  fun observeRecordingInterruptions(enabled: Boolean) =
+    runOnMain {
+      if (enabled) {
+        recordingSilence.register()
+      } else {
+        recordingSilence.unregister()
+      }
+    }
+
+  /** Whether the system silences the recorder now; read synchronously, observation not needed. API 29+. */
+  fun isRecordingSilenced(): Boolean = recordingSilence.isRecordingSilenced()
+
   /** STREAM_MUSIC volume as a 0..1 fraction of its maximum, the scale of the volumeChange event. */
   fun systemVolume(): Double {
     val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toDouble()
@@ -102,9 +119,10 @@ class AudioSession(
 
   fun preferredSampleRate(): Double = audioManager.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE).toDouble()
 
-  /** Ends the communication session, gives up focus and stops observing volume. */
+  /** Ends the communication session, gives up focus and stops observing volume and recording silence. */
   fun release() {
     runOnMain {
+      recordingSilence.unregister()
       communicationSession.deactivate()
       focusListener.abandonAudioFocus()
     }
