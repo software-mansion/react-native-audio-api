@@ -76,6 +76,8 @@ When you decide a fragment requires a comment, make sure that it is helpful for 
 
 Use the appropriate documentation style for each programming language. C and C++ typically use Doxygen, while JS and TS use JSDoc.
 
+In TS, avoid `@example` blocks containing code: `oxfmt` (`jsdoc: true`) moves `@example` above `@param` and indents its body, and `tsdoc/syntax` then rejects the indented code fence, as well as any unfenced `{`/`}`. Put usage examples in the audiodocs MDX instead.
+
 ## Common Anti-Patterns
 
 - Discarding important and/or unobvious details.

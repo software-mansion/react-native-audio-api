@@ -2,7 +2,7 @@
 
 #include <audioapi/core/AudioConsumer.h>
 #include <audioapi/core/AudioNode.h>
-#include <audioapi/core/BaseAudioContext.h>
+#include <audioapi/core/utils/AudioThreadGate.h>
 #include <audioapi/dsp/r8brain/Resampler.hpp>
 #include <audioapi/encoding/StreamFormat.h>
 #include <audioapi/utils/AudioBuffer.hpp>
@@ -55,7 +55,6 @@ class RecorderAdapterConsumer final : public AudioConsumer {
  private:
   void readFrames(AudioBuffer &target, size_t framesToRead);
   void processResampled(int framesToProcess);
-  void waitForProcessQuiescence() const;
 
   const float contextSampleRate_;
   std::atomic<int> outputChannelNumber_{2};
@@ -76,16 +75,15 @@ class RecorderAdapterConsumer final : public AudioConsumer {
   AudioBuffer overflowBuffer_;
   size_t overflowSize_ = 0;
 
-  std::atomic<bool> isInitialized_{false};
-  /// Incremented around each render() call; close() waits for quiescence.
-  std::atomic<uint32_t> currentProcesses_{0};
+  /// Armed while prepared; close() disarms it and waits for the render() in flight.
+  AudioThreadGate renderGate_;
 };
 
 /// @brief Plays what an AudioRecorder captures inside an audio graph: renders what its
 /// RecorderAdapterConsumer receives. Renders silence until the consumer is prepared.
 class RecorderAdapterNode : public AudioNode {
  public:
-  explicit RecorderAdapterNode(const std::shared_ptr<BaseAudioContext> &context);
+  explicit RecorderAdapterNode(float sampleRate);
 
   /// The end a recorder feeds.
   [[nodiscard]] const std::shared_ptr<RecorderAdapterConsumer> &consumer() const {
@@ -95,7 +93,7 @@ class RecorderAdapterNode : public AudioNode {
   [[nodiscard]] std::optional<size_t> getOutputChannelNumber() const override;
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 
  private:
   std::shared_ptr<RecorderAdapterConsumer> consumer_;

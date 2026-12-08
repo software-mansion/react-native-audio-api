@@ -4,6 +4,7 @@
 #include <audioapi/core/utils/graph/HostGraph.h>
 #include <audioapi/core/utils/graph/NodeHandle.h>
 #include <gtest/gtest.h>
+#include <test/src/RenderQuantumTestUtils.h>
 
 #include <memory>
 #include <utility>
@@ -73,7 +74,7 @@ class SettleProcessableTest : public ::testing::Test {
   void runQuantum() {
     settleOnly();
     for (auto &&[node, inputs] : audioGraph.iter()) {
-      node.process(inputs, audioapi::RENDER_QUANTUM_SIZE);
+      node.process(test::nextQuantumOf(*getGraphTestContext()), inputs);
     }
   }
 
@@ -150,23 +151,27 @@ class SettleLinkTest : public ::testing::Test {
  protected:
   using HostVertex = HostGraph::HostVertex;
   static constexpr size_t kPayloadSize = audioapi::DISPOSER_PAYLOAD_SIZE;
-  DisposerImpl<kPayloadSize> disposer_{64};
   std::shared_ptr<Graph> graph;
 
   void SetUp() override {
-    graph = std::make_shared<Graph>(4096, &disposer_);
+    graph = std::make_shared<Graph>(4096);
   }
 
   /// Mirrors BaseAudioContext::processGraph.
   void processAll() {
     graph->processEvents();
     graph->process();
-    graph->advanceUnpulledNodes(currentSampleFrame_);
+    const RenderQuantum quantum{
+        .startFrame = currentSampleFrame_,
+        .startTime =
+            static_cast<double>(currentSampleFrame_) / getGraphTestContext()->getSampleRate(),
+        .frames = audioapi::RENDER_QUANTUM_SIZE};
+    graph->advanceUnpulledNodes(quantum);
     for (auto &&[node, inputs] : graph->iter()) {
-      node.process(inputs, audioapi::RENDER_QUANTUM_SIZE);
+      node.process(quantum, inputs);
     }
     for (auto &&[node, inputs] : graph->iterCycleBreaking()) {
-      node.processAfterGraph(inputs, audioapi::RENDER_QUANTUM_SIZE);
+      node.processAfterGraph(quantum, inputs);
     }
     currentSampleFrame_ += audioapi::RENDER_QUANTUM_SIZE;
   }

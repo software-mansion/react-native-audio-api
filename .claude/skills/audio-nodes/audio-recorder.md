@@ -47,7 +47,7 @@ so the recorder never extends a graph node's lifetime; once the node is gone, it
 reach no one. `RecorderConsumers` never calls a consumer concurrently nor on the audio thread, so a consumer needs no locks of its own for those
 calls: the worker's `deliver()` holds `consumersMutex_` while it feeds the list, the recorder's control calls are serialized by `controlMutex_`, and `remove()` unlists the consumer under `consumersMutex_` before it calls `close()` without it, so the worker can no longer reach it. A consumer that another thread also reads synchronizes that side itself:
 `RecorderAdapterConsumer::render()` runs on the graph's audio thread, against rings that lock
-themselves and an `isInitialized_` / `currentProcesses_` guard on their lifetime (see
+themselves and a `renderGate_` (`AudioThreadGate`) guard on their lifetime (see
 `thread-safety-itc`). Errors go through the recorder's one `EventCaller<RECORDER_ERROR>`, handed to `RecorderConsumers`
 and from there to the file writer; `setOnError` is a single `assignCallbackId`. A listed consumer
 never holds the event: a failed `consume()` returns `Err` and `RecorderConsumers::deliver` reports it

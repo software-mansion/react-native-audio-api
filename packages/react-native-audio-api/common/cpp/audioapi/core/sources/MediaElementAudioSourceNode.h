@@ -12,10 +12,10 @@ namespace audioapi {
 /// buffer.
 class MediaElementAudioSourceNode : public AudioNode {
  public:
-  explicit MediaElementAudioSourceNode(const std::shared_ptr<BaseAudioContext> &context);
+  explicit MediaElementAudioSourceNode(float sampleRate);
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 };
 
 } // namespace audioapi

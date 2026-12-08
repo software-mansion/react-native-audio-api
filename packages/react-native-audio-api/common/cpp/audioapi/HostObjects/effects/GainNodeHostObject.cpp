@@ -13,11 +13,11 @@ GainNodeHostObject::GainNodeHostObject(
     const std::shared_ptr<BaseAudioContext> &context,
     const GainOptions &options)
     : AudioNodeHostObject(
-          context->getGraph(),
-          std::make_unique<GainNode>(context, options),
+          context,
+          std::make_unique<GainNode>(context->getSampleRate(), options),
           options),
       gainNode_(typedAudioNode<GainNode>(node_)) {
-  gainParam_ = std::make_shared<AudioParamHostObject>(graph_, node_, gainNode_->getGainParam());
+  gainParam_ = std::make_shared<AudioParamHostObject>(context_, node_, gainNode_->getGainParam());
 
   addGetters(JSI_EXPORT_PROPERTY_GETTER(GainNodeHostObject, gain));
 }

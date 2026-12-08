@@ -10,7 +10,6 @@
 
 #include <audioapi/core/AudioContext.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/core/utils/CurrentRenderScope.h>
 #include <audioapi/ios/core/IOSAudioPlayer.h>
 #include <audioapi/ios/system/AudioAPIError.h>
 #include <audioapi/ios/system/AudioEngine.h>
@@ -81,10 +80,9 @@ void zeroOutput(AudioBufferList *outputData, int numFrames)
 IOSAudioPlayer::IOSAudioPlayer(
     const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
     float sampleRate,
-    std::atomic<uint32_t> &currentRenders,
     std::mutex *driverMutex,
     AudioContextLatencyHint latencyHint)
-    : AudioPlayer(renderAudio, sampleRate, currentRenders, driverMutex, latencyHint),
+    : AudioPlayer(renderAudio, sampleRate, driverMutex, latencyHint),
       preferredIOBufferFrames_(preferredIOBufferFramesFor(latencyHint))
 {
   renderBuffer_ =
@@ -92,8 +90,8 @@ IOSAudioPlayer::IOSAudioPlayer(
 
   IOSAudioPlayer *player = this;
   // The engine keeps this block until the node is detached and may call it after the player is
-  // gone, so it reaches the player only while its own copy of `isRunning_` says so.
-  std::shared_ptr<std::atomic<bool>> isRunning = isRunning_;
+  // gone, so it reaches the player only through a pass from its own copy of `renderGate_`.
+  std::shared_ptr<AudioThreadGate> renderGate = renderGate_;
   renderBlock_ = ^OSStatus(
       BOOL * /*isSilence*/,
       const AudioTimeStamp *timestamp,
@@ -103,7 +101,8 @@ IOSAudioPlayer::IOSAudioPlayer(
       return kAudioServicesBadPropertySizeError;
     }
 
-    if (!isRunning->load(std::memory_order_acquire)) {
+    const auto pass = renderGate->enter();
+    if (!pass.isAdmitted()) {
       zeroOutput(outputData, static_cast<int>(frameCount));
       return kAudioServicesNoError;
     }
@@ -129,17 +128,9 @@ void IOSAudioPlayer::deliverOutputBuffers(
     int numFrames,
     const AudioTimeStamp *timestamp)
 {
-  const CurrentRenderScope renderScope(currentRenders_);
-
   // If requested, clear any saved overflow before continuing normal rendering.
   if (flushOverflowNextPull_.exchange(false, std::memory_order_acq_rel)) {
     clearPendingSaved();
-  }
-
-  // If not running, output silence.
-  if (!isRunning_->load(std::memory_order_acquire)) {
-    zeroOutput(outputData, numFrames);
-    return;
   }
 
   if (timestamp != nullptr && (timestamp->mFlags & kAudioTimeStampHostTimeValid) != 0) {
@@ -221,7 +212,7 @@ bool IOSAudioPlayer::start()
   if (![sessionManager ensureActive:false error:&activationError]) {
     [sessionManager resetPreferredIOBufferFrames];
     [AudioAPIError fail:nil with:[AudioAPIError sessionActivationFailed:activationError]];
-    isRunning_->store(false, std::memory_order_release);
+    renderGate_->disarm();
     return false;
   }
 
@@ -240,7 +231,7 @@ bool IOSAudioPlayer::start()
     IOSAudioPlayer *player = this;
     OnOutputRecoveryFailedBlock onStreamFail = ^{
       reportStreamFailToContext(driverMutex, weakContext, [player] {
-        return player->isRunning_->load(std::memory_order_acquire) && !player->isRunning();
+        return player->renderGate_->isArmed() && !player->isRunning();
       });
     };
     sourceNodeId_ = [audioEngine attachSourceNodeWithRenderBlock:renderBlock_
@@ -256,13 +247,13 @@ bool IOSAudioPlayer::start()
   }
 
   flushOverflowNextPull_.store(true, std::memory_order_release);
-  isRunning_->store(true, std::memory_order_release);
+  renderGate_->arm();
   return true;
 }
 
 void IOSAudioPlayer::stop()
 {
-  isRunning_->store(false, std::memory_order_release);
+  renderGate_->disarm();
   [[AudioSessionManager sharedInstance] resetPreferredIOBufferFrames];
 
   AudioEngine *audioEngine = [AudioEngine sharedInstance];
@@ -291,7 +282,7 @@ bool IOSAudioPlayer::isRunning() const
 {
   AudioEngine *audioEngine = [AudioEngine sharedInstance];
 
-  return isRunning_->load(std::memory_order_acquire) && [audioEngine isEngineRunning] &&
+  return renderGate_->isArmed() && [audioEngine isEngineRunning] &&
       [audioEngine getState] == AudioEngineState::AudioEngineStateRunning;
 }
 
@@ -344,13 +335,11 @@ std::int64_t IOSAudioPlayer::presentationClockNowNs() const
 std::shared_ptr<AudioPlayer> createPlatformAudioPlayer(
     const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
     float sampleRate,
-    std::atomic<uint32_t> &currentRenders,
     std::mutex *driverMutex,
     AudioContextLatencyHint latencyHint,
     AndroidOutputProfile /*outputProfile*/)
 {
-  return std::make_shared<IOSAudioPlayer>(
-      renderAudio, sampleRate, currentRenders, driverMutex, latencyHint);
+  return std::make_shared<IOSAudioPlayer>(renderAudio, sampleRate, driverMutex, latencyHint);
 }
 
 } // namespace audioapi

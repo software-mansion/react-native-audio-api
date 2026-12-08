@@ -1,13 +1,11 @@
 #pragma once
 
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/GeneralizedAudioParam.h>
 #include <audioapi/core/types/ParamEventType.h>
 #include <audioapi/core/utils/param/ParamRenderQueue.h>
 #include <audioapi/core/utils/param/RenderParamEvent.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 
-#include <audioapi/utils/CrossThreadEventScheduler.hpp>
 #include <atomic>
 #include <cmath>
 #include <cstddef>
@@ -25,11 +23,7 @@ namespace audioapi {
 /// Calls served from the base-class cache return before consuming the buffer.
 class AudioParam : public GeneralizedAudioParam {
  public:
-  explicit AudioParam(
-      float defaultValue,
-      float minValue,
-      float maxValue,
-      const std::shared_ptr<BaseAudioContext> &context);
+  explicit AudioParam(float defaultValue, float minValue, float maxValue, float sampleRate);
 
   /// @note JS Thread only
   /// @return the cached value from last @c processKRateParam() / last sample of last
@@ -71,17 +65,6 @@ class AudioParam : public GeneralizedAudioParam {
   /// @note Audio Thread only
   void cancelAndHoldAtTime(double cancelTime);
 
-  template <typename F>
-  bool scheduleAudioEvent(F &&event) noexcept
-    requires(std::is_invocable_r_v<void, std::decay_t<F>, BaseAudioContext &>)
-  {
-    if (std::shared_ptr<BaseAudioContext> context = context_.lock()) {
-      return context->scheduleAudioEvent(std::forward<F>(event));
-    }
-
-    return false;
-  }
-
   /// @brief Returns the input buffer where BridgeNode stores mixed modulation signals.
   /// @note Audio Thread only
   [[nodiscard]] std::shared_ptr<DSPAudioBuffer> getInputBuffer() const {
@@ -96,21 +79,22 @@ class AudioParam : public GeneralizedAudioParam {
 
   /// @brief This quantum's clamped value, or nullopt unless it is constant across the quantum.
   /// @note Audio Thread only
-  [[nodiscard]] std::optional<float> settledValueAt(int framesToProcess, double time);
+  [[nodiscard]] std::optional<float> settledValueAt(const RenderQuantum &quantum);
 
   /// @note Audio Thread only
   /// @note Add BridgeNode modulation from @c inputBuffer_ on top of the automated value,
   /// clamp, cache, then zero @c inputBuffer_. Idempotent for the same args.
-  std::shared_ptr<DSPAudioBuffer> processARateParam(int framesToProcess, double time) final;
+  std::shared_ptr<DSPAudioBuffer> processARateParam(const RenderQuantum &quantum) final;
 
   /// @note Audio Thread only
   /// @note Add BridgeNode modulation from @c inputBuffer_ on top of the automated value,
   /// clamp, cache, then zero @c inputBuffer_. Idempotent for the same args.
-  float processKRateParam(double time) final;
+  float processKRateParam(const RenderQuantum &quantum) final;
 
  private:
   std::atomic<float> value_;
   float defaultValue_;
+  const float sampleRate_;
 
   ParamRenderQueue eventRenderQueue_;
 
@@ -133,6 +117,10 @@ class AudioParam : public GeneralizedAudioParam {
   /// sample; BridgeNode modulation is applied only by @c processKRateParam /
   /// @c processARateParam.
   float getValueAtTimeUnmodulated(double time);
+
+  [[nodiscard]] double timeOfFrame(size_t frame) const noexcept {
+    return static_cast<double>(frame) / sampleRate_;
+  }
 
   /// @brief The spec replaces a NaN computed value with @c defaultValue_ before clamping.
   [[nodiscard]] float replaceNaNWithDefault(float computedValue) const noexcept {

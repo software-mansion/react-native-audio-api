@@ -25,6 +25,9 @@ struct FakeEncoderLog {
   std::atomic<bool> failNextOpen{false};
   std::atomic<bool> failNextReprepare{false};
   std::atomic<bool> failNextClose{false};
+  std::atomic<bool> failNextEncode{false};
+  /// Fails the next reprepare as one that could not flush the old conversion.
+  std::atomic<bool> loseAudioAtNextReprepare{false};
   /// Creates the first resolved path on disk before returning it, so the writer finds it
   /// taken whatever name it generated.
   std::atomic<bool> occupyFirstResolvedPath{false};
@@ -74,6 +77,10 @@ class FakeEncoder final : public AudioEncoder {
     if (!isOpen()) {
       return OpenEncoderResult::Err("encoder is not open");
     }
+    if (log_.loseAudioAtNextReprepare.exchange(false)) {
+      noteFormatChangeLoss("encoder could not flush the old conversion");
+      return OpenEncoderResult::Err("encoder refused the new input format");
+    }
     if (log_.failNextReprepare.exchange(false)) {
       return OpenEncoderResult::Err("encoder refused the new input format");
     }
@@ -87,6 +94,9 @@ class FakeEncoder final : public AudioEncoder {
   }
 
   EncodeResult encode(const AudioBuffer & /*input*/, int numFrames) override {
+    if (log_.failNextEncode.exchange(false)) {
+      return EncodeResult::Err("encoder failed to write the buffer");
+    }
     addEncodedFrames(static_cast<size_t>(numFrames));
     log_.encodedBuffers.fetch_add(1, std::memory_order_acq_rel);
     return EncodeResult::Ok(static_cast<size_t>(numFrames));

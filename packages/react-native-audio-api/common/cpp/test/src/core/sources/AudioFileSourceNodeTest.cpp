@@ -41,7 +41,8 @@ class AudioFileSourceNodeTest : public ::testing::Test {
     context =
         std::make_shared<OfflineAudioContext>(2, 60 * SAMPLE_RATE, SAMPLE_RATE, eventRegistry);
     graph = context->getGraph().get();
-    destinationHostNode = graph->addNode(std::make_unique<AudioDestinationNode>(context));
+    destinationHostNode =
+        graph->addNode(std::make_unique<AudioDestinationNode>(context->getSampleRate()));
   }
 
   void TearDown() override {
@@ -207,12 +208,15 @@ TEST_F(AudioFileSourceNodeTest, SeekAtPlaybackRateZeroMovesTheHeldPlayhead) {
   EXPECT_EQ(fileSource->getCurrentTime(), TARGET_TIME);
 }
 
-TEST_F(AudioFileSourceNodeTest, DisableReleasesTheDecoder) {
+TEST_F(AudioFileSourceNodeTest, StoppingReleasesTheDecoder) {
   auto *fileSource = addNumberedFileSource(1000, {});
+  fileSource->start(0);
+  fileSource->stop(0);
   ASSERT_TRUE(holdsDecoder(*fileSource));
 
-  fileSource->disable();
+  renderUntilFinished(*fileSource);
 
+  ASSERT_TRUE(fileSource->isFinished());
   EXPECT_FALSE(holdsDecoder(*fileSource));
 }
 

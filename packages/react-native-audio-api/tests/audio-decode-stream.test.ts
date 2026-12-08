@@ -69,7 +69,7 @@ describe('openAudioDecodeStream', () => {
     jest.resetModules();
   });
 
-  it('opens a local file at the requested sample rate', async () => {
+  it('passes a local file URL to native unchanged, at the requested sample rate', async () => {
     const decoder = installDecoder(createNativeStream());
     const { openAudioDecodeStream } = loadAudioDecoder();
 
@@ -78,7 +78,7 @@ describe('openAudioDecodeStream', () => {
     });
 
     expect(decoder.openStreamWithFilePath).toHaveBeenCalledWith(
-      '/tmp/audio file.wav',
+      'file:///tmp/audio%20file.wav',
       22050
     );
     expect(stream.sampleRate).toBe(44100);

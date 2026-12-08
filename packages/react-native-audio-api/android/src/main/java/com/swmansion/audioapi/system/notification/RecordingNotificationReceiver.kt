@@ -4,15 +4,16 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import com.swmansion.audioapi.AudioAPIModule
+import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.AudioEvent
-import com.swmansion.audioapi.system.MediaSessionManager
+import com.swmansion.audioapi.system.AudioEventEmitter
+import com.swmansion.audioapi.system.AudioSystem
 import com.swmansion.audioapi.system.NativeRecorderControl
 import com.swmansion.audioapi.system.RecorderState
 import java.util.concurrent.Executors
 
 class RecordingNotificationReceiver(
-  private val module: AudioAPIModule,
+  private val emitter: AudioEventEmitter,
   /** Whether the pause and resume actions act on the recorder, or only notify JS and leave it to the app. */
   private val nativePauseControl: () -> Boolean,
 ) : BroadcastReceiver() {
@@ -25,7 +26,7 @@ class RecordingNotificationReceiver(
     /** Boolean extra of [ACTION_DISMISSED]: whether the swipe ends the recording or the notification comes back. */
     const val EXTRA_DISMISS_STOPS_RECORDING = "com.swmansion.audioapi.DISMISS_STOPS_RECORDING"
 
-    private const val TAG = "RecordingNotificationReceiver"
+    private const val TAG = LogTag.PREFIX + "RecordingNotificationReceiver"
 
     private val controlExecutor = Executors.newSingleThreadExecutor()
   }
@@ -94,8 +95,8 @@ class RecordingNotificationReceiver(
     controlExecutor.execute {
       try {
         when (NativeRecorderControl.currentState()) {
-          RecorderState.RECORDING -> MediaSessionManager.setRecordingNotificationPaused(false)
-          RecorderState.PAUSED -> MediaSessionManager.setRecordingNotificationPaused(true)
+          RecorderState.RECORDING -> AudioSystem.notificationsIfReady?.setRecordingPaused(false)
+          RecorderState.PAUSED -> AudioSystem.notificationsIfReady?.setRecordingPaused(true)
           RecorderState.IDLE -> Unit
         }
       } catch (e: LinkageError) {
@@ -141,9 +142,9 @@ class RecordingNotificationReceiver(
 
   private fun renderNotification(state: RecorderState) {
     when (state) {
-      RecorderState.RECORDING -> MediaSessionManager.setRecordingNotificationPaused(false)
-      RecorderState.PAUSED -> MediaSessionManager.setRecordingNotificationPaused(true)
-      RecorderState.IDLE -> MediaSessionManager.hideRecordingNotification()
+      RecorderState.RECORDING -> AudioSystem.notificationsIfReady?.setRecordingPaused(false)
+      RecorderState.PAUSED -> AudioSystem.notificationsIfReady?.setRecordingPaused(true)
+      RecorderState.IDLE -> AudioSystem.notificationsIfReady?.hideRecording()
     }
   }
 
@@ -151,7 +152,7 @@ class RecordingNotificationReceiver(
    * dispatch can throw, and that must not undo native work that already completed. */
   private fun dispatchEventToJs(event: AudioEvent) {
     try {
-      module.invokeHandlerWithEventNameAndEventBody(event.ordinal, mapOf())
+      emitter.emit(event)
     } catch (e: Exception) {
       Log.e(TAG, "Notifying JS of ${event.name} failed: ${e.message}", e)
     }

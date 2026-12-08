@@ -12,8 +12,7 @@ AudioAPIModule::AudioAPIModule(
     jsi::Runtime *jsiRuntime,
     const std::shared_ptr<facebook::react::CallInvoker> &jsCallInvoker)
     : javaPart_(make_global(jThis)), jsiRuntime_(jsiRuntime), jsCallInvoker_(jsCallInvoker) {
-  audioEventHandlerRegistry_ =
-      std::make_shared<AudioEventHandlerRegistry>(jsiRuntime, jsCallInvoker);
+  audioEventHandlerRegistry_ = std::make_shared<AudioEventHandlerRegistry>(jsCallInvoker);
 }
 
 jni::local_ref<AudioAPIModule::jhybriddata> AudioAPIModule::initHybrid(

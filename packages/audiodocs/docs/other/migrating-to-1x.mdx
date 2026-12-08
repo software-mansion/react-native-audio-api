@@ -145,7 +145,7 @@ recorder.connect(ctx, ctx.destination);
 #### Recorder file output
 
 - `start()` no longer takes options. The file name moved to [`enableFileOutput`](../inputs/audio-recorder.mdx#recording-to-file), and `fileNamePrefix` was removed.
-- `fileName` is used exactly as given (no timestamp appended) and overwrites an existing file. Without it, files are named `recording_<timestamp>`. Names must not contain `.`, `/` or `\` and are limited to 128 characters.
+- `fileName` is used as given (no timestamp appended); if a file already holds it, `_1`, `_2`, … is appended. Without it, files are named `recording_<timestamp>`. Names must not contain `.`, `/` or `\` and are limited to 128 characters.
 - `enableFileOutput` **throws** `NotSupportedError` instead of returning an error `Result` — when the format cannot be encoded on the platform, when options are invalid, or while recording.
 - Recording to `Caf` on Android is no longer supported and throws.
 

@@ -140,9 +140,7 @@ class FakeRecorderInput final : public IRecorderInput {
     for (const auto &channel : samples) {
       channelPointers.push_back(channel.data());
     }
-    if (const auto pass = gate_->enter()) {
-      pass.deliver(channelPointers.data(), channels, numFrames);
-    }
+    gate_->deliver(gate_->enter(), channelPointers.data(), channels, numFrames);
   }
 
  private:

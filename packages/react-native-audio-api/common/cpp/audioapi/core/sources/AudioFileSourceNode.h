@@ -2,6 +2,7 @@
 
 #include <audioapi/core/AudioNode.h>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
+#include <audioapi/core/utils/Disposer.hpp>
 #include <audioapi/decoding/DecodedFrameReader.h>
 #include <audioapi/decoding/SeekDecoderDaemon.h>
 #include <audioapi/decoding/backends/AudioDecoderBackend.h>
@@ -34,10 +35,13 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
       const std::shared_ptr<BaseAudioContext> &context,
       AudioFileSourceOptions &options);
 
-  /// @brief Signals the decoding daemon to wind down, releases the decoder
-  /// (see releaseDecoder()) and clears playback state.
+  /// @brief Signals the decoding daemon to wind down and clears playback state. The decoder is
+  /// released by the render that finished the node (see releaseDecoder()).
   /// @note Audio thread only.
   void disable() override;
+
+  /// @note Audio thread only.
+  void advanceWithoutRender(const RenderQuantum &quantum) override;
 
   /// @brief Schedules playback, or resumes it when the source is paused.
   /// @note Audio thread only.
@@ -106,7 +110,7 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   }
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 
  private:
   enum class FillMode : std::uint8_t { Passthrough, Resample, Wsola };
@@ -125,14 +129,18 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
       const std::shared_ptr<BaseAudioContext> &context,
       AudioFileSourceOptions &options);
 
-  /// @brief Hands the decoder daemon and the frame reader to the context's disposer. They share
-  /// the frame channel, FRAME_CHANNEL_CAPACITY chunks of decoded audio (about 4 MB), which would
-  /// otherwise stay allocated until JS garbage-collects this node; the `<Audio>` tag replaces its
-  /// file source after every end. `~SeekDecoderDaemon` joins the decoding thread, so the
-  /// disposer's thread waits for the decoder's current read to return (a network read for a
-  /// remote source). Once the context is gone this does nothing, and both go with the node.
+  /// @brief Hands the decoder daemon and the frame reader to the graph's disposer once the node
+  /// has finished. They share the frame channel, FRAME_CHANNEL_CAPACITY chunks of decoded audio
+  /// (about 4 MB), which would otherwise stay allocated until JS garbage-collects this node; the
+  /// `<Audio>` tag replaces its file source after every end. `~SeekDecoderDaemon` joins the
+  /// decoding thread, so the disposer's thread waits for the decoder's current read to return (a
+  /// network read for a remote source).
   /// @note Audio thread only.
-  void releaseDecoder();
+  void releaseDecoder(utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
+
+  /// @brief Renders one quantum; processNode() releases the decoder once this finished the node.
+  /// @note Audio thread only.
+  void render(const RenderQuantum &quantum);
 
   /// @brief Lets the daemon stop polling while nothing consumes frames: paused, or at rate 0.
   /// @note Audio thread only.

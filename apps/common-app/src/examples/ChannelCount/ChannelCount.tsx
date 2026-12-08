@@ -16,6 +16,7 @@ import {
   Button,
   Card,
   Container,
+  LabeledRow,
   ProgressBar,
   Select,
   Slider,
@@ -44,7 +45,6 @@ const CHANNEL_INTERPRETATIONS: ChannelInterpretation[] = [
 ];
 
 const ANALYSIS_CHANNELS = 8;
-const labelWidth = 120;
 
 // Builds a multi-channel test buffer. Channel c is a sine at
 // BASE_FREQUENCY * (c + 1) scaled to amplitude (c + 1) / SOURCE_CHANNELS.
@@ -212,26 +212,20 @@ const ChannelCount: FC = () => {
           max={8}
           step={1}
         />
-        <View style={styles.row}>
-          <Text style={styles.label}>Count mode</Text>
-          <View style={styles.selectWrapper}>
-            <Select
-              value={channelCountMode}
-              options={CHANNEL_COUNT_MODES}
-              onChange={handleModeChange}
-            />
-          </View>
-        </View>
-        <View style={styles.row}>
-          <Text style={styles.label}>Interpretation</Text>
-          <View style={styles.selectWrapper}>
-            <Select
-              value={channelInterpretation}
-              options={CHANNEL_INTERPRETATIONS}
-              onChange={handleInterpretationChange}
-            />
-          </View>
-        </View>
+        <LabeledRow label="Count mode">
+          <Select
+            value={channelCountMode}
+            options={CHANNEL_COUNT_MODES}
+            onChange={handleModeChange}
+          />
+        </LabeledRow>
+        <LabeledRow label="Interpretation">
+          <Select
+            value={channelInterpretation}
+            options={CHANNEL_INTERPRETATIONS}
+            onChange={handleInterpretationChange}
+          />
+        </LabeledRow>
         <Button
           onPress={handleAnalyze}
           title={analyzing ? 'Analyzing…' : 'Analyze output'}
@@ -272,19 +266,6 @@ const styles = StyleSheet.create({
   content: {
     gap: 20,
     paddingBottom: 24,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  label: {
-    minWidth: labelWidth,
-    fontSize: 16,
-    color: colors.textPrimary,
-  },
-  selectWrapper: {
-    flex: 1,
   },
   peakRow: {
     flexDirection: 'row',

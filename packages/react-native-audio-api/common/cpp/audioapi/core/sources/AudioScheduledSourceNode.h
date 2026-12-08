@@ -13,6 +13,8 @@
 
 namespace audioapi {
 
+class BaseAudioContext;
+
 class AudioScheduledSourceNode : public AudioNode {
  public:
   // UNSCHEDULED: The node is not scheduled to play.
@@ -35,6 +37,10 @@ class AudioScheduledSourceNode : public AudioNode {
       const AudioScheduledSourceNodeOptions &options = AudioScheduledSourceNodeOptions());
 
   virtual void start(double when);
+  /// @brief Sets the time the node finishes at; until it has finished, a later call replaces
+  /// that time. A stop time at or before the start time means the node never plays and ends
+  /// once the clock reaches the stop time.
+  /// @note Audio Thread only
   virtual void stop(double when);
 
   /// @brief Suspends a scheduled or playing node; any other state is left alone.
@@ -42,8 +48,9 @@ class AudioScheduledSourceNode : public AudioNode {
   virtual void pause();
 
   /// @brief Schedules a paused node to continue at `when`, keeping its stop time.
+  /// @param currentTime The context's time when the call is applied.
   /// @note Audio Thread only
-  void resume(double when);
+  void resume(double when, double currentTime);
 
   /// @note Audio Thread only
   bool isUnscheduled() const;
@@ -75,7 +82,7 @@ class AudioScheduledSourceNode : public AudioNode {
   /// this a stopped-then-disconnected source would stay PLAYING, never fire `ended` and
   /// never satisfy canBeDestructed().
   /// @note Audio Thread only
-  void advanceWithoutRender(std::size_t currentSampleFrame) override;
+  void advanceWithoutRender(const RenderQuantum &quantum) override;
 
   void assignOnEndedCallbackId(uint64_t callbackId);
 
@@ -92,13 +99,14 @@ class AudioScheduledSourceNode : public AudioNode {
   /// @note Audio Thread only
   void markEnded();
 
+  /// @param firstFrame Position on the context clock of the first of the `framesToProcess`
+  /// frames, `RenderQuantum::startFrame` of the quantum being rendered.
   void updatePlaybackInfo(
+      size_t firstFrame,
       const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
       int framesToProcess,
       size_t &startOffset,
-      size_t &nonSilentFramesToProcess,
-      float sampleRate,
-      size_t currentSampleFrame);
+      size_t &nonSilentFramesToProcess);
 
   void handleStopScheduled();
 

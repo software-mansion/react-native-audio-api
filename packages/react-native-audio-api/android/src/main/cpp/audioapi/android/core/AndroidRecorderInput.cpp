@@ -55,10 +55,7 @@ RouteLease AndroidRecorderInput::acquireRoute() noexcept {
     deviceId = NativeInputRouting::acquireInputRoute();
   } catch (const std::exception &exception) {
     __android_log_print(
-        ANDROID_LOG_ERROR,
-        "RN_AUDIOAPI",
-        "Could not acquire the input route: %s",
-        exception.what());
+        ANDROID_LOG_ERROR, LOG_TAG, "Could not acquire the input route: %s", exception.what());
   }
 
   return RouteLease(
@@ -257,7 +254,8 @@ oboe::DataCallbackResult AndroidRecorderInput::onAudioReady(
   // the recorder has disarmed the gate and waited for the callbacks that hold a pass.
   const auto pass = gate_->enter();
   const auto frames = static_cast<size_t>(numFrames);
-  if (!pass || audioData == nullptr || numFrames <= 0 || frames > planarInput_.getSize()) {
+  if (!pass.isAdmitted() || audioData == nullptr || numFrames <= 0 ||
+      frames > planarInput_.getSize()) {
     return oboe::DataCallbackResult::Continue;
   }
 
@@ -267,7 +265,7 @@ oboe::DataCallbackResult AndroidRecorderInput::onAudioReady(
   for (int channel = 0; channel < channelCount_; ++channel) {
     channels[channel] = planarInput_.getChannel(channel)->begin();
   }
-  pass.deliver(channels.data(), channelCount_, numFrames);
+  gate_->deliver(pass, channels.data(), channelCount_, numFrames);
 
   return oboe::DataCallbackResult::Continue;
 }

@@ -3,7 +3,7 @@
 #include <audioapi/utils/AudioFileProperties.h>
 
 #if !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED
-#include <audioapi/encoding/OggOpusEncoder.h>
+#include <audioapi/encoding/backends/OggOpusEncoder.h>
 #endif
 
 #include <memory>

@@ -236,7 +236,6 @@ void AudioFileSourceNode::disable() {
   if (seekDecoderDaemon_ != nullptr) {
     seekDecoderDaemon_->requestStop();
   }
-  releaseDecoder();
 
   endOfStreamPhase_ = EndOfStreamPhase::None;
   bufferingStateDispatcher_.reset();
@@ -252,17 +251,19 @@ void AudioFileSourceNode::seekToTime(double seconds) {
   seekDecoderDaemon_->requestSeek(seconds);
 }
 
-void AudioFileSourceNode::releaseDecoder() {
-  auto context = context_.lock();
-  if (context == nullptr) {
-    return;
+void AudioFileSourceNode::advanceWithoutRender(const RenderQuantum &quantum) {
+  AudioScheduledSourceNode::advanceWithoutRender(quantum);
+  if (isFinished()) {
+    releaseDecoder(*quantum.disposer);
   }
-  auto *disposer = context->getDisposer();
+}
+
+void AudioFileSourceNode::releaseDecoder(utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   if (seekDecoderDaemon_ != nullptr) {
-    disposer->dispose(std::move(seekDecoderDaemon_));
+    disposer.dispose(std::move(seekDecoderDaemon_));
   }
   if (frameReader_ != nullptr) {
-    disposer->dispose(std::move(frameReader_));
+    disposer.dispose(std::move(frameReader_));
   }
 }
 
@@ -400,26 +401,22 @@ void AudioFileSourceNode::renderHeldPlayhead() {
   }
 }
 
-void AudioFileSourceNode::processNode(int framesToProcess) {
-  if (renderPreflight(framesToProcess)) {
-    return;
+void AudioFileSourceNode::processNode(const RenderQuantum &quantum) {
+  render(quantum);
+  if (isFinished()) {
+    releaseDecoder(*quantum.disposer);
   }
+}
 
-  const auto context = context_.lock();
-  if (context == nullptr) {
-    audioBuffer_->zero();
+void AudioFileSourceNode::render(const RenderQuantum &quantum) {
+  const int framesToProcess = quantum.frames;
+  if (renderPreflight(framesToProcess)) {
     return;
   }
 
   size_t startOffset = 0;
   size_t offsetLength = 0;
-  updatePlaybackInfo(
-      audioBuffer_,
-      framesToProcess,
-      startOffset,
-      offsetLength,
-      context->getSampleRate(),
-      context->getCurrentSampleFrame());
+  updatePlaybackInfo(quantum.startFrame, audioBuffer_, framesToProcess, startOffset, offsetLength);
 
   if (!isPlaying() && !isStopScheduled()) {
     audioBuffer_->zero();
