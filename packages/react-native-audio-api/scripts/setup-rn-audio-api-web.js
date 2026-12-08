@@ -13,7 +13,7 @@ const args = process.argv.slice(2);
 function getInputFilePath() {
   return path.resolve(
     __dirname,
-    '../lib/module/web-core/custom/wasm-audio-bufffer-source-node-stretcher/signalsmithStretch/SignalsmithStretch.mjs'
+    '../lib/module/web-core/custom/wasm-audio-buffer-source-node-stretcher/signalsmithStretch/SignalsmithStretch.mjs'
   );
 }
 
