@@ -235,11 +235,6 @@ class AudioInputRouter(
     bluetoothScoLink.tearDown()
   }
 
-  /** Tears down any routing still up, for when the module goes away mid-recording. */
-  fun cleanup() {
-    bluetoothScoLink.tearDown()
-  }
-
   /**
    * The id of [InputDevices.automatic], or null to leave the choice to the platform.
    *

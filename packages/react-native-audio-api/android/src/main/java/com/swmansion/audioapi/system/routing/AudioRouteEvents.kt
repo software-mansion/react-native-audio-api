@@ -33,8 +33,9 @@ class AudioRouteEvents(
     fun onCommunicationDeviceChanged(device: AudioDeviceInfo?)
 
     /**
-     * Below Android 12 only: the Bluetooth SCO audio link came up ([connected]) or went down.
-     * 12+ reports the link through [onCommunicationDeviceChanged] instead.
+     * The Bluetooth SCO audio link came up ([connected]) or went down, on every API level. On 12+
+     * the communication device changes well before SCO audio does, so this is the report to
+     * follow for what the link actually carries.
      */
     fun onScoAudioStateChanged(connected: Boolean)
   }
@@ -78,7 +79,6 @@ class AudioRouteEvents(
       }
     }
 
-  /** Below Android 12 only. */
   private val scoStateSubscription =
     // A system broadcast, so the receiver has to be exported.
     @Suppress("DEPRECATION")
@@ -105,9 +105,8 @@ class AudioRouteEvents(
       val communicationListener = AudioManager.OnCommunicationDeviceChangedListener(listener::onCommunicationDeviceChanged)
       audioManager.addOnCommunicationDeviceChangedListener(Executor(handler::post), communicationListener)
       communicationDeviceListener = communicationListener
-    } else {
-      scoStateSubscription.register()
     }
+    scoStateSubscription.register()
   }
 
   override fun unregister() {
