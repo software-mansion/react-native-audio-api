@@ -17,7 +17,7 @@ class AudioManager implements IAudioManager {
   private readonly audioEventEmitter: AudioEventEmitter;
   constructor() {
     this.audioEventEmitter = new AudioEventEmitter(
-      globalThis.AudioEventEmitter
+      globalThis.__AudioEventEmitter
     );
   }
 

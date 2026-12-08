@@ -68,7 +68,7 @@ flowchart TD
   D --> globals
 ```
 
-After `install()` returns, TypeScript code can call `globalThis.createAudioContext(sampleRate)` and get back a HostObject — no serialization, no bridge round-trip.
+After `install()` returns, TypeScript code can call `globalThis.__createAudioContext(sampleRate)` and get back a HostObject — no serialization, no bridge round-trip. Every global the installers inject (`AudioAPIModuleInstaller`, `AudioWorkletsInstaller`, the WPT `jsi_install.cpp`) starts with `__`, so it cannot clash with app globals; declare it with the same name in `src/AudioAPIModule/globals.d.ts` (or the worklets `src/globals.d.ts`).
 
 ---
 
@@ -114,7 +114,7 @@ Shared C++ never sees React Native's `CallInvoker`: it takes `JsThreadInvoker` (
 
 Each `get*Function()` private method creates a `jsi::Function` via `jsi::Function::createFromHostFunction()`. The lambda captures the dependencies it needs (`jsInvoker`, `audioEventHandlerRegistry`) by value (shared_ptr). The header is header-only; there is no `.cpp`.
 
-`RN_AUDIO_API_ENABLE_WORKLETS` is gone. `createAudioContext` takes sample rate, an optional latency-hint string, and an optional Android output-profile string. It does not take a worklet runtime.
+`RN_AUDIO_API_ENABLE_WORKLETS` is gone. `__createAudioContext` takes sample rate, an optional latency-hint string, and an optional Android output-profile string. It does not take a worklet runtime.
 
 **Adding a new top-level global**: add a `static jsi::Function getCreateXxxFunction(...)` private method and a `setProperty("createXxx", ...)` call in `injectJSIBindings`. This is only needed for objects that JS creates directly (not objects created as properties of another HostObject).
 

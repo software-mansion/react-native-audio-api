@@ -56,7 +56,7 @@ const installDecoder = (stream: IAudioDecodeStream) => {
     openStreamWithMemoryBlock: jest.fn().mockResolvedValue(stream),
     openStreamWithFilePath: jest.fn().mockResolvedValue(stream),
   } as unknown as jest.Mocked<IAudioDecoder>;
-  globalThis.createAudioDecoder = jest.fn(() => decoder);
+  globalThis.__createAudioDecoder = jest.fn(() => decoder);
   return decoder;
 };
 
