@@ -21,15 +21,15 @@ class CountedValue : public facebook::jsi::Pointer {
  private:
   class CountedRelease final : public facebook::jsi::Runtime::PointerValue {
    public:
-    explicit CountedRelease(std::atomic<int> &destroyed) : destroyed_(destroyed) {}
+    explicit CountedRelease(std::atomic<int> &destroyed) : destroyed_(&destroyed) {}
 
     void invalidate() noexcept override {
-      destroyed_.fetch_add(1);
+      destroyed_->fetch_add(1);
       delete this;
     }
 
    private:
-    std::atomic<int> &destroyed_;
+    std::atomic<int> *destroyed_;
   };
 };
 
