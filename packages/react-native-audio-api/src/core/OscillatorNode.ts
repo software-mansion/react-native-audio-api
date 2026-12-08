@@ -4,7 +4,7 @@ import AudioParam from './AudioParam';
 import type BaseAudioContext from './BaseAudioContext';
 import PeriodicWave from './PeriodicWave';
 import { InvalidStateError } from '../errors';
-import { OscillatorOptions } from '../types';
+import { OscillatorOptions, OscillatorType } from '../types';
 import { OscillatorOptionsValidator } from '../utils/validation';
 
 export default class OscillatorNode extends AudioScheduledSourceNode {

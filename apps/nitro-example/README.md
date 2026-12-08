@@ -1,0 +1,32 @@
+# nitro-example: Nitro Elise
+
+A falling-tile rhythm game on [NitroUI](https://www.npmjs.com/package/nitro-ui-cli) and `nitro-audio-api`. Für Elise comes in three remixes, and the band grows with the player's combo. "Autoplay" in the menu plays every note perfectly, for recording video.
+
+## Running
+
+NitroUI's CLI runs on Bun.
+
+```sh
+pnpm install                      # from the repository root; also runs `nitro-ui prepare`
+cd apps/nitro-example
+pnpm start                        # dev server on :8081; then `i` builds iOS, `a` builds Android
+```
+
+Restart the dev server after deleting source files: it keeps the old module graph and fails to build. `--release` on `nitro-ui ios` / `nitro-ui android` makes an optimised build that needs no server.
+
+## How it works
+
+- **`src/App.tsx`** is a stack of two screens, the menu and the game. The game's screen also shows the results. Leaving it unmounts the game, which stops the music.
+- **`src/game/Band.ts`** plays the backing track on the audio clock. `sounds.ts` computes eve`ry instrument once as a short buffer, so a hit costs one buffer source. Don't set `onended` on those sources: the handler's subscription keeps a finished source in the audio graph, and after a few songs the audio thread starts to crackle.
+- **`src/game/songs.ts`** holds the charts. A song is bars of eight steps (`'E5 D#5 . …'`) with a chord each; lanes follow the melody. A remix is a tempo, a drum groove and colours over the same bars.
+- **`src/game/Match.ts`** judges taps and keeps score, without UI or audio.
+- **`src/ui/motion.tsx`** runs animations on the platform (`view.animate`), including the falling tiles, which are placed by the audio clock when they appear. Taps are read per lane, because iOS hit-tests a moving view at its final position.
+- **`Modules/ShaderBackdrop`** is an app-local Nitro module that draws the shader behind the app's root view: Metal on iOS, AGSL on Android 13+, a plain colour below. The two shader files hold the same image; change both.
+
+## NitroUI pitfalls
+
+- `clearTimeout`, `clearInterval` and `cancelAnimationFrame` throw on `undefined`. Start timer ids at `0`.
+- The bundler can't import audio files.
+- The stack's `replace` also closes the new screen (`nitro-ui-navigation` 0.2.1): only open screens and go back.
+- Every navigation screen has a solid native background with no option to change it. `backdrop.attach()` clears it when a screen gets focus.
+- Release builds run Android lint, which crashes on `nitro-audio-api`'s Kotlin because this repository symlinks it. `android/build.gradle.kts` turns `lintVital` off; apps that install the published package don't need that.

@@ -40,6 +40,8 @@ const excluded = [
   'common/cpp/audioapi/external/iphoneos',
   'common/cpp/audioapi/external/iphonesimulator',
   'common/cpp/audioapi/external/macosx',
+  'common/cpp/clangd',
+  'common/cpp/cursor',
   'common/cpp/test',
   'ios/build',
 ].map((relative) => path.join(sourcePackageDir, relative));

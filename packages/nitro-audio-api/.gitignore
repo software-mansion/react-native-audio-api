@@ -4,3 +4,5 @@ android/src/main/java/com/swmansion/audioapi/system
 nitrogen/generated/
 .build/
 .swiftpm/
+# Type declarations, built by `pnpm build` (run by `prepare` and `pack:staged`).
+lib/
