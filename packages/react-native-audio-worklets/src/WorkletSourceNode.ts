@@ -9,7 +9,7 @@ import type { WorkletSourceNodeCallback } from './types';
 
 export default class WorkletSourceNode extends AudioScheduledSourceNode {
   constructor(context: BaseAudioContext, callback: WorkletSourceNodeCallback) {
-    if (globalThis.createWorkletSourceNode == null) {
+    if (globalThis.__createWorkletSourceNode == null) {
       throw new NotSupportedError(
         'react-native-audio-worklets: worklet extensions are not installed.'
       );
@@ -18,7 +18,7 @@ export default class WorkletSourceNode extends AudioScheduledSourceNode {
     const workletsModule = AudioWorkletsModule.workletsModule;
     const shareableWorklet = workletsModule.createSerializable(callback);
 
-    const node = globalThis.createWorkletSourceNode(
+    const node = globalThis.__createWorkletSourceNode(
       context.context,
       shareableWorklet,
       AudioWorkletsModule.getAudioRuntime()
