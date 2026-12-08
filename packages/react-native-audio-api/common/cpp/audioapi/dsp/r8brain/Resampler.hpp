@@ -13,6 +13,9 @@
 
 namespace r8b {
 
+/// Input-rate zero frames pushed per step to flush the output r8brain holds back.
+constexpr int DRAIN_STEP_FRAMES = 256;
+
 class BaseResampler {
  public:
   BaseResampler(const BaseResampler &) = delete;
@@ -27,6 +30,18 @@ class BaseResampler {
       return 0;
     }
     return resamplers_[0]->getMaxOutLen(0);
+  }
+
+  /// Steps of DRAIN_STEP_FRAMES silence that flush everything r8brain holds back. Its input
+  /// latency grows with the downsampling ratio (about 1700 frames at 44.1 -> 48 kHz, 57000 at
+  /// 192 -> 8 kHz), so a fixed bound drops the tail at high ratios. Two steps of slack cover the
+  /// partial steps at either end.
+  [[nodiscard]] int getDrainSteps() const {
+    if (resamplers_.empty()) {
+      return 0;
+    }
+    const int heldBackInputFrames = resamplers_[0]->getInLenBeforeOutPos(0);
+    return (heldBackInputFrames + DRAIN_STEP_FRAMES - 1) / DRAIN_STEP_FRAMES + 2;
   }
 
  private:

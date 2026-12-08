@@ -162,10 +162,11 @@ Every logcat tag starts with `RNAudioAPI.`, so library lines can be filtered (`a
 audioapi::path::lowercaseExtension(path)            // "wav" for "/tmp/Take.WAV", "" when none
 audioapi::path::hasExtension(path, {"m4a", "mp4"})  // lowercase, no leading dot
 audioapi::path::hasNonFileProtocol(path)            // http://, content://, ...
-audioapi::path::normalizeFilePath(pathOrFileUrl)    // strips file:// and percent-decodes
+audioapi::path::fromFileUrl(fileUrlOrPath)          // file:// URL: strips and percent-decodes; plain path: unchanged
+audioapi::path::toFileUrl(path)                     // inverse: file:// + percent-encoding
 ```
 
-Pure string work, never touches the disk (that is `FileSystem.hpp`). The extension comes from the file name only, so a dot in a directory name is not mistaken for one. `decoding::pathHasExtension` is a different, older suffix match used by the decoder.
+Pure string work, never touches the disk (that is `FileSystem.hpp`). JS passes local paths and `file://` URLs to native unchanged; `fromFileUrl` runs once, at the JSI boundary (`AudioDecoderHostObject`, `AudioFileUtilsHostObject`, `NodeOptionsParser`). Engine code below it only ever sees decoded filesystem paths, so never decode again there — percent-decoding is not idempotent and would turn a literal `%20` in a file name into a space. `toFileUrl` escapes every byte ≥ 0x80 itself instead of trusting `std::isalnum`, which follows the C locale and would let UTF-8 bytes through raw under e.g. Latin-1. The extension comes from the file name only, so a dot in a directory name is not mistaken for one. `decoding::pathHasExtension` is a different, older suffix match used by the decoder.
 
 ### `FileSystem.hpp` — path queries without `stat`
 
@@ -194,6 +195,10 @@ audioapi::GB_IN_BYTES   // 1024^3.0
 ### `encoding/ChannelRemixer.h` — encoder input → file channel count
 
 Every encoder (iOS `IOSEncoder`, Android `AndroidEncoder`, common `OggOpusEncoder`) brings its input to the file's channel count through this, before any resampling: `ChannelRemixer(inputChannels, fileChannels, maxFrames, sampleRate)`, then `remix(channels, frames)` returns the file's channel pointers (the caller's own when the counts match). It applies `AudioBuffer::copy` speaker rules (quad and 5.1 mixed, LFE dropped, other counts discrete in order), so all file formats on both platforms get the same channels. Don't hand channel mapping to a platform converter (`AVAudioConverter.channelMap`, discrete layouts): it differs per platform and dropped the right channel on stereo → mono.
+
+Because the remix comes first, the rate converter after it always runs on the file's channel count. A channel-only input change therefore keeps the converter and rebuilds just the remixer. A rate change, or `close()`, must drain the converter first. r8brain holds back a group delay's worth of output: push silence until the output reaches `inputFrames × outRate / inRate` (`drainResampler` in `OggOpusEncoder` / `AndroidEncoder`), for up to `getDrainSteps()` steps of `r8b::DRAIN_STEP_FRAMES`. That bound comes from r8brain's own input latency (`getInLenBeforeOutPos(0)`), which grows with the downsampling ratio (about 1700 frames at 44.1 → 48 kHz, 57000 at 192 → 8 kHz); a fixed 64-step bound dropped up to 200 ms of tail. `AVAudioConverter` needs `primeMethod = Normal` (`None` starts every converter with about 3 ms of zeros) and an `EndOfStream` input pass (`IOSEncoder::drainConverter`). Without a drain, `encodeAudioData` with many short buffers lost nearly all of its audio.
+
+Call `convertToBuffer` until it stops returning `HaveData` (`convertAndWrite` in `IOSEncoder`), never once per chunk. When resampling, one chunk's output can overflow the output buffer (4096 frames at 44.1 → 48 kHz is 4458.2 frames for a 4458-frame buffer); the converter then keeps the rest of the no-copy input buffer and reads it on the next call, after `encode()` has refilled that memory with the next chunk. That clicked at every chunk boundary of M4A/WAV/FLAC files.
 
 ## `common/cpp/audioapi/core/utils/` — Node and context utilities
 
@@ -332,6 +337,10 @@ isDataBlobString(data); // true if starts with 'blob:'
 ```
 
 Use before passing a URL/path to decoder or streaming APIs to determine the source type.
+
+### `androidReleaseAsset.ts`
+
+`isAndroidReleaseAssetName(source)` is true only in an Android release build for a string with no `file://` and no leading `/`: the `res/raw` name `Image.resolveAssetSource` gives a bundled `require`d file. Those go through `NativeAudioAPIModule.readAndroidReleaseAssetBytesAsBase64`; every other string reaches native as a file. Checking only for `file://` sent absolute paths to the asset reader, which never found them, so users had to add `file://` themselves. Kept out of `paths.ts` so that module stays free of `react-native`. Used by `AudioDecoder` and `useAudioSourceLoader`.
 
 ---
 

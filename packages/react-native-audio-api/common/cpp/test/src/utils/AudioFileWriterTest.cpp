@@ -167,18 +167,48 @@ TEST_F(AudioFileWriterTest, OpenFailsWhileAFinishedSessionIsNotClosed) {
   EXPECT_TRUE(open().is_ok());
 }
 
-TEST_F(AudioFileWriterTest, ACloseThatFailsLeavesTheSessionToReportLater) {
+TEST_F(AudioFileWriterTest, ACloseThatFailsStillReportsTheSessionWithTheError) {
   createWriter(/*rotates=*/false);
   ASSERT_TRUE(open().is_ok());
+  writeBuffers(3);
   log_.failNextClose.store(true);
 
+  auto closeResult = closeSession();
+  ASSERT_TRUE(closeResult.is_ok());
+  const auto &session = closeResult.unwrap();
+  const std::vector<std::string> expectedPaths{"session.wav"};
+  EXPECT_EQ(session.filePaths, expectedPaths);
+  ASSERT_EQ(session.incompleteFiles.size(), 1U);
+  EXPECT_EQ(session.incompleteFiles[0].path, "session.wav");
+  EXPECT_EQ(session.incompleteFiles[0].error, "encoder failed to finalize the file");
+  EXPECT_DOUBLE_EQ(session.durationSec, 3.0 * kFramesPerBuffer / 48000.0);
   EXPECT_TRUE(closeSession().is_err());
-  EXPECT_FALSE(writer_->takeOutput().has_value());
+}
 
-  auto retry = closeSession();
-  ASSERT_TRUE(retry.is_ok());
-  EXPECT_EQ(retry.unwrap().filePaths.size(), 1U);
-  EXPECT_TRUE(closeSession().is_err());
+TEST_F(AudioFileWriterTest, ACleanSessionHasNoIncompleteFiles) {
+  createWriter(/*rotates=*/false);
+  ASSERT_TRUE(open().is_ok());
+  writeBuffers(3);
+
+  auto closeResult = closeSession();
+  ASSERT_TRUE(closeResult.is_ok());
+  EXPECT_TRUE(closeResult.unwrap().incompleteFiles.empty());
+}
+
+TEST_F(AudioFileWriterTest, AFailedEncodeMarksTheFileIncompleteOnce) {
+  createWriter(/*rotates=*/false);
+  ASSERT_TRUE(open().is_ok());
+  log_.failNextEncode.store(true);
+  writeBuffers(3);
+  log_.failNextClose.store(true);
+
+  auto closeResult = closeSession();
+  ASSERT_TRUE(closeResult.is_ok());
+  const auto &incomplete = closeResult.unwrap().incompleteFiles;
+  ASSERT_EQ(incomplete.size(), 1U);
+  EXPECT_EQ(incomplete[0].path, "session.wav");
+  EXPECT_EQ(incomplete[0].error, "encoder failed to write the buffer");
+  EXPECT_EQ(log_.encodedBuffers.load(), 2);
 }
 
 TEST_F(AudioFileWriterTest, CloseWithoutOpenFails) {
@@ -297,12 +327,45 @@ TEST_F(AudioFileWriterTest, AFailedFormatChangeFinishesTheFile) {
 
   EXPECT_EQ(log_.closedFiles.load(), 1);
 
-  // Closing still reports the file, without closing it a second time.
+  // Closing still reports the file, without closing it a second time. Nothing was lost.
   auto closeResult = closeSession();
   ASSERT_TRUE(closeResult.is_ok());
   EXPECT_EQ(closeResult.unwrap().filePaths.size(), 1U);
   EXPECT_DOUBLE_EQ(closeResult.unwrap().durationSec, log_.fileDurationSec);
+  EXPECT_TRUE(closeResult.unwrap().incompleteFiles.empty());
   EXPECT_EQ(log_.closedFiles.load(), 1);
+}
+
+TEST_F(AudioFileWriterTest, AudioAFormatChangeCouldNotFlushMarksTheFileIncomplete) {
+  createWriter(/*rotates=*/false);
+  ASSERT_TRUE(open().is_ok());
+  log_.loseAudioAtNextReprepare.store(true);
+
+  EXPECT_TRUE(writer_->reprepare({44100.0F, 1, 256}).is_err());
+
+  auto closeResult = closeSession();
+  ASSERT_TRUE(closeResult.is_ok());
+  const auto &incomplete = closeResult.unwrap().incompleteFiles;
+  ASSERT_EQ(incomplete.size(), 1U);
+  EXPECT_EQ(incomplete[0].path, "session.wav");
+  EXPECT_EQ(
+      incomplete[0].error,
+      "Audio was lost at an input format change: encoder could not flush the old conversion");
+}
+
+TEST_F(AudioFileWriterTest, AFileAFailedFormatChangeCouldNotCloseIsReportedWithTheError) {
+  createWriter(/*rotates=*/false);
+  ASSERT_TRUE(open().is_ok());
+  log_.failNextReprepare.store(true);
+  log_.failNextClose.store(true);
+
+  EXPECT_TRUE(writer_->reprepare({44100.0F, 1, 256}).is_err());
+
+  auto closeResult = closeSession();
+  ASSERT_TRUE(closeResult.is_ok());
+  EXPECT_EQ(closeResult.unwrap().filePaths.size(), 1U);
+  ASSERT_EQ(closeResult.unwrap().incompleteFiles.size(), 1U);
+  EXPECT_EQ(closeResult.unwrap().incompleteFiles[0].path, "session.wav");
 }
 
 TEST_F(AudioFileWriterTest, GeneratedNameStepsAsideForAnExistingFile) {
@@ -341,7 +404,7 @@ TEST_F(AudioFileWriterTest, EveryTakenSuffixIsSkipped) {
   EXPECT_TRUE(lastName == stem + "_2.wav" || lastName.find(stem) == std::string::npos) << lastName;
 }
 
-TEST_F(AudioFileWriterTest, RotatedUserNamedSegmentsOverwriteExistingFiles) {
+TEST_F(AudioFileWriterTest, RotatedUserNamedSegmentStepsAsideForAnExistingFile) {
   resolvePathsIntoScratchDir();
   createWriter(/*rotates=*/true);
   std::ofstream(log_.pathPrefix + "session_001.wav").put('\0');
@@ -349,12 +412,12 @@ TEST_F(AudioFileWriterTest, RotatedUserNamedSegmentsOverwriteExistingFiles) {
   auto openResult = open();
   ASSERT_TRUE(openResult.is_ok());
 
-  const std::vector<std::string> expectedNames{"session_001.wav"};
+  const std::vector<std::string> expectedNames{"session_001.wav", "session_001_1.wav"};
   EXPECT_EQ(openedFileNames(), expectedNames);
-  EXPECT_EQ(writer_->getFilePath(), log_.pathPrefix + "session_001.wav");
+  EXPECT_EQ(writer_->getFilePath(), log_.pathPrefix + "session_001_1.wav");
 }
 
-TEST_F(AudioFileWriterTest, UserNamedSingleFileOverwritesAnExistingFile) {
+TEST_F(AudioFileWriterTest, UserNamedSingleFileStepsAsideForAnExistingFile) {
   resolvePathsIntoScratchDir();
   createWriter(/*rotates=*/false);
   std::ofstream(log_.pathPrefix + "session.wav").put('\0');
@@ -362,9 +425,9 @@ TEST_F(AudioFileWriterTest, UserNamedSingleFileOverwritesAnExistingFile) {
   auto openResult = open();
   ASSERT_TRUE(openResult.is_ok());
 
-  const std::vector<std::string> expectedNames{"session.wav"};
+  const std::vector<std::string> expectedNames{"session.wav", "session_1.wav"};
   EXPECT_EQ(openedFileNames(), expectedNames);
-  EXPECT_EQ(writer_->getFilePath(), log_.pathPrefix + "session.wav");
+  EXPECT_EQ(writer_->getFilePath(), log_.pathPrefix + "session_1.wav");
 }
 
 TEST_F(AudioFileWriterTest, SessionTotalsStartOverWithEachOpen) {

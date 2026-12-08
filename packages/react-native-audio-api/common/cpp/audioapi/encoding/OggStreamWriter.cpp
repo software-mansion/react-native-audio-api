@@ -1,4 +1,5 @@
 #include <audioapi/encoding/OggStreamWriter.h>
+#include <audioapi/utils/FileSystem.hpp>
 
 #if !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED
 
@@ -21,6 +22,8 @@ Result<NoneType, std::string> OggStreamWriter::open(const std::string &path) {
   std::random_device randomDevice;
   if (ogg_stream_init(&stream_, static_cast<int>(randomDevice())) != 0) {
     close();
+    // fopen has already created or truncated it.
+    file_system::removeFile(path);
     return Err("Failed to initialize the Ogg stream of '" + path + "'");
   }
   streamReady_ = true;

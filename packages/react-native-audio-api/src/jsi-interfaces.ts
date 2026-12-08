@@ -30,6 +30,8 @@ import type {
   DistanceModelType,
   WaveShaperOptions,
   AudioFileSourceOptions,
+  AudioEncoderOptions,
+  EncodedFileInfo,
 } from './types';
 
 // IMPORTANT: use only IClass, because it is a part of contract between cpp host object and js layer
@@ -413,6 +415,13 @@ export interface IAudioDecodeStream {
   read: (frameCount: number) => Promise<IAudioBuffer | null>;
   seek: (seconds: number) => Promise<void>;
   close: () => void;
+}
+
+export interface IAudioEncoder {
+  encode: (
+    buffers: IAudioBuffer[],
+    options: Required<AudioEncoderOptions>
+  ) => Promise<EncodedFileInfo>;
 }
 
 export interface IAudioFileUtils {
