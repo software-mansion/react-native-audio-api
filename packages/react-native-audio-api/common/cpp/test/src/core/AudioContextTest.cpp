@@ -17,11 +17,11 @@ class FakeAudioPlayer : public AudioPlayer {
   using AudioPlayer::AudioPlayer;
 
   bool start() override {
-    isRunning_->store(true);
+    renderGate_->arm();
     return true;
   }
   void stop() override {
-    isRunning_->store(false);
+    renderGate_->disarm();
     ++stopCount;
   }
   bool resume() override {
@@ -38,7 +38,7 @@ class FakeAudioPlayer : public AudioPlayer {
     return 0.0;
   }
   [[nodiscard]] bool isRunning() const override {
-    return isRunning_->load();
+    return renderGate_->isArmed();
   }
   std::optional<OutputPresentation> getOutputPresentation() override {
     return std::nullopt;
@@ -75,15 +75,13 @@ class TestAudioContext : public AudioContext {
 std::shared_ptr<AudioPlayer> audioapi::createPlatformAudioPlayer(
     const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
     float sampleRate,
-    std::atomic<uint32_t> &currentRenders,
     std::mutex *driverMutex,
     AudioContextLatencyHint latencyHint,
     AndroidOutputProfile) {
   if (failPlayerCreation) {
     throw std::bad_alloc();
   }
-  lastPlayer = std::make_shared<FakeAudioPlayer>(
-      renderAudio, sampleRate, currentRenders, driverMutex, latencyHint);
+  lastPlayer = std::make_shared<FakeAudioPlayer>(renderAudio, sampleRate, driverMutex, latencyHint);
   return lastPlayer;
 }
 

@@ -2,6 +2,7 @@
 
 #include <audioapi/core/types/AudioContextLatencyHint.h>
 #include <audioapi/core/types/AudioContextOptions.h>
+#include <audioapi/core/utils/AudioThreadGate.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/core/utils/OutputTimestamp.h>
 #include <audioapi/utils/AudioBuffer.hpp>
@@ -26,12 +27,10 @@ class AudioPlayer {
   AudioPlayer(
       const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
       float sampleRate,
-      std::atomic<uint32_t> &currentRenders,
       std::mutex *driverMutex,
       AudioContextLatencyHint latencyHint)
       : renderAudio_(renderAudio),
         sampleRate_(sampleRate),
-        currentRenders_(currentRenders),
         driverMutex_(driverMutex),
         latencyHint_(latencyHint) {}
   DELETE_COPY_AND_MOVE(AudioPlayer);
@@ -53,6 +52,13 @@ class AudioPlayer {
   [[nodiscard]] virtual double getOutputLatency() const = 0;
 
   [[nodiscard]] virtual bool isRunning() const = 0;
+
+  /// @brief Waits for in-flight renders after stop()/suspend().
+  /// @note A backend that handles lifecycle calls inside a render must skip the wait on that
+  /// render thread.
+  virtual void waitForRenderQuiescence() const {
+    renderGate_->waitForQuiescence();
+  }
 
   /// @brief Which context frame leaves the output device when, or `std::nullopt` before the
   /// first rendered callback or on a platform that cannot tell.
@@ -118,13 +124,13 @@ class AudioPlayer {
   std::function<void(DSPAudioBuffer *, int)> renderAudio_;
   std::unique_ptr<DSPAudioBuffer> renderBuffer_;
   float sampleRate_;
-  std::atomic<uint32_t> &currentRenders_;
   std::weak_ptr<AudioContext> context_;
   /// The owning context's driver mutex; `nullptr` disables stream-failure reporting.
   std::mutex *driverMutex_;
-  /// Shared so a platform callback that outlives the player can still read it: it is false for
-  /// good once the player has stopped for the last time.
-  const std::shared_ptr<std::atomic<bool>> isRunning_ = std::make_shared<std::atomic<bool>>(false);
+  /// Armed while the player should render. A render callback takes a pass first, so the context
+  /// can wait out every render after a stop. Shared so a platform callback that outlives the player
+  /// can still enter it: it stays disarmed for good once the player has stopped for the last time.
+  const std::shared_ptr<AudioThreadGate> renderGate_ = std::make_shared<AudioThreadGate>();
   AudioContextLatencyHint latencyHint_;
   /// Frames pulled from the graph so far. The realtime context renders only through this player,
   /// and `processGraph` advances its frame counter by exactly these frames, so this equals the
@@ -140,7 +146,6 @@ class AudioPlayer {
 std::shared_ptr<AudioPlayer> createPlatformAudioPlayer(
     const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
     float sampleRate,
-    std::atomic<uint32_t> &currentRenders,
     std::mutex *driverMutex,
     AudioContextLatencyHint latencyHint,
     AndroidOutputProfile outputProfile);
