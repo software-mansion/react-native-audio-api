@@ -1,13 +1,8 @@
-package com.swmansion.audioapi.system
+package com.swmansion.audioapi.system.routing
 
 import android.media.AudioDeviceInfo
-import android.media.AudioManager
-import android.os.Build
-import androidx.annotation.RequiresApi
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.ThreadPoolExecutor
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
+import com.swmansion.audioapi.system.NativeInputRouting
+import com.swmansion.audioapi.system.RouteChangeReason
 
 /**
  * Decides which input device a recording captures from and brings up the routing that
@@ -15,19 +10,18 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * The choice is either the device selected through `setInputDevice`, or, when nothing is
  * selected, the external mic the system should prefer. Recorders take their device from
- * [acquireInputRoute] and give it back through [releaseInputRoute].
+ * [acquireInputRoute] and give it back through [releaseInputRoute]. The selection and the count of
+ * routes handed out share one lock, which decides when the Bluetooth link may be torn down.
  */
 class AudioInputRouter(
-  private val audioManager: AudioManager,
+  private val inputDevices: InputDevices,
   private val bluetoothScoLink: BluetoothScoLink,
   private val dispatchRouteChange: (RouteChangeReason) -> Unit,
+  /** Moves the active recording onto the input this router now hands out; blocks while it reopens. */
+  private val rerouteActiveCapture: () -> Boolean = NativeInputRouting::rerouteActiveCapture,
 ) {
   /** Guards [preferredInputDeviceId] and [acquiredInputRouteCount]. */
   private val inputSelectionLock = Any()
-
-  init {
-    bluetoothScoLink.startObserving(onLinkLost = ::recoverLostBluetoothLink)
-  }
 
   /**
    * Null means the platform picks the capture device.
@@ -56,18 +50,7 @@ class AudioInputRouter(
   var activeInputDeviceId: Int? = null
     private set
 
-  /** Set while a Bluetooth link is being re-established after it dropped. */
-  private val linkRecoveryInFlight = AtomicBoolean(false)
-
-  /**
-   * Runs the reroutes the router starts itself, one at a time. Its one thread exits when idle,
-   * so the executor needs no shutdown, which a device callback arriving after [cleanup] would
-   * otherwise hit.
-   */
-  private val rerouteExecutor = ThreadPoolExecutor(0, 1, REROUTE_THREAD_KEEP_ALIVE_S, TimeUnit.SECONDS, LinkedBlockingQueue())
-
-  /** Set while a reroute waits in [rerouteExecutor]; it covers any request made meanwhile. */
-  private val reroutePending = AtomicBoolean(false)
+  private val rerouter = CaptureRerouter(rerouteActiveCapture)
 
   /** The input `getDevicesInfo().currentInputs` reports: the capturing device, else the selection. */
   val currentInputDeviceId: Int?
@@ -90,23 +73,7 @@ class AudioInputRouter(
     val routed: Boolean,
   )
 
-  @RequiresApi(Build.VERSION_CODES.M)
-  fun findInputDevice(deviceId: String): AudioDeviceInfo? = recordableInputs().firstOrNull { it.id.toString() == deviceId }
-
-  /** Connected inputs a recording can open, without the ones reserved for the system. */
-  @RequiresApi(Build.VERSION_CODES.M)
-  fun recordableInputs(): List<AudioDeviceInfo> =
-    audioManager
-      .getDevices(AudioManager.GET_DEVICES_INPUTS)
-      .filter { it.type !in systemOnlyInputTypes }
-
-  private val systemOnlyInputTypes =
-    setOf(
-      AudioDeviceInfo.TYPE_TELEPHONY,
-      AudioDeviceInfo.TYPE_REMOTE_SUBMIX,
-      AudioDeviceInfo.TYPE_FM_TUNER,
-      AudioDeviceInfo.TYPE_TV_TUNER,
-    )
+  fun findInputDevice(deviceId: String): AudioDeviceInfo? = inputDevices.recordable().firstOrNull { it.id.toString() == deviceId }
 
   /**
    * A running or paused recording is moved onto the new choice before this returns, which
@@ -129,7 +96,7 @@ class AudioInputRouter(
       }
 
     // Does nothing when no recording is in progress.
-    if (NativeInputRouting.rerouteActiveCapture()) {
+    if (rerouteActiveCapture()) {
       return true
     }
 
@@ -146,23 +113,22 @@ class AudioInputRouter(
 
   /**
    * Moves a recording in progress onto an external mic that just connected, when the input
-   * is left to the system and that mic is now the one [automaticInput] prefers.
+   * is left to the system and that mic is now the one [InputDevices.automatic] prefers.
    */
-  @RequiresApi(Build.VERSION_CODES.M)
   fun followAddedInputDevices(addedDevices: Array<out AudioDeviceInfo>) {
     val followsSystemInput = preferredInputDeviceId == null
 
-    if (!followsSystemInput || addedDevices.none { it.isSource && it.type in automaticInputTypes }) {
+    if (!followsSystemInput || addedDevices.none(InputDevices::isAutomaticInputCandidate)) {
       return
     }
 
-    val preferredInput = automaticInput()
+    val preferredInput = inputDevices.automatic()
 
     if (preferredInput == null || preferredInput.id == routedInputDeviceId) {
       return
     }
 
-    rerouteActiveCaptureOffMainThread()
+    rerouter.reroute()
   }
 
   /**
@@ -172,7 +138,6 @@ class AudioInputRouter(
    * Blocks while a Bluetooth headset's link comes up, so never call it on the main thread.
    * Every call must be balanced by [releaseInputRoute], also when the route reports `routed = false`.
    */
-  @RequiresApi(Build.VERSION_CODES.M)
   fun acquireInputRoute(): InputRoute {
     val selectedInputDeviceId =
       synchronized(inputSelectionLock) {
@@ -182,7 +147,7 @@ class AudioInputRouter(
 
     // Outside the lock, so the wait cannot stall the device-removal callback on the main thread.
     if (selectedInputDeviceId != null) {
-      val selectedInput = recordableInputs().firstOrNull { it.id == selectedInputDeviceId }
+      val selectedInput = inputDevices.find(selectedInputDeviceId)
       val routed = selectedInput == null || prepareCaptureRouting(selectedInput)
       routedInputDeviceId = selectedInputDeviceId
       return InputRoute(selectedInputDeviceId, routed)
@@ -199,7 +164,7 @@ class AudioInputRouter(
   fun releaseInputRoute() {
     val wasLastCapture =
       synchronized(inputSelectionLock) {
-        acquiredInputRouteCount = maxOf(0, acquiredInputRouteCount - 1)
+        acquiredInputRouteCount = (acquiredInputRouteCount - 1).coerceAtLeast(0)
         tearDownLinkIfUnused(routesHeldByCaller = 0)
       }
 
@@ -214,51 +179,37 @@ class AudioInputRouter(
   }
 
   /**
+   * Takes a change of the communication route: whether the platform now routes communication
+   * to a Bluetooth headset.
+   */
+  fun onCommunicationRouteChanged(scoRouted: Boolean) {
+    if (bluetoothScoLink.onCommunicationRouteChanged(scoRouted)) {
+      recoverLostBluetoothLink()
+    }
+  }
+
+  /**
    * Brings a Bluetooth headset mic back after the platform dropped a link it had accepted
    * while the headset stayed connected. [BluetoothScoLink.bringUp] waits for the platform to
    * accept the headset, but the link itself comes up afterward and can fail to, most often
    * on a headset picked right as it connects;
    */
-  @RequiresApi(Build.VERSION_CODES.M)
-  fun recoverLostBluetoothLink() {
-    if (bluetoothInputInUse() == null || !linkRecoveryInFlight.compareAndSet(false, true)) {
+  private fun recoverLostBluetoothLink() {
+    if (bluetoothInputInUse() == null) {
       return
     }
 
-    rerouteActiveCaptureOffMainThread(onFinished = { linkRecoveryInFlight.set(false) })
-  }
-
-  /**
-   * Moves a recording in progress onto the input [acquireInputRoute] now hands out; does
-   * nothing when no recording is in progress. Off the calling (main) thread, because rerouting
-   * can wait for a Bluetooth headset's link.
-   */
-  private fun rerouteActiveCaptureOffMainThread(onFinished: () -> Unit = {}) {
-    if (reroutePending.getAndSet(true)) {
-      onFinished()
-      return
-    }
-
-    rerouteExecutor.execute {
-      // Cleared before rerouting, so a request made from here on queues a reroute of its own.
-      reroutePending.set(false)
-      try {
-        NativeInputRouting.rerouteActiveCapture()
-      } finally {
-        onFinished()
-      }
-    }
+    rerouter.recoverBluetoothLink()
   }
 
   /** The connected Bluetooth headset mic the current choice captures from, if it is one. */
-  @RequiresApi(Build.VERSION_CODES.M)
   private fun bluetoothInputInUse(): AudioDeviceInfo? {
     val selectedInputDeviceId = preferredInputDeviceId
     val input =
       if (selectedInputDeviceId != null) {
-        recordableInputs().firstOrNull { it.id == selectedInputDeviceId }
+        inputDevices.find(selectedInputDeviceId)
       } else {
-        automaticInput()
+        inputDevices.automatic()
       }
 
     return input?.takeIf { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
@@ -286,40 +237,17 @@ class AudioInputRouter(
 
   /** Tears down any routing still up, for when the module goes away mid-recording. */
   fun cleanup() {
-    bluetoothScoLink.stopObserving()
     bluetoothScoLink.tearDown()
   }
 
   /**
-   * External mics a recording uses when nothing is selected, most preferred first. A
-   * dedicated USB mic or interface is the clearest sign of intent; a Bluetooth headset
-   * comes last because its mic is call quality and costs the headset its playback quality.
-   */
-  private val automaticInputTypes =
-    listOf(
-      AudioDeviceInfo.TYPE_USB_DEVICE,
-      AudioDeviceInfo.TYPE_USB_HEADSET,
-      AudioDeviceInfo.TYPE_WIRED_HEADSET,
-      AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
-    )
-
-  /** The connected external mic to capture from when nothing is selected, if any. */
-  @RequiresApi(Build.VERSION_CODES.M)
-  private fun automaticInput(): AudioDeviceInfo? {
-    val inputs = recordableInputs()
-
-    return automaticInputTypes.firstNotNullOfOrNull { type -> inputs.firstOrNull { it.type == type } }
-  }
-
-  /**
-   * The id of [automaticInput], or null to leave the choice to the platform.
+   * The id of [InputDevices.automatic], or null to leave the choice to the platform.
    *
    * Unlike an explicit selection, a headset whose link does not come up is not an error:
    * the capture falls back to the platform's default input.
    */
-  @RequiresApi(Build.VERSION_CODES.M)
   private fun automaticInputId(): Int? {
-    val input = automaticInput() ?: return null
+    val input = inputDevices.automatic() ?: return null
 
     if (!prepareCaptureRouting(input)) {
       // A newer reroute may still be waiting for this link; the last release tears it down then.
@@ -344,16 +272,11 @@ class AudioInputRouter(
       unused
     }
 
-  @RequiresApi(Build.VERSION_CODES.M)
   private fun prepareCaptureRouting(input: AudioDeviceInfo): Boolean {
     if (input.type != AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
       return true
     }
 
     return bluetoothScoLink.bringUp(input)
-  }
-
-  private companion object {
-    const val REROUTE_THREAD_KEEP_ALIVE_S = 15L
   }
 }
