@@ -89,6 +89,7 @@ export default class AudioListener {
    *   `positionZ` AudioParams have an automation curve set using
    *   `setValueCurveAtTime()` at the time this method is called.
    * @throws TypeError if any value is not a finite single-precision float.
+   * @internal Exists only so upstream Web Platform Tests can call it.
    */
   public setPosition(x: number, y: number, z: number): void {
     assertFloat32Representable(x);
@@ -116,6 +117,7 @@ export default class AudioListener {
    *   `upX`, `upY` or `upZ` AudioParams have an automation curve set using
    *   `setValueCurveAtTime()` at the time this method is called.
    * @throws TypeError if any value is not a finite single-precision float.
+   * @internal Exists only so upstream Web Platform Tests can call it.
    */
   public setOrientation(
     forwardX: number,

@@ -7,5 +7,4 @@ export {
   AndroidAPI,
   Experimental,
   MobileOnly,
-  Deprecated,
 } from 'docs-theme/theme/Badges';

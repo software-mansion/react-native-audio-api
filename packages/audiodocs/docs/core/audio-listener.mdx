@@ -2,7 +2,7 @@
 sidebar_position: 5
 ---
 
-import { Deprecated, ReadOnly } from '@site/src/components/Badges';
+import { ReadOnly } from '@site/src/components/Badges';
 
 # AudioListener
 
@@ -52,62 +52,24 @@ All properties are [`AudioParam`](./audio-param.mdx)s with `minValue`/`maxValue`
 |    `upY`    | [`AudioParam`](./audio-param.mdx) |      `1`      | Sets the y coordinate component of the up direction the listener is pointing in 3D Cartesian coordinate space.      | <ReadOnly /> |
 |    `upZ`    | [`AudioParam`](./audio-param.mdx) |      `0`      | Sets the z coordinate component of the up direction the listener is pointing in 3D Cartesian coordinate space.      | <ReadOnly /> |
 
-## Methods
-
-### `setPosition` <Deprecated /> {#setposition}
-
-Equivalent to setting `positionX.value`, `positionY.value` and `positionZ.value` directly with the given `x`, `y` and `z` values.
-
-:::caution
-
-This method is deprecated in the Web Audio API specification. Set [`positionX`](#properties), [`positionY`](#properties) and [`positionZ`](#properties) instead.
-
-:::
-
-| Parameter |   Type   | Description                                       |
-| :-------: | :------: | :------------------------------------------------ |
-|    `x`    | `number` | The x coordinate of the AudioListener's position. |
-|    `y`    | `number` | The y coordinate of the AudioListener's position. |
-|    `z`    | `number` | The z coordinate of the AudioListener's position. |
-
-#### Errors
-
-|     Error type      | Description                                                                                                                                                                                        |
-| :-----------------: | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NotSupportedError` | Any of the `positionX`, `positionY` or `positionZ` AudioParams has an automation curve set using [`setValueCurveAtTime`](./audio-param.mdx#setvaluecurveattime) at the time this method is called. |
-|     `TypeError`     | Any value is not a finite single-precision float.                                                                                                                                                  |
-
-#### Returns `undefined`.
-
-### `setOrientation` <Deprecated /> {#setorientation}
-
-Equivalent to setting `forwardX.value`, `forwardY.value`, `forwardZ.value`, `upX.value`, `upY.value` and `upZ.value` directly with the given argument values.
-
-:::caution
-
-This method is deprecated in the Web Audio API specification. Set the `forward*` and `up*` [properties](#properties) instead.
-
-:::
-
-| Parameter  |   Type   | Description                               |
-| :--------: | :------: | :---------------------------------------- |
-| `forwardX` | `number` | Forward x direction of the AudioListener. |
-| `forwardY` | `number` | Forward y direction of the AudioListener. |
-| `forwardZ` | `number` | Forward z direction of the AudioListener. |
-|   `upX`    | `number` | Up x direction of the AudioListener.      |
-|   `upY`    | `number` | Up y direction of the AudioListener.      |
-|   `upZ`    | `number` | Up z direction of the AudioListener.      |
-
-#### Errors
-
-|     Error type      | Description                                                                                                                                                                                                          |
-| :-----------------: | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NotSupportedError` | Any of the `forwardX`, `forwardY`, `forwardZ`, `upX`, `upY` or `upZ` AudioParams has an automation curve set using [`setValueCurveAtTime`](./audio-param.mdx#setvaluecurveattime) at the time this method is called. |
-|     `TypeError`     | Any value is not a finite single-precision float.                                                                                                                                                                    |
-
-#### Returns `undefined`.
-
 ## Remarks
 
 - Used by [`PannerNode`](../effects/panner-node.mdx) for 3D spatialization relative to the listener.
-- On the web, Firefox does not implement the listener's [`AudioParam`](./audio-param.mdx) properties (`positionX` … `upZ`). It only supports the deprecated [`setPosition`](#setposition) and [`setOrientation`](#setorientation) methods, so code that reads or automates those properties will not work there. See [browser compatibility](https://developer.mozilla.org/en-US/docs/Web/API/AudioListener#browser_compatibility) for details.
+- On the web, Firefox does not implement the listener's [`AudioParam`](./audio-param.mdx) properties (`positionX` … `upZ`): there they are `undefined`, and the listener can neither be read nor automated. Firefox can only move the listener with the `setPosition()` and `setOrientation()` methods. Both are deprecated in the Web Audio API specification, so the `AudioListener` type in this library does not declare them. To access them in TypeScript, cast the listener:
+
+  ```tsx
+  const listener = ctx.listener;
+
+  if (listener.positionX) {
+    listener.positionX.value = 3;
+  } else {
+    // Firefox: only the deprecated method is available.
+    (
+      listener as unknown as {
+        setPosition(x: number, y: number, z: number): void;
+      }
+    ).setPosition(3, 0, 0);
+  }
+  ```
+
+  See [browser compatibility](https://developer.mozilla.org/en-US/docs/Web/API/AudioListener#browser_compatibility) for details.
