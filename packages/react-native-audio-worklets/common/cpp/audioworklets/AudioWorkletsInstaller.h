@@ -22,37 +22,37 @@ class AudioWorkletsInstaller {
   static void inject(jsi::Runtime &runtime) {
     runtime.global().setProperty(
         runtime,
-        "createWorkletNode",
+        "__createWorkletNode",
         jsi::Function::createFromHostFunction(
             runtime,
-            jsi::PropNameID::forAscii(runtime, "createWorkletNode"),
+            jsi::PropNameID::forAscii(runtime, "__createWorkletNode"),
             7,
             createWorkletNode));
 
     runtime.global().setProperty(
         runtime,
-        "createRecorderWorklet",
+        "__createRecorderWorklet",
         jsi::Function::createFromHostFunction(
             runtime,
-            jsi::PropNameID::forAscii(runtime, "createRecorderWorklet"),
+            jsi::PropNameID::forAscii(runtime, "__createRecorderWorklet"),
             6,
             createRecorderWorklet));
 
     runtime.global().setProperty(
         runtime,
-        "createWorkletSourceNode",
+        "__createWorkletSourceNode",
         jsi::Function::createFromHostFunction(
             runtime,
-            jsi::PropNameID::forAscii(runtime, "createWorkletSourceNode"),
+            jsi::PropNameID::forAscii(runtime, "__createWorkletSourceNode"),
             3,
             createWorkletSourceNode));
 
     runtime.global().setProperty(
         runtime,
-        "createWorkletProcessingNode",
+        "__createWorkletProcessingNode",
         jsi::Function::createFromHostFunction(
             runtime,
-            jsi::PropNameID::forAscii(runtime, "createWorkletProcessingNode"),
+            jsi::PropNameID::forAscii(runtime, "__createWorkletProcessingNode"),
             3,
             createWorkletProcessingNode));
   }
