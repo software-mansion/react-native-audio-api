@@ -180,8 +180,14 @@ export interface AudioEncoderOptions {
    */
   preset?: FilePresetType;
   /**
-   * Of the file, 1 or 2. Defaults to 2 for the recorder and to the first
-   * buffer's channel count, capped at 2, for `encodeAudioData`.
+   * Of the file, 1 to 8 (1 to 6 for `FileFormat.Adts`; `FileFormat.Alac` has no 4-
+   * or 8-channel layout and rejects both; on Android `M4A` and `Adts` also
+   * reject 4, 7 and 8, and the device's encoder may take fewer: stock Android's
+   * FLAC and WebM Opus encoders take 2). Defaults to 2 for the recorder and to
+   * the first buffer's channel count, capped at the format's maximum, for
+   * `encodeAudioData`. Above 2, channels are in WAVE order: L, R, C, LFE, then
+   * the surrounds, which for 4 and 6 channels is the Web Audio quad (L, R, SL,
+   * SR) and 5.1 (L, R, C, LFE, SL, SR) order.
    */
   channelCount?: number;
 

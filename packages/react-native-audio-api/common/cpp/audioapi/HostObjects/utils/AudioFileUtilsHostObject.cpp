@@ -2,7 +2,7 @@
 #include <audioapi/HostObjects/utils/NodeOptionsParser.h>
 #include <audioapi/decoding/AudioDecoding.h>
 #include <audioapi/decoding/DecoderSource.h>
-#include <audioapi/encoding/AudioFileConcatenator.h>
+#include <audioapi/encoding/concat/AudioFileConcatenator.h>
 #include <audioapi/jsi/JsiPromise.h>
 #include <audioapi/utils/Path.h>
 

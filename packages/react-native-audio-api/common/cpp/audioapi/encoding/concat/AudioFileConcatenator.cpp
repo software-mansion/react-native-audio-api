@@ -1,13 +1,13 @@
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/decoding/DecoderFactory.h>
 #include <audioapi/decoding/DecoderSource.h>
-#include <audioapi/encoding/AdtsHeader.h>
-#include <audioapi/encoding/AudioFileConcatenator.h>
 #include <audioapi/encoding/EncoderCapabilities.h>
 #include <audioapi/encoding/EncoderFactory.h>
 #include <audioapi/encoding/OSEncoding.h>
-#include <audioapi/encoding/OSRemux.h>
-#include <audioapi/encoding/OggOpusRemux.h>
+#include <audioapi/encoding/concat/AudioFileConcatenator.h>
+#include <audioapi/encoding/concat/OSRemux.h>
+#include <audioapi/encoding/concat/OggOpusRemux.h>
+#include <audioapi/encoding/utils/AdtsHeader.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/AudioFileProperties.h>
 #include <audioapi/utils/FileSystem.hpp>

@@ -1,5 +1,5 @@
-#include <audioapi/encoding/AdtsHeader.h>
-#include <audioapi/encoding/AudioFileConcatenator.h>
+#include <audioapi/encoding/concat/AudioFileConcatenator.h>
+#include <audioapi/encoding/utils/AdtsHeader.h>
 #include <audioapi/libs/miniaudio/miniaudio.h>
 #include <gtest/gtest.h>
 #include <test/src/utils/TestWavFile.h>

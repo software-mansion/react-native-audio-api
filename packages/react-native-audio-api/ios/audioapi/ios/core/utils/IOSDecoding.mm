@@ -2,6 +2,7 @@
 #import <Foundation/Foundation.h>
 
 #include <audioapi/ios/core/utils/IOSDecoding.h>
+#include <audioapi/ios/core/utils/WaveChannelOrder.h>
 
 #include <algorithm>
 #include <climits>
@@ -227,11 +228,16 @@ bool isSpeakerLabel(AudioChannelLabel label)
       label < kAudioChannelLabel_Discrete;
 }
 
+int waveOrderRankOf(const AudioChannelDescription &description)
+{
+  return waveOrderRank(description.mChannelLabel);
+}
+
 // Decoded channels must follow the WAVE / Web Audio speaker order
 // (L R C LFE Ls Rs …), but AudioToolbox emits them in the file's native order —
-// C L R Ls Rs LFE for 5.1 AAC. Core Audio numbers its speaker labels in WAVE
-// order, so sorting the file's channels by label yields the target layout, and
-// ExtAudioFile reorders to it. Layouts without speaker positions stay in file order.
+// C L R Ls Rs LFE for 5.1 AAC. Sorting the file's channels by WAVE position yields the
+// target layout, and ExtAudioFile reorders to it. Layouts without speaker positions stay in
+// file order.
 void requestWebAudioChannelOrder(ExtAudioFileRef extFile, int channels)
 {
   if (channels <= 2) {
@@ -255,12 +261,11 @@ void requestWebAudioChannelOrder(ExtAudioFileRef extFile, int channels)
   const bool allSpeakers = std::ranges::all_of(descriptions, [](const auto &description) {
     return isSpeakerLabel(description.mChannelLabel);
   });
-  if (!allSpeakers ||
-      std::ranges::is_sorted(descriptions, {}, &AudioChannelDescription::mChannelLabel)) {
+  if (!allSpeakers || std::ranges::is_sorted(descriptions, {}, waveOrderRankOf)) {
     return;
   }
 
-  std::ranges::sort(descriptions, {}, &AudioChannelDescription::mChannelLabel);
+  std::ranges::stable_sort(descriptions, {}, waveOrderRankOf);
   layout->mChannelLayoutTag = kAudioChannelLayoutTag_UseChannelDescriptions;
   layout->mChannelBitmap = 0;
   // Best effort: on failure the channels simply keep the file order.

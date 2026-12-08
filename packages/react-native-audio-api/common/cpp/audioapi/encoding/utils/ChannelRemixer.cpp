@@ -1,4 +1,4 @@
-#include <audioapi/encoding/ChannelRemixer.h>
+#include <audioapi/encoding/utils/ChannelRemixer.h>
 
 #include <memory>
 

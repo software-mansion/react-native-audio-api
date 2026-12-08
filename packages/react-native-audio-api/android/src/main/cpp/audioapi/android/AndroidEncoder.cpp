@@ -2,11 +2,16 @@
 
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/r8brain/Resampler.hpp>
-#include <audioapi/encoding/AdtsHeader.h>
-#include <audioapi/encoding/ChannelRemixer.h>
+#include <audioapi/encoding/utils/AdtsHeader.h>
+#include <audioapi/encoding/utils/ChannelRemixer.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/AudioFileProperties.h>
 #include <audioapi/utils/FileSystem.hpp>
+
+#if !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED
+#include <audioapi/encoding/utils/VorbisChannelOrder.h>
+#include <audioapi/external/include/vorbis/vorbisenc.h>
+#endif
 
 #include <media/NdkMediaCodec.h>
 #include <media/NdkMediaFormat.h>
@@ -21,8 +26,11 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <numeric>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -53,6 +61,144 @@ struct MediaCodecDeleter {
   }
 };
 using MediaCodecPtr = std::unique_ptr<AMediaCodec, MediaCodecDeleter>;
+
+/// RIFF/WAVE header for the interleaved PCM WavBackend writes. Above 2 channels it is
+/// WAVE_FORMAT_EXTENSIBLE, whose channel mask names the speakers of the WAVE order the encoder
+/// takes.
+namespace wav {
+
+constexpr size_t CANONICAL_HEADER_SIZE = 44;
+constexpr size_t EXTENSIBLE_HEADER_SIZE = 68;
+
+struct PcmFormat {
+  int sampleRate = 0;
+  int channelCount = 0;
+  int bytesPerSample = 0;
+  /// IEEE float samples rather than signed integers.
+  bool isFloat = false;
+};
+
+constexpr uint16_t WAVE_FORMAT_PCM = 1;
+constexpr uint16_t WAVE_FORMAT_IEEE_FLOAT = 3;
+constexpr uint16_t WAVE_FORMAT_EXTENSIBLE = 0xFFFE;
+constexpr uint32_t CANONICAL_FMT_SIZE = 16;
+constexpr uint32_t EXTENSIBLE_FMT_SIZE = 40;
+constexpr uint16_t EXTENSION_SIZE = 22;
+/// RIFF and size, which the RIFF chunk size does not count.
+constexpr size_t RIFF_PREAMBLE_SIZE = 8;
+constexpr unsigned int BITS_PER_BYTE = 8;
+constexpr unsigned int BYTE_MASK = 0xFFU;
+/// The KSDATAFORMAT sub-format GUID after its leading format tag.
+constexpr std::array<uint8_t, 14> SUB_FORMAT_GUID_SUFFIX =
+    {0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71};
+
+void appendLittleEndian(std::vector<uint8_t> &out, uint32_t value, unsigned int byteCount) {
+  for (unsigned int byte = 0; byte < byteCount; ++byte) {
+    out.push_back(static_cast<uint8_t>((value >> (byte * BITS_PER_BYTE)) & BYTE_MASK));
+  }
+}
+
+void appendLe16(std::vector<uint8_t> &out, uint16_t value) {
+  appendLittleEndian(out, value, sizeof(uint16_t));
+}
+
+void appendLe32(std::vector<uint8_t> &out, uint32_t value) {
+  appendLittleEndian(out, value, sizeof(uint32_t));
+}
+
+void appendTag(std::vector<uint8_t> &out, const char (&tag)[5]) {
+  out.insert(out.end(), tag, tag + 4);
+}
+
+/// Speakers of the WAVE channel order: the masks iOS writes, except quad, which iOS leaves
+/// unassigned. 0 for mono, stereo and counts with no order.
+uint32_t channelMask(int channelCount) {
+  switch (channelCount) {
+    case 3:
+      return 0x7; // FL FR FC
+    case 4:
+      return 0x33; // FL FR BL BR, the standard quad mask
+    case 5:
+      return 0x607; // FL FR FC SL SR
+    case 6:
+      return 0x60F; // FL FR FC LFE SL SR
+    case 7:
+      return 0x70F; // FL FR FC LFE BC SL SR
+    case 8:
+      return 0x63F; // FL FR FC LFE BL BR SL SR
+    default:
+      return 0;
+  }
+}
+
+/// CANONICAL_HEADER_SIZE up to 2 channels, EXTENSIBLE_HEADER_SIZE above.
+size_t headerSize(const PcmFormat &format) {
+  return format.channelCount > 2 ? EXTENSIBLE_HEADER_SIZE : CANONICAL_HEADER_SIZE;
+}
+
+/// The header for @p dataBytes bytes of samples, headerSize(format) bytes long.
+std::vector<uint8_t> makeHeader(const PcmFormat &format, size_t dataBytes) {
+  const bool extensible = headerSize(format) == EXTENSIBLE_HEADER_SIZE;
+  const uint16_t formatTag = format.isFloat ? WAVE_FORMAT_IEEE_FLOAT : WAVE_FORMAT_PCM;
+  const auto bitsPerSample = static_cast<uint16_t>(format.bytesPerSample * BITS_PER_BYTE);
+  const auto blockAlign = static_cast<uint16_t>(format.channelCount * format.bytesPerSample);
+
+  // RIFF sizes are 32-bit. Past 4 GiB they stay at the maximum instead of wrapping to a small
+  // value, so readers that trust the header still get the first 4 GiB.
+  const size_t riffOverhead = headerSize(format) - RIFF_PREAMBLE_SIZE;
+  const auto declaredData =
+      static_cast<uint32_t>(std::min<size_t>(dataBytes, UINT32_MAX - riffOverhead));
+
+  std::vector<uint8_t> header;
+  header.reserve(headerSize(format));
+  appendTag(header, "RIFF");
+  appendLe32(header, static_cast<uint32_t>(riffOverhead + declaredData));
+  appendTag(header, "WAVE");
+
+  appendTag(header, "fmt ");
+  appendLe32(header, extensible ? EXTENSIBLE_FMT_SIZE : CANONICAL_FMT_SIZE);
+  appendLe16(header, extensible ? WAVE_FORMAT_EXTENSIBLE : formatTag);
+  appendLe16(header, static_cast<uint16_t>(format.channelCount));
+  appendLe32(header, static_cast<uint32_t>(format.sampleRate));
+  appendLe32(header, static_cast<uint32_t>(format.sampleRate) * blockAlign);
+  appendLe16(header, blockAlign);
+  appendLe16(header, bitsPerSample);
+  if (extensible) {
+    appendLe16(header, EXTENSION_SIZE);
+    appendLe16(header, bitsPerSample); // valid bits per sample
+    appendLe32(header, channelMask(format.channelCount));
+    appendLe16(header, formatTag);
+    header.insert(header.end(), SUB_FORMAT_GUID_SUFFIX.begin(), SUB_FORMAT_GUID_SUFFIX.end());
+  }
+
+  appendTag(header, "data");
+  appendLe32(header, declaredData);
+  return header;
+}
+
+} // namespace wav
+
+/// For each channel the AAC encoder takes, the WAVE-order input channel that feeds it.
+/// c2.android.aac.encoder reads its input in the MPEG order of the channel configuration
+/// (ISO/IEC 14496-3 Table 1.19): C L R, then the surrounds, LFE last. Configurations 4 (C L R Cs)
+/// and 7 (7.1 with a front-center pair) hold other speakers than the input's 4 and 8 channels, and
+/// none has 7, so those counts have no entry.
+std::optional<std::vector<size_t>> aacOrderSource(int channelCount) {
+  switch (channelCount) {
+    case 1:
+      return std::vector<size_t>{0};
+    case 2:
+      return std::vector<size_t>{0, 1};
+    case 3:
+      return std::vector<size_t>{2, 0, 1}; // C L R <- L R C
+    case 5:
+      return std::vector<size_t>{2, 0, 1, 3, 4}; // C L R Ls Rs <- L R C Ls Rs
+    case 6:
+      return std::vector<size_t>{2, 0, 1, 4, 5, 3}; // C L R Ls Rs LFE <- L R C LFE Ls Rs
+    default:
+      return std::nullopt;
+  }
+}
 
 } // namespace
 
@@ -158,7 +304,7 @@ class WavBackend : public IEncoderBackend {
   }
 
   [[nodiscard]] size_t getFileSizeBytes() const override {
-    return 44 + dataBytes_;
+    return wav::headerSize(pcmFormat()) + dataBytes_;
   }
 
  private:
@@ -215,36 +361,20 @@ class WavBackend : public IEncoderBackend {
     return out + 3;
   }
 
+  [[nodiscard]] wav::PcmFormat pcmFormat() const {
+    return {
+        .sampleRate = sampleRate_,
+        .channelCount = channelCount_,
+        .bytesPerSample = bytesPerSample_,
+        .isFloat = isFloat_};
+  }
+
   /// Writes the header for the data so far at the start of the file and flushes, leaving the
   /// write position at the end.
   [[nodiscard]] bool writeHeader() {
-    const uint16_t audioFormatTag = isFloat_ ? 3 : 1; // 3 = IEEE float, 1 = PCM
-    const uint16_t bitsPerSample = static_cast<uint16_t>(bytesPerSample_ * 8);
-    const uint32_t byteRate = static_cast<uint32_t>(sampleRate_) * channelCount_ * bytesPerSample_;
-    const uint16_t blockAlign = static_cast<uint16_t>(channelCount_ * bytesPerSample_);
-    // RIFF sizes are 32-bit. Past 4 GiB they stay at the maximum instead of wrapping to a small
-    // value, so readers that trust the header still get the first 4 GiB.
-    const uint32_t dataChunkSize = static_cast<uint32_t>(
-        std::min<size_t>(dataBytes_, UINT32_MAX - RIFF_HEADER_BYTES_AFTER_SIZE));
-    const uint32_t riffChunkSize = RIFF_HEADER_BYTES_AFTER_SIZE + dataChunkSize;
-
-    uint8_t header[44];
-    std::memcpy(header, "RIFF", 4);
-    writeU32(header + 4, riffChunkSize);
-    std::memcpy(header + 8, "WAVE", 4);
-    std::memcpy(header + 12, "fmt ", 4);
-    writeU32(header + 16, 16); // PCM fmt chunk size
-    writeU16(header + 20, audioFormatTag);
-    writeU16(header + 22, static_cast<uint16_t>(channelCount_));
-    writeU32(header + 24, static_cast<uint32_t>(sampleRate_));
-    writeU32(header + 28, byteRate);
-    writeU16(header + 32, blockAlign);
-    writeU16(header + 34, bitsPerSample);
-    std::memcpy(header + 36, "data", 4);
-    writeU32(header + 40, dataChunkSize);
-
+    const auto header = wav::makeHeader(pcmFormat(), dataBytes_);
     const bool headerWritten = std::fseek(file_, 0, SEEK_SET) == 0 &&
-        std::fwrite(header, 1, sizeof(header), file_) == sizeof(header);
+        std::fwrite(header.data(), 1, header.size(), file_) == header.size();
     // Back to the end even after a failed header write, or the next PCM would overwrite the
     // header and the samples after it.
     appendPositionLost_ = std::fseek(file_, 0, SEEK_END) != 0;
@@ -254,20 +384,6 @@ class WavBackend : public IEncoderBackend {
     dataBytesInHeader_ = dataBytes_;
     return true;
   }
-
-  static void writeU32(uint8_t *p, uint32_t v) {
-    p[0] = static_cast<uint8_t>(v & 0xFF);
-    p[1] = static_cast<uint8_t>((v >> 8) & 0xFF);
-    p[2] = static_cast<uint8_t>((v >> 16) & 0xFF);
-    p[3] = static_cast<uint8_t>((v >> 24) & 0xFF);
-  }
-  static void writeU16(uint8_t *p, uint16_t v) {
-    p[0] = static_cast<uint8_t>(v & 0xFF);
-    p[1] = static_cast<uint8_t>((v >> 8) & 0xFF);
-  }
-
-  /// The RIFF chunk size counts the 44-byte header minus its first 8 bytes, plus the data.
-  static constexpr uint32_t RIFF_HEADER_BYTES_AFTER_SIZE = 36;
 
   std::FILE *file_{nullptr};
   int sampleRate_{0};
@@ -296,8 +412,8 @@ struct CodecOptions {
 class MediaCodecBackend : public IEncoderBackend {
  public:
   std::string encode(const AudioBuffer &frames, int numFrames) override {
-    return queueAndPump(numFrames, [&frames](size_t frame, size_t channel) {
-      return (*frames.getChannel(channel))[frame];
+    return queueAndPump(numFrames, [this, &frames](size_t frame, size_t channel) {
+      return (*frames.getChannel(sourceChannel_[channel]))[frame];
     });
   }
 
@@ -328,6 +444,16 @@ class MediaCodecBackend : public IEncoderBackend {
     sampleRate_ = sampleRate;
     channelCount_ = channelCount;
     floatPcm_ = options.floatPcm;
+    sourceChannel_.resize(static_cast<size_t>(channelCount));
+    std::iota(sourceChannel_.begin(), sourceChannel_.end(), 0);
+    if (isAac) {
+      auto aacOrder = aacOrderSource(channelCount);
+      if (!aacOrder) {
+        return "The AAC encoder has no " + std::to_string(channelCount) +
+            "-channel layout with the input's speakers; use 1, 2, 3, 5 or 6 channels";
+      }
+      sourceChannel_ = std::move(*aacOrder);
+    }
 
     AMediaFormat *format = AMediaFormat_new();
     AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, mime);
@@ -362,9 +488,13 @@ class MediaCodecBackend : public IEncoderBackend {
     media_status_t status =
         AMediaCodec_configure(codec, format, nullptr, nullptr, AMEDIACODEC_CONFIGURE_FLAG_ENCODE);
     AMediaFormat_delete(format);
-    if (status != AMEDIA_OK) {
+    // A device's encoder may take fewer channels than the format allows: it either refuses the
+    // format or configures fewer channels, and would then read the interleaved input as them.
+    const int configuredChannels = status == AMEDIA_OK ? configuredChannelCount(codec) : 0;
+    if (status != AMEDIA_OK || (configuredChannels != 0 && configuredChannels != channelCount)) {
       AMediaCodec_delete(codec);
-      return std::string("Failed to configure encoder for ") + mime;
+      return std::string("The device's ") + mime + " encoder does not accept " +
+          std::to_string(channelCount) + " channel(s) at " + std::to_string(sampleRate) + " Hz";
     }
     if (AMediaCodec_start(codec) != AMEDIA_OK) {
       AMediaCodec_delete(codec);
@@ -376,6 +506,17 @@ class MediaCodecBackend : public IEncoderBackend {
 
   AMediaCodec *codec() {
     return codec_.get();
+  }
+
+  /// The channel count @p codec configured itself for, or 0 when it does not say.
+  static int configuredChannelCount(AMediaCodec *codec) {
+    AMediaFormat *format = AMediaCodec_getOutputFormat(codec);
+    int32_t channelCount = 0;
+    if (format != nullptr) {
+      AMediaFormat_getInt32(format, AMEDIAFORMAT_KEY_CHANNEL_COUNT, &channelCount);
+      AMediaFormat_delete(format);
+    }
+    return channelCount;
   }
 
  private:
@@ -549,6 +690,8 @@ class MediaCodecBackend : public IEncoderBackend {
   MediaCodecPtr codec_;
   int sampleRate_{0};
   int channelCount_{0};
+  /// The input channel each encoder channel reads; identity except for AAC.
+  std::vector<size_t> sourceChannel_;
 
  private:
   static constexpr int64_t STREAM_TIMEOUT_US = 0;
@@ -570,9 +713,95 @@ class MediaCodecBackend : public IEncoderBackend {
 };
 
 // ---------------------------------------------------------------------------
+// AMediaMuxer writing one track to a file it owns.
+// ---------------------------------------------------------------------------
+
+class MuxerFile {
+ public:
+  MuxerFile() = default;
+  MuxerFile(const MuxerFile &) = delete;
+  MuxerFile &operator=(const MuxerFile &) = delete;
+  ~MuxerFile() {
+    (void)finish();
+  }
+
+  /// Creates the file; on failure leaves none behind.
+  std::string open(const std::string &filePath, int outputFormat) {
+    // AMediaMuxer refuses WebM output on a descriptor it cannot also read.
+    fd_ = ::open(filePath.c_str(), O_CREAT | O_RDWR | O_TRUNC, 0644);
+    if (fd_ < 0) {
+      return "Muxer: failed to open file descriptor";
+    }
+    muxer_ = AMediaMuxer_new(fd_, static_cast<OutputFormat>(outputFormat));
+    if (muxer_ == nullptr) {
+      ::close(fd_);
+      fd_ = -1;
+      file_system::removeFile(filePath);
+      return "Muxer: failed to create muxer";
+    }
+    return "";
+  }
+
+  /// Adds the track and starts the muxer; samples can be written after it.
+  std::string start(AMediaFormat *trackFormat) {
+    trackIndex_ = AMediaMuxer_addTrack(muxer_, trackFormat);
+    if (trackIndex_ < 0) {
+      return "Muxer: addTrack failed";
+    }
+    if (AMediaMuxer_start(muxer_) != AMEDIA_OK) {
+      return "Muxer: muxer start failed";
+    }
+    started_ = true;
+    return "";
+  }
+
+  [[nodiscard]] bool isStarted() const {
+    return started_;
+  }
+
+  /// @p data is the buffer @p info.offset counts from.
+  std::string write(const uint8_t *data, const AMediaCodecBufferInfo &info) {
+    AMediaCodecBufferInfo writeInfo = info;
+    if (AMediaMuxer_writeSampleData(muxer_, static_cast<size_t>(trackIndex_), data, &writeInfo) !=
+        AMEDIA_OK) {
+      return "Muxer: writeSampleData failed";
+    }
+    return "";
+  }
+
+  /// Writes the container index and closes the file. Safe to call more than once.
+  std::string finish() {
+    std::string err;
+    if (muxer_ != nullptr) {
+      // stop() writes the container index; without it the file cannot be played.
+      if (started_ && AMediaMuxer_stop(muxer_) != AMEDIA_OK) {
+        err = "Muxer: muxer stop failed";
+      }
+      started_ = false;
+      AMediaMuxer_delete(muxer_);
+      muxer_ = nullptr;
+    }
+    if (fd_ >= 0) {
+      if (::close(fd_) != 0 && err.empty()) {
+        err = "Muxer: failed to close file";
+      }
+      fd_ = -1;
+    }
+    return err;
+  }
+
+ private:
+  AMediaMuxer *muxer_{nullptr};
+  int fd_{-1};
+  ssize_t trackIndex_{-1};
+  bool started_{false};
+};
+
+// ---------------------------------------------------------------------------
 // Muxed backend — AAC in M4A, Opus and Vorbis in WebM, and Opus in Ogg (Android 14 and later)
 // via AMediaMuxer. encoding::createEncoder (EncoderFactory.cpp) sends Opus in Ogg to the bundled
-// encoder instead whenever the build has it, so Ogg reaches this backend only without it.
+// encoder instead whenever the build has it, so Ogg reaches this backend only without it. The same
+// holds for Vorbis, which goes to VorbisWebmBackend.
 // ---------------------------------------------------------------------------
 
 class MuxedBackend : public MediaCodecBackend {
@@ -621,26 +850,15 @@ class MuxedBackend : public MediaCodecBackend {
         return "MuxedBackend: unsupported codec";
     }
 
-    // AMediaMuxer's WebM writer reads back what it wrote and refuses a write-only descriptor.
-    fd_ = ::open(filePath.c_str(), O_CREAT | O_RDWR | O_TRUNC, 0644);
-    if (fd_ < 0) {
-      return "MuxedBackend: failed to open file descriptor";
-    }
-    muxer_ = AMediaMuxer_new(fd_, static_cast<OutputFormat>(muxerFormat_));
-    if (muxer_ == nullptr) {
-      ::close(fd_);
-      fd_ = -1;
-      file_system::removeFile(filePath);
-      return "MuxedBackend: failed to create muxer";
+    std::string err = muxer_.open(filePath, muxerFormat_);
+    if (!err.empty()) {
+      return err;
     }
 
-    std::string err = startCodec(
+    err = startCodec(
         mime, static_cast<int>(effective.sampleRate), effective.channelCount, bitRate, isAac);
     if (!err.empty()) {
-      AMediaMuxer_delete(muxer_);
-      muxer_ = nullptr;
-      ::close(fd_);
-      fd_ = -1;
+      (void)muxer_.finish();
       file_system::removeFile(filePath);
       return err;
     }
@@ -654,18 +872,7 @@ class MuxedBackend : public MediaCodecBackend {
 
  protected:
   std::string onFormatChanged(AMediaFormat *outputFormat) override {
-    if (muxerStarted_) {
-      return "";
-    }
-    trackIndex_ = AMediaMuxer_addTrack(muxer_, outputFormat);
-    if (trackIndex_ < 0) {
-      return "MuxedBackend: addTrack failed";
-    }
-    if (AMediaMuxer_start(muxer_) != AMEDIA_OK) {
-      return "MuxedBackend: muxer start failed";
-    }
-    muxerStarted_ = true;
-    return "";
+    return muxer_.isStarted() ? "" : muxer_.start(outputFormat);
   }
 
   std::string onEncodedSample(const uint8_t *data, const AMediaCodecBufferInfo &info) override {
@@ -673,7 +880,7 @@ class MuxedBackend : public MediaCodecBackend {
     if ((info.flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG) != 0) {
       return "";
     }
-    if (!muxerStarted_) {
+    if (!muxer_.isStarted()) {
       // Some encoders emit the first frame before a format-changed event; the
       // muxer must be started first.
       AMediaFormat *outFormat = AMediaCodec_getOutputFormat(codec());
@@ -683,43 +890,226 @@ class MuxedBackend : public MediaCodecBackend {
         return err;
       }
     }
-    AMediaCodecBufferInfo writeInfo = info;
-    if (AMediaMuxer_writeSampleData(muxer_, static_cast<size_t>(trackIndex_), data, &writeInfo) !=
-        AMEDIA_OK) {
-      return "MuxedBackend: writeSampleData failed";
-    }
-    return "";
+    return muxer_.write(data, info);
   }
 
   std::string finalize() override {
     codec_.reset();
-    std::string err;
-    if (muxer_ != nullptr) {
-      // stop() writes the container index; without it the file cannot be played.
-      if (muxerStarted_ && AMediaMuxer_stop(muxer_) != AMEDIA_OK) {
-        err = "MuxedBackend: muxer stop failed";
-      }
-      muxerStarted_ = false;
-      AMediaMuxer_delete(muxer_);
-      muxer_ = nullptr;
-    }
-    if (fd_ >= 0) {
-      if (::close(fd_) != 0 && err.empty()) {
-        err = "MuxedBackend: failed to close file";
-      }
-      fd_ = -1;
-    }
-    return err;
+    return muxer_.finish();
   }
 
  private:
-  AMediaMuxer *muxer_{nullptr};
-  int fd_{-1};
+  MuxerFile muxer_;
   int muxerFormat_{AMEDIAMUXER_OUTPUT_FORMAT_MPEG_4};
-  ssize_t trackIndex_{-1};
-  bool muxerStarted_{false};
   std::string filePath_;
 };
+
+#if !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED
+
+// ---------------------------------------------------------------------------
+// Vorbis in WebM — the bundled libvorbisenc codes, AMediaMuxer writes the container. Android
+// ships a Vorbis decoder but no Vorbis encoder, so MediaCodec cannot do it.
+// ---------------------------------------------------------------------------
+
+class VorbisWebmBackend : public IEncoderBackend {
+ public:
+  VorbisWebmBackend() = default;
+  VorbisWebmBackend(const VorbisWebmBackend &) = delete;
+  VorbisWebmBackend &operator=(const VorbisWebmBackend &) = delete;
+  ~VorbisWebmBackend() override {
+    (void)muxer_.finish();
+    releaseCodec();
+  }
+
+  std::string open(
+      const AudioLayout &desired,
+      const std::string &filePath,
+      const AudioFileProperties::EncodingConfig &encoding,
+      const EncoderOutputSpec &outputSpec,
+      AudioLayout &effective) override {
+    (void)outputSpec;
+    effective = desired;
+    channelCount_ = desired.channelCount;
+    sampleRate_ = static_cast<int>(desired.sampleRate);
+    if (channelCount_ < 1 || channelCount_ > vorbis_order::MAX_CHANNELS) {
+      return "Vorbis files hold 1 to 8 channels";
+    }
+
+    std::string err = startCodec(static_cast<long>(encoding.bitRate));
+    if (!err.empty()) {
+      return err;
+    }
+
+    ogg_packet identification;
+    ogg_packet comments;
+    ogg_packet setup;
+    vorbis_analysis_headerout(&dsp_, &comment_, &identification, &comments, &setup);
+
+    err = muxer_.open(filePath, AMEDIAMUXER_OUTPUT_FORMAT_WEBM);
+    if (!err.empty()) {
+      releaseCodec();
+      return err;
+    }
+    // The muxer writes the comment header itself; MediaFormat carries the other two.
+    AMediaFormat *format = AMediaFormat_new();
+    AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, "audio/vorbis");
+    AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_SAMPLE_RATE, sampleRate_);
+    AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_CHANNEL_COUNT, channelCount_);
+    AMediaFormat_setBuffer(
+        format, "csd-0", identification.packet, static_cast<size_t>(identification.bytes));
+    AMediaFormat_setBuffer(format, "csd-1", setup.packet, static_cast<size_t>(setup.bytes));
+    err = muxer_.start(format);
+    AMediaFormat_delete(format);
+    if (!err.empty()) {
+      (void)muxer_.finish();
+      releaseCodec();
+      file_system::removeFile(filePath);
+      return err;
+    }
+    filePath_ = filePath;
+    return "";
+  }
+
+  std::string encode(const AudioBuffer &frames, int numFrames) override {
+    if (!codecReady_) {
+      return "VorbisWebmBackend: encoder not open";
+    }
+    float **buffer = vorbis_analysis_buffer(&dsp_, numFrames);
+    const auto &sourceChannel = vorbis_order::kSourceChannel[channelCount_ - 1];
+    for (int channel = 0; channel < channelCount_; ++channel) {
+      const float *source = frames.getChannel(sourceChannel[channel])->begin();
+      std::copy(source, source + numFrames, buffer[channel]);
+    }
+    vorbis_analysis_wrote(&dsp_, numFrames);
+    return writePackets();
+  }
+
+  std::string close() override {
+    if (!codecReady_) {
+      return "";
+    }
+    // Zero frames mark the end of the stream, so the last partial block is coded too.
+    vorbis_analysis_wrote(&dsp_, 0);
+    std::string err = writePackets();
+    std::string finishError = muxer_.finish();
+    releaseCodec();
+    return err.empty() ? finishError : err;
+  }
+
+  [[nodiscard]] size_t getFileSizeBytes() const override {
+    return file_system::fileSizeBytes(filePath_);
+  }
+
+ private:
+  /// libvorbis quality for an unset bit rate: about 128 kb/s for 44.1 kHz stereo, and valid for
+  /// every channel count and sample rate, which a fixed bit rate is not.
+  static constexpr float DEFAULT_QUALITY = 0.4F;
+  /// MediaCodec.BUFFER_FLAG_KEY_FRAME: every Vorbis audio packet decodes on its own.
+  static constexpr uint32_t KEY_FRAME_FLAG = 1;
+
+  /// Bisection stops once the bit rates it narrows down to are this close.
+  static constexpr long BIT_RATE_SEARCH_STEP = 1000;
+
+  [[nodiscard]] bool acceptsBitRate(long bitRate) const {
+    vorbis_info probe;
+    vorbis_info_init(&probe);
+    const bool accepted =
+        vorbis_encode_setup_managed(&probe, channelCount_, sampleRate_, -1, bitRate, -1) == 0;
+    vorbis_info_clear(&probe);
+    return accepted;
+  }
+
+  /// libvorbis takes a bit rate only within the range its tuned modes cover for the channel count
+  /// and sample rate: at 48 kHz about 32 to 240 kb/s per uncoupled channel, so 192 kb/s is too
+  /// little for 7.1. Past either end of it, the nearest bit rate it takes.
+  [[nodiscard]] long nearestAcceptedBitRate(long bitRate) const {
+    if (acceptsBitRate(bitRate)) {
+      return bitRate;
+    }
+    // A quality mode's bit rate is inside the range, so the end lies between it and the request.
+    vorbis_info probe;
+    vorbis_info_init(&probe);
+    const bool hasQualityMode =
+        vorbis_encode_init_vbr(&probe, channelCount_, sampleRate_, DEFAULT_QUALITY) == 0;
+    long accepted = probe.bitrate_nominal;
+    vorbis_info_clear(&probe);
+    if (!hasQualityMode || accepted <= 0) {
+      return bitRate;
+    }
+    long refused = bitRate;
+    while (std::abs(accepted - refused) > BIT_RATE_SEARCH_STEP) {
+      const long middle = std::midpoint(accepted, refused);
+      (acceptsBitRate(middle) ? accepted : refused) = middle;
+    }
+    return accepted;
+  }
+
+  std::string startCodec(long bitRate) {
+    vorbis_info_init(&info_);
+    const int status = bitRate > 0
+        ? vorbis_encode_init(
+              &info_, channelCount_, sampleRate_, -1, nearestAcceptedBitRate(bitRate), -1)
+        : vorbis_encode_init_vbr(&info_, channelCount_, sampleRate_, DEFAULT_QUALITY);
+    if (status != 0) {
+      vorbis_info_clear(&info_);
+      return "The Vorbis encoder has no mode for " + std::to_string(channelCount_) +
+          " channel(s) at " + std::to_string(sampleRate_) + " Hz";
+    }
+    vorbis_comment_init(&comment_);
+    vorbis_analysis_init(&dsp_, &info_);
+    vorbis_block_init(&dsp_, &block_);
+    codecReady_ = true;
+    return "";
+  }
+
+  void releaseCodec() {
+    if (!codecReady_) {
+      return;
+    }
+    vorbis_block_clear(&block_);
+    vorbis_dsp_clear(&dsp_);
+    vorbis_comment_clear(&comment_);
+    vorbis_info_clear(&info_);
+    codecReady_ = false;
+  }
+
+  /// Codes every block the analysis buffer holds and hands each packet to the muxer, stamped
+  /// with the first frame it decodes to: the end position of the packet before it.
+  std::string writePackets() {
+    while (vorbis_analysis_blockout(&dsp_, &block_) == 1) {
+      vorbis_analysis(&block_, nullptr);
+      vorbis_bitrate_addblock(&block_);
+      ogg_packet packet;
+      while (vorbis_bitrate_flushpacket(&dsp_, &packet) == 1) {
+        const AMediaCodecBufferInfo info{
+            .offset = 0,
+            .size = static_cast<int32_t>(packet.bytes),
+            .presentationTimeUs = packetStartFrame_ * 1'000'000 / sampleRate_,
+            .flags = KEY_FRAME_FLAG,
+        };
+        std::string err = muxer_.write(packet.packet, info);
+        if (!err.empty()) {
+          return err;
+        }
+        packetStartFrame_ = std::max<int64_t>(packetStartFrame_, packet.granulepos);
+      }
+    }
+    return "";
+  }
+
+  vorbis_info info_{};
+  vorbis_comment comment_{};
+  vorbis_dsp_state dsp_{};
+  vorbis_block block_{};
+  bool codecReady_{false};
+  int channelCount_{0};
+  int sampleRate_{0};
+  int64_t packetStartFrame_{0};
+  MuxerFile muxer_;
+  std::string filePath_;
+};
+
+#endif // !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED
 
 // ---------------------------------------------------------------------------
 // FLAC backend — MediaCodec FLAC encoder, raw stream written to file.
@@ -981,8 +1371,14 @@ OpenEncoderResult AndroidEncoder::open(
       }
       break;
     case AudioCodec::OPUS:
-    case AudioCodec::VORBIS:
       backend_ = std::make_unique<MuxedBackend>();
+      break;
+    case AudioCodec::VORBIS:
+#if !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED
+      backend_ = std::make_unique<VorbisWebmBackend>();
+#else
+      backend_ = std::make_unique<MuxedBackend>();
+#endif
       break;
     default:
       return Err(std::string(toString(outputSpec.codec)) + " is not encodable on Android");
@@ -1065,25 +1461,18 @@ Result<NoneType, std::string> AndroidEncoder::drainResampler() {
     return Ok(None);
   }
   ConversionState &state = *conversion_;
-  const auto expectedOutputFrames = static_cast<int64_t>(std::llround(
-      static_cast<double>(state.resamplerInputFrames) * outputLayout_.sampleRate /
-      state.inputSampleRate));
-
-  const int drainSteps = state.resampler->getDrainSteps();
-  for (int step = 0; step < drainSteps && state.resamplerOutputFrames < expectedOutputFrames;
-       ++step) {
-    const int produced =
-        state.resampler->process(*state.silence, r8b::DRAIN_STEP_FRAMES, *state.resampled);
-    if (produced <= 0) {
-      continue;
-    }
-    const auto take = static_cast<int>(
-        std::min<int64_t>(produced, expectedOutputFrames - state.resamplerOutputFrames));
-    state.resamplerOutputFrames += produced;
-    std::string err = backend_->encode(*state.resampled, take);
-    if (!err.empty()) {
-      return Err(err);
-    }
+  std::string err;
+  state.resampler->drain(
+      *state.silence,
+      *state.resampled,
+      state.resamplerInputFrames,
+      state.resamplerOutputFrames,
+      [&](const AudioBuffer &frames, int count) {
+        err = backend_->encode(frames, count);
+        return err.empty();
+      });
+  if (!err.empty()) {
+    return Err(err);
   }
   return Ok(None);
 }

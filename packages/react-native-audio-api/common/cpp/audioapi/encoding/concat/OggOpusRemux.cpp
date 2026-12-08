@@ -1,9 +1,9 @@
-#include <audioapi/encoding/OggOpusRemux.h>
+#include <audioapi/encoding/concat/OggOpusRemux.h>
 #include "audioapi/utils/Macros.h"
 
 #if !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED
 
-#include <audioapi/encoding/OggStreamWriter.h>
+#include <audioapi/encoding/utils/OggStreamWriter.h>
 #include <audioapi/external/include/ogg/ogg.h>
 #include <audioapi/external/include/opus/opus.h>
 #include <audioapi/utils/FileSystem.hpp>
