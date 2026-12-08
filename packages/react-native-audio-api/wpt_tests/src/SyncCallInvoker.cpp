@@ -14,7 +14,7 @@ napi_value noopDispatch(napi_env env, napi_callback_info /* info */) {
 
 } // namespace
 
-SyncCallInvoker::SyncCallInvoker() : mainThreadId_(std::this_thread::get_id()) {}
+SyncCallInvoker::SyncCallInvoker() = default;
 
 SyncCallInvoker::~SyncCallInvoker() {
   if (tsfn_ != nullptr) {
@@ -25,7 +25,6 @@ SyncCallInvoker::~SyncCallInvoker() {
 
 void SyncCallInvoker::initialize(napi_env env) {
   env_ = env;
-  mainThreadId_ = std::this_thread::get_id();
 
   napi_value resourceName;
   napi_create_string_utf8(env, "SyncCallInvoker", NAPI_AUTO_LENGTH, &resourceName);
@@ -49,33 +48,37 @@ void SyncCallInvoker::initialize(napi_env env) {
 }
 
 void SyncCallInvoker::setRuntime(facebook::jsi::Runtime *runtime) {
-  runtime_ = runtime;
+  runtime_.store(runtime, std::memory_order_release);
 }
 
 void SyncCallInvoker::onMainThread(
-    napi_env /* env */,
+    napi_env env,
     napi_value /* jsCallback */,
     void *context,
     void *data) {
-  auto *invoker = static_cast<SyncCallInvoker *>(context);
-  auto *callFunc = static_cast<facebook::react::CallFunc *>(data);
-  if (invoker == nullptr || invoker->runtime_ == nullptr || callFunc == nullptr) {
-    delete callFunc;
+  auto *work = static_cast<audioapi::JsThreadWork *>(data);
+  // A null env means the thread-safe function is being torn down, so only the queued work is left
+  // to free: the invoker that queued it may already be destroyed.
+  if (env == nullptr || work == nullptr) {
+    delete work;
     return;
   }
-
-  (*callFunc)(*invoker->runtime_);
-  delete callFunc;
+  auto *runtime = static_cast<SyncCallInvoker *>(context)->runtime_.load(std::memory_order_acquire);
+  if (runtime != nullptr) {
+    (*work)(*runtime);
+  }
+  delete work;
 }
 
-void SyncCallInvoker::invokeAsync(facebook::react::CallFunc &&func) noexcept {
-  if (runtime_ == nullptr) {
+void SyncCallInvoker::invokeAsync(audioapi::JsThreadWork &&work) noexcept {
+  auto *runtime = runtime_.load(std::memory_order_acquire);
+  if (runtime == nullptr) {
     return;
   }
 
   // Before initialize() only the main thread exists; run inline.
   if (tsfn_ == nullptr) {
-    func(*runtime_);
+    work(*runtime);
     return;
   }
 
@@ -85,20 +88,8 @@ void SyncCallInvoker::invokeAsync(facebook::react::CallFunc &&func) noexcept {
   // first (the suspend-after-construct WPT flake). One queue gives one FIFO
   // order, matching React Native's CallInvoker contract that invokeAsync never
   // executes synchronously.
-  auto *callFunc = new facebook::react::CallFunc(std::move(func));
-  napi_call_threadsafe_function(tsfn_, callFunc, napi_tsfn_blocking);
-}
-
-void SyncCallInvoker::invokeSync(facebook::react::CallFunc &&func) {
-  // Genuinely synchronous only on the JS thread. From any other thread a
-  // blocking wait would deadlock against the event loop this queue drains on,
-  // so those posts degrade to async FIFO — a documented harness limitation.
-  if (std::this_thread::get_id() == mainThreadId_ && runtime_ != nullptr) {
-    func(*runtime_);
-    return;
-  }
-
-  invokeAsync(std::move(func));
+  auto *queued = new audioapi::JsThreadWork(std::move(work));
+  napi_call_threadsafe_function(tsfn_, queued, napi_tsfn_blocking);
 }
 
 } // namespace rnaudioapi::node

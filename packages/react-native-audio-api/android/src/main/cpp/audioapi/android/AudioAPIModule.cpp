@@ -1,6 +1,7 @@
 #include <audioapi/android/AudioAPIModule.h>
 #include <audioapi/android/JniEventPayloadParser.h>
 #include <audioapi/android/system/NativeFileInfo.hpp>
+#include <audioapi/react/ReactJsThreadInvoker.h>
 #include <memory>
 
 namespace audioapi {
@@ -11,16 +12,17 @@ AudioAPIModule::AudioAPIModule(
     jni::alias_ref<AudioAPIModule::jhybridobject> &jThis,
     jsi::Runtime *jsiRuntime,
     const std::shared_ptr<facebook::react::CallInvoker> &jsCallInvoker)
-    : javaPart_(make_global(jThis)), jsiRuntime_(jsiRuntime), jsCallInvoker_(jsCallInvoker) {
-  audioEventHandlerRegistry_ = std::make_shared<AudioEventHandlerRegistry>(jsCallInvoker);
-}
+    : javaPart_(make_global(jThis)),
+      jsiRuntime_(jsiRuntime),
+      jsInvoker_(std::make_shared<ReactJsThreadInvoker>(jsCallInvoker)),
+      audioEventHandlerRegistry_(std::make_shared<AudioEventHandlerRegistry>(jsInvoker_)) {}
 
 jni::local_ref<AudioAPIModule::jhybriddata> AudioAPIModule::initHybrid(
     jni::alias_ref<jhybridobject> jThis,
     jlong jsContext,
     jni::alias_ref<facebook::react::CallInvokerHolder::javaobject> jsCallInvokerHolder) {
   auto jsCallInvoker = jsCallInvokerHolder->cthis()->getCallInvoker();
-  auto rnRuntime = reinterpret_cast<jsi::Runtime *>(jsContext);
+  auto *rnRuntime = reinterpret_cast<jsi::Runtime *>(jsContext);
   return makeCxxInstance(jThis, rnRuntime, jsCallInvoker);
 }
 
@@ -38,8 +40,7 @@ void AudioAPIModule::injectJSIBindings() {
   // cache app directory paths on the attached thread
   NativeFileInfo::warmCache();
 
-  AudioAPIModuleInstaller::injectJSIBindings(
-      jsiRuntime_, jsCallInvoker_, audioEventHandlerRegistry_);
+  AudioAPIModuleInstaller::injectJSIBindings(jsiRuntime_, jsInvoker_, audioEventHandlerRegistry_);
 }
 
 void AudioAPIModule::invokeHandlerWithEventNameAndEventBody(

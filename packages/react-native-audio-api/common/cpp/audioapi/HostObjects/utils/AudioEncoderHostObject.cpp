@@ -14,8 +14,8 @@
 namespace audioapi {
 AudioEncoderHostObject::AudioEncoderHostObject(
     jsi::Runtime *runtime,
-    const std::shared_ptr<react::CallInvoker> &callInvoker) {
-  promiseVendor_ = std::make_shared<PromiseVendor>(runtime, callInvoker);
+    const std::shared_ptr<JsThreadInvoker> &jsInvoker) {
+  promiseVendor_ = std::make_shared<PromiseVendor>(runtime, jsInvoker);
   addFunctions(JSI_EXPORT_FUNCTION(AudioEncoderHostObject, encode));
 }
 

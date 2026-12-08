@@ -23,7 +23,7 @@ class AudioDecodeStreamHostObject : public HostObject {
  public:
   explicit AudioDecodeStreamHostObject(
       jsi::Runtime *runtime,
-      const std::shared_ptr<react::CallInvoker> &callInvoker,
+      const std::shared_ptr<JsThreadInvoker> &jsInvoker,
       std::shared_ptr<audiodecoding::AudioDecodeStream> stream);
   /// @note Runs inside the garbage collector, so it waits for nothing: the decoder is released
   /// on the lane, whose worker is detached.
