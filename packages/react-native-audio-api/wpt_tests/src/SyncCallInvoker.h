@@ -1,30 +1,32 @@
 #pragma once
 
-#include <ReactCommon/CallInvoker.h>
+#include <audioapi/jsi/JsThreadInvoker.h>
 #include <node_api.h>
 
-#include <thread>
+#include <atomic>
 
 namespace rnaudioapi::node {
 
-class SyncCallInvoker final : public facebook::react::CallInvoker {
+class SyncCallInvoker final : public audioapi::JsThreadInvoker {
  public:
   SyncCallInvoker();
   ~SyncCallInvoker() override;
+  DELETE_COPY_AND_MOVE(SyncCallInvoker);
 
   void initialize(napi_env env);
+  /// @param runtime nullptr detaches the invoker before its runtime is destroyed: the registry and
+  /// pending promises keep the invoker alive past that, so work queued then or later is dropped.
   void setRuntime(facebook::jsi::Runtime *runtime);
 
-  void invokeAsync(facebook::react::CallFunc &&func) noexcept override;
-  void invokeSync(facebook::react::CallFunc &&func) override;
+  void invokeAsync(audioapi::JsThreadWork &&work) noexcept override;
 
  private:
   static void onMainThread(napi_env env, napi_value jsCallback, void *context, void *data);
 
   napi_env env_{nullptr};
   napi_threadsafe_function tsfn_{nullptr};
-  std::thread::id mainThreadId_;
-  facebook::jsi::Runtime *runtime_{nullptr};
+  // Read by every thread that queues work, cleared on the JS thread at teardown.
+  std::atomic<facebook::jsi::Runtime *> runtime_{nullptr};
 };
 
 } // namespace rnaudioapi::node

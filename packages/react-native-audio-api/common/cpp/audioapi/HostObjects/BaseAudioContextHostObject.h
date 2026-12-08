@@ -24,7 +24,7 @@ class BaseAudioContextHostObject : public HostObject {
   explicit BaseAudioContextHostObject(
       const std::shared_ptr<BaseAudioContext> &context,
       jsi::Runtime *runtime,
-      const std::shared_ptr<react::CallInvoker> &callInvoker,
+      const std::shared_ptr<JsThreadInvoker> &jsInvoker,
       int destinationChannelCount = DEFAULT_CHANNEL_COUNT);
 
   ~BaseAudioContextHostObject() override;
@@ -82,7 +82,6 @@ class BaseAudioContextHostObject : public HostObject {
 
   std::shared_ptr<BaseAudioContext> context_;
   std::shared_ptr<PromiseVendor> promiseVendor_;
-  std::shared_ptr<react::CallInvoker> callInvoker_;
 
   std::shared_ptr<AudioDestinationNodeHostObject> destination_;
   std::shared_ptr<AudioListenerHostObject> listener_;
