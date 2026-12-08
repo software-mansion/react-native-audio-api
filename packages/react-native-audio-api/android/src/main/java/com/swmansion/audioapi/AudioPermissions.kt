@@ -1,4 +1,4 @@
-package com.swmansion.audioapi.system
+package com.swmansion.audioapi
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.core.app.ActivityCompat
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.modules.core.PermissionAwareActivity
+import com.swmansion.audioapi.system.PermissionStatus
 import java.lang.ref.WeakReference
 
 /** Requests and checks the recording and notification permissions, with the statuses JS expects. */

@@ -3,7 +3,7 @@
 #import <Foundation/Foundation.h>
 #import <audioapi/ios/system/notification/BaseNotification.h>
 
-@class AudioAPIModule;
+@class AudioAPIHost;
 
 /**
  * NotificationRegistry
@@ -15,9 +15,9 @@
  */
 @interface NotificationRegistry : NSObject
 
-@property (nonatomic, weak) AudioAPIModule *audioAPIModule;
+@property (nonatomic, weak) AudioAPIHost *audioAPIHost;
 
-- (instancetype)initWithAudioAPIModule:(AudioAPIModule *)audioAPIModule;
+- (instancetype)initWithAudioAPIHost:(AudioAPIHost *)audioAPIHost;
 
 /**
  * Show a notification. Creates it if it doesn't exist.

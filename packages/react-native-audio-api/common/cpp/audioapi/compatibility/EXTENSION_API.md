@@ -36,7 +36,7 @@ target_link_libraries(my-extension
 ```
 
 Prefab ships `audioapi/**/*.{h,hpp}` headers except `AudioAPIModuleInstaller.h` and
-`android/AudioAPIModule.h` (include-only,
+`android/react-native/AudioAPIModule.h` (include-only,
 same pattern as react-native-worklets). Extension code must still include only `<audioapi/compatibility/StableAPI.h>`;
 a type an extension needs belongs in `StableAPI.h`.
 

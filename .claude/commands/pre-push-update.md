@@ -22,7 +22,7 @@ Look at the **ALL CHANGED FILES** section first. Use it to decide which changes 
 | `common/cpp/audioapi/events/` or `core/utils/Audio*` | `thread-safety-itc/SKILL.md`                                                                    |
 | `android/src/main/`                                  | `native-android/SKILL.md`                                                                       |
 | `ios/`                                               | `native-ios/SKILL.md`                                                                           |
-| `src/specs/` or `AudioAPIModule.*`                   | `turbo-modules/SKILL.md`                                                                        |
+| `src/react-native/` or `AudioAPIModule.*`                   | `turbo-modules/SKILL.md`                                                                        |
 | `src/` (TypeScript)                                  | `turbo-modules/SKILL.md` or `web-audio-api/SKILL.md`                                            |
 | `CMakeLists.txt`, `*.podspec`, `*.gradle`            | `build-compilation-dependencies/SKILL.md` (+ `build-compilation-dependencies/build-details.md`) |
 | `.claude/`                                           | CLAUDE.md itself                                                                                |

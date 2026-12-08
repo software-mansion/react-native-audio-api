@@ -58,6 +58,8 @@ pnpm format                  # auto-fix all formatting
 pnpm lint                    # lint all workspaces
 pnpm typecheck               # TypeScript type checking
 pnpm --filter react-native-audio-api check:enums   # only if a mirrored enum touched
+pnpm --filter react-native-audio-api check:host-independence   # React Native kept in its adapters
+pnpm --filter react-native-audio-api check:oldarch-spec        # TS spec mirrored in the old-arch Java spec
 ```
 
 ---
@@ -145,6 +147,30 @@ for fails the check. Add a new pair to the `MIRRORED_ENUMS` table at the top of 
 
 **When**: only when you modify one of those enums or any file that maps event names across
 C++/Kotlin/TypeScript. Skip this step if you already ran `validate:fast` (it includes enum sync).
+
+### Host-independence and old-architecture spec checks
+
+```bash
+pnpm --filter react-native-audio-api check:host-independence
+pnpm --filter react-native-audio-api check:oldarch-spec
+```
+
+`scripts/check-host-independence.js` keeps React Native inside its adapters, because the React
+Native build compiles a stray dependency fine and only another host (nitro-ui) breaks:
+
+- React headers or types in C++ or Objective-C++ outside a `react-native/` folder.
+- `com.facebook.*` (other than fbjni and ProGuard) in Kotlin under `system/`.
+- `src/react-native/` files, `react-native` imports or Metro's `__DEV__` in any TS file reachable from `src/core-api.ts`
+  (platform variants included, `.web` excluded).
+
+`scripts/check-oldarch-spec.js` compares `src/react-native/specs/NativeAudioAPIModule.ts` with the
+hand-maintained `android/src/oldarch/NativeAudioAPIModuleSpec.java`: same methods, same order,
+same kind (a TS method returning a non-Promise value is `isBlockingSynchronousMethod`). Gradle only
+compiles that file with `newArchEnabled=false`, so drift breaks old-architecture apps silently.
+It does not compare parameter types.
+
+**When**: both run in `check` (CI, `validate:fast`). Run them directly after moving code between
+an adapter and shared code, or after changing the TurboModule spec.
 
 ---
 

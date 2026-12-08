@@ -1,6 +1,6 @@
 import { InvalidStateError } from '../errors';
 import { assertSupportedSampleRate } from '../utils/validation';
-import { AudioTagHandle } from '../Audio/types';
+import type { AudioTagHandle } from './AudioTagHandle';
 import { AudioEventEmitter } from '../events';
 import { IAudioContext } from '../jsi-interfaces';
 import AudioManager from '../system';

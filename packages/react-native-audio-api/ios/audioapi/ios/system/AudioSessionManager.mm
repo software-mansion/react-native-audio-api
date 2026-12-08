@@ -365,20 +365,17 @@ static NSString *const RecordingDisabledCode = @"E_RECORDER_DISABLED";
 static NSString *const RecordingDisabledMessage =
     @"Recording is unavailable: react-native-audio-api was built with \"disableAudioRecorder\": true.";
 
-- (void)requestRecordingPermissions:(RCTPromiseResolveBlock)resolve
-                             reject:(RCTPromiseRejectBlock)reject
+- (void)requestRecordingPermissions:(AudioAPIResolveBlock)resolve reject:(AudioAPIRejectBlock)reject
 {
   reject(RecordingDisabledCode, RecordingDisabledMessage, nil);
 }
 
-- (void)checkRecordingPermissions:(RCTPromiseResolveBlock)resolve
-                           reject:(RCTPromiseRejectBlock)reject
+- (void)checkRecordingPermissions:(AudioAPIResolveBlock)resolve reject:(AudioAPIRejectBlock)reject
 {
   reject(RecordingDisabledCode, RecordingDisabledMessage, nil);
 }
 #else
-- (void)requestRecordingPermissions:(RCTPromiseResolveBlock)resolve
-                             reject:(RCTPromiseRejectBlock)reject
+- (void)requestRecordingPermissions:(AudioAPIResolveBlock)resolve reject:(AudioAPIRejectBlock)reject
 {
   id value = [self microphoneUsageDescriptionValue];
   // if there is no entry NSMicrophoneUsageDescription calling
@@ -414,8 +411,7 @@ static NSString *const RecordingDisabledMessage =
   return result;
 }
 
-- (void)checkRecordingPermissions:(RCTPromiseResolveBlock)resolve
-                           reject:(RCTPromiseRejectBlock)reject
+- (void)checkRecordingPermissions:(AudioAPIResolveBlock)resolve reject:(AudioAPIRejectBlock)reject
 {
   resolve([self checkRecordingPermissions]);
 }
@@ -426,7 +422,7 @@ static NSString *const RecordingDisabledMessage =
 }
 #endif
 
-- (void)getDevicesInfo:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+- (void)getDevicesInfo:(AudioAPIResolveBlock)resolve reject:(AudioAPIRejectBlock)reject
 {
   NSMutableDictionary *devicesInfo = [[NSMutableDictionary alloc] init];
 
@@ -458,8 +454,8 @@ static NSString *const RecordingDisabledMessage =
 }
 
 - (void)setInputDevice:(NSString *)deviceId
-               resolve:(RCTPromiseResolveBlock)resolve
-                reject:(RCTPromiseRejectBlock)reject
+               resolve:(AudioAPIResolveBlock)resolve
+                reject:(AudioAPIRejectBlock)reject
 {
   NSError *error = nil;
 

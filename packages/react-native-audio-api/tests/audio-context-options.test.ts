@@ -1,12 +1,10 @@
+import { registerAudioAPIModule } from '../src/module';
+import type { AudioAPIModule } from '../src/module';
 import type { IAudioContext } from '../src/jsi-interfaces';
 
-jest.mock('react-native', () => ({
-  TurboModuleRegistry: {
-    get: jest.fn(() => ({
-      getDevicePreferredSampleRate: jest.fn(() => 44100),
-    })),
-  },
-}));
+registerAudioAPIModule({
+  native: { install: jest.fn(), getDevicePreferredSampleRate: () => 44100 },
+} as unknown as AudioAPIModule);
 
 jest.mock('../src/core/BaseAudioContext', () => {
   return class BaseAudioContext {

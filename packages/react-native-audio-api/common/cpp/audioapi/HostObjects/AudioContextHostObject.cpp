@@ -13,7 +13,7 @@ AudioContextHostObject::AudioContextHostObject(
     AndroidOutputProfile androidOutputProfile,
     const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
     jsi::Runtime *runtime,
-    const std::shared_ptr<react::CallInvoker> &callInvoker,
+    const std::shared_ptr<IJsThreadInvoker> &jsInvoker,
     AudioContextLatencyHint latencyHint)
     : BaseAudioContextHostObject(
           std::make_shared<AudioContext>(
@@ -22,7 +22,7 @@ AudioContextHostObject::AudioContextHostObject(
               audioEventHandlerRegistry,
               latencyHint),
           runtime,
-          callInvoker) {
+          jsInvoker) {
   addGetters(JSI_EXPORT_PROPERTY_GETTER(AudioContextHostObject, outputLatency));
   addGetters(JSI_EXPORT_PROPERTY_GETTER(AudioContextHostObject, baseLatency));
   addSetters(JSI_EXPORT_PROPERTY_SETTER(AudioContextHostObject, onerror));

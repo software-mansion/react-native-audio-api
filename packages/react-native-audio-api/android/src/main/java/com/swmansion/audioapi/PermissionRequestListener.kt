@@ -1,8 +1,9 @@
-package com.swmansion.audioapi.system
+package com.swmansion.audioapi
 
 import android.content.pm.PackageManager
 import com.facebook.react.bridge.Promise
 import com.facebook.react.modules.core.PermissionListener
+import com.swmansion.audioapi.system.PermissionStatus
 
 class PermissionRequestListener(
   private val promise: Promise,
