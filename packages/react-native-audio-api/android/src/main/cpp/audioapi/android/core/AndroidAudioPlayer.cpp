@@ -69,7 +69,9 @@ bool AndroidAudioPlayer::openAudioStreamLocked() {
       ->setChannelCount(DEFAULT_CHANNEL_COUNT)
       ->setSampleRateConversionQuality(SampleRateConversionQuality::Medium)
       ->setFramesPerDataCallback(RENDER_QUANTUM_SIZE)
-      ->setDataCallback(shared_from_this())
+      ->setDataCallback(
+          std::make_shared<StreamDataCallback>(
+              shared_from_this(), streamGeneration_.load(std::memory_order_seq_cst)))
       ->setErrorCallback(shared_from_this())
       ->setSampleRate(static_cast<int>(sampleRate_));
 
@@ -113,12 +115,6 @@ bool AndroidAudioPlayer::openAudioStreamLocked() {
 }
 
 bool AndroidAudioPlayer::rebuildStreamLocked() {
-  // The old stream may still be playing, and on some Android versions its callbacks run after
-  // close() returns. Every callback holds a render pass while it touches renderBuffer_, so once
-  // the passes drain, the ones that follow see isInitialized_ false and the buffer can be replaced.
-  // Callers that restart the stream read the gate's state before this disarms it.
-  isInitialized_.store(false, std::memory_order_release);
-  renderGate_->disarmAndWait();
   cleanupLocked();
   return openAudioStreamLocked();
 }
@@ -192,6 +188,10 @@ void AndroidAudioPlayer::cleanupLocked() {
   isInitialized_.store(false, std::memory_order_release);
 
   if (mStream_ != nullptr) {
+    // seq_cst, like the gate: a callback the wait below misses enters the gate after the wait's
+    // check, so it reads the new generation.
+    streamGeneration_.fetch_add(1, std::memory_order_seq_cst);
+    renderGate_->disarmAndWait();
     mStream_->close();
     mStream_.reset();
   }
@@ -207,9 +207,16 @@ bool AndroidAudioPlayer::isRunningLocked() const {
       renderGate_->isArmed();
 }
 
-DataCallbackResult
-AndroidAudioPlayer::onAudioReady(AudioStream *oboeStream, void *audioData, int32_t numFrames) {
+DataCallbackResult AndroidAudioPlayer::renderStream(
+    uint64_t generation,
+    AudioStream *oboeStream,
+    void *audioData,
+    int32_t numFrames) {
   const auto pass = renderGate_->enter();
+
+  if (generation != streamGeneration_.load(std::memory_order_seq_cst)) {
+    return DataCallbackResult::Stop;
+  }
 
   if (!isInitialized_.load(std::memory_order_acquire)) {
     return DataCallbackResult::Continue;
