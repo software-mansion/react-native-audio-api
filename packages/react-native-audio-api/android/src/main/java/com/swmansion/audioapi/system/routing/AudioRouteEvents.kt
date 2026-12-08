@@ -32,15 +32,18 @@ class AudioRouteEvents(
     /** Android 12+ only: the device the platform routes communication to, null when cleared. */
     fun onCommunicationDeviceChanged(device: AudioDeviceInfo?)
 
-    /** The Bluetooth SCO audio link came up ([connected]) or went down. */
+    /**
+     * Below Android 12 only: the Bluetooth SCO audio link came up ([connected]) or went down.
+     * 12+ reports the link through [onCommunicationDeviceChanged] instead.
+     */
     fun onScoAudioStateChanged(connected: Boolean)
   }
 
+  /** Each registration replays every connected device as added; that snapshot is not a change. */
+  private var receivedInitialDevices = false
+
   private val deviceCallback =
     object : AudioDeviceCallback() {
-      /** Registration replays every connected device as added; that snapshot is not a change. */
-      private var receivedInitialDevices = false
-
       override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
         if (!receivedInitialDevices) {
           receivedInitialDevices = true
@@ -75,6 +78,7 @@ class AudioRouteEvents(
       }
     }
 
+  /** Below Android 12 only. */
   private val scoStateSubscription =
     // A system broadcast, so the receiver has to be exported.
     @Suppress("DEPRECATION")
@@ -94,15 +98,16 @@ class AudioRouteEvents(
     }
 
     registered = true
+    receivedInitialDevices = false
     audioManager.registerAudioDeviceCallback(deviceCallback, handler)
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       val communicationListener = AudioManager.OnCommunicationDeviceChangedListener(listener::onCommunicationDeviceChanged)
       audioManager.addOnCommunicationDeviceChangedListener(Executor(handler::post), communicationListener)
       communicationDeviceListener = communicationListener
+    } else {
+      scoStateSubscription.register()
     }
-
-    scoStateSubscription.register()
   }
 
   override fun unregister() {

@@ -24,8 +24,20 @@ class AudioRouting(
 ) {
   private val inputDevices = InputDevices(audioManager)
 
-  val inputRouter =
+  private val inputRouter =
     AudioInputRouter(inputDevices, BluetoothScoLink(audioManager, context, communicationRoute), emitter::emitRouteChange)
+
+  fun findInputDevice(deviceId: String): AudioDeviceInfo? = inputRouter.findInputDevice(deviceId)
+
+  /** See [AudioInputRouter.setPreferredInputDevice]. */
+  fun setPreferredInputDevice(device: AudioDeviceInfo?): Boolean = inputRouter.setPreferredInputDevice(device)
+
+  /** See [AudioInputRouter.acquireInputRoute]: blocks, and must be balanced by [releaseInputRoute]. */
+  fun acquireInputRoute(): AudioInputRouter.InputRoute = inputRouter.acquireInputRoute()
+
+  fun captureStreamOpened(deviceId: Int?) = inputRouter.captureStreamOpened(deviceId)
+
+  fun releaseInputRoute() = inputRouter.releaseInputRoute()
 
   @RequiresApi(Build.VERSION_CODES.O)
   fun devicesInfo(): ReadableMap {
@@ -58,10 +70,5 @@ class AudioRouting(
     inputRouter.onCommunicationRouteChanged(scoRouted = device?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
   }
 
-  fun onScoAudioStateChanged(connected: Boolean) {
-    // Android 12+ follows the communication device instead, which changes with the link.
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-      inputRouter.onCommunicationRouteChanged(scoRouted = connected)
-    }
-  }
+  fun onScoAudioStateChanged(connected: Boolean) = inputRouter.onCommunicationRouteChanged(scoRouted = connected)
 }

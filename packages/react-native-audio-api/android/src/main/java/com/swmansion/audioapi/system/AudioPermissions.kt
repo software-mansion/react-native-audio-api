@@ -6,19 +6,20 @@ import android.os.Build
 import androidx.core.app.ActivityCompat
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.modules.core.PermissionAwareActivity
-import com.facebook.react.modules.core.PermissionListener
 import java.lang.ref.WeakReference
 
 /** Requests and checks the recording and notification permissions, with the statuses JS expects. */
 class AudioPermissions(
   private val reactContext: WeakReference<ReactApplicationContext>,
 ) {
-  fun requestRecording(listener: PermissionListener) =
+  /** [listener] gets the user's answer, or why the dialog could not be shown. */
+  fun requestRecording(listener: PermissionRequestListener) =
     request(Manifest.permission.RECORD_AUDIO, PermissionRequestListener.RECORDING_REQUEST_CODE, listener)
 
   fun checkRecording(): PermissionStatus = permissionStatus(Manifest.permission.RECORD_AUDIO)
 
-  fun requestNotifications(listener: PermissionListener) {
+  /** Same contract as [requestRecording]. */
+  fun requestNotifications(listener: PermissionRequestListener) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       request(Manifest.permission.POST_NOTIFICATIONS, PermissionRequestListener.NOTIFICATION_REQUEST_CODE, listener)
     } else {
@@ -42,9 +43,14 @@ class AudioPermissions(
   private fun request(
     permission: String,
     requestCode: Int,
-    listener: PermissionListener,
+    listener: PermissionRequestListener,
   ) {
-    val activity = reactContext.get()!!.currentActivity as PermissionAwareActivity
+    // No activity while the app is in the background or before it has one; the dialog needs one.
+    val activity = reactContext.get()?.currentActivity as? PermissionAwareActivity
+    if (activity == null) {
+      listener.onRequestUnavailable("Cannot request $permission: no foreground activity")
+      return
+    }
     activity.requestPermissions(arrayOf(permission), requestCode, listener)
   }
 

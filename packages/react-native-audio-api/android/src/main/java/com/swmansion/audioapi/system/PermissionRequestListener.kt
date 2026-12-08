@@ -10,7 +10,10 @@ class PermissionRequestListener(
   companion object {
     const val RECORDING_REQUEST_CODE = 1234
     const val NOTIFICATION_REQUEST_CODE = 1235
+    private const val PERMISSION_REQUEST_ERROR = "E_PERMISSION_REQUEST"
   }
+
+  fun onRequestUnavailable(reason: String) = promise.reject(PERMISSION_REQUEST_ERROR, reason)
 
   override fun onRequestPermissionsResult(
     requestCode: Int,

@@ -13,8 +13,6 @@ import com.facebook.react.common.annotations.FrameworkAPI
 import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.turbomodule.core.CallInvokerHolderImpl
 import com.swmansion.audioapi.system.AudioSystem
-import com.swmansion.audioapi.system.ForegroundServiceManager
-import com.swmansion.audioapi.system.NativeFileInfo
 import com.swmansion.audioapi.system.NativeRecorderControl
 import com.swmansion.audioapi.system.PermissionRequestListener
 import com.swmansion.audioapi.system.session.AndroidAudioMode
@@ -73,16 +71,14 @@ class AudioAPIModule(
 
     mHybridData = initHybrid(jsContext, jsCallInvokerHolder)
     AudioSystem.initialize(WeakReference(this), reactContext)
-    NativeFileInfo.initialize(context)
     injectJSIBindings()
 
     return true
   }
 
   override fun invalidate() {
-    // Before the cleanups below pull the foreground service and input routing from under it.
+    // Before the cleanup below pulls the foreground service and input routing from under it.
     NativeRecorderControl.stop()
-    ForegroundServiceManager.cleanup()
     AudioSystem.cleanup()
   }
 
@@ -168,14 +164,14 @@ class AudioAPIModule(
     deviceId: String?,
     promise: Promise?,
   ) {
-    val device = deviceId?.let { AudioSystem.routing.inputRouter.findInputDevice(it) }
+    val device = deviceId?.let { AudioSystem.routing.findInputDevice(it) }
 
     if (deviceId != null && device == null) {
       promise?.reject(INPUT_DEVICE_ERROR, "Input device with id $deviceId not found", null)
       return
     }
 
-    if (!AudioSystem.routing.inputRouter.setPreferredInputDevice(device)) {
+    if (!AudioSystem.routing.setPreferredInputDevice(device)) {
       promise?.reject(
         INPUT_DEVICE_ERROR,
         "The running recording could not continue on the selected input device.",

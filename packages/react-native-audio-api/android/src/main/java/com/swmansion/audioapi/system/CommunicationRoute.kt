@@ -24,14 +24,15 @@ class CommunicationRoute(
 
   /**
    * [device] null withdraws the session's request. While a recording holds the route this only
-   * records the request and returns true; it is applied when the recording withdraws.
+   * records the request and returns true; it is applied when the recording withdraws. A repeated
+   * request is applied again, so a route another app took is asked for again.
    *
    * @return false when Android rejected [device]; the previous request stays.
    */
   @RequiresApi(Build.VERSION_CODES.S)
   @Synchronized
   fun requestForSession(device: AudioDeviceInfo?): Boolean {
-    if (device?.id == sessionDevice?.id) {
+    if (device == null && sessionDevice == null) {
       return true
     }
     if (captureDevice != null) {

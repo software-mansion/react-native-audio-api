@@ -65,6 +65,10 @@ class AudioNotifications(
 
   fun isActive(key: String): Boolean = registry.isNotificationActive(key)
 
+  fun release() {
+    ForegroundServiceManager.cleanup()
+  }
+
   @RequiresApi(Build.VERSION_CODES.O)
   private fun createChannel(context: Context) {
     val channel =

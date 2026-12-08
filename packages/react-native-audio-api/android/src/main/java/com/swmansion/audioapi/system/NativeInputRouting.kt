@@ -33,7 +33,7 @@ object NativeInputRouting {
   @JvmStatic
   fun acquireInputRoute(): Int =
     try {
-      val route = AudioSystem.routing.inputRouter.acquireInputRoute()
+      val route = AudioSystem.routing.acquireInputRoute()
 
       if (route.routed) route.deviceId ?: SYSTEM_DEFAULT_DEVICE_ID else ROUTING_FAILED
     } catch (exception: RuntimeException) {
@@ -48,7 +48,7 @@ object NativeInputRouting {
   @JvmStatic
   fun captureStreamOpened(deviceId: Int) {
     try {
-      AudioSystem.routing.inputRouter.captureStreamOpened(deviceId.takeIf { it != SYSTEM_DEFAULT_DEVICE_ID })
+      AudioSystem.routing.captureStreamOpened(deviceId.takeIf { it != SYSTEM_DEFAULT_DEVICE_ID })
     } catch (exception: RuntimeException) {
       Log.w(TAG, "Could not report the capture device", exception)
     }
@@ -57,7 +57,7 @@ object NativeInputRouting {
   @JvmStatic
   fun releaseInputRoute() {
     try {
-      AudioSystem.routing.inputRouter.releaseInputRoute()
+      AudioSystem.routing.releaseInputRoute()
     } catch (exception: RuntimeException) {
       Log.w(TAG, "Could not release the input route", exception)
     }

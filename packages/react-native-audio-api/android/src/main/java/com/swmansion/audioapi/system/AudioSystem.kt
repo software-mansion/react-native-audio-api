@@ -51,6 +51,7 @@ object AudioSystem {
     val context = reactContext.get()!!.applicationContext
     val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
+    NativeFileInfo.initialize(context)
     communicationRoute = CommunicationRoute(audioManager)
     permissions = AudioPermissions(reactContext)
     notifications = AudioNotifications(reactContext, emitter, context)
@@ -66,6 +67,9 @@ object AudioSystem {
   }
 
   fun cleanup() {
+    if (::notifications.isInitialized) {
+      notifications.release()
+    }
     if (::session.isInitialized) {
       session.release()
     }
