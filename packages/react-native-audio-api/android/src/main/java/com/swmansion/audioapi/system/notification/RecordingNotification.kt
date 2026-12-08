@@ -13,15 +13,13 @@ import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
 import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.AudioEventEmitter
 import com.swmansion.audioapi.system.notification.state.RecordingNotificationState
-import java.lang.ref.WeakReference
 
 class RecordingNotification(
-  private val reactContext: WeakReference<ReactApplicationContext>,
+  private val context: Context,
   private val emitter: AudioEventEmitter,
   private val notificationId: Int,
   private val channelId: String,
@@ -40,7 +38,6 @@ class RecordingNotification(
   private val state = RecordingNotificationState()
 
   private fun initializeNotification() {
-    val context = reactContext.get() ?: throw IllegalStateException("React context is null")
     if (state.initialized) {
       return
     }
@@ -65,7 +62,6 @@ class RecordingNotification(
 
   override fun show(options: ReadableMap?): Notification {
     initializeNotification()
-    val context = reactContext.get() ?: throw IllegalStateException("React context is null")
     if (options !== state.cachedRNOptions) {
       state.cachedRNOptions = options
       parseMapFromRN(options)
@@ -77,12 +73,11 @@ class RecordingNotification(
    * Rebuilds with an updated paused flag, leaving the sticky RN options untouched.
    */
   fun rebuildWithPausedState(paused: Boolean): Notification {
-    val context = reactContext.get() ?: throw IllegalStateException("React context is null")
     state.paused = paused
     return buildNotification(context)
   }
 
-  private fun buildNotification(context: ReactApplicationContext): Notification {
+  private fun buildNotification(context: Context): Notification {
     val builder =
       NotificationCompat
         .Builder(context, channelId)
@@ -263,7 +258,7 @@ class RecordingNotification(
     fallback: Int?,
   ): Int? = if (this?.hasKey(key) == true) getInt(key) else fallback
 
-  private fun createNotificationChannel(context: ReactApplicationContext) {
+  private fun createNotificationChannel(context: Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val channel =
         NotificationChannel(
@@ -283,7 +278,6 @@ class RecordingNotification(
 
   override fun hide() {
     try {
-      val context = reactContext.get() ?: throw IllegalStateException("React context is null")
       state.receiver?.let {
         context.unregisterReceiver(it)
         state.receiver = null

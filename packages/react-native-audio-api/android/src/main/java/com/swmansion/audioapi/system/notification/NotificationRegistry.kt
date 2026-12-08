@@ -2,15 +2,14 @@ package com.swmansion.audioapi.system.notification
 
 import android.annotation.SuppressLint
 import android.app.Notification
+import android.content.Context
 import android.util.Log
 import androidx.annotation.RequiresPermission
 import androidx.core.app.NotificationManagerCompat
-import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
 import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.AudioEventEmitter
 import com.swmansion.audioapi.system.ForegroundServiceManager
-import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -26,8 +25,9 @@ fun interface NotificationRedisplay {
  * Automatically handles foreground service lifecycle based on active notifications.
  */
 class NotificationRegistry(
-  private val reactContext: WeakReference<ReactApplicationContext>,
+  private val context: Context,
   private val emitter: AudioEventEmitter,
+  private val artworkLoader: ArtworkLoader,
 ) {
   companion object {
     private const val TAG = LogTag.PREFIX + "NotificationRegistry"
@@ -137,17 +137,17 @@ class NotificationRegistry(
       when (type) {
         "playback" -> {
           PlaybackNotification(
-            reactContext,
+            context,
             emitter,
             PlaybackNotification.ID,
             "audio_playback",
-            ArtworkLoader(reactContext),
+            artworkLoader,
           ) { redisplayIfActive(key, it) }
         }
 
         "recording" -> {
           RecordingNotification(
-            reactContext,
+            context,
             emitter,
             RecordingNotification.ID,
             "audio_recording4",
@@ -222,7 +222,6 @@ class NotificationRegistry(
     id: Int,
     notification: Notification,
   ) {
-    val context = reactContext.get() ?: throw IllegalStateException("React context is null")
     Log.d(TAG, "Displaying notification with ID: $id")
     try {
       // Store notification for foreground service access
@@ -239,7 +238,6 @@ class NotificationRegistry(
     // Drop the stored notification first so the foreground service can no longer pick
     // it up, even when the released React context prevents the system-side cancel.
     builtNotifications.remove(id)
-    val context = reactContext.get() ?: return
     NotificationManagerCompat.from(context).cancel(id)
   }
 }

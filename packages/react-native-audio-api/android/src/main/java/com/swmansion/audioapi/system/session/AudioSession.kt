@@ -1,13 +1,10 @@
 package com.swmansion.audioapi.system.session
 
 import android.content.Context
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import androidx.annotation.RequiresApi
-import com.facebook.react.bridge.ReadableMap
-import com.swmansion.audioapi.system.AudioDeviceDescriptions
 import com.swmansion.audioapi.system.AudioEventEmitter
 import com.swmansion.audioapi.system.BroadcastSubscription
 import com.swmansion.audioapi.system.CommunicationRoute
@@ -80,10 +77,9 @@ class AudioSession(
     onComplete(communicationSession.requestDevice(device))
   }
 
-  @RequiresApi(Build.VERSION_CODES.O)
-  fun getCommunicationDevice(onComplete: (ReadableMap?) -> Unit) =
+  fun getCommunicationDevice(onComplete: (AudioDeviceInfo?) -> Unit) =
     runOnMain {
-      onComplete(communicationSession.currentDevice()?.let(AudioDeviceDescriptions::describe))
+      onComplete(communicationSession.currentDevice())
     }
 
   /** Called on the main thread when the platform's communication device changes. */

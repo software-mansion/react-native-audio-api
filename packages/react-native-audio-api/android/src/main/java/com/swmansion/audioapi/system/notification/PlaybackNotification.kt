@@ -14,7 +14,6 @@ import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
 import androidx.core.net.toUri
 import androidx.media.app.NotificationCompat.MediaStyle
-import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.ReadableType
 import com.facebook.react.views.imagehelper.ResourceDrawableIdHelper
@@ -22,7 +21,6 @@ import com.swmansion.audioapi.R
 import com.swmansion.audioapi.system.AudioEvent
 import com.swmansion.audioapi.system.AudioEventEmitter
 import java.io.File
-import java.lang.ref.WeakReference
 
 /**
  * PlaybackNotification
@@ -39,7 +37,7 @@ import java.lang.ref.WeakReference
  * same queue rather than onto the JS or main thread.
  */
 class PlaybackNotification(
-  private val reactContext: WeakReference<ReactApplicationContext>,
+  private val context: Context,
   private val emitter: AudioEventEmitter,
   private val notificationId: Int,
   private val channelId: String,
@@ -92,7 +90,6 @@ class PlaybackNotification(
 
   private fun initializeIfNeeded() {
     if (isInitialized) return
-    val context = reactContext.get() ?: return
 
     createNotificationChannel()
 
@@ -419,8 +416,6 @@ class PlaybackNotification(
     val style = MediaStyle()
     style.setMediaSession(mediaSession?.sessionToken)
 
-    val context = reactContext.get() ?: return
-
     var actionCount = 0
 
     fun addActionIfEnabled(
@@ -458,7 +453,6 @@ class PlaybackNotification(
     title: String,
     mediaAction: Long,
   ): NotificationCompat.Action {
-    val context = reactContext.get()!!
     val pendingIntent: PendingIntent
 
     if (name == "skip_forward" || name == "skip_backward") {
@@ -512,8 +506,6 @@ class PlaybackNotification(
   private fun hasControl(control: Long): Boolean = (controls and control) == control
 
   private fun resolveSmallIconResource(info: ReadableMap): Int {
-    val context = reactContext.get() ?: return 0
-
     val name =
       if (info.getType("androidSmallIcon") == ReadableType.Map) {
         info.getMap("androidSmallIcon")?.getString("uri")
@@ -527,8 +519,6 @@ class PlaybackNotification(
   }
 
   private fun resolveArtworkUri(info: ReadableMap): Uri? {
-    val context = reactContext.get() ?: return null
-
     val isBundledAsset = info.getType("artwork") == ReadableType.Map
     val source =
       if (isBundledAsset) {
@@ -551,7 +541,6 @@ class PlaybackNotification(
 
   private fun createNotificationChannel() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      val context = reactContext.get() ?: return
       val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
       val channel =
         android.app.NotificationChannel(

@@ -12,9 +12,11 @@ import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.common.annotations.FrameworkAPI
 import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.turbomodule.core.CallInvokerHolderImpl
+import com.swmansion.audioapi.system.AudioPermissions
 import com.swmansion.audioapi.system.AudioSystem
 import com.swmansion.audioapi.system.NativeRecorderControl
 import com.swmansion.audioapi.system.PermissionRequestListener
+import com.swmansion.audioapi.system.notification.ArtworkLoader
 import com.swmansion.audioapi.system.session.AndroidAudioMode
 import com.swmansion.audioapi.system.session.AudioFocusType
 import com.swmansion.audioapi.system.session.CommunicationDevice
@@ -36,6 +38,8 @@ class AudioAPIModule(
   }
 
   val reactContext: WeakReference<ReactApplicationContext> = WeakReference(reactContext)
+
+  private val permissions = AudioPermissions(this.reactContext)
 
   private lateinit var mHybridData: HybridData
 
@@ -70,7 +74,7 @@ class AudioAPIModule(
     val jsCallInvokerHolder = context.jsCallInvokerHolder as CallInvokerHolderImpl
 
     mHybridData = initHybrid(jsContext, jsCallInvokerHolder)
-    AudioSystem.initialize(WeakReference(this), reactContext)
+    AudioSystem.initialize(WeakReference(this), context.applicationContext, ArtworkLoader(reactContext))
     injectJSIBindings()
 
     return true
@@ -136,7 +140,7 @@ class AudioAPIModule(
       promise.reject(RECORDING_DISABLED_ERROR, RECORDING_DISABLED_MESSAGE)
       return
     }
-    AudioSystem.permissions.requestRecording(PermissionRequestListener(promise))
+    permissions.requestRecording(PermissionRequestListener(promise))
   }
 
   override fun checkRecordingPermissions(promise: Promise) {
@@ -144,20 +148,28 @@ class AudioAPIModule(
       promise.reject(RECORDING_DISABLED_ERROR, RECORDING_DISABLED_MESSAGE)
       return
     }
-    promise.resolve(AudioSystem.permissions.checkRecording().jsName)
+    promise.resolve(permissions.checkRecording().jsName)
   }
 
   override fun requestNotificationPermissions(promise: Promise) {
-    AudioSystem.permissions.requestNotifications(PermissionRequestListener(promise))
+    permissions.requestNotifications(PermissionRequestListener(promise))
   }
 
   override fun checkNotificationPermissions(promise: Promise) {
-    promise.resolve(AudioSystem.permissions.checkNotifications().jsName)
+    promise.resolve(permissions.checkNotifications().jsName)
   }
 
   @RequiresApi(Build.VERSION_CODES.O)
   override fun getDevicesInfo(promise: Promise) {
-    promise.resolve(AudioSystem.routing.devicesInfo())
+    val devices = AudioSystem.routing.devicesInfo()
+    promise.resolve(
+      Arguments.createMap().apply {
+        putArray("currentInputs", AudioDeviceDescriptions.describeAll(devices.currentInputs))
+        putArray("currentOutputs", Arguments.createArray())
+        putArray("availableInputs", AudioDeviceDescriptions.describeAll(devices.availableInputs))
+        putArray("availableOutputs", AudioDeviceDescriptions.describeAll(devices.availableOutputs))
+      },
+    )
   }
 
   override fun setInputDevice(
@@ -212,7 +224,7 @@ class AudioAPIModule(
 
   @RequiresApi(Build.VERSION_CODES.O)
   override fun getCommunicationDevice(promise: Promise?) {
-    AudioSystem.session.getCommunicationDevice { device -> promise?.resolve(device) }
+    AudioSystem.session.getCommunicationDevice { device -> promise?.resolve(device?.let(AudioDeviceDescriptions::describe)) }
   }
 
   // Notification system methods

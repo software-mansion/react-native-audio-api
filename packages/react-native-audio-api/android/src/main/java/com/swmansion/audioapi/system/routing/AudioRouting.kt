@@ -3,11 +3,6 @@ package com.swmansion.audioapi.system.routing
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
-import android.os.Build
-import androidx.annotation.RequiresApi
-import com.facebook.react.bridge.Arguments
-import com.facebook.react.bridge.ReadableMap
-import com.swmansion.audioapi.system.AudioDeviceDescriptions
 import com.swmansion.audioapi.system.AudioEventEmitter
 import com.swmansion.audioapi.system.CommunicationRoute
 import com.swmansion.audioapi.system.RouteChangeReason
@@ -39,18 +34,22 @@ class AudioRouting(
 
   fun releaseInputRoute() = inputRouter.releaseInputRoute()
 
-  @RequiresApi(Build.VERSION_CODES.O)
-  fun devicesInfo(): ReadableMap {
+  /** The devices `getDevicesInfo()` reports; Android does not say which output is in use. */
+  class DevicesInfo(
+    val currentInputs: List<AudioDeviceInfo>,
+    val availableInputs: List<AudioDeviceInfo>,
+    val availableOutputs: List<AudioDeviceInfo>,
+  )
+
+  fun devicesInfo(): DevicesInfo {
     val inputs = inputDevices.recordable()
     val currentInputDeviceId = inputRouter.currentInputDeviceId
-    val outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).asIterable()
 
-    return Arguments.createMap().apply {
-      putArray("currentInputs", AudioDeviceDescriptions.describeAll(inputs.filter { it.id == currentInputDeviceId }))
-      putArray("currentOutputs", Arguments.createArray())
-      putArray("availableInputs", AudioDeviceDescriptions.describeAll(inputs))
-      putArray("availableOutputs", AudioDeviceDescriptions.describeAll(outputs))
-    }
+    return DevicesInfo(
+      currentInputs = inputs.filter { it.id == currentInputDeviceId },
+      availableInputs = inputs,
+      availableOutputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList(),
+    )
   }
 
   /** Tears down routing still up, for when the module goes away mid-recording. */

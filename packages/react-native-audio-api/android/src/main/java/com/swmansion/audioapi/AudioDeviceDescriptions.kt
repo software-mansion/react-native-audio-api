@@ -1,4 +1,4 @@
-package com.swmansion.audioapi.system
+package com.swmansion.audioapi
 
 import android.media.AudioDeviceInfo
 import android.os.Build

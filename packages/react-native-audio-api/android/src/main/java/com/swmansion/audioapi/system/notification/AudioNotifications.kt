@@ -9,19 +9,17 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.annotation.RequiresPermission
 import androidx.core.app.NotificationCompat
-import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
 import com.swmansion.audioapi.system.AudioEventEmitter
 import com.swmansion.audioapi.system.BroadcastSubscription
 import com.swmansion.audioapi.system.ForegroundServiceManager
 import com.swmansion.audioapi.system.SystemSubscription
-import java.lang.ref.WeakReference
 
 /** The playback and recording notifications, their channel, and the foreground service they keep up. */
 class AudioNotifications(
-  reactContext: WeakReference<ReactApplicationContext>,
-  emitter: AudioEventEmitter,
   context: Context,
+  emitter: AudioEventEmitter,
+  artworkLoader: ArtworkLoader,
 ) {
   companion object {
     const val CHANNEL_ID = "react-native-audio-api"
@@ -37,7 +35,7 @@ class AudioNotifications(
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       createChannel(context)
     }
-    registry = NotificationRegistry(reactContext, emitter)
+    registry = NotificationRegistry(context, emitter, artworkLoader)
 
     val playbackFilter =
       IntentFilter(PlaybackNotification.MEDIA_BUTTON).apply {

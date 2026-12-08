@@ -5,8 +5,8 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import com.facebook.react.bridge.ReactApplicationContext
 import com.swmansion.audioapi.AudioAPIModule
+import com.swmansion.audioapi.system.notification.ArtworkLoader
 import com.swmansion.audioapi.system.notification.AudioNotifications
 import com.swmansion.audioapi.system.routing.AudioRouteEvents
 import com.swmansion.audioapi.system.routing.AudioRouting
@@ -27,8 +27,6 @@ object AudioSystem {
   /** Every lifetime subscription of the components; [cleanup] unregisters them all. */
   private val subscriptions = mutableListOf<SystemSubscription>()
 
-  lateinit var permissions: AudioPermissions
-    private set
   lateinit var notifications: AudioNotifications
     private set
   lateinit var session: AudioSession
@@ -43,18 +41,22 @@ object AudioSystem {
   val notificationsIfReady: AudioNotifications?
     get() = if (::notifications.isInitialized) notifications else null
 
+  /**
+   * [applicationContext] is held for the process's lifetime. [artworkLoader] comes from the host
+   * because it loads through React Native's image pipeline; nothing else here needs React Native.
+   */
   fun initialize(
     audioAPIModule: WeakReference<AudioAPIModule>,
-    reactContext: WeakReference<ReactApplicationContext>,
+    applicationContext: Context,
+    artworkLoader: ArtworkLoader,
   ) {
     val emitter = AudioEventEmitter(audioAPIModule)
-    val context = reactContext.get()!!.applicationContext
+    val context = applicationContext
     val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
     NativeFileInfo.initialize(context)
     communicationRoute = CommunicationRoute(audioManager)
-    permissions = AudioPermissions(reactContext)
-    notifications = AudioNotifications(reactContext, emitter, context)
+    notifications = AudioNotifications(context, emitter, artworkLoader)
     session = AudioSession(audioManager, emitter, mainHandler, context, communicationRoute)
     routing = AudioRouting(audioManager, context, emitter, communicationRoute)
     val routeEvents = AudioRouteEvents(audioManager, context, mainHandler, RouteEventDispatch(routing, session))
