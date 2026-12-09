@@ -1,10 +1,10 @@
 #pragma once
 
-#include <ReactCommon/CallInvoker.h>
 #include <audioapi/events/AudioEvent.h>
 #include <audioapi/events/AudioEventPayload.h>
 #include <audioapi/events/AudioEventProducer.h>
 #include <audioapi/events/IAudioEventHandlerRegistry.h>
+#include <audioapi/jsi/JsThreadInvoker.h>
 #include <audioapi/libs/concurrentqueue/concurrentqueue.h>
 #include <audioapi/libs/concurrentqueue/lightweightsemaphore.h>
 #include <audioapi/utils/Macros.h>
@@ -23,7 +23,7 @@ using namespace facebook;
 ///
 /// Events flow from native code to JS listeners through a single lock-free queue:
 ///
-///   [producers]  -->  dispatchQueue_  -->  workerThread_  -->  CallInvoker  -->  JS handlers
+///   [producers]  -->  dispatchQueue_  -->  workerThread_  -->  jsInvoker_  -->  JS handlers
 ///
 /// Both entry points enqueue a DispatchEvent and signal itemsAvailable_:
 ///
@@ -37,7 +37,7 @@ using namespace facebook;
 ///   implicit producer keeps its partly used block forever, starving the audio-thread lanes.
 ///
 /// workerThread_ waits on itemsAvailable_, drains dispatchQueue_, and posts each event to the
-/// JS thread via callInvoker_. Handlers are registered/unregistered on the JS thread, and
+/// JS thread via jsInvoker_. Handlers are registered/unregistered on the JS thread, and
 /// handleEventOnJSThread() looks up and invokes the matching jsi::Function.
 ///
 /// Anything that dispatches events keeps the registry alive, so it can outlive its runtime
@@ -47,7 +47,7 @@ using namespace facebook;
 class AudioEventHandlerRegistry : public IAudioEventHandlerRegistry,
                                   public std::enable_shared_from_this<AudioEventHandlerRegistry> {
  public:
-  explicit AudioEventHandlerRegistry(const std::shared_ptr<react::CallInvoker> &callInvoker);
+  explicit AudioEventHandlerRegistry(const std::shared_ptr<JsThreadInvoker> &jsInvoker);
   ~AudioEventHandlerRegistry() override;
 
   DELETE_COPY_AND_MOVE(AudioEventHandlerRegistry);
@@ -90,7 +90,7 @@ class AudioEventHandlerRegistry : public IAudioEventHandlerRegistry,
   };
 
   std::atomic<uint64_t> listenerIdCounter_{1};
-  const std::shared_ptr<react::CallInvoker> callInvoker_;
+  const std::shared_ptr<JsThreadInvoker> jsInvoker_;
   // Guards eventHandlers_. register/unregister run on the JS thread (and node
   // destruction may run on the AudioDestructor worker), while handleEventOnJSThread
   // reads it on the JS thread. The audio thread never touches the map (it only
@@ -108,7 +108,7 @@ class AudioEventHandlerRegistry : public IAudioEventHandlerRegistry,
   // Counts queued items; workerThread_ waits on it instead of busy-spinning.
   moodycamel::LightweightSemaphore itemsAvailable_;
   std::atomic<bool> isExiting_{false};
-  // Drains dispatchQueue_ and posts each event to the JS thread via callInvoker_.
+  // Drains dispatchQueue_ and posts each event to the JS thread via jsInvoker_.
   std::thread workerThread_;
 
   void handleEventOnJSThread(

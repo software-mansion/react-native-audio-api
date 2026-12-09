@@ -117,8 +117,6 @@ target_include_directories(${PROJECT_NAME} PRIVATE
   "${node_api_jsi_SOURCE_DIR}/node-api"
   ${CMAKE_SOURCE_DIR}/src
   ${JSI_DIR}
-  "${REACT_NATIVE_DIR}/ReactCommon"
-  "${REACT_NATIVE_DIR}/ReactCommon/callinvoker"
   ${CMAKE_JS_INC}
 )
 
