@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { AudioManager } from '../api';
+import { AudioManager, NotSupportedError } from '../api';
 import { OnRouteChangeEventType, RouteChangeReason } from '../events/types';
 import {
   AudioDeviceInfo,
@@ -71,7 +71,12 @@ export default function useAudioInput() {
       handleRouteChange
     );
 
-    fetchAvailableInputs();
+    // Web has no device list: keep the empty state rather than surface a rejection.
+    fetchAvailableInputs().catch((error: unknown) => {
+      if (!(error instanceof NotSupportedError)) {
+        throw error;
+      }
+    });
     return () => {
       sub?.remove();
     };

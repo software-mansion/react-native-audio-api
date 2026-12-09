@@ -1,59 +1,5 @@
-import { TurboModule } from 'react-native';
-import type { CodegenTypes } from 'react-native';
-import {
-  AudioDeviceInfo,
-  AudioDevicesInfo,
-  AudioFocusType,
-  PermissionStatus,
-} from '../system/types';
-
-// copy of spec from NativeAudioAPIModule.ts
-type OptionsMap = {
-  [key: string]: string | boolean | number | undefined;
-};
-type NotificationOpResponse = { success: boolean; error?: string };
-type NotificationType = 'playback' | 'recording' | 'simple';
-
-interface Spec extends TurboModule {
-  install(): boolean;
-  getDevicePreferredSampleRate(): number;
-  isFfmpegEnabled(): boolean;
-
-  // AVAudioSession management
-  setAudioSessionActivity(enabled: boolean): Promise<void>;
-  setSystemOptions(
-    ios: CodegenTypes.UnsafeObject,
-    android: CodegenTypes.UnsafeObject
-  ): void;
-  disableSessionManagement(): void;
-
-  // Remote commands, system events and interruptions
-  observeAudioInterruptions(focusType: AudioFocusType, enabled: boolean): void;
-  activelyReclaimSession(enabled: boolean): void;
-  observeVolumeChanges(enabled: boolean): void;
-
-  // Permissions
-  requestRecordingPermissions(): Promise<PermissionStatus>;
-  checkRecordingPermissions(): Promise<PermissionStatus>;
-  requestNotificationPermissions(): Promise<PermissionStatus>;
-  checkNotificationPermissions(): Promise<PermissionStatus>;
-
-  // Audio devices
-  getDevicesInfo(): Promise<AudioDevicesInfo>;
-  setInputDevice(deviceId: string | null): Promise<void>;
-  setCommunicationDevice(device: string): Promise<void>;
-  getCommunicationDevice(): Promise<AudioDeviceInfo | null>;
-
-  // New notification system
-  showNotification(
-    type: NotificationType,
-    key: string,
-    options: OptionsMap
-  ): Promise<NotificationOpResponse>;
-  hideNotification(key: string): Promise<NotificationOpResponse>;
-  isNotificationActive(key: string): Promise<boolean>;
-  readAndroidReleaseAssetBytesAsBase64(assetPath: string): Promise<string>;
-}
+// Typed against the native Spec so a method added there must be mocked here too.
+import type { Spec } from './NativeAudioAPIModule';
 
 const mockAsync =
   <T>(value: T) =>
@@ -74,6 +20,7 @@ const NativeAudioAPIModule: Spec = {
   observeAudioInterruptions: mockSync({}),
   activelyReclaimSession: mockSync({}),
   observeVolumeChanges: mockSync({}),
+  getSystemVolume: mockSync(1),
   requestRecordingPermissions: mockAsync('Granted'),
   checkRecordingPermissions: mockAsync('Granted'),
   requestNotificationPermissions: mockAsync('Granted'),

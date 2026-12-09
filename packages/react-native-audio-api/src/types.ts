@@ -264,8 +264,6 @@ export interface RecordingClock {
   readonly currentDuration: number;
 }
 
-export type ProcessorMode = 'processInPlace' | 'processThrough';
-
 export interface AudioNodeOptions {
   channelCount?: number;
   channelCountMode?: ChannelCountMode;

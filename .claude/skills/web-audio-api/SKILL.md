@@ -92,6 +92,9 @@ public set type(value: OscillatorType) {
 - Extra validation (range checks, length checks) is fine — it makes error messages consistent with the RN side
 - No business logic — the browser engine is the source of truth for audio processing
 - If a node does not exist in the browser, it goes in `src/web-core/custom/`
+- An RN-only feature that can work on web is implemented in web-core too; one that cannot gets a stub that throws `NotSupportedError` (`web-core/NotSupportedOnWeb.web.ts`), while queries with a truthful web answer return it
+- Both entry points export the same names: `tests/platform-exports.typecheck.ts` fails otherwise
+- WPT in `packages/react-native-audio-api/wpt_tests` checks spec conformance (`pnpm wpt`)
 
 ---
 
@@ -132,17 +135,20 @@ Current status (from `packages/audiodocs/docs/other/web-audio-api-coverage.mdx`)
 
 ## RN-Specific Extensions (beyond spec)
 
-These are exported from `api.ts` but **not** from `api.web.ts` (or have a stub/custom web implementation):
+These have no Web Audio spec counterpart. `api.web.ts` exports each of them too, as a web implementation or a `NotSupportedError` stub:
 
-| Class                                                         | Purpose                                                                                  |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `AudioBufferQueueSourceNode`                                  | Queue of audio buffers, plays them sequentially — no Web Audio spec equivalent           |
-| `AudioRecorder`                                               | Microphone input recording — no Web Audio spec equivalent                                |
-| `RecorderAdapterNode`                                         | Connects recorder to the audio graph                                                     |
-| `WorkletNode` / `WorkletSourceNode` / `WorkletProcessingNode` | JS-on-audio-thread via React Native Worklets — different from browser `AudioWorkletNode` |
-| `AudioManager`                                                | iOS/Android audio session management (permissions, routing, interruption handling)       |
-| `decodeAudioData` (standalone)                                | Standalone decode utility (not on context)                                               |
-| `decodePCMInBase64`                                           | Decode raw PCM from base64                                                               |
+| Class                          | Purpose                                                                            |
+| ------------------------------ | ---------------------------------------------------------------------------------- |
+| `AudioBufferQueueSourceNode`   | Queue of audio buffers, plays them sequentially — no Web Audio spec equivalent     |
+| `AudioRecorder`                | Microphone input recording — no Web Audio spec equivalent                          |
+| `AudioManager`                 | iOS/Android audio session management (permissions, routing, interruption handling) |
+| `decodeAudioData` (standalone) | Standalone decode utility (not on context)                                         |
+| `decodePCMInBase64`            | Decode raw PCM from base64                                                         |
+
+Not exported from `api.web.ts`:
+
+- `RecorderAdapterNode` (connects the recorder to the audio graph) — internal to `AudioRecorder.connect` on native, not a public export on either platform.
+- `WorkletNode` / `WorkletSourceNode` / `WorkletProcessingNode` — JS on the audio thread via React Native Worklets; they live in `react-native-audio-worklets`, not in this package.
 
 When implementing these on the RN side, a web stub or polyfill in `src/web-core/custom/` should be considered if the feature can be reasonably approximated in a browser.
 
@@ -162,7 +168,7 @@ When adding a new Web Audio API node that is in the spec:
 2. **Export from `src/api.web.ts`**
 
    ```ts
-   export { default as MyNode } from './web-core/MyNode';
+   export { default as MyNode } from "./web-core/MyNode";
    ```
 
 3. **Ensure the interface in `src/interfaces.ts`** (or a dedicated interface file) is shared between both paths.

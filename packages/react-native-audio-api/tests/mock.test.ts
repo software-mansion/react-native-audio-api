@@ -48,7 +48,6 @@ describe('React Native Audio API Mocks', () => {
 
       expect(context.sampleRate).toBe(44100);
       expect(context.length).toBe(44100);
-      expect(context.baseLatency).toBe(0.005);
     });
 
     it('should start rendering and return an AudioBuffer', async () => {
@@ -213,7 +212,7 @@ describe('React Native Audio API Mocks', () => {
       expect(recorder.isRecording()).toBe(false);
       expect(recorder.isPaused()).toBe(false);
       expect(recorder.getCurrentDuration()).toBe(0);
-      expect(recorder.getInputLatency()).toBe(0.01);
+      expect(recorder.inputLatency).toBe(0.01);
       expect(recorder.options).toBeNull();
     });
 
@@ -389,11 +388,7 @@ describe('React Native Audio API Mocks', () => {
         );
 
         expect(listener).toHaveProperty('remove');
-        expect(typeof listener.remove).toBe('function');
-
-        expect(() =>
-          MockAPI.AudioManager.removeSystemEventListener(listener)
-        ).not.toThrow();
+        expect(() => listener.remove()).not.toThrow();
       });
 
       it('should provide communication-device methods', async () => {
@@ -407,20 +402,18 @@ describe('React Native Audio API Mocks', () => {
     });
 
     describe('Notification Managers', () => {
-      it('should create notification managers', () => {
+      it('should track whether a notification is shown', async () => {
         const options = { title: 'Test', artist: 'Test Artist' };
 
-        const notification = MockAPI.NotificationManager.create(options);
-        expect(notification).toHaveProperty('update');
-        expect(notification).toHaveProperty('destroy');
-
-        const playback = MockAPI.PlaybackNotificationManager.create(options);
-        expect(playback).toHaveProperty('update');
-        expect(playback).toHaveProperty('destroy');
-
-        const recording = MockAPI.RecordingNotificationManager.create(options);
-        expect(recording).toHaveProperty('update');
-        expect(recording).toHaveProperty('destroy');
+        for (const manager of [
+          MockAPI.PlaybackNotificationManager,
+          MockAPI.RecordingNotificationManager,
+        ]) {
+          await manager.show(options);
+          await expect(manager.isActive()).resolves.toBe(true);
+          await manager.hide();
+          await expect(manager.isActive()).resolves.toBe(false);
+        }
       });
     });
   });

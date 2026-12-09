@@ -22,6 +22,7 @@ export default class WorkletProcessingNode extends AudioNode {
     const shareableWorklet = workletsModule.createSerializable(callback);
 
     const node = globalThis.createWorkletProcessingNode(
+      // @ts-ignore internal function
       context.context,
       shareableWorklet,
       AudioWorkletsModule.getAudioRuntime()

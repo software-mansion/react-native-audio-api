@@ -129,7 +129,7 @@ Some of the tests above use a browser call such as meet.jit.si on purpose. It ha
     - [ ] Playback interruptions (also combined with recording).
       - Right now, the [`#resumerecordingafteraninterruption`](#resumerecordingafteraninterruption) section deliberately doesn't mention playback. That is not the long-term intent. The section should be generalized.
     - [ ] More audio session options combinations, including:
-      - [ ] `iosCategory: 'playback', iosMode: 'spokenAudio'`.
+      - [ ] `ios: { category: 'playback', mode: 'spokenAudio' }`.
       - [ ] [`allowBluetoothHFP`](https://developer.apple.com/documentation/avfaudio/avaudiosession/categoryoptions-swift.struct/allowbluetoothhfp?language=objc).
         - Interruptions recovery probably doesn't work with Bluetooth HFP sessions.
     - [ ] Secondary audio and the library's `activelyReclaimSession` experimental method.

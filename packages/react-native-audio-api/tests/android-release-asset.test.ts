@@ -38,6 +38,8 @@ describe('decodeAudioData in an Android release build', () => {
       decodeWithMemoryBlock: jest.fn().mockResolvedValue(decodedBuffer),
       decodeWithFilePath: jest.fn().mockResolvedValue(decodedBuffer),
       decodeWithPCMInBase64: jest.fn(),
+      openStreamWithMemoryBlock: jest.fn(),
+      openStreamWithFilePath: jest.fn(),
     };
     globalThis.createAudioDecoder = jest.fn(() => decoder);
     ({ decodeAudioData } =

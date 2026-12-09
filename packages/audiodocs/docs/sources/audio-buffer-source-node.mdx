@@ -46,7 +46,17 @@ You can also create an `AudioBufferSourceNode` via [`BaseAudioContext.createBuff
 :::
 
 :::info
-To use the `pitchCorrection` option in the web environment, you need to call `npx setup-rn-audio-web react-native-audio-api` and paste its result into your bundler public directory.
+To use the `pitchCorrection` option on web, the app has to serve `signalsmithStretch.mjs` as a static file. Copy it into your bundler's public directory with `npx setup-rn-audio-api-web public/react-native-audio-api`; it is then loaded from `/react-native-audio-api/signalsmithStretch.mjs`.
+
+To serve it from another path, or to load it before the first node needs it, call `LoadCustomWasm` with that path before creating any node with `pitchCorrection: true`:
+
+```tsx
+import { LoadCustomWasm } from 'react-native-audio-api';
+
+await LoadCustomWasm('/assets/audio'); // loads /assets/audio/signalsmithStretch.mjs
+```
+
+`LoadCustomWasm` rejects when the file cannot be loaded.
 :::
 
 :::caution

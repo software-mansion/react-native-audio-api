@@ -23,6 +23,10 @@ The `PlaybackNotificationManager` provides media session integration and playbac
 - Notification visibility is controlled directly by `show()` and `hide()`.
 - Notification controls work independently of `AudioContext` state.
 
+**Web:**
+
+- `show()` and `enableControl()` reject with `NotSupportedError`. `hide()` resolves, `isActive()` resolves with `false`, and listeners never fire.
+
 :::
 
 ## Example

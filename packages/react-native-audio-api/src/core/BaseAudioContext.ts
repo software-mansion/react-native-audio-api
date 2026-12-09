@@ -32,6 +32,7 @@ export default class BaseAudioContext {
   readonly destination: AudioDestinationNode;
   readonly listener: AudioListener;
   readonly sampleRate: number;
+  /** @internal */
   readonly context: IBaseAudioContext;
 
   constructor(context: IBaseAudioContext) {

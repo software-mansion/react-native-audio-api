@@ -8,5 +8,8 @@
   "collectCoverageFrom": ["src/mock/**/*.{ts,tsx}", "!src/mock/**/*.d.ts"],
   "coverageDirectory": "tests/coverage",
   "coverageReporters": ["text", "lcov", "html"],
-  "setupFilesAfterEnv": ["<rootDir>/tests/setup.ts"]
+  "setupFilesAfterEnv": ["<rootDir>/tests/setup.ts"],
+  "moduleNameMapper": {
+    "^react-native-audio-api/mock$": "<rootDir>/src/mock"
+  }
 }
