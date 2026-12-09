@@ -154,8 +154,11 @@ export default class AudioBufferSourceNodeStretcher implements AudioBufferSource
     action: (node: WasmAudioBufferSourceStretcherNode) => void
   ): Promise<void> {
     // A failed load is reported once by the constructor; queued operations skip.
+    // No `ended` listener exists without a stretcher, so release the source here.
     this._operationChain = this._operationChain.then(() =>
-      this.stretcherPromise!.then(action, () => {})
+      this.stretcherPromise!.then(action, () => {
+        startedSources.delete(this);
+      })
     );
     return this._operationChain;
   }

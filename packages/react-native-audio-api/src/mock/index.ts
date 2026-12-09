@@ -49,6 +49,7 @@ import type {
   AudioDeviceList,
   CommunicationDevice,
   InputDeviceSelection,
+  PermissionStatus,
   SystemOptions,
 } from '../system/types';
 import type { SystemEventCallback, SystemEventName } from '../events/types';
@@ -62,7 +63,7 @@ import type {
   RecordingNotificationInfo,
 } from '../system/notification/types';
 import { useAudioTagContext } from '../Audio/AudioTagContext';
-import type { AudioTagPlaybackState } from '../Audio/types';
+import type { AudioProps, AudioTagPlaybackState } from '../Audio/types';
 import FilePreset from '../utils/filePresets';
 import { toFloat32Array } from '../utils';
 
@@ -1473,19 +1474,19 @@ class AudioManagerMock {
     return { remove: noop };
   }
 
-  requestRecordingPermissions(): Promise<'Granted'> {
+  requestRecordingPermissions(): Promise<PermissionStatus> {
     return Promise.resolve('Granted');
   }
 
-  checkRecordingPermissions(): Promise<'Granted'> {
+  checkRecordingPermissions(): Promise<PermissionStatus> {
     return Promise.resolve('Granted');
   }
 
-  requestNotificationPermissions(): Promise<'Granted'> {
+  requestNotificationPermissions(): Promise<PermissionStatus> {
     return Promise.resolve('Granted');
   }
 
-  checkNotificationPermissions(): Promise<'Granted'> {
+  checkNotificationPermissions(): Promise<PermissionStatus> {
     return Promise.resolve('Granted');
   }
 
@@ -1573,7 +1574,7 @@ const useAudioInput = (): {
   selectInput: () => Promise.resolve(),
 });
 
-const Audio = (_props: Record<string, unknown>): null => null;
+const Audio = (_props: AudioProps): null => null;
 const AudioControls = (_props: Record<string, unknown>): null => null;
 
 const isPlaybackActive = (state: AudioTagPlaybackState): boolean =>

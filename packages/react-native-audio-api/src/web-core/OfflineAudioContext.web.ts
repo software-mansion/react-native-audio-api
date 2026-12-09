@@ -44,10 +44,10 @@ export default class OfflineAudioContext extends BaseAudioContext<globalThis.Off
 
   async startRendering(): Promise<AudioBuffer> {
     const renderedBuffer = new AudioBuffer(await this.context.startRendering());
-    // Queued before the return so it runs ahead of the caller's `await`, as the
-    // spec orders it, and a throwing handler is reported instead of rejecting
-    // a finished render.
-    queueMicrotask(() => {
+    // A separate task, as the spec orders it: the caller's `await` resumes
+    // before `complete` fires, and a throwing handler is reported instead of
+    // rejecting a finished render.
+    setTimeout(() => {
       this.oncomplete?.({ type: 'complete', target: this, renderedBuffer });
     });
     return renderedBuffer;
