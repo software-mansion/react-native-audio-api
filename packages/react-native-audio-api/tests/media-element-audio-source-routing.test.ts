@@ -103,7 +103,7 @@ describe('AudioFileSourceNode output', () => {
   let mediaElementSource: AudioNode;
 
   beforeEach(() => {
-    globalThis.AudioEventEmitter = {
+    globalThis.__AudioEventEmitter = {
       addAudioEventListener: jest.fn(() => 'sub'),
       removeAudioEventListener: jest.fn(),
     } as any;
