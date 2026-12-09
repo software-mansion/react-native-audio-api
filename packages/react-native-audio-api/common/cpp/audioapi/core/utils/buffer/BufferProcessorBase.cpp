@@ -19,9 +19,12 @@ void BufferProcessorBase::process(
   setProcessingDirection(rate);
 
   while (framesLeft > 0) {
-    if (atBoundary() && !shouldProcessFurther()) {
-      output.zero(writeIndex, framesLeft);
-      return;
+    // Several short buffers can be crossed at once: consume until the cursor is inside one.
+    while (atBoundary()) {
+      if (!shouldProcessFurther()) {
+        output.zero(writeIndex, framesLeft);
+        return;
+      }
     }
 
     const std::shared_ptr<const AudioBuffer> currentBuffer = getBuffer();
@@ -32,7 +35,7 @@ void BufferProcessorBase::process(
 
     const double resampleRatio = currentBuffer->getSampleRate() / outputSampleRate;
 
-    if (interpolate || resampleRatio != 1.0) {
+    if (interpolate || resampleRatio != 1.0 || hasFractionalPosition()) {
       renderInterpolated(output, writeIndex, framesLeft, rate * resampleRatio);
     } else {
       renderBlock(output, writeIndex, framesLeft);

@@ -677,4 +677,76 @@ TEST_F(AudioBufferQueueSourceTest, ResamplesToContextRateWhateverTheOutputBuffer
   }
 }
 
+TEST_F(AudioBufferQueueSourceTest, CrossesSeveralShortBuffersWithinOneStep) {
+  constexpr int CONTEXT_SR = 48000;
+  auto ctx48 = std::make_shared<OfflineAudioContext>(1, CONTEXT_SR, CONTEXT_SR, eventRegistry);
+  auto dest48 = std::make_shared<AudioDestinationNode>(ctx48);
+  ctx48->initialize(dest48.get());
+
+  TestableQueueSourceNode node(ctx48);
+  for (size_t length : {1, 1, 1, 128}) {
+    auto buffer = std::make_shared<AudioBuffer>(length, 1, 192000.0f);
+    auto input = buffer->getChannel(0)->span();
+    for (size_t i = 0; i < length; ++i) {
+      input[i] = 1.0f;
+    }
+    node.enqueueBuffer(buffer, 0, nullptr);
+  }
+
+  auto out = std::make_shared<DSPAudioBuffer>(QUANTUM, 1, static_cast<float>(CONTEXT_SR));
+  node.runBufferProcessor(*out, 0, QUANTUM, 1.0f, false);
+
+  auto channel = out->getChannel(0)->span();
+  for (int i = 0; i < QUANTUM; ++i) {
+    ASSERT_TRUE(std::isfinite(channel[i])) << "Frame " << i;
+  }
+}
+
+TEST_F(AudioBufferQueueSourceTest, KeepsInterpolatingWithFractionalCursorAfterBoundary) {
+  constexpr int CONTEXT_SR = 48000;
+  auto ctx48 = std::make_shared<OfflineAudioContext>(1, CONTEXT_SR, CONTEXT_SR, eventRegistry);
+  auto dest48 = std::make_shared<AudioDestinationNode>(ctx48);
+  ctx48->initialize(dest48.get());
+
+  TestableQueueSourceNode node(ctx48);
+  auto first = std::make_shared<AudioBuffer>(1, 1, 32000.0f);
+  first->getChannel(0)->span()[0] = 0.0f;
+  node.enqueueBuffer(first, 0, nullptr);
+  auto second = std::make_shared<AudioBuffer>(64, 1, static_cast<float>(CONTEXT_SR));
+  auto ramp = second->getChannel(0)->span();
+  for (size_t i = 0; i < 64; ++i) {
+    ramp[i] = static_cast<float>(i);
+  }
+  node.enqueueBuffer(second, 0, nullptr);
+
+  auto out = std::make_shared<DSPAudioBuffer>(QUANTUM, 1, static_cast<float>(CONTEXT_SR));
+  node.runBufferProcessor(*out, 0, QUANTUM, 1.0f, false);
+
+  auto channel = out->getChannel(0)->span();
+  // The 32 kHz buffer ends mid-step, leaving the cursor at 0.5 of the 48 kHz ramp.
+  ASSERT_NEAR(channel[2], 0.5f, 1e-5f);
+  ASSERT_NEAR(channel[3], 1.5f, 1e-5f);
+}
+
+TEST_F(AudioBufferQueueSourceTest, RendersTheLastResampledFrameOfTheQueue) {
+  constexpr int CONTEXT_SR = 48000;
+  auto ctx48 = std::make_shared<OfflineAudioContext>(1, CONTEXT_SR, CONTEXT_SR, eventRegistry);
+  auto dest48 = std::make_shared<AudioDestinationNode>(ctx48);
+  ctx48->initialize(dest48.get());
+
+  TestableQueueSourceNode node(ctx48);
+  auto buffer = std::make_shared<AudioBuffer>(64, 1, 24000.0f);
+  auto input = buffer->getChannel(0)->span();
+  for (size_t i = 0; i < 64; ++i) {
+    input[i] = 1.0f;
+  }
+  node.enqueueBuffer(buffer, 0, nullptr);
+
+  auto out = std::make_shared<DSPAudioBuffer>(QUANTUM, 1, static_cast<float>(CONTEXT_SR));
+  node.runBufferProcessor(*out, 0, QUANTUM, 1.0f, false);
+
+  auto channel = out->getChannel(0)->span();
+  ASSERT_FLOAT_EQ(channel[127], 1.0f);
+}
+
 // NOLINTEND

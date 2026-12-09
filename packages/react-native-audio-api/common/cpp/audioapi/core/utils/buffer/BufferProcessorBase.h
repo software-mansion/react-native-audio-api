@@ -61,6 +61,10 @@ class BufferProcessorBase {
   virtual void consume(size_t frames) = 0;
   [[nodiscard]] virtual size_t remainingInContiguousBlock() const = 0;
   [[nodiscard]] virtual size_t currentIndex() const = 0;
+  /// True when the read cursor sits between two frames (block copies would truncate it).
+  [[nodiscard]] virtual bool hasFractionalPosition() const {
+    return false;
+  }
   [[nodiscard]] virtual std::shared_ptr<const AudioBuffer> getBuffer() const = 0;
   [[nodiscard]] virtual std::shared_ptr<const AudioBuffer> getNextBuffer() const = 0;
   virtual void handleBoundary() = 0;

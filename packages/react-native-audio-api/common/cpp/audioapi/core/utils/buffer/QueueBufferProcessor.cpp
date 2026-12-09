@@ -36,7 +36,7 @@ CursorState QueueBufferProcessor::advance(double rate) {
       isCrossBuffer = true;
     } else {
       nextIndex = index;
-      atEnd = (currentPos + rate) >= static_cast<double>(bufferSize);
+      atEnd = currentPos >= static_cast<double>(bufferSize);
     }
   }
 
@@ -65,6 +65,10 @@ size_t QueueBufferProcessor::remainingInContiguousBlock() const {
 
 size_t QueueBufferProcessor::currentIndex() const {
   return static_cast<size_t>(position_);
+}
+
+bool QueueBufferProcessor::hasFractionalPosition() const {
+  return position_ != static_cast<double>(static_cast<size_t>(position_));
 }
 
 std::shared_ptr<const AudioBuffer> QueueBufferProcessor::getBuffer() const {
