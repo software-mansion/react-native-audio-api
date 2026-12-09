@@ -42,11 +42,6 @@ export default class OfflineAudioContext extends BaseAudioContext<globalThis.Off
     super(createBrowserOfflineContext(arg0, arg1, arg2));
   }
 
-  /** The rendered buffer's length in sample-frames. */
-  public get length(): number {
-    return this.context.length;
-  }
-
   async startRendering(): Promise<AudioBuffer> {
     const renderedBuffer = new AudioBuffer(await this.context.startRendering());
     // Queued before the return so it runs ahead of the caller's `await`, as the

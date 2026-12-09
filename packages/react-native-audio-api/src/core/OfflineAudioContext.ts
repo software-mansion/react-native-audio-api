@@ -15,9 +15,6 @@ export default class OfflineAudioContext extends BaseAudioContext {
   private isRendering: boolean;
   private duration: number;
 
-  /** The rendered buffer's length in sample-frames. */
-  public readonly length: number;
-
   public oncomplete: ((event: OfflineAudioCompletionEvent) => void) | null;
 
   constructor(options: OfflineAudioContextOptions);
@@ -28,8 +25,7 @@ export default class OfflineAudioContext extends BaseAudioContext {
     arg2?: number
   ) {
     if (typeof arg0 === 'object') {
-      const { numberOfChannels, sampleRate } = arg0;
-      const length = Math.trunc(arg0.length);
+      const { numberOfChannels, length, sampleRate } = arg0;
       assertSupportedSampleRate(sampleRate);
       super(
         globalThis.createOfflineAudioContext(
@@ -39,18 +35,15 @@ export default class OfflineAudioContext extends BaseAudioContext {
         )
       );
 
-      this.length = length;
       this.duration = length / sampleRate;
     } else if (
       typeof arg0 === 'number' &&
       typeof arg1 === 'number' &&
       typeof arg2 === 'number'
     ) {
-      const length = Math.trunc(arg1);
       assertSupportedSampleRate(arg2);
-      super(globalThis.createOfflineAudioContext(arg0, length, arg2));
-      this.length = length;
-      this.duration = length / arg2;
+      super(globalThis.createOfflineAudioContext(arg0, arg1, arg2));
+      this.duration = arg1 / arg2;
     } else {
       throw new NotSupportedError('Invalid constructor arguments');
     }

@@ -1067,7 +1067,7 @@ class OfflineAudioContextMock extends BaseAudioContextMock {
         ? arg0
         : { numberOfChannels: arg0, length: arg1 ?? 0, sampleRate: arg2 ?? 0 };
     super({ sampleRate: options.sampleRate });
-    this.length = Math.trunc(options.length);
+    this.length = options.length;
     this.numberOfChannels = options.numberOfChannels ?? 1;
   }
 
