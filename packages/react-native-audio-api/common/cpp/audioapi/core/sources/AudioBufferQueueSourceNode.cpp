@@ -153,39 +153,17 @@ bool AudioBufferQueueSourceNode::endsWhenStartedEmpty() const {
   return false;
 }
 
-void AudioBufferQueueSourceNode::runBufferProcessor(
-    const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-    size_t startOffset,
-    size_t offsetLength,
-    float playbackRate,
-    bool interpolate) {
-  if (!processingBuffer) {
-    return;
-  }
-
-  if (buffers_.empty()) {
-    processingBuffer->zero(startOffset, offsetLength);
-    return;
-  }
-
+BufferProcessorBase &AudioBufferQueueSourceNode::prepareBufferProcessor(float /*playbackRate*/) {
   if (addExtraTailFrames_ && tailBuffer_ != nullptr) {
     processor_->setPendingTail(tailBuffer_);
   }
+  return *processor_;
+}
 
-  processor_->setPosition(vReadIndex_);
-  processor_->process(
-      processingBuffer,
-      startOffset,
-      offsetLength,
-      playbackRate,
-      interpolate,
-      getContextSampleRate());
-
+void AudioBufferQueueSourceNode::onBufferProcessed() {
   if (processor_->didConsumeTail()) {
     addExtraTailFrames_ = false;
   }
-
-  vReadIndex_ = processor_->getPosition();
 }
 
 } // namespace audioapi

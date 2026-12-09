@@ -33,7 +33,7 @@ class BufferProcessorBase {
   /// @param outputSampleRate Rate the output is rendered at. Source buffers with a
   /// different rate are resampled to it.
   void process(
-      const std::shared_ptr<DSPAudioBuffer> &output,
+      DSPAudioBuffer &output,
       size_t writeIndex,
       size_t framesLeft,
       double rate,
@@ -71,16 +71,10 @@ class BufferProcessorBase {
  private:
   void setProcessingDirection(double rate);
 
-  void renderBlock(
-      const std::shared_ptr<DSPAudioBuffer> &output,
-      size_t &writeIndex,
-      size_t &framesLeft);
+  void renderBlock(DSPAudioBuffer &output, size_t &writeIndex, size_t &framesLeft);
 
-  void renderInterpolated(
-      const std::shared_ptr<DSPAudioBuffer> &output,
-      size_t &writeIndex,
-      size_t &framesLeft,
-      double rate);
+  void
+  renderInterpolated(DSPAudioBuffer &output, size_t &writeIndex, size_t &framesLeft, double rate);
 
   [[nodiscard]] bool shouldProcessFurther();
 };

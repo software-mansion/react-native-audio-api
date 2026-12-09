@@ -10,7 +10,7 @@
 namespace audioapi {
 
 void BufferProcessorBase::process(
-    const std::shared_ptr<DSPAudioBuffer> &output,
+    DSPAudioBuffer &output,
     size_t writeIndex,
     size_t framesLeft,
     double rate,
@@ -20,13 +20,13 @@ void BufferProcessorBase::process(
 
   while (framesLeft > 0) {
     if (atBoundary() && !shouldProcessFurther()) {
-      output->zero(writeIndex, framesLeft);
+      output.zero(writeIndex, framesLeft);
       return;
     }
 
     const std::shared_ptr<const AudioBuffer> currentBuffer = getBuffer();
     if (currentBuffer == nullptr) {
-      output->zero(writeIndex, framesLeft);
+      output.zero(writeIndex, framesLeft);
       return;
     }
 
@@ -56,7 +56,7 @@ bool BufferProcessorBase::shouldProcessFurther() {
 }
 
 void BufferProcessorBase::renderBlock(
-    const std::shared_ptr<DSPAudioBuffer> &output,
+    DSPAudioBuffer &output,
     size_t &writeIndex,
     size_t &framesLeft) {
   const size_t toCopy = std::min(remainingInContiguousBlock(), framesLeft);
@@ -66,11 +66,11 @@ void BufferProcessorBase::renderBlock(
     const size_t readIndex = currentIndex();
 
     if (direction_ == BufferProcessingDirection::REVERSE) {
-      for (size_t ch = 0; ch < output->getNumberOfChannels(); ++ch) {
-        output->getChannel(ch)->copyReverse(*buffer->getChannel(ch), readIndex, writeIndex, toCopy);
+      for (size_t ch = 0; ch < output.getNumberOfChannels(); ++ch) {
+        output.getChannel(ch)->copyReverse(*buffer->getChannel(ch), readIndex, writeIndex, toCopy);
       }
     } else {
-      output->copy(*buffer, readIndex, writeIndex, toCopy);
+      output.copy(*buffer, readIndex, writeIndex, toCopy);
     }
 
     consume(toCopy);
@@ -79,28 +79,28 @@ void BufferProcessorBase::renderBlock(
   }
 
   if (!shouldProcessFurther()) {
-    output->zero(writeIndex, framesLeft);
+    output.zero(writeIndex, framesLeft);
     framesLeft = 0;
   }
 }
 
 void BufferProcessorBase::renderInterpolated(
-    const std::shared_ptr<DSPAudioBuffer> &output,
+    DSPAudioBuffer &output,
     size_t &writeIndex,
     size_t &framesLeft,
     double rate) {
-  const size_t numChannels = output->getNumberOfChannels();
+  const size_t numChannels = output.getNumberOfChannels();
   while (framesLeft > 0) {
     const CursorState state = advance(rate);
     if (state.atEndOfBuffer) {
-      output->zero(writeIndex, framesLeft);
+      output.zero(writeIndex, framesLeft);
       framesLeft = 0;
       return;
     }
 
     const AudioBuffer *currentBuffer = getBuffer().get();
     for (size_t ch = 0; ch < numChannels; ++ch) {
-      auto destination = output->getChannel(ch)->span();
+      auto destination = output.getChannel(ch)->span();
       auto source = currentBuffer->getChannel(ch)->span();
       if (state.isCrossBuffer) {
         auto nextSource = getNextBuffer()->getChannel(ch)->span();
@@ -118,7 +118,7 @@ void BufferProcessorBase::renderInterpolated(
 
     if (atBoundary()) {
       if (!shouldProcessFurther()) {
-        output->zero(writeIndex, framesLeft);
+        output.zero(writeIndex, framesLeft);
         framesLeft = 0;
       }
       return;

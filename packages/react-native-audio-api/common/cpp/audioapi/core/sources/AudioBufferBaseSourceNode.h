@@ -14,6 +14,7 @@
 namespace audioapi {
 
 class AudioParam;
+class BufferProcessorBase;
 struct BaseAudioBufferSourceOptions;
 
 /// @see https://webaudio.github.io/web-audio-api/#computedplaybackrate
@@ -57,12 +58,18 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
     return true;
   }
 
-  virtual void runBufferProcessor(
-      const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
+  void runBufferProcessor(
+      DSPAudioBuffer &output,
       size_t startOffset,
       size_t offsetLength,
       float playbackRate,
-      bool interpolate) = 0;
+      bool interpolate);
+
+  /// @brief Readies the processor for this quantum; the base then moves it to `vReadIndex_`.
+  virtual BufferProcessorBase &prepareBufferProcessor(float playbackRate) = 0;
+
+  /// @brief Reacts to where the processor stopped, once `vReadIndex_` has caught up with it.
+  virtual void onBufferProcessed() = 0;
 
  private:
   // pitch correction parameters

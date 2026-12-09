@@ -669,7 +669,7 @@ TEST_F(AudioBufferQueueSourceTest, ResamplesToContextRateWhateverTheOutputBuffer
   node.enqueueBuffer(buffer, 0, nullptr);
 
   auto out = std::make_shared<DSPAudioBuffer>(QUANTUM, 1, HALF_SR);
-  node.runBufferProcessor(out, 0, QUANTUM, 1.0f, false);
+  node.runBufferProcessor(*out, 0, QUANTUM, 1.0f, false);
 
   auto channel = out->getChannel(0)->span();
   for (int i = 0; i < QUANTUM; ++i) {
