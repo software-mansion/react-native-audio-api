@@ -9,8 +9,7 @@ Docusaurus site for the public JS API. `docs/` is the `Next` version (tracks `ma
 - In `docs/`, link with relative `.mdx` paths.
 - Anchors come only from headings: a `<span id>` is not collected and the link fails the build.
   A badge in a heading leaks into its slug, so pin the anchor: `### \`name\` <Android /> {#name}`.
-- `pnpm build` (broken links and anchors throw) runs only on publish, not in PR CI: run it locally
-  after moving pages or headings.
+- `pnpm build` throws on broken links and anchors; run it locally after moving pages or headings.
 - Fill `AudioNodePropsTable` with the Web Audio spec values for that node. `<ReadOnly />` means
   not reassignable (always on `AudioParam`s); `<Optional />` marks optional options.
 - The site bundles the pinned npm release of `react-native-audio-api`, not the workspace source:

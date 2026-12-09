@@ -10,9 +10,12 @@ description: >
 
 # Web Audio API conformance
 
-- WPT in `packages/react-native-audio-api/wpt_tests` checks conformance (`pnpm wpt`).
+- WPT in `packages/react-native-audio-api/wpt_tests` checks conformance of the native engine
+  (`pnpm wpt` in that package, through a Node binding of the built `lib/`). It never loads
+  `src/web-core`, so it says nothing about a web wrapper change.
 - `src/web-core/*.web.ts` wraps the browser's own nodes. The browser is authoritative: wrappers
   may add validation for error parity with native, never business logic.
-- An RN-only feature that can work on web is implemented in web-core too; one that can only be
-  approximated gets a stub.
+- An RN-only feature that can work on web is implemented in web-core too. One that can be usefully
+  approximated keeps the approximation, with its limits documented (`AudioDecodeStream.web.ts`
+  slices a fully decoded buffer); only one that cannot gets a stub.
 - Mark coverage in `packages/audiodocs/docs/other/web-audio-api-coverage.mdx`.

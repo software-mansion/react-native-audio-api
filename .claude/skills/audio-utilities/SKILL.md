@@ -19,8 +19,10 @@ Before writing a helper, list `common/cpp/audioapi/utils/`, `common/cpp/audioapi
 - `AudioBuffer` `sum` / `copy` across channel counts apply speaker-layout gains. For non-speaker
   intermediate channels (a true-stereo convolver) sum per channel instead.
 - Hold sample rate and channel count together as one `AudioLayout` (`utils/AudioLayout.h`).
-- Newest-window ring buffer (`CircularArray`): size it to the window and push only the newest
-  `size` frames; a larger `push_back` throws.
+- Newest-window ring buffer (`CircularArray`): size it to the window, `push_back(..., size, true)`
+  and `pop_back(..., size, 0, true)`; without the skip flags a full ring throws on the next write
+  and a partly refilled one on the read. Push only the newest `size` frames: a larger `push_back`
+  throws regardless.
 - Don't back `BoundedPriorityQueue` with `std::pmr`: libstdc++ needs more bookkeeping space than
   libc++, so it runs out short of capacity on Linux CI only.
 - Encoded-file bytes use `decoding::EncodedBytes`, not `std::vector<uint8_t>`.

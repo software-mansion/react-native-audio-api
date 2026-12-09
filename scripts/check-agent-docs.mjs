@@ -3,7 +3,7 @@
 // rots silently: file references that no longer resolve, skill frontmatter that
 // fails to load, and skill bodies past the size Claude Code loads comfortably.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -28,6 +28,7 @@ const FILE_EXTENSIONS =
 const trackedFiles = execFileSync('git', ['ls-files', '-z'], { cwd: REPO_ROOT, encoding: 'utf8' })
   .split('\0')
   .filter(Boolean);
+const trackedFileSet = new Set(trackedFiles);
 const trackedBasenames = new Set(trackedFiles.map((file) => path.basename(file)));
 const trackedDirectories = new Set(
   trackedFiles.flatMap((file) => {
@@ -62,10 +63,7 @@ function resolves(reference, docFile) {
     ...SEARCH_ROOTS.map((root) => path.join(root, cleaned)),
   ].map((candidate) => path.normalize(candidate));
   return candidates.some(
-    (candidate) =>
-      trackedDirectories.has(candidate) ||
-      trackedFiles.includes(candidate) ||
-      existsSync(path.join(REPO_ROOT, candidate)),
+    (candidate) => trackedDirectories.has(candidate) || trackedFileSet.has(candidate),
   );
 }
 
@@ -90,13 +88,24 @@ function looksLikeRepoPath(token) {
 }
 
 function checkReferences(file, lines) {
-  let insideCodeFence = false;
+  // CommonMark: a fence closes only on a bare run of the opening character at least as long.
+  let openFence = null;
   lines.forEach((text, index) => {
-    if (text.trimStart().startsWith('```')) {
-      insideCodeFence = !insideCodeFence;
+    const fence = text.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+    if (fence) {
+      const [, marker, rest] = fence;
+      if (!openFence) {
+        openFence = marker;
+      } else if (
+        marker[0] === openFence[0] &&
+        marker.length >= openFence.length &&
+        rest.trim() === ''
+      ) {
+        openFence = null;
+      }
       return;
     }
-    if (insideCodeFence || text.includes('check-agent-docs: ignore')) {
+    if (openFence || text.includes('check-agent-docs: ignore')) {
       return;
     }
     for (const [, token] of text.matchAll(/`([^`\n]+)`/g)) {

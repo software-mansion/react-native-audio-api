@@ -27,6 +27,6 @@ web), maintained by Software Mansion. pnpm monorepo: the library is `packages/re
 
 ## Checks
 
-`pnpm check` and `pnpm test` in the package you changed. Agent docs are
-linted by `scripts/check-agent-docs.mjs`: when a rule can be a type, lint or test, add that
-instead of prose.
+`pnpm check` and `pnpm test` in the package you changed, whichever it defines; `common-app` is
+checked through `fabric-example`. Agent docs are linted by `scripts/check-agent-docs.mjs`: when a
+rule can be a type, lint or test, add that instead of prose.

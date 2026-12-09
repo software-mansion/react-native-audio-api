@@ -17,8 +17,9 @@ description: >
 - Touchpoints (`git grep -lE 'Gain(Node|Options)'`): C++ node, options + parser, HostObject,
   context factory, TS class, `jsi-interfaces.ts`, `types.ts`, `api.ts` / `api.web.ts`, web-core,
   mock, C++ test, audiodocs.
-- For a spec node also run `pnpm wpt:build && pnpm wpt:filter <name>` until clean. The filter is a
-  case-sensitive regex over lowercase WPT paths: `gainnode`, not `GainNode`.
+- For a spec node also run `pnpm wpt:build && pnpm wpt:filter <name>` in
+  `packages/react-native-audio-api` until clean. The filter is a case-sensitive regex over
+  lowercase WPT paths: `gainnode`, not `GainNode`.
 
 ## Graph processing
 

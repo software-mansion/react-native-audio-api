@@ -2,7 +2,8 @@
 
 `fabric-example` is a thin RN shell; all app code lives in `common-app/src` (edit there). Screens
 are registered in `examples/index.ts`, `demos/index.ts` and `other/index.ts`; the `ExampleKey`,
-`DemoKey` and `AppIconName` types make tsc reject a missing registration or icon.
+`DemoKey` and `AppIconName` types make tsc reject an unknown key or icon, but not a key missing
+from the arrays, which `RootStack` builds screens from: check the array entry yourself.
 
 ## Audio in demos
 
@@ -16,8 +17,8 @@ are registered in `examples/index.ts`, `demos/index.ts` and `other/index.ts`; th
 - Compare JS timestamps with `FrameInfo.timestamp`, never a worklet's `performance.now()`.
 - `singletons/` holds the context and recorder shared with the Recorder demo: clean up only what
   your screen started.
-- Recording interruptions: don't call `Recorder.pause()` on "began" (the recorder reports
-  Interrupted, not Paused, and retries); unfreeze the UI only on "ended".
+- Recording interruptions: don't call `Recorder.pause()` on "began" (the engine retries on its
+  own and the recorder already reads as paused); unfreeze the UI only on "ended".
 
 ## UI
 
