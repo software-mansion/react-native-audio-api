@@ -50,7 +50,8 @@ const createFileSource = (
       'AudioTag test: createFileSource returned null (FFmpeg build required).'
     );
   }
-  node.connect(ctx.destination);
+  // @ts-ignore internal function
+  node.connect(ctx.context.destination);
   return node;
 };
 
