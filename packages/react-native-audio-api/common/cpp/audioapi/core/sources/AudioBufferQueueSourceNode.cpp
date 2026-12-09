@@ -132,8 +132,7 @@ void AudioBufferQueueSourceNode::resizeOutputBuffer(int outputChannelNumber) {
 double AudioBufferQueueSourceNode::getCurrentPosition() const {
   const float sampleRate =
       buffers_.empty() ? getContextSampleRate() : buffers_.front().second->getSampleRate();
-  return dsp::sampleFrameToTime(static_cast<int>(vReadIndex_), sampleRate) +
-      playedBuffersDuration_;
+  return dsp::sampleFrameToTime(static_cast<int>(vReadIndex_), sampleRate) + playedBuffersDuration_;
 }
 
 void AudioBufferQueueSourceNode::sendOnBufferEndedEvent(size_t bufferId, bool isLastBufferInQueue) {
@@ -173,16 +172,14 @@ void AudioBufferQueueSourceNode::runBufferProcessor(
     processor_->setPendingTail(tailBuffer_);
   }
 
-  const float bufferSampleRate = buffers_.front().second->getSampleRate();
-  const double resampleRatio = bufferSampleRate / getContextSampleRate();
-
   processor_->setPosition(vReadIndex_);
   processor_->process(
       processingBuffer,
       startOffset,
       offsetLength,
-      playbackRate * resampleRatio,
-      interpolate || resampleRatio != 1.0);
+      playbackRate,
+      interpolate,
+      getContextSampleRate());
 
   if (processor_->didConsumeTail()) {
     addExtraTailFrames_ = false;

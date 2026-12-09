@@ -30,12 +30,15 @@ class BufferProcessorBase {
   /// @param framesLeft The number of frames left to process in this block.
   /// @param rate The playback rate, which may affect processing direction and interpolation.
   /// @param interpolate Whether to apply interpolation when processing.
+  /// @param outputSampleRate Rate the output is rendered at. Source buffers with a
+  /// different rate are resampled to it.
   void process(
       const std::shared_ptr<DSPAudioBuffer> &output,
       size_t writeIndex,
       size_t framesLeft,
       double rate,
-      bool interpolate);
+      bool interpolate,
+      float outputSampleRate);
 
   /// @brief Get the current position of the buffer cursor.
   /// @return The current position in frames.
@@ -70,14 +73,13 @@ class BufferProcessorBase {
 
   void renderBlock(
       const std::shared_ptr<DSPAudioBuffer> &output,
-      size_t writeIndex,
-      size_t framesLeft,
-      double rate);
+      size_t &writeIndex,
+      size_t &framesLeft);
 
   void renderInterpolated(
       const std::shared_ptr<DSPAudioBuffer> &output,
-      size_t writeIndex,
-      size_t framesLeft,
+      size_t &writeIndex,
+      size_t &framesLeft,
       double rate);
 
   [[nodiscard]] bool shouldProcessFurther();

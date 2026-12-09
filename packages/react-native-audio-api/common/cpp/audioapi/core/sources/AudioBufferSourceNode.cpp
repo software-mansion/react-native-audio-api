@@ -156,7 +156,6 @@ void AudioBufferSourceNode::runBufferProcessor(
   const float bufferSampleRate = buffer_->getSampleRate();
   const double startFrame = getVirtualStartFrame(bufferSampleRate);
   const double endFrame = getVirtualEndFrame(bufferSampleRate);
-  const double resampleRatio = bufferSampleRate / getContextSampleRate();
 
   // start(when, offset=duration) sets vReadIndex_ to endFrame, so clamp it
   if (playbackRate < 0 && vReadIndex_ >= endFrame && endFrame > startFrame) {
@@ -170,8 +169,9 @@ void AudioBufferSourceNode::runBufferProcessor(
       processingBuffer,
       startOffset,
       offsetLength,
-      playbackRate * resampleRatio,
-      interpolate || resampleRatio != 1.0);
+      playbackRate,
+      interpolate,
+      getContextSampleRate());
 
   if (processor_->atBoundary() && processor_->shouldStop()) {
     playbackState_ = PlaybackState::STOP_SCHEDULED;

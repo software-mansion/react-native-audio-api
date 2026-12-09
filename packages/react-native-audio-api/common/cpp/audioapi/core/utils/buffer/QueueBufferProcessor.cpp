@@ -106,6 +106,7 @@ void QueueBufferProcessor::handleBoundary() {
 
   auto bufferId = buffers_->front().first;
   auto buffer = std::move(buffers_->front().second);
+  const float consumedSampleRate = buffer->getSampleRate();
   const auto consumedSize = static_cast<double>(buffer->getSize());
   buffers_->pop_front();
   position_ -= consumedSize;
@@ -123,6 +124,14 @@ void QueueBufferProcessor::handleBoundary() {
     buffers_->emplace_back(bufferId, std::move(pendingTailBuffer_));
     pendingTailBuffer_ = nullptr;
     tailConsumed_ = true;
+  }
+
+  if (!buffers_->empty()) {
+    const float nextSampleRate = buffers_->front().second->getSampleRate();
+    if (consumedSampleRate > 0.0f && nextSampleRate > 0.0f &&
+        nextSampleRate != consumedSampleRate) {
+      position_ *= static_cast<double>(nextSampleRate) / static_cast<double>(consumedSampleRate);
+    }
   }
 }
 

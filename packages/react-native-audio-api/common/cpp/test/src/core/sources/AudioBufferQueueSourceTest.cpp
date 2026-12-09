@@ -42,6 +42,7 @@ class TestableQueueSourceNode : public AudioBufferQueueSourceNode {
 
   using AudioBufferQueueSourceNode::getCurrentPosition;
   using AudioBufferQueueSourceNode::processNode;
+  using AudioBufferQueueSourceNode::runBufferProcessor;
 };
 
 /// Recovers the concrete audio node owned by a graph node that was just added
@@ -559,6 +560,121 @@ TEST_F(AudioBufferQueueSourceTest, ResamplesBufferWhenSampleRateDiffersFromConte
 
   const double expectedPosition = static_cast<double>(QUANTA * QUANTUM) / CONTEXT_SR;
   EXPECT_NEAR(node.getCurrentPosition(), expectedPosition, 1e-6);
+}
+
+TEST_F(AudioBufferQueueSourceTest, ResamplesAcrossMixedSampleRateBufferBoundaries) {
+  constexpr int CONTEXT_SR = 48000;
+  constexpr int HALF_SR = 24000;
+
+  // Case 1: 48 kHz (64 frames, direct block) -> 24 kHz (128 frames, 0.5x resampled) in one quantum.
+  {
+    auto ctx48 = std::make_shared<OfflineAudioContext>(1, CONTEXT_SR, CONTEXT_SR, eventRegistry);
+    auto dest48 = std::make_shared<AudioDestinationNode>(ctx48);
+    ctx48->initialize(dest48.get());
+
+    TestableQueueSourceNode node(ctx48);
+    auto buf1 = std::make_shared<AudioBuffer>(64, 1, static_cast<float>(CONTEXT_SR));
+    auto buf2 = std::make_shared<AudioBuffer>(128, 1, static_cast<float>(HALF_SR));
+    auto ch1 = buf1->getChannel(0)->span();
+    auto ch2 = buf2->getChannel(0)->span();
+    for (size_t i = 0; i < 64; ++i) {
+      ch1[i] = 0.25f;
+    }
+    for (size_t i = 0; i < 128; ++i) {
+      ch2[i] = static_cast<float>(i) * 1e-3f;
+    }
+
+    node.resizeOutputBuffer(1);
+    node.enqueueBuffer(buf1, 0, nullptr);
+    node.enqueueBuffer(buf2, 1, nullptr);
+    node.start(0.0);
+
+    auto clockBuffer = std::make_shared<DSPAudioBuffer>(QUANTUM, 1, static_cast<float>(CONTEXT_SR));
+    node.processNode(QUANTUM);
+    ctx48->processGraph(clockBuffer.get(), QUANTUM);
+
+    auto out = node.getOutputBuffer();
+    ASSERT_NE(out, nullptr);
+    auto channel = out->getChannel(0)->span();
+    for (int i = 0; i < 64; ++i) {
+      ASSERT_NEAR(channel[i], 0.25f, 1e-6f) << "Frame " << i << " should come from 48 kHz buffer";
+    }
+    for (int i = 64; i < QUANTUM; ++i) {
+      const float expected = static_cast<float>(i - 64) * 0.5f * 1e-3f;
+      ASSERT_NEAR(channel[i], expected, 1e-6f)
+          << "Frame " << i << " should be resampled from 24 kHz buffer";
+    }
+  }
+
+  // Case 2: 24 kHz (32 frames -> 64 output frames) -> 48 kHz (128 frames, 1:1) in one quantum.
+  {
+    auto ctx48 = std::make_shared<OfflineAudioContext>(1, CONTEXT_SR, CONTEXT_SR, eventRegistry);
+    auto dest48 = std::make_shared<AudioDestinationNode>(ctx48);
+    ctx48->initialize(dest48.get());
+
+    TestableQueueSourceNode node(ctx48);
+    auto buf1 = std::make_shared<AudioBuffer>(32, 1, static_cast<float>(HALF_SR));
+    auto buf2 = std::make_shared<AudioBuffer>(128, 1, static_cast<float>(CONTEXT_SR));
+    auto ch1 = buf1->getChannel(0)->span();
+    auto ch2 = buf2->getChannel(0)->span();
+    for (size_t i = 0; i < 32; ++i) {
+      ch1[i] = static_cast<float>(i) * 1e-3f;
+    }
+    for (size_t i = 0; i < 128; ++i) {
+      ch2[i] = 0.5f + static_cast<float>(i) * 1e-3f;
+    }
+
+    node.resizeOutputBuffer(1);
+    node.enqueueBuffer(buf1, 0, nullptr);
+    node.enqueueBuffer(buf2, 1, nullptr);
+    node.start(0.0);
+
+    auto clockBuffer = std::make_shared<DSPAudioBuffer>(QUANTUM, 1, static_cast<float>(CONTEXT_SR));
+    node.processNode(QUANTUM);
+    ctx48->processGraph(clockBuffer.get(), QUANTUM);
+
+    auto out = node.getOutputBuffer();
+    ASSERT_NE(out, nullptr);
+    auto channel = out->getChannel(0)->span();
+    for (int i = 0; i < 63; ++i) {
+      const float expected = static_cast<float>(i) * 0.5f * 1e-3f;
+      ASSERT_NEAR(channel[i], expected, 1e-6f)
+          << "Frame " << i << " should be resampled from 24 kHz buffer";
+    }
+    // Frame 63 interpolates halfway between buf1[31] and buf2[0].
+    EXPECT_NEAR(channel[63], 0.5f * (ch1[31] + ch2[0]), 1e-6f);
+    for (int i = 64; i < QUANTUM; ++i) {
+      const float expected = 0.5f + static_cast<float>(i - 64) * 1e-3f;
+      ASSERT_NEAR(channel[i], expected, 1e-6f)
+          << "Frame " << i << " should come from 48 kHz buffer";
+    }
+  }
+}
+
+// With pitch correction the processor renders into the time-stretch input buffer,
+// which can be labelled with the source rate. Resampling must follow the context rate.
+TEST_F(AudioBufferQueueSourceTest, ResamplesToContextRateWhateverTheOutputBufferRate) {
+  constexpr int CONTEXT_SR = 48000;
+  constexpr float HALF_SR = 24000.0f;
+  auto ctx48 = std::make_shared<OfflineAudioContext>(1, CONTEXT_SR, CONTEXT_SR, eventRegistry);
+  auto dest48 = std::make_shared<AudioDestinationNode>(ctx48);
+  ctx48->initialize(dest48.get());
+
+  TestableQueueSourceNode node(ctx48);
+  auto buffer = std::make_shared<AudioBuffer>(128, 1, HALF_SR);
+  auto input = buffer->getChannel(0)->span();
+  for (size_t i = 0; i < 128; ++i) {
+    input[i] = static_cast<float>(i) * 1e-3f;
+  }
+  node.enqueueBuffer(buffer, 0, nullptr);
+
+  auto out = std::make_shared<DSPAudioBuffer>(QUANTUM, 1, HALF_SR);
+  node.runBufferProcessor(out, 0, QUANTUM, 1.0f, false);
+
+  auto channel = out->getChannel(0)->span();
+  for (int i = 0; i < QUANTUM; ++i) {
+    ASSERT_NEAR(channel[i], static_cast<float>(i) * 0.5f * 1e-3f, 1e-6f) << "Frame " << i;
+  }
 }
 
 // NOLINTEND
