@@ -17,8 +17,6 @@ import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
 import com.facebook.react.bridge.ReactContextBaseJavaModule;
 import com.facebook.react.bridge.ReactMethod;
-import com.facebook.react.bridge.ReadableArray;
-import com.facebook.react.bridge.ReadableMap;
 import com.facebook.react.turbomodule.core.interfaces.TurboModule;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -41,35 +39,7 @@ public abstract class NativeAudioAPIModuleSpec extends ReactContextBaseJavaModul
 
   @ReactMethod(isBlockingSynchronousMethod = true)
   @DoNotStrip
-  public abstract double getDevicePreferredSampleRate();
-
-  @ReactMethod(isBlockingSynchronousMethod = true)
-  @DoNotStrip
   public abstract boolean isFfmpegEnabled();
-
-  @ReactMethod
-  @DoNotStrip
-  public abstract void setAudioSessionActivity(boolean enabled, Promise promise);
-
-  @ReactMethod
-  @DoNotStrip
-  public abstract void setSystemOptions(ReadableMap ios, ReadableMap android);
-
-  @ReactMethod
-  @DoNotStrip
-  public abstract void disableSessionManagement();
-
-  @ReactMethod
-  @DoNotStrip
-  public abstract void observeAudioInterruptions(String focusType, boolean enabled);
-
-  @ReactMethod
-  @DoNotStrip
-  public abstract void activelyReclaimSession(boolean enabled);
-
-  @ReactMethod
-  @DoNotStrip
-  public abstract void observeVolumeChanges(boolean enabled);
 
   @ReactMethod
   @DoNotStrip
@@ -86,34 +56,6 @@ public abstract class NativeAudioAPIModuleSpec extends ReactContextBaseJavaModul
   @ReactMethod
   @DoNotStrip
   public abstract void checkNotificationPermissions(Promise promise);
-
-  @ReactMethod
-  @DoNotStrip
-  public abstract void getDevicesInfo(Promise promise);
-
-  @ReactMethod
-  @DoNotStrip
-  public abstract void setInputDevice(String deviceId, Promise promise);
-
-  @ReactMethod
-  @DoNotStrip
-  public abstract void setCommunicationDevice(String device, Promise promise);
-
-  @ReactMethod
-  @DoNotStrip
-  public abstract void getCommunicationDevice(Promise promise);
-
-  @ReactMethod
-  @DoNotStrip
-  public abstract void showNotification(String type, String key, ReadableMap options, Promise promise);
-
-  @ReactMethod
-  @DoNotStrip
-  public abstract void hideNotification(String key, Promise promise);
-
-  @ReactMethod
-  @DoNotStrip
-  public abstract void isNotificationActive(String key, Promise promise);
 
   @ReactMethod
   @DoNotStrip

@@ -33,6 +33,14 @@ import type {
   AudioEncoderOptions,
   EncodedFileInfo,
 } from './types';
+import type {
+  AndroidSystemOptions,
+  AudioDeviceInfo,
+  AudioDevicesInfo,
+  AudioFocusType,
+  CommunicationDevice,
+  IOSSystemOptions,
+} from './system/types';
 
 // IMPORTANT: use only IClass, because it is a part of contract between cpp host object and js layer
 
@@ -445,4 +453,38 @@ export interface IAudioEventEmitter {
     name: Name,
     subscriptionId: string
   ): void;
+}
+
+/**
+ * `__AudioManager`: the platform's session, devices and notifications.
+ * Permissions are on the TurboModule.
+ */
+export interface IAudioManager {
+  getDevicePreferredSampleRate(): number;
+  getSystemVolume(): number;
+
+  setAudioSessionActivity(enabled: boolean): Promise<void>;
+  setSystemOptions(ios: IOSSystemOptions, android: AndroidSystemOptions): void;
+  disableSessionManagement(): void;
+
+  observeAudioInterruptions(focusType: AudioFocusType, enabled: boolean): void;
+  activelyReclaimSession(enabled: boolean): void;
+  observeVolumeChanges(enabled: boolean): void;
+
+  getDevicesInfo(): Promise<AudioDevicesInfo>;
+  /** `null` drops the selection, so the system chooses the input again. */
+  setInputDevice(deviceId: string | null): Promise<void>;
+  setCommunicationDevice(device: CommunicationDevice): Promise<void>;
+  getCommunicationDevice(): Promise<AudioDeviceInfo | null>;
+
+  showNotification(
+    type: 'playback' | 'recording' | 'simple',
+    key: string,
+    options: Record<
+      string,
+      string | number | boolean | { uri: string } | undefined
+    >
+  ): Promise<void>;
+  hideNotification(key: string): Promise<void>;
+  isNotificationActive(key: string): Promise<boolean>;
 }

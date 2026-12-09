@@ -74,10 +74,10 @@ export * from './system/notification/types';
 export type { default as AudioEventSubscription } from './events/AudioEventSubscription';
 
 export {
+  default as AudioManager,
   PlaybackNotificationManager,
   RecordingNotificationManager,
-  AudioManager,
-} from './web-system';
+} from './system';
 
 export {
   IndexSizeError,

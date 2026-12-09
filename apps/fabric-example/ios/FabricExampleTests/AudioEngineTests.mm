@@ -900,8 +900,6 @@
   XCTAssertEqualObjects(error.domain, AudioAPIErrorDomain);
   XCTAssertEqual(error.code, AudioAPIErrorCodeSessionActivationFailed);
   XCTAssertEqualObjects(error.userInfo[NSUnderlyingErrorKey], activationRefused);
-  XCTAssertEqualObjects(error.userInfo[@"meta"][@"nativeCode"], @560557684);
-  XCTAssertEqualObjects(error.userInfo[@"meta"][@"nativeDomain"], NSOSStatusErrorDomain);
 }
 
 - (void)testStartIfNecessaryReportsTheRefusedEngineStart
@@ -1380,7 +1378,9 @@
   XCTAssertEqual(notifications.count, 0UL);
 }
 
-- (void)testResumeInputRebuildsWithTheInputAndNotifiesItBeforeStarting
+/// The input resumes while its recorder holds the recorder's control mutex, so the engine does not
+/// notify it of the rebuild: the input reads the new format itself.
+- (void)testResumeInputRebuildsWithTheInputWithoutNotifyingIt
 {
   NSMutableArray<NSArray *> *notifications = [self startRecordingWithPlayback:NO];
   [self.audioEngine suspendInput];
@@ -1394,9 +1394,7 @@
   XCTAssertEqual(self.audioEngine.state, AudioEngineStateRunning);
   XCTAssertNotNil(self.audioEngine.inputNode);
   XCTAssertTrue([self isSinkAttachedTo:recordingEngine]);
-  XCTAssertEqual(notifications.count, 1UL);
-  XCTAssertEqualObjects(
-      notifications.firstObject[0], @(AudioEngineInputNotificationHardwareChanged));
+  XCTAssertEqual(notifications.count, 0UL);
 }
 
 - (void)testResumeInputFailureTellsPlayingSources

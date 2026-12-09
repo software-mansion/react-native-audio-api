@@ -1,8 +1,9 @@
 #include <audioapi/android/AudioAPIModule.h>
-#include <audioapi/android/JniEventPayloadParser.h>
+#include <audioapi/android/system/AndroidAudioSystem.h>
 #include <audioapi/android/system/NativeFileInfo.hpp>
 #include <audioapi/react/ReactJsThreadInvoker.h>
 #include <memory>
+#include <utility>
 
 namespace audioapi {
 
@@ -13,9 +14,10 @@ AudioAPIModule::AudioAPIModule(
     jsi::Runtime *jsiRuntime,
     const std::shared_ptr<facebook::react::CallInvoker> &jsCallInvoker)
     : javaPart_(make_global(jThis)),
-      jsiRuntime_(jsiRuntime),
-      jsInvoker_(std::make_shared<ReactJsThreadInvoker>(jsCallInvoker)),
-      audioEventHandlerRegistry_(std::make_shared<AudioEventHandlerRegistry>(jsInvoker_)) {}
+      audioAPI_(
+          *jsiRuntime,
+          std::make_shared<ReactJsThreadInvoker>(jsCallInvoker),
+          std::in_place_type<AndroidAudioSystem>) {}
 
 jni::local_ref<AudioAPIModule::jhybriddata> AudioAPIModule::initHybrid(
     jni::alias_ref<jhybridobject> jThis,
@@ -29,30 +31,15 @@ jni::local_ref<AudioAPIModule::jhybriddata> AudioAPIModule::initHybrid(
 void AudioAPIModule::registerNatives() {
   registerHybrid({
       makeNativeMethod("initHybrid", AudioAPIModule::initHybrid),
-      makeNativeMethod("injectJSIBindings", AudioAPIModule::injectJSIBindings),
-      makeNativeMethod(
-          "invokeHandlerWithEventNameAndEventBody",
-          AudioAPIModule::invokeHandlerWithEventNameAndEventBody),
+      makeNativeMethod("installNative", AudioAPIModule::installNative),
   });
 }
 
-void AudioAPIModule::injectJSIBindings() {
+void AudioAPIModule::installNative() {
   // cache app directory paths on the attached thread
   NativeFileInfo::warmCache();
 
-  AudioAPIModuleInstaller::injectJSIBindings(jsiRuntime_, jsInvoker_, audioEventHandlerRegistry_);
-}
-
-void AudioAPIModule::invokeHandlerWithEventNameAndEventBody(
-    jint eventOrdinal,
-    jni::alias_ref<jni::JMap<jstring, jobject>> eventBody) {
-  if (audioEventHandlerRegistry_ == nullptr) {
-    return;
-  }
-
-  auto event = static_cast<AudioEvent>(eventOrdinal);
-  audioEventHandlerRegistry_->dispatchEvent(
-      event, kBroadcastListenerId, buildPayloadFromJniMap(event, eventBody));
+  audioAPI_.install();
 }
 
 } // namespace audioapi

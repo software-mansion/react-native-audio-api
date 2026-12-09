@@ -1,18 +1,22 @@
 #import <XCTest/XCTest.h>
 
+#import <audioapi/ios/system/AudioAPIError.h>
+#import <audioapi/ios/system/AudioPermissions.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
+
+@interface AudioPermissions (TestingPrivate)
+
++ (id)microphoneUsageDescriptionValue;
++ (bool)usesAudioApplicationRecordPermissionAPI;
++ (void)requestSystemRecordPermission:(void (^)(BOOL granted))completion;
++ (NSInteger)currentRecordPermissionStatus;
+
+@end
 
 @interface AudioSessionManager (TestingPrivate)
 
-- (AVAudioSessionCategory)categoryFromString:(NSString *)categorySTR;
-- (AVAudioSessionMode)modeFromString:(NSString *)modeSTR;
-- (AVAudioSessionCategoryOptions)optionsFromArray:(NSArray *)optionsArray;
 - (bool)activateSessionIfNeeded:(bool)force error:(NSError **)error;
 - (bool)areDesiredOptionsSet;
-- (id)microphoneUsageDescriptionValue;
-- (bool)usesAudioApplicationRecordPermissionAPI;
-- (void)requestSystemRecordPermission:(void (^)(BOOL granted))completion;
-- (NSInteger)currentRecordPermissionStatus;
 
 @end
 
@@ -160,44 +164,46 @@
 
 @end
 
-@interface TestableAudioSessionManager : AudioSessionManager
+/// What `TestableAudioPermissions` answers in place of the system; reset by `setUp`.
+static struct {
+  BOOL shouldOverrideMicrophoneUsageDescription;
+  id overriddenMicrophoneUsageDescription;
+  BOOL shouldUseAudioApplicationRecordPermissionAPI;
+  BOOL hasOverriddenRecordPermissionStatus;
+  NSInteger overriddenRecordPermissionStatus;
+  BOOL overriddenRequestPermissionResult;
+  NSInteger requestSystemRecordPermissionCallCount;
+} gPermissionHooks;
 
-@property (nonatomic, assign) BOOL shouldOverrideMicrophoneUsageDescription;
-@property (nonatomic, strong) id overriddenMicrophoneUsageDescription;
-@property (nonatomic, assign) BOOL shouldUseAudioApplicationRecordPermissionAPI;
-@property (nonatomic, assign) BOOL hasOverriddenRecordPermissionStatus;
-@property (nonatomic, assign) NSInteger overriddenRecordPermissionStatus;
-@property (nonatomic, assign) BOOL overriddenRequestPermissionResult;
-@property (nonatomic, assign) NSInteger requestSystemRecordPermissionCallCount;
-
+@interface TestableAudioPermissions : AudioPermissions
 @end
 
-@implementation TestableAudioSessionManager
+@implementation TestableAudioPermissions
 
-- (id)microphoneUsageDescriptionValue
++ (id)microphoneUsageDescriptionValue
 {
-  if (self.shouldOverrideMicrophoneUsageDescription) {
-    return self.overriddenMicrophoneUsageDescription;
+  if (gPermissionHooks.shouldOverrideMicrophoneUsageDescription) {
+    return gPermissionHooks.overriddenMicrophoneUsageDescription;
   }
 
   return [super microphoneUsageDescriptionValue];
 }
 
-- (bool)usesAudioApplicationRecordPermissionAPI
++ (bool)usesAudioApplicationRecordPermissionAPI
 {
-  return self.shouldUseAudioApplicationRecordPermissionAPI;
+  return gPermissionHooks.shouldUseAudioApplicationRecordPermissionAPI;
 }
 
-- (void)requestSystemRecordPermission:(void (^)(BOOL granted))completion
++ (void)requestSystemRecordPermission:(void (^)(BOOL granted))completion
 {
-  self.requestSystemRecordPermissionCallCount += 1;
-  completion(self.overriddenRequestPermissionResult);
+  gPermissionHooks.requestSystemRecordPermissionCallCount += 1;
+  completion(gPermissionHooks.overriddenRequestPermissionResult);
 }
 
-- (NSInteger)currentRecordPermissionStatus
++ (NSInteger)currentRecordPermissionStatus
 {
-  if (self.hasOverriddenRecordPermissionStatus) {
-    return self.overriddenRecordPermissionStatus;
+  if (gPermissionHooks.hasOverriddenRecordPermissionStatus) {
+    return gPermissionHooks.overriddenRecordPermissionStatus;
   }
 
   return [super currentRecordPermissionStatus];
@@ -207,7 +213,7 @@
 
 @interface AudioSessionManagerTests : XCTestCase
 
-@property (nonatomic, strong) TestableAudioSessionManager *manager;
+@property (nonatomic, strong) AudioSessionManager *manager;
 @property (nonatomic, strong) FakeAVAudioSession *fakeSession;
 
 @end
@@ -218,11 +224,12 @@
 {
   [super setUp];
 
-  self.manager = [[TestableAudioSessionManager alloc] init];
+  self.manager = [[AudioSessionManager alloc] init];
   self.fakeSession = [[FakeAVAudioSession alloc] init];
   self.manager.audioSession = (AVAudioSession *)self.fakeSession;
-  self.manager.shouldOverrideMicrophoneUsageDescription = YES;
-  self.manager.overriddenMicrophoneUsageDescription = @"Microphone usage";
+  gPermissionHooks = {};
+  gPermissionHooks.shouldOverrideMicrophoneUsageDescription = YES;
+  gPermissionHooks.overriddenMicrophoneUsageDescription = @"Microphone usage";
 }
 
 - (void)tearDown
@@ -325,11 +332,17 @@
   self.manager.isActive = true;
   self.fakeSession.category = AVAudioSessionCategoryAmbient;
 
-  [self.manager setAudioSessionOptions:@"playAndRecord"
-                                  mode:@"voiceChat"
-                               options:@[ @"duckOthers", @"defaultToSpeaker", @"allowBluetoothHFP" ]
-                          allowHaptics:YES
-            notifyOthersOnDeactivation:NO];
+  audioapi::IOSSessionOptions options{
+      .category = audioapi::IOSCategory::PlayAndRecord,
+      .mode = audioapi::IOSMode::VoiceChat,
+      .options =
+          {audioapi::IOSOption::DuckOthers,
+           audioapi::IOSOption::DefaultToSpeaker,
+           audioapi::IOSOption::AllowBluetoothHFP},
+      .allowHaptics = true,
+      .notifyOthersOnDeactivation = false,
+  };
+  [self.manager setSessionOptions:options];
 
   XCTAssertEqualObjects(self.manager.desiredCategory, AVAudioSessionCategoryPlayAndRecord);
   XCTAssertEqualObjects(self.manager.desiredMode, AVAudioSessionModeVoiceChat);
@@ -345,11 +358,12 @@
 {
   self.manager.isActive = true;
 
-  [self.manager setAudioSessionOptions:@"playback"
-                                  mode:@"default"
-                               options:@[]
-                          allowHaptics:NO
-            notifyOthersOnDeactivation:NO];
+  audioapi::IOSSessionOptions options{
+      .category = audioapi::IOSCategory::Playback,
+      .mode = audioapi::IOSMode::Default,
+      .notifyOthersOnDeactivation = false,
+  };
+  [self.manager setSessionOptions:options];
 
   XCTAssertFalse(self.manager.notifyOthersOnDeactivation);
   XCTAssertEqual(self.fakeSession.setCategoryCallCount, 0);
@@ -508,11 +522,7 @@
   self.fakeSession.currentRoute.inputs = @[ currentInput ];
   self.fakeSession.currentRoute.outputs = @[ currentOutput ];
 
-  __block NSDictionary *resolvedValue = nil;
-
-  [self.manager
-      getDevicesInfo:^(id result) { resolvedValue = result; }
-              reject:^(NSString *code, NSString *message, NSError *error){}];
+  NSDictionary *resolvedValue = [self.manager devicesInfo];
 
   XCTAssertNotNil(resolvedValue);
   XCTAssertEqualObjects(resolvedValue[@"availableInputs"], (@[
@@ -548,13 +558,12 @@
 - (void)testSetInputDeviceRejectsWhenDeviceIsMissing
 {
   self.fakeSession.availableInputs = @[ [self portWithName:@"Mic" type:@"mic" uid:@"mic-1"] ];
-  __block NSString *rejectedMessage = nil;
+  NSError *error = nil;
 
-  [self.manager setInputDevice:@"missing-device"
-      resolve:^(id result) {}
-      reject:^(NSString *code, NSString *message, NSError *error) { rejectedMessage = message; }];
-
-  XCTAssertEqualObjects(rejectedMessage, @"Input device with id missing-device not found");
+  XCTAssertFalse([self.manager setInputDevice:@"missing-device" error:&error]);
+  XCTAssertEqual(error.code, AudioAPIErrorCodeInputDeviceNotFound);
+  XCTAssertEqualObjects(
+      error.localizedDescription, @"Input device with id missing-device not found");
   XCTAssertEqual(self.fakeSession.setPreferredInputCallCount, 0);
 }
 
@@ -565,19 +574,11 @@
   self.fakeSession.setPreferredInputError = [NSError errorWithDomain:@"AudioSessionTests"
                                                                 code:103
                                                             userInfo:nil];
-  __block NSString *rejectedMessage = nil;
-  __block NSError *rejectedError = nil;
+  NSError *error = nil;
 
-  [self.manager setInputDevice:@"mic-1"
-      resolve:^(id result) {}
-      reject:^(NSString *code, NSString *message, NSError *error) {
-        rejectedMessage = message;
-        rejectedError = error;
-      }];
-
-  XCTAssertNotNil(rejectedMessage);
-  XCTAssertTrue([rejectedMessage containsString:@"Error while setting preferred input"]);
-  XCTAssertEqual(rejectedError.code, 103);
+  XCTAssertFalse([self.manager setInputDevice:@"mic-1" error:&error]);
+  XCTAssertTrue([error.localizedDescription containsString:@"Error while setting preferred input"]);
+  XCTAssertEqual(((NSError *)error.userInfo[NSUnderlyingErrorKey]).code, 103);
   XCTAssertEqual(self.fakeSession.setPreferredInputCallCount, 1);
 }
 
@@ -585,62 +586,54 @@
 {
   FakeAudioPortDescription *input = [self portWithName:@"Mic" type:@"mic" uid:@"mic-1"];
   self.fakeSession.availableInputs = @[ input ];
-  __block id resolvedValue = nil;
+  NSError *error = nil;
 
-  [self.manager setInputDevice:@"mic-1"
-                       resolve:^(id result) { resolvedValue = result; }
-                        reject:^(NSString *code, NSString *message, NSError *error){}];
-
-  XCTAssertNil(resolvedValue);
+  XCTAssertTrue([self.manager setInputDevice:@"mic-1" error:&error]);
+  XCTAssertNil(error);
   XCTAssertEqual(self.fakeSession.setPreferredInputCallCount, 1);
   XCTAssertEqualObjects(self.fakeSession.lastPreferredInput, input);
 }
 
-- (void)testRequestRecordingPermissionsReturnsDeniedWhenMicrophoneUsageDescriptionIsMissing
+- (void)testRequestRecordingPermissionsFailsWhenMicrophoneUsageDescriptionIsMissing
 {
-  self.manager.overriddenMicrophoneUsageDescription = nil;
+  gPermissionHooks.overriddenMicrophoneUsageDescription = nil;
+  NSError *error = nil;
 
-  XCTAssertEqualObjects([self.manager requestRecordingPermissions], @"Denied");
-  XCTAssertEqual(self.manager.requestSystemRecordPermissionCallCount, 0);
-}
-
-- (void)testRequestRecordingPermissionsRejectsWhenMicrophoneUsageDescriptionIsMissing
-{
-  self.manager.overriddenMicrophoneUsageDescription = nil;
-  __block NSString *rejectedMessage = nil;
-
-  [self.manager
-      requestRecordingPermissions:^(id result) {
-        XCTFail(@"Expected missing microphone usage description to reject");
-      }
-      reject:^(NSString *code, NSString *message, NSError *error) { rejectedMessage = message; }];
-
+  XCTAssertFalse([TestableAudioPermissions requestRecordingPermissions:&error].has_value());
+  XCTAssertEqual(error.code, AudioAPIErrorCodeMicrophoneUsageDescriptionMissing);
   XCTAssertEqualObjects(
-      rejectedMessage,
+      error.localizedDescription,
       @"There is no NSMicrophoneUsageDescription entry in info.plist file. App cannot access microphone without it.");
+  XCTAssertEqual(gPermissionHooks.requestSystemRecordPermissionCallCount, 0);
 }
 
 - (void)testRequestRecordingPermissionsUsesOverridableSystemPermissionFlow
 {
-  self.manager.overriddenRequestPermissionResult = YES;
+  gPermissionHooks.overriddenRequestPermissionResult = YES;
 
-  XCTAssertEqualObjects([self.manager requestRecordingPermissions], @"Granted");
-  XCTAssertEqual(self.manager.requestSystemRecordPermissionCallCount, 1);
+  XCTAssertTrue(
+      [TestableAudioPermissions requestRecordingPermissions:nil] ==
+      audioapi::PermissionStatus::Granted);
+  XCTAssertEqual(gPermissionHooks.requestSystemRecordPermissionCallCount, 1);
 }
 
 - (void)testCheckRecordingPermissionsMapsStatusesToUserVisibleValues
 {
-  self.manager.shouldUseAudioApplicationRecordPermissionAPI = NO;
-  self.manager.hasOverriddenRecordPermissionStatus = YES;
+  gPermissionHooks.shouldUseAudioApplicationRecordPermissionAPI = NO;
+  gPermissionHooks.hasOverriddenRecordPermissionStatus = YES;
 
-  self.manager.overriddenRecordPermissionStatus = AVAudioSessionRecordPermissionUndetermined;
-  XCTAssertEqualObjects([self.manager checkRecordingPermissions], @"Undetermined");
+  gPermissionHooks.overriddenRecordPermissionStatus = AVAudioSessionRecordPermissionUndetermined;
+  XCTAssertTrue(
+      [TestableAudioPermissions checkRecordingPermissions] ==
+      audioapi::PermissionStatus::Undetermined);
 
-  self.manager.overriddenRecordPermissionStatus = AVAudioSessionRecordPermissionGranted;
-  XCTAssertEqualObjects([self.manager checkRecordingPermissions], @"Granted");
+  gPermissionHooks.overriddenRecordPermissionStatus = AVAudioSessionRecordPermissionGranted;
+  XCTAssertTrue(
+      [TestableAudioPermissions checkRecordingPermissions] == audioapi::PermissionStatus::Granted);
 
-  self.manager.overriddenRecordPermissionStatus = AVAudioSessionRecordPermissionDenied;
-  XCTAssertEqualObjects([self.manager checkRecordingPermissions], @"Denied");
+  gPermissionHooks.overriddenRecordPermissionStatus = AVAudioSessionRecordPermissionDenied;
+  XCTAssertTrue(
+      [TestableAudioPermissions checkRecordingPermissions] == audioapi::PermissionStatus::Denied);
 }
 
 @end

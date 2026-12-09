@@ -159,10 +159,11 @@ def audioApiPrefabHeaderIncludes = ["audioapi/**/*.h", "audioapi/**/*.hpp"]
 // and are not guaranteed to exist in every build, so they never reach the prefab.
 // AudioAPIModuleInstaller.h is the library's own JSI install, not for extensions, and it
 // compiles differently depending on private build defines (RN_AUDIO_API_AUDIO_RECORDER_DISABLED).
-// android/AudioAPIModule.h, the JNI module, includes it, so it stays out too.
+// AudioAPIRuntime.h and android/AudioAPIModule.h, the JNI module, include it, so they stay out too.
 def audioApiPrefabHeaderExcludes = [
   "audioapi/external/**",
   "audioapi/AudioAPIModuleInstaller.h",
+  "audioapi/AudioAPIRuntime.h",
   "audioapi/android/AudioAPIModule.h",
 ]
 

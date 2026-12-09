@@ -7,6 +7,7 @@ import type {
   IAudioFileUtils,
   IAudioRecorder,
   IAudioRecorderCallbackOptions,
+  IAudioManager,
   IAudioBuffer,
   IOfflineAudioContext,
 } from '../jsi-interfaces';
@@ -52,4 +53,5 @@ declare global {
   var __createAudioFileUtils: () => IAudioFileUtils;
 
   var __AudioEventEmitter: IAudioEventEmitter;
+  var __AudioManager: IAudioManager;
 }

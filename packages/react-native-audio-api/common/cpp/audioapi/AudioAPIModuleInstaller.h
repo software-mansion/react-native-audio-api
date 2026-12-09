@@ -21,7 +21,9 @@
 #include <audioapi/utils/AudioRecorderOptions.h>
 
 #include <audioapi/HostObjects/events/AudioEventHandlerRegistryHostObject.h>
+#include <audioapi/HostObjects/system/AudioManagerHostObject.h>
 #include <audioapi/events/IAudioEventHandlerRegistry.h>
+#include <audioapi/system/AudioSystem.h>
 
 #include <cstdint>
 #include <memory>
@@ -37,7 +39,8 @@ class AudioAPIModuleInstaller {
   static void injectJSIBindings(
       jsi::Runtime *jsiRuntime,
       const std::shared_ptr<JsThreadInvoker> &jsInvoker,
-      const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry) {
+      const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
+      const std::shared_ptr<AudioSystem> &audioSystem) {
     auto createAudioContext =
         getCreateAudioContextFunction(jsiRuntime, jsInvoker, audioEventHandlerRegistry);
     auto createAudioRecorder =
@@ -73,6 +76,13 @@ class AudioAPIModuleInstaller {
         *jsiRuntime,
         "__AudioEventEmitter",
         jsi::Object::createFromHostObject(*jsiRuntime, audioEventHandlerRegistryHostObject));
+
+    auto audioManagerHostObject =
+        std::make_shared<AudioManagerHostObject>(jsiRuntime, jsInvoker, audioSystem);
+    jsiRuntime->global().setProperty(
+        *jsiRuntime,
+        "__AudioManager",
+        jsi::Object::createFromHostObject(*jsiRuntime, audioManagerHostObject));
   }
 
  private:

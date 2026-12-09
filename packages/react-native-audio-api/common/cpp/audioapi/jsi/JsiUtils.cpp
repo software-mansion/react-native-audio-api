@@ -1,23 +1,11 @@
 #include <audioapi/jsi/JsiUtils.h>
+#include <optional>
 #include <string>
 #include <utility>
 
 namespace audioapi::jsiutils {
 
 using namespace facebook;
-
-std::string argToString(
-    jsi::Runtime &runtime,
-    const jsi::Value *args,
-    size_t count,
-    size_t index,
-    const std::string &defaultValue) {
-  if (index < count && args[index].isString()) {
-    return args[index].asString(runtime).utf8(runtime);
-  }
-
-  return defaultValue;
-}
 
 [[noreturn]] void
 throwException(jsi::Runtime &runtime, const char *name, const std::string &message) {
@@ -40,6 +28,24 @@ jsi::Object toJsResult(jsi::Runtime &runtime, const Result<NoneType, std::string
         runtime, "message", jsi::String::createFromUtf8(runtime, result.unwrap_err()));
   }
   return jsResult;
+}
+
+std::optional<std::string>
+optionalString(jsi::Runtime &runtime, const jsi::Object &object, const char *key) {
+  auto value = object.getProperty(runtime, key);
+  if (!value.isString()) {
+    return std::nullopt;
+  }
+  return value.getString(runtime).utf8(runtime);
+}
+
+std::optional<bool>
+optionalBool(jsi::Runtime &runtime, const jsi::Object &object, const char *key) {
+  auto value = object.getProperty(runtime, key);
+  if (!value.isBool()) {
+    return std::nullopt;
+  }
+  return value.getBool();
 }
 
 } // namespace audioapi::jsiutils

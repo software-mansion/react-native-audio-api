@@ -18,7 +18,7 @@ import com.swmansion.audioapi.system.SystemSubscription
 class AudioNotifications(
   context: Context,
   emitter: AudioEventEmitter,
-  artworkLoader: ArtworkLoader,
+  private val artworkLoader: ArtworkLoader,
 ) {
   companion object {
     const val CHANNEL_ID = "react-native-audio-api"
@@ -44,6 +44,9 @@ class AudioNotifications(
       }
     subscriptions = listOf(BroadcastSubscription(context, PlaybackNotificationReceiver(emitter), playbackFilter, exported = false))
   }
+
+  /** Runs [action] on the thread [show], [hide] and [isActive] must be called on; see [ArtworkLoader.post]. */
+  fun post(action: () -> Unit) = artworkLoader.post(action)
 
   @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
   fun show(

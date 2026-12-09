@@ -35,7 +35,7 @@ target_link_libraries(my-extension
 )
 ```
 
-Prefab ships `audioapi/**/*.{h,hpp}` headers except `AudioAPIModuleInstaller.h` and
+Prefab ships `audioapi/**/*.{h,hpp}` headers except `AudioAPIModuleInstaller.h`, `AudioAPIRuntime.h` and
 `android/AudioAPIModule.h` (include-only,
 same pattern as react-native-worklets). Extension code must still include only `<audioapi/compatibility/StableAPI.h>`;
 a type an extension needs belongs in `StableAPI.h`.
@@ -190,6 +190,7 @@ Reference implementation: `RecorderWorklet` in `packages/react-native-audio-work
 
 - Any `#include` other than `<audioapi/compatibility/StableAPI.h>`
 - `audioapi/AudioAPIModuleInstaller.h` — core global install; not for extensions
+- `audioapi/AudioAPIRuntime.h` — what a host builds per runtime over the installer; not for extensions
 - `audioapi/libs/**`, `audioapi/external/**`, and `audioapi/dsp/**` other than `SpectrumAnalyser`
 - Concrete built-in node HostObjects — reference only, not a stable base API
 

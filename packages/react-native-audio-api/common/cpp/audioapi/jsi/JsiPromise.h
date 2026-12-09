@@ -41,6 +41,9 @@ class Promise {
 
   void resolve(const std::function<jsi::Value(jsi::Runtime &)> &&resolver) const;
   void reject(const std::string &errorMessage) const;
+  /// @param errorBuilder Builds the rejection value on the JS thread, for an error that carries
+  /// more than a message.
+  void reject(std::function<jsi::Value(jsi::Runtime &)> &&errorBuilder) const;
 
  private:
   std::shared_ptr<Inner> inner_;

@@ -1,21 +1,28 @@
 #import <UIKit/UIKit.h>
 
 #import <audioapi/events/AudioEvent.h>
-#import <audioapi/ios/AudioAPIModule.h>
+#import <audioapi/events/IAudioEventHandlerRegistry.h>
 #import <audioapi/ios/system/AudioEngine.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
 #import <audioapi/ios/system/SystemNotificationManager.h>
 #define LOG_MODULE SystemNotificationManager
 #import <audioapi/ios/utils/Log.h>
 
-@implementation SystemNotificationManager
+@implementation SystemNotificationManager {
+  std::shared_ptr<audioapi::IAudioEventHandlerRegistry> _eventRegistry;
+}
 
 static NSString *NotificationManagerContext = @"SystemNotificationManagerContext";
 
-- (instancetype)initWithAudioAPIModule:(AudioAPIModule *)audioAPIModule
+- (instancetype)initWithAudioEngine:(AudioEngine *)audioEngine
+                audioSessionManager:(AudioSessionManager *)audioSessionManager
+                      eventRegistry:
+                          (std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)eventRegistry
 {
   if (self = [super init]) {
-    self.audioAPIModule = audioAPIModule;
+    self.audioEngine = audioEngine;
+    self.audioSessionManager = audioSessionManager;
+    _eventRegistry = std::move(eventRegistry);
     self.notificationCenter = [NSNotificationCenter defaultCenter];
     self.audioInterruptionsObserved = false;
 
@@ -116,9 +123,9 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
 
   if ([keyPath isEqualToString:@"outputVolume"]) {
     if (self.volumeChangesObserved) {
-      [self.audioAPIModule invokeHandlerWithEventName:audioapi::AudioEvent::VOLUME_CHANGE
-                                              payload:audioapi::DoubleValuePayload{
-                                                          .value = [change[@"new"] floatValue]}];
+      _eventRegistry->broadcastEvent(
+          audioapi::AudioEvent::VOLUME_CHANGE,
+          audioapi::DoubleValuePayload{.value = [change[@"new"] floatValue]});
     }
   }
 }
@@ -141,9 +148,9 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
     return;
   }
 
-  [self.audioAPIModule invokeHandlerWithEventName:audioapi::AudioEvent::INTERRUPTION
-                                          payload:audioapi::InterruptionPayload{
-                                                      .type = "began", .shouldResume = false}];
+  _eventRegistry->broadcastEvent(
+      audioapi::AudioEvent::INTERRUPTION,
+      audioapi::InterruptionPayload{.type = "began", .shouldResume = false});
 }
 
 - (void)emitInterruptionEnded:(bool)shouldResume
@@ -152,16 +159,15 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
     return;
   }
 
-  [self.audioAPIModule
-      invokeHandlerWithEventName:audioapi::AudioEvent::INTERRUPTION
-                         payload:audioapi::InterruptionPayload{
-                                     .type = "ended", .shouldResume = shouldResume}];
+  _eventRegistry->broadcastEvent(
+      audioapi::AudioEvent::INTERRUPTION,
+      audioapi::InterruptionPayload{.type = "ended", .shouldResume = shouldResume});
 }
 
 - (void)handleInterruptionBegin
 {
-  AudioEngine *audioEngine = self.audioAPIModule.audioEngine;
-  AudioSessionManager *sessionManager = self.audioAPIModule.audioSessionManager;
+  AudioEngine *audioEngine = self.audioEngine;
+  AudioSessionManager *sessionManager = self.audioSessionManager;
 
   dispatch_async(dispatch_get_main_queue(), ^{
     AUDIO_LOG_TRACE("handleInterruptionBegin");
@@ -183,7 +189,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
 
 - (void)handleInterruptionEnd:(bool)shouldResume
 {
-  AudioEngine *audioEngine = self.audioAPIModule.audioEngine;
+  AudioEngine *audioEngine = self.audioEngine;
 
   dispatch_async(dispatch_get_main_queue(), ^{
     AUDIO_LOG_TRACE("handleInterruptionEnd shouldResume=%{public}s", logBool(shouldResume));
@@ -214,7 +220,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
 - (void)retryInterruptedRecordingIfNeeded
 {
   AUDIO_LOG_TRACE_FUNCTION();
-  AudioEngine *audioEngine = self.audioAPIModule.audioEngine;
+  AudioEngine *audioEngine = self.audioEngine;
   AudioEngineState engineState = [audioEngine getState];
   bool retry = self.interruptionEndedDelivered && engineState == AudioEngineStateInterrupted;
 
@@ -311,10 +317,9 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
       break;
   }
 
-  [self.audioAPIModule
-      invokeHandlerWithEventName:audioapi::AudioEvent::ROUTE_CHANGE
-                         payload:audioapi::StringPayload{
-                                     .name = "reason", .reason = [reasonStr UTF8String]}];
+  _eventRegistry->broadcastEvent(
+      audioapi::AudioEvent::ROUTE_CHANGE,
+      audioapi::StringPayload{.name = "reason", .reason = [reasonStr UTF8String]});
 
   switch (routeChangeReason) {
     case AVAudioSessionRouteChangeReasonNewDeviceAvailable:
@@ -322,7 +327,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
     case AVAudioSessionRouteChangeReasonRouteConfigurationChange: {
       // Not a restart: a rebuild posts RouteConfigurationChange itself, so restarting would loop.
       // Real format changes arrive as AVAudioEngineConfigurationChangeNotification.
-      AudioEngine *audioEngine = self.audioAPIModule.audioEngine;
+      AudioEngine *audioEngine = self.audioEngine;
       dispatch_async(dispatch_get_main_queue(), ^{ [audioEngine onRouteChange]; });
       break;
     }
@@ -333,8 +338,8 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
 
 - (void)handleMediaServicesReset:(NSNotification *)notification
 {
-  AudioEngine *audioEngine = self.audioAPIModule.audioEngine;
-  AudioSessionManager *sessionManager = self.audioAPIModule.audioSessionManager;
+  AudioEngine *audioEngine = self.audioEngine;
+  AudioSessionManager *sessionManager = self.audioSessionManager;
 
   if (![audioEngine isInUse] && !sessionManager.isActive) {
     return;
@@ -356,8 +361,8 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
 
 - (void)handleEngineConfigurationChange:(NSNotification *)notification
 {
-  AudioEngine *audioEngine = self.audioAPIModule.audioEngine;
-  AudioSessionManager *sessionManager = self.audioAPIModule.audioSessionManager;
+  AudioEngine *audioEngine = self.audioEngine;
+  AudioSessionManager *sessionManager = self.audioSessionManager;
 
   // Weak, so a queued handler does not keep a replaced engine alive.
   __weak AVAudioEngine *changedEngine = notification.object;

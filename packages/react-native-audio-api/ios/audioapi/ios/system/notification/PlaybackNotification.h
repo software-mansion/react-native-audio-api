@@ -5,7 +5,9 @@
 #import <audioapi/ios/system/notification/ArtworkLoader.h>
 #import <audioapi/ios/system/notification/BaseNotification.h>
 
-@class AudioAPIModule;
+#include <audioapi/events/IAudioEventHandlerRegistry.h>
+
+#include <memory>
 
 /**
  * PlaybackNotification
@@ -21,8 +23,10 @@
  */
 @interface PlaybackNotification : NSObject <BaseNotification>
 
-- (instancetype)initWithAudioAPIModule:(AudioAPIModule *)audioAPIModule
-                         artworkLoader:(ArtworkLoader *)artworkLoader NS_DESIGNATED_INITIALIZER;
+/// @param eventRegistry receives the remote command events.
+- (instancetype)initWithEventRegistry:
+                    (std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)eventRegistry
+                        artworkLoader:(ArtworkLoader *)artworkLoader NS_DESIGNATED_INITIALIZER;
 - (instancetype)init NS_UNAVAILABLE;
 
 @end

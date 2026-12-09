@@ -1,4 +1,4 @@
-#import <audioapi/ios/AudioAPIModule.h>
+#import <audioapi/events/IAudioEventHandlerRegistry.h>
 #import <audioapi/ios/system/notification/NotificationQueueAssertions.h>
 #import <audioapi/ios/system/notification/PlaybackNotification.h>
 
@@ -60,7 +60,7 @@ static MPMediaItemArtwork *ArtworkForImage(UIImage *image)
 }
 
 @implementation PlaybackNotification {
-  __weak AudioAPIModule *_audioAPIModule;
+  std::shared_ptr<audioapi::IAudioEventHandlerRegistry> _eventRegistry;
   ArtworkLoader *_artworkLoader;
 
   BOOL _isInitialized;
@@ -93,13 +93,14 @@ static MPMediaItemArtwork *ArtworkForImage(UIImage *image)
   uint64_t _artworkGeneration;
 }
 
-- (instancetype)initWithAudioAPIModule:(AudioAPIModule *)audioAPIModule
-                         artworkLoader:(ArtworkLoader *)artworkLoader
+- (instancetype)initWithEventRegistry:
+                    (std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)eventRegistry
+                        artworkLoader:(ArtworkLoader *)artworkLoader
 {
   AUDIOAPI_ASSERT_ON_QUEUE(dispatch_get_main_queue());
 
   if (self = [super init]) {
-    _audioAPIModule = audioAPIModule;
+    _eventRegistry = std::move(eventRegistry);
     _artworkLoader = artworkLoader;
     _isInitialized = false;
     _isActive = false;
@@ -487,78 +488,75 @@ static MPMediaItemArtwork *ArtworkForImage(UIImage *image)
 
 - (MPRemoteCommandHandlerStatus)onPlay:(MPRemoteCommandEvent *)event
 {
-  [_audioAPIModule invokeHandlerWithEventName:audioapi::AudioEvent::PLAYBACK_NOTIFICATION_PLAY
-                                      payload:audioapi::EmptyPayload{}];
+  _eventRegistry->broadcastEvent(
+      audioapi::AudioEvent::PLAYBACK_NOTIFICATION_PLAY, audioapi::EmptyPayload{});
   return MPRemoteCommandHandlerStatusSuccess;
 }
 
 - (MPRemoteCommandHandlerStatus)onPause:(MPRemoteCommandEvent *)event
 {
-  [_audioAPIModule invokeHandlerWithEventName:audioapi::AudioEvent::PLAYBACK_NOTIFICATION_PAUSE
-                                      payload:audioapi::EmptyPayload{}];
+  _eventRegistry->broadcastEvent(
+      audioapi::AudioEvent::PLAYBACK_NOTIFICATION_PAUSE, audioapi::EmptyPayload{});
   return MPRemoteCommandHandlerStatusSuccess;
 }
 
 - (MPRemoteCommandHandlerStatus)onStop:(MPRemoteCommandEvent *)event
 {
-  [_audioAPIModule invokeHandlerWithEventName:audioapi::AudioEvent::PLAYBACK_NOTIFICATION_STOP
-                                      payload:audioapi::EmptyPayload{}];
+  _eventRegistry->broadcastEvent(
+      audioapi::AudioEvent::PLAYBACK_NOTIFICATION_STOP, audioapi::EmptyPayload{});
   return MPRemoteCommandHandlerStatusSuccess;
 }
 
 - (MPRemoteCommandHandlerStatus)onNextTrack:(MPRemoteCommandEvent *)event
 {
-  [_audioAPIModule invokeHandlerWithEventName:audioapi::AudioEvent::PLAYBACK_NOTIFICATION_NEXT_TRACK
-                                      payload:audioapi::EmptyPayload{}];
+  _eventRegistry->broadcastEvent(
+      audioapi::AudioEvent::PLAYBACK_NOTIFICATION_NEXT_TRACK, audioapi::EmptyPayload{});
   return MPRemoteCommandHandlerStatusSuccess;
 }
 
 - (MPRemoteCommandHandlerStatus)onPreviousTrack:(MPRemoteCommandEvent *)event
 {
-  [_audioAPIModule
-      invokeHandlerWithEventName:audioapi::AudioEvent::PLAYBACK_NOTIFICATION_PREVIOUS_TRACK
-                         payload:audioapi::EmptyPayload{}];
+  _eventRegistry->broadcastEvent(
+      audioapi::AudioEvent::PLAYBACK_NOTIFICATION_PREVIOUS_TRACK, audioapi::EmptyPayload{});
   return MPRemoteCommandHandlerStatusSuccess;
 }
 
 - (MPRemoteCommandHandlerStatus)onSeekForward:(MPRemoteCommandEvent *)event
 {
-  [_audioAPIModule
-      invokeHandlerWithEventName:audioapi::AudioEvent::PLAYBACK_NOTIFICATION_SEEK_FORWARD
-                         payload:audioapi::EmptyPayload{}];
+  _eventRegistry->broadcastEvent(
+      audioapi::AudioEvent::PLAYBACK_NOTIFICATION_SEEK_FORWARD, audioapi::EmptyPayload{});
   return MPRemoteCommandHandlerStatusSuccess;
 }
 
 - (MPRemoteCommandHandlerStatus)onSeekBackward:(MPRemoteCommandEvent *)event
 {
-  [_audioAPIModule
-      invokeHandlerWithEventName:audioapi::AudioEvent::PLAYBACK_NOTIFICATION_SEEK_BACKWARD
-                         payload:audioapi::EmptyPayload{}];
+  _eventRegistry->broadcastEvent(
+      audioapi::AudioEvent::PLAYBACK_NOTIFICATION_SEEK_BACKWARD, audioapi::EmptyPayload{});
   return MPRemoteCommandHandlerStatusSuccess;
 }
 
 - (MPRemoteCommandHandlerStatus)onSkipForward:(MPSkipIntervalCommandEvent *)event
 {
-  [_audioAPIModule
-      invokeHandlerWithEventName:audioapi::AudioEvent::PLAYBACK_NOTIFICATION_SKIP_FORWARD
-                         payload:audioapi::DoubleValuePayload{.value = event.interval}];
+  _eventRegistry->broadcastEvent(
+      audioapi::AudioEvent::PLAYBACK_NOTIFICATION_SKIP_FORWARD,
+      audioapi::DoubleValuePayload{.value = event.interval});
   return MPRemoteCommandHandlerStatusSuccess;
 }
 
 - (MPRemoteCommandHandlerStatus)onSkipBackward:(MPSkipIntervalCommandEvent *)event
 {
-  [_audioAPIModule
-      invokeHandlerWithEventName:audioapi::AudioEvent::PLAYBACK_NOTIFICATION_SKIP_BACKWARD
-                         payload:audioapi::DoubleValuePayload{.value = event.interval}];
+  _eventRegistry->broadcastEvent(
+      audioapi::AudioEvent::PLAYBACK_NOTIFICATION_SKIP_BACKWARD,
+      audioapi::DoubleValuePayload{.value = event.interval});
   return MPRemoteCommandHandlerStatusSuccess;
 }
 
 - (MPRemoteCommandHandlerStatus)onChangePlaybackPosition:
     (MPChangePlaybackPositionCommandEvent *)event
 {
-  [_audioAPIModule
-      invokeHandlerWithEventName:audioapi::AudioEvent::PLAYBACK_NOTIFICATION_SEEK_TO
-                         payload:audioapi::DoubleValuePayload{.value = event.positionTime}];
+  _eventRegistry->broadcastEvent(
+      audioapi::AudioEvent::PLAYBACK_NOTIFICATION_SEEK_TO,
+      audioapi::DoubleValuePayload{.value = event.positionTime});
   return MPRemoteCommandHandlerStatusSuccess;
 }
 

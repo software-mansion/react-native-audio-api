@@ -8,6 +8,7 @@ Review this skill when `pre-push-update` reports changes in:
 | ---------------------------------------------------------- | -------------------------------------------------------------- |
 | `src/specs/NativeAudioAPIModule.ts`                        | Spec interface — new methods, changed signatures               |
 | `common/cpp/audioapi/AudioAPIModuleInstaller.h`            | New globals injected, new HostObjects installed                |
+| `common/cpp/audioapi/AudioAPIRuntime.h`                    | What a host builds per runtime, the system type tag, teardown |
 | `ios/audioapi/ios/AudioAPIModule.mm`                       | iOS install flow, new platform managers, new RCT_EXPORT_METHOD |
 | `android/src/main/java/.../AudioAPIModule.kt`              | Android `install()`, new `external fun`, lifecycle changes     |
 | `android/src/main/cpp/audioapi/android/AudioAPIModule.cpp` | New `registerNatives` entries                                  |

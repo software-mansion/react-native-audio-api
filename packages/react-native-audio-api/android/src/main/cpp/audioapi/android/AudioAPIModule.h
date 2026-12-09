@@ -1,9 +1,7 @@
 #pragma once
 
 #include <ReactCommon/CallInvokerHolder.h>
-#include <audioapi/AudioAPIModuleInstaller.h>
-#include <audioapi/events/AudioEventHandlerRegistry.h>
-#include <audioapi/jsi/JsThreadInvoker.h>
+#include <audioapi/AudioAPIRuntime.h>
 #include <fbjni/fbjni.h>
 #include <memory>
 
@@ -22,18 +20,13 @@ class AudioAPIModule : public jni::HybridClass<AudioAPIModule> {
 
   static void registerNatives();
 
-  void injectJSIBindings();
-  void invokeHandlerWithEventNameAndEventBody(
-      jint eventOrdinal,
-      jni::alias_ref<jni::JMap<jstring, jobject>> eventBody);
+  void installNative();
 
  private:
   friend HybridBase;
 
   jni::global_ref<AudioAPIModule::javaobject> javaPart_;
-  jsi::Runtime *jsiRuntime_;
-  std::shared_ptr<JsThreadInvoker> jsInvoker_;
-  std::shared_ptr<AudioEventHandlerRegistry> audioEventHandlerRegistry_;
+  AudioAPIRuntime audioAPI_;
 
   explicit AudioAPIModule(
       jni::alias_ref<AudioAPIModule::jhybridobject> &jThis,

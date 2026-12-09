@@ -1,49 +1,41 @@
 #import <XCTest/XCTest.h>
 
-#import <audioapi/ios/AudioAPIModule.h>
 #import <audioapi/ios/system/AudioEngine.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
+#import <audioapi/ios/system/IOSAudioSystem.h>
 
-@interface AudioAPIModule (TestingPrivate)
-
-- (void)setAudioSessionActivity:(BOOL)enabled
-                        resolve:(RCTPromiseResolveBlock)resolve
-                         reject:(RCTPromiseRejectBlock)reject;
-
-@end
-
-static void AppendAudioModuleEvent(NSMutableArray<NSString *> *eventLog, NSString *event)
+static void AppendAudioSystemEvent(NSMutableArray<NSString *> *eventLog, NSString *event)
 {
   @synchronized(eventLog) {
     [eventLog addObject:event];
   }
 }
 
-static NSArray<NSString *> *CopyAudioModuleEvents(NSMutableArray<NSString *> *eventLog)
+static NSArray<NSString *> *CopyAudioSystemEvents(NSMutableArray<NSString *> *eventLog)
 {
   @synchronized(eventLog) {
     return [eventLog copy];
   }
 }
 
-@interface FakeAudioAPIModuleEngine : AudioEngine
+@interface FakeAudioSystemEngine : AudioEngine
 
 @property (nonatomic, assign) NSInteger onSessionDeactivatedCallCount;
 @property (nonatomic, strong) NSMutableArray<NSString *> *eventLog;
 
 @end
 
-@implementation FakeAudioAPIModuleEngine
+@implementation FakeAudioSystemEngine
 
 - (void)createAudioEngineIfNeeded
 {
-  // Avoid spinning up a real AVAudioEngine for module unit tests.
+  // Avoid spinning up a real AVAudioEngine for audio system unit tests.
 }
 
 - (void)onSessionDeactivated
 {
   self.onSessionDeactivatedCallCount += 1;
-  AppendAudioModuleEvent(self.eventLog, @"onSessionDeactivated");
+  AppendAudioSystemEvent(self.eventLog, @"onSessionDeactivated");
   if (self.state != AudioEngineStateIdle) {
     self.state = AudioEngineStatePaused;
   }
@@ -51,7 +43,7 @@ static NSArray<NSString *> *CopyAudioModuleEvents(NSMutableArray<NSString *> *ev
 
 @end
 
-@interface FakeAudioAPIModuleSessionManager : AudioSessionManager
+@interface FakeAudioSystemSessionManager : AudioSessionManager
 
 @property (nonatomic, assign) NSInteger setActiveCallCount;
 @property (nonatomic, assign) NSInteger markInactiveCallCount;
@@ -60,13 +52,13 @@ static NSArray<NSString *> *CopyAudioModuleEvents(NSMutableArray<NSString *> *ev
 
 @end
 
-@implementation FakeAudioAPIModuleSessionManager
+@implementation FakeAudioSystemSessionManager
 
 - (bool)setActive:(bool)active error:(NSError **)error
 {
   self.setActiveCallCount += 1;
   self.lastSetActiveValue = active;
-  AppendAudioModuleEvent(self.eventLog, @"setActive");
+  AppendAudioSystemEvent(self.eventLog, @"setActive");
 
   if (error != nil) {
     *error = nil;
@@ -88,34 +80,30 @@ static NSArray<NSString *> *CopyAudioModuleEvents(NSMutableArray<NSString *> *ev
 {
   self.markInactiveCallCount += 1;
   self.isActive = false;
-  AppendAudioModuleEvent(self.eventLog, @"markInactive");
+  AppendAudioSystemEvent(self.eventLog, @"markInactive");
 }
 
 @end
 
-@interface AudioAPIModuleTests : XCTestCase
+@interface IOSAudioSystemTests : XCTestCase
 
-@property (nonatomic, strong) AudioAPIModule *module;
-@property (nonatomic, strong) FakeAudioAPIModuleEngine *fakeAudioEngine;
-@property (nonatomic, strong) FakeAudioAPIModuleSessionManager *fakeSessionManager;
+@property (nonatomic, strong) FakeAudioSystemEngine *fakeAudioEngine;
+@property (nonatomic, strong) FakeAudioSystemSessionManager *fakeSessionManager;
 @property (nonatomic, strong) NSMutableArray<NSString *> *eventLog;
 
 @end
 
-@implementation AudioAPIModuleTests
+@implementation IOSAudioSystemTests
 
 - (void)setUp
 {
   [super setUp];
 
   self.eventLog = [[NSMutableArray alloc] init];
-  self.module = [[AudioAPIModule alloc] init];
-  self.fakeAudioEngine = [[FakeAudioAPIModuleEngine alloc] init];
+  self.fakeAudioEngine = [[FakeAudioSystemEngine alloc] init];
   self.fakeAudioEngine.eventLog = self.eventLog;
-  self.fakeSessionManager = [[FakeAudioAPIModuleSessionManager alloc] init];
+  self.fakeSessionManager = [[FakeAudioSystemSessionManager alloc] init];
   self.fakeSessionManager.eventLog = self.eventLog;
-  self.module.audioEngine = self.fakeAudioEngine;
-  self.module.audioSessionManager = self.fakeSessionManager;
 }
 
 - (void)tearDown
@@ -123,7 +111,6 @@ static NSArray<NSString *> *CopyAudioModuleEvents(NSMutableArray<NSString *> *ev
   [self.fakeAudioEngine cleanup];
   [self.fakeSessionManager cleanup];
 
-  self.module = nil;
   self.fakeAudioEngine = nil;
   self.fakeSessionManager = nil;
   self.eventLog = nil;
@@ -131,34 +118,26 @@ static NSArray<NSString *> *CopyAudioModuleEvents(NSMutableArray<NSString *> *ev
   [super tearDown];
 }
 
+/// @returns the events up to the call's return, which `@"resolve"` closes; nil when it failed.
 - (NSArray<NSString *> *)invokeSetAudioSessionActivity:(BOOL)enabled
-                                      rejectionCodeOut:(NSString **)rejectionCodeOut
+                                            failureOut:(NSString **)failureOut
 {
-  XCTestExpectation *resolveExpectation =
-      [self expectationWithDescription:@"setAudioSessionActivity"];
-  __block NSArray<NSString *> *eventsAtResolve = nil;
-  __block NSString *rejectionCode = nil;
-  NSMutableArray<NSString *> *eventLog = self.eventLog;
+  audioapi::IOSAudioSystem audioSystem(
+      self.fakeAudioEngine,
+      self.fakeSessionManager,
+      /* notificationManager */ nil,
+      /* notificationRegistry */ nil);
+  auto result = audioSystem.setAudioSessionActivity(enabled);
 
-  [self.module setAudioSessionActivity:enabled
-      resolve:^(id result) {
-        AppendAudioModuleEvent(eventLog, @"resolve");
-        eventsAtResolve = CopyAudioModuleEvents(eventLog);
-        XCTAssertNil(result);
-        [resolveExpectation fulfill];
-      }
-      reject:^(NSString *code, NSString *message, NSError *error) {
-        rejectionCode = code;
-        [resolveExpectation fulfill];
-      }];
-
-  [self waitForExpectations:@[ resolveExpectation ] timeout:1.0];
-
-  if (rejectionCodeOut != nil) {
-    *rejectionCodeOut = rejectionCode;
+  if (result.is_err()) {
+    if (failureOut != nil) {
+      *failureOut = @(std::move(result).unwrap_err().message.c_str());
+    }
+    return nil;
   }
 
-  return eventsAtResolve;
+  AppendAudioSystemEvent(self.eventLog, @"resolve");
+  return CopyAudioSystemEvents(self.eventLog);
 }
 
 - (void)testSetAudioSessionActivityFalseWaitsForSessionDeactivationBeforeResolve
@@ -166,11 +145,11 @@ static NSArray<NSString *> *CopyAudioModuleEvents(NSMutableArray<NSString *> *ev
   self.fakeSessionManager.isActive = YES;
   self.fakeAudioEngine.state = AudioEngineStateInterrupted;
 
-  NSString *rejectionCode = nil;
+  NSString *failure = nil;
   NSArray<NSString *> *eventsAtResolve = [self invokeSetAudioSessionActivity:NO
-                                                            rejectionCodeOut:&rejectionCode];
+                                                                  failureOut:&failure];
 
-  XCTAssertNil(rejectionCode);
+  XCTAssertNil(failure);
   XCTAssertEqual(self.fakeSessionManager.setActiveCallCount, 1);
   XCTAssertFalse(self.fakeSessionManager.lastSetActiveValue);
   XCTAssertEqual(self.fakeSessionManager.markInactiveCallCount, 1);
@@ -186,11 +165,11 @@ static NSArray<NSString *> *CopyAudioModuleEvents(NSMutableArray<NSString *> *ev
   self.fakeSessionManager.isActive = NO;
   self.fakeAudioEngine.state = AudioEngineStateInterrupted;
 
-  NSString *rejectionCode = nil;
+  NSString *failure = nil;
   NSArray<NSString *> *eventsAtResolve = [self invokeSetAudioSessionActivity:NO
-                                                            rejectionCodeOut:&rejectionCode];
+                                                                  failureOut:&failure];
 
-  XCTAssertNil(rejectionCode);
+  XCTAssertNil(failure);
   XCTAssertEqual(self.fakeSessionManager.setActiveCallCount, 1);
   XCTAssertFalse(self.fakeSessionManager.lastSetActiveValue);
   XCTAssertEqual(self.fakeSessionManager.markInactiveCallCount, 0);
@@ -206,11 +185,11 @@ static NSArray<NSString *> *CopyAudioModuleEvents(NSMutableArray<NSString *> *ev
   self.fakeSessionManager.isActive = YES;
   self.fakeAudioEngine.state = AudioEngineStateInterrupted;
 
-  NSString *rejectionCode = nil;
+  NSString *failure = nil;
   NSArray<NSString *> *eventsAtResolve = [self invokeSetAudioSessionActivity:NO
-                                                            rejectionCodeOut:&rejectionCode];
+                                                                  failureOut:&failure];
 
-  XCTAssertNil(rejectionCode);
+  XCTAssertNil(failure);
   XCTAssertEqual(self.fakeSessionManager.setActiveCallCount, 1);
   XCTAssertEqual(self.fakeSessionManager.markInactiveCallCount, 0);
   XCTAssertEqual(self.fakeAudioEngine.onSessionDeactivatedCallCount, 0);
