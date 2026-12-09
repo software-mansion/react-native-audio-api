@@ -19,14 +19,17 @@ export default class AudioBufferSourceNode {
   readonly numberOfOutputs = 1;
 
   // A source has no inputs, so the spec makes these settable but without effect.
-  channelCount = 2;
-  channelCountMode: ChannelCountMode = 'max';
-  channelInterpretation: ChannelInterpretation = 'speakers';
+  channelCount: number;
+  channelCountMode: ChannelCountMode;
+  channelInterpretation: ChannelInterpretation;
 
   private node: AudioBufferSourceNodeStretcher | AudioBufferSourceNodeStandard;
 
   constructor(context: BaseAudioContext, options?: AudioBufferSourceOptions) {
     this.context = context;
+    this.channelCount = options?.channelCount ?? 2;
+    this.channelCountMode = options?.channelCountMode ?? 'max';
+    this.channelInterpretation = options?.channelInterpretation ?? 'speakers';
     this.node = options?.pitchCorrection
       ? new AudioBufferSourceNodeStretcher(context, options)
       : new AudioBufferSourceNodeStandard(context, options);

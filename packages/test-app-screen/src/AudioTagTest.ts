@@ -2,6 +2,7 @@ import { AudioContext } from 'react-native-audio-api';
 import { isTestRunInterrupted, sleep } from './interruption';
 
 type FileSourceNode = NonNullable<
+  // @ts-ignore internal function
   ReturnType<AudioContext['context']['createFileSource']>
 >;
 
@@ -42,13 +43,14 @@ const createFileSource = (
     preservesPitch?: boolean;
   }
 ): FileSourceNode => {
+  // @ts-ignore internal function
   const node = ctx.context.createFileSource(options);
   if (!node) {
     throw new Error(
       'AudioTag test: createFileSource returned null (FFmpeg build required).'
     );
   }
-  node.connect(ctx.context.destination);
+  node.connect(ctx.destination);
   return node;
 };
 

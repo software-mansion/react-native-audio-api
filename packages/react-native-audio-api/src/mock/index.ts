@@ -43,7 +43,23 @@ import {
   FlacCompressionLevel,
   IOSAudioQuality,
 } from '../types';
-import type { AudioDeviceInfo, AudioDeviceList } from '../system/types';
+import type {
+  AudioDeviceInfo,
+  AudioDeviceList,
+  CommunicationDevice,
+  InputDeviceSelection,
+  SystemOptions,
+} from '../system/types';
+import type { SystemEventCallback, SystemEventName } from '../events/types';
+import type {
+  NotificationCallback,
+  NotificationEventName,
+  PlaybackControlName,
+  PlaybackNotificationEventName,
+  PlaybackNotificationInfo,
+  RecordingNotificationEventName,
+  RecordingNotificationInfo,
+} from '../system/notification/types';
 import { useAudioTagContext } from '../Audio/AudioTagContext';
 import type { AudioTagPlaybackState } from '../Audio/types';
 import FilePreset from '../utils/filePresets';
@@ -1050,7 +1066,7 @@ class OfflineAudioContextMock extends BaseAudioContextMock {
         ? arg0
         : { numberOfChannels: arg0, length: arg1 ?? 0, sampleRate: arg2 ?? 0 };
     super({ sampleRate: options.sampleRate });
-    this.length = options.length;
+    this.length = Math.trunc(options.length);
     this.numberOfChannels = options.numberOfChannels ?? 1;
   }
 
@@ -1061,8 +1077,11 @@ class OfflineAudioContextMock extends BaseAudioContextMock {
       sampleRate: this.sampleRate,
     });
     this._state = 'closed';
-    this.oncomplete?.({ type: 'complete', target: this, renderedBuffer });
-    return Promise.resolve(renderedBuffer);
+    const rendered = Promise.resolve(renderedBuffer);
+    rendered.then(() =>
+      this.oncomplete?.({ type: 'complete', target: this, renderedBuffer })
+    );
+    return rendered;
   }
 
   resume(): Promise<void> {
@@ -1417,7 +1436,7 @@ class AudioManagerMock {
     return Promise.resolve();
   }
 
-  setSystemOptions(_options: Record<string, unknown>): void {}
+  setSystemOptions(_options: SystemOptions): void {}
   disableSessionManagement(): void {}
   observeAudioInterruptions(_param: unknown): void {}
   activelyReclaimSession(_enabled: boolean): void {}
@@ -1427,9 +1446,9 @@ class AudioManagerMock {
     return mockSystemVolumeValue;
   }
 
-  addSystemEventListener(
-    _event: string,
-    _callback: (event: never) => void
+  addSystemEventListener<Name extends SystemEventName>(
+    _name: Name,
+    _callback: SystemEventCallback<Name>
   ): { remove: () => void } {
     return { remove: noop };
   }
@@ -1464,11 +1483,11 @@ class AudioManagerMock {
     });
   }
 
-  setInputDevice(_deviceId: string | null): Promise<void> {
+  setInputDevice(_deviceId: InputDeviceSelection): Promise<void> {
     return Promise.resolve();
   }
 
-  setCommunicationDevice(_device: string): Promise<void> {
+  setCommunicationDevice(_device: CommunicationDevice): Promise<void> {
     return Promise.resolve();
   }
 
@@ -1477,10 +1496,13 @@ class AudioManagerMock {
   }
 }
 
-class NotificationManagerMock {
+class NotificationManagerMock<
+  TShowOptions,
+  TEventName extends NotificationEventName,
+> {
   private active = false;
 
-  show(_info: Record<string, unknown>): Promise<void> {
+  show(_info: TShowOptions): Promise<void> {
     this.active = true;
     return Promise.resolve();
   }
@@ -1494,21 +1516,30 @@ class NotificationManagerMock {
     return Promise.resolve(this.active);
   }
 
-  addEventListener(
-    _eventName: string,
-    _callback: (event: never) => void
+  addEventListener<T extends TEventName>(
+    _eventName: T,
+    _callback: NotificationCallback<T>
   ): { remove: () => void } {
     return { remove: noop };
   }
 }
 
-class PlaybackNotificationManagerMock extends NotificationManagerMock {
-  enableControl(_control: string, _enabled: boolean): Promise<void> {
+class PlaybackNotificationManagerMock extends NotificationManagerMock<
+  PlaybackNotificationInfo,
+  PlaybackNotificationEventName
+> {
+  enableControl(
+    _control: PlaybackControlName,
+    _enabled: boolean
+  ): Promise<void> {
     return Promise.resolve();
   }
 }
 
-class RecordingNotificationManagerMock extends NotificationManagerMock {}
+class RecordingNotificationManagerMock extends NotificationManagerMock<
+  RecordingNotificationInfo,
+  RecordingNotificationEventName
+> {}
 
 const useSystemVolume = (): number => mockSystemVolumeValue;
 

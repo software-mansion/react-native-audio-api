@@ -12,7 +12,6 @@ description: >
 
 # Skill: Web Audio API
 
-<<<<<<< Updated upstream
 ## Spec Reference
 
 Everything that has a counterpart in the Web Audio API specification must match it:
@@ -93,6 +92,9 @@ public set type(value: OscillatorType) {
 - Extra validation (range checks, length checks) is fine — it makes error messages consistent with the RN side
 - No business logic — the browser engine is the source of truth for audio processing
 - If a node does not exist in the browser, it goes in `src/web-core/custom/`
+- An RN-only feature that can work on web is implemented in web-core too; one that cannot gets a stub that throws `NotSupportedError` (`web-core/NotSupportedOnWeb.web.ts`), while queries with a truthful web answer return it
+- Both entry points export the same names: `tests/platform-exports.typecheck.ts` fails otherwise
+- WPT in `packages/react-native-audio-api/wpt_tests` checks spec conformance (`pnpm wpt`)
 
 ---
 
@@ -133,7 +135,7 @@ Current status (from `packages/audiodocs/docs/other/web-audio-api-coverage.mdx`)
 
 ## RN-Specific Extensions (beyond spec)
 
-These are exported from `api.ts` but **not** from `api.web.ts` (or have a stub/custom web implementation):
+These have no Web Audio spec counterpart. `api.web.ts` exports each of them too, as a web implementation or a `NotSupportedError` stub:
 
 | Class                                                         | Purpose                                                                                  |
 | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -193,15 +195,3 @@ When in doubt, cross-check the spec. Key invariants that are easy to get wrong:
 ---
 
 _Maintenance: see [maintenance.md](maintenance.md)._
-=======
-- The spec is the source of truth: https://webaudio.github.io/web-audio-api/ (render quantum,
-  channel up/down-mixing, AudioParam automation, constructor defaults and error types). WPT in
-  `packages/react-native-audio-api/wpt_tests` checks conformance (`pnpm wpt`).
-- On web, `src/web-core/*.web.ts` wraps the browser's own nodes. The browser is authoritative:
-  wrappers may add validation for error parity, never business logic.
-- An RN-only feature that can work on web is implemented in web-core too; one that cannot gets
-  a stub that throws `NotSupportedError` (`web-core/NotSupportedOnWeb.web.ts`), while queries
-  with a truthful web answer return it. Both entry points export the same names:
-  `tests/platform-exports.typecheck.ts` fails otherwise.
-- Mark coverage in `packages/audiodocs/docs/other/web-audio-api-coverage.mdx`.
->>>>>>> Stashed changes

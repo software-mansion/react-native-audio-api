@@ -49,7 +49,7 @@ const LoadCustomWasm = async (pathPrefix: string = ''): Promise<void> => {
       reject(
         new Error(
           `react-native-audio-api: failed to load ${moduleUrl}, which pitchCorrection needs on web. ` +
-            'Copy it into your public folder with `npx setup-rn-audio-api-web`, ' +
+            'Copy it into your public folder with `npx setup-rn-audio-api-web public/react-native-audio-api`, ' +
             'or call LoadCustomWasm(prefix) with the path you serve it from.'
         )
       );

@@ -28,7 +28,8 @@ export default class OfflineAudioContext extends BaseAudioContext {
     arg2?: number
   ) {
     if (typeof arg0 === 'object') {
-      const { numberOfChannels, length, sampleRate } = arg0;
+      const { numberOfChannels, sampleRate } = arg0;
+      const length = Math.trunc(arg0.length);
       assertSupportedSampleRate(sampleRate);
       super(
         globalThis.createOfflineAudioContext(
@@ -45,10 +46,11 @@ export default class OfflineAudioContext extends BaseAudioContext {
       typeof arg1 === 'number' &&
       typeof arg2 === 'number'
     ) {
+      const length = Math.trunc(arg1);
       assertSupportedSampleRate(arg2);
-      super(globalThis.createOfflineAudioContext(arg0, arg1, arg2));
-      this.length = arg1;
-      this.duration = arg1 / arg2;
+      super(globalThis.createOfflineAudioContext(arg0, length, arg2));
+      this.length = length;
+      this.duration = length / arg2;
     } else {
       throw new NotSupportedError('Invalid constructor arguments');
     }
@@ -117,10 +119,15 @@ export default class OfflineAudioContext extends BaseAudioContext {
     this.setControlState('closed');
 
     const renderedBuffer = new AudioBuffer(audioBuffer);
-    this.oncomplete?.({
-      type: 'complete',
-      target: this,
-      renderedBuffer,
+    // Queued before the return so it runs ahead of the caller's `await`, as the
+    // spec orders it, and a throwing handler is reported instead of rejecting
+    // a finished render.
+    queueMicrotask(() => {
+      this.oncomplete?.({
+        type: 'complete',
+        target: this,
+        renderedBuffer,
+      });
     });
 
     return renderedBuffer;
