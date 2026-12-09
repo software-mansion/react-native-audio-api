@@ -55,7 +55,29 @@ All properties are [`AudioParam`](./audio-param.mdx)s with `minValue`/`maxValue`
 ## Remarks
 
 - Used by [`PannerNode`](../effects/panner-node.mdx) for 3D spatialization relative to the listener.
-- On the web, Firefox does not implement the listener's [`AudioParam`](./audio-param.mdx) properties (`positionX` … `upZ`): there they are `undefined`, and the listener can neither be read nor automated. Firefox can only move the listener with the `setPosition()` and `setOrientation()` methods. Both are deprecated in the Web Audio API specification, so the `AudioListener` type in this library does not declare them. To access them in TypeScript, cast the listener:
+- On the web, Firefox does not implement the listener's [`AudioParam`](./audio-param.mdx) properties (`positionX` … `upZ`): there they are `undefined`, and the listener can neither be read nor automated. Firefox can only move the listener with the `setPosition()` and `setOrientation()` methods. Both are deprecated in the Web Audio API specification, so the `AudioListener` type in this library does not declare them. To access them in TypeScript, add a declaration file to your project:
+
+  ```ts
+  // firefox-listener.d.ts
+  // Keep the empty export: without it, this file replaces the library types instead of extending them.
+  export {};
+
+  declare module 'react-native-audio-api' {
+    interface AudioListener {
+      setPosition(x: number, y: number, z: number): void;
+      setOrientation(
+        forwardX: number,
+        forwardY: number,
+        forwardZ: number,
+        upX: number,
+        upY: number,
+        upZ: number
+      ): void;
+    }
+  }
+  ```
+
+  Then fall back to the methods when the params are missing:
 
   ```tsx
   const listener = ctx.listener;
@@ -64,11 +86,7 @@ All properties are [`AudioParam`](./audio-param.mdx)s with `minValue`/`maxValue`
     listener.positionX.value = 3;
   } else {
     // Firefox: only the deprecated method is available.
-    (
-      listener as unknown as {
-        setPosition(x: number, y: number, z: number): void;
-      }
-    ).setPosition(3, 0, 0);
+    listener.setPosition(3, 0, 0);
   }
   ```
 
