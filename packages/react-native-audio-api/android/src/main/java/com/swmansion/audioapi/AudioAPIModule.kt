@@ -251,7 +251,7 @@ class AudioAPIModule(
         return
       }
 
-      AudioSystem.notifications.show(type, key, options)
+      AudioSystem.notifications.show(type, key, options?.toHashMap())
 
       result.putBoolean("success", true)
       promise?.resolve(result)
