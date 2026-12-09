@@ -262,6 +262,22 @@ RAII mutex wrapper that can hold `nullptr` (no-op). Supports `Locker::tryLock(mu
 
 ---
 
+## `android/src/main/cpp/audioapi/android/utils/` — JNI helpers
+
+### `JniUtils.h` — calling Kotlin from native code (`audioapi::android::jni_utils`)
+
+- `callJava<T>(call)` runs `call` attached to the JVM with the app's class loader (any thread) and returns `SystemResult<T>`; a Kotlin exception becomes the error with its own message (`messageOf`, not `what()`), any other throw its `what()`.
+- `optionalJString` (null for nullopt), `jsNameJString` / `optionalJsNameJString` (a `NamedInJs` enum's JS name, which the mirroring Kotlin enum parses).
+
+Used by `AndroidAudioSystem`; reach for it before hand-writing `ThreadScope` + try/catch around a Kotlin call.
+
+### `utils/ThreadUtils.kt` (Kotlin, `com.swmansion.audioapi.utils`) — waiting for another thread's answer
+
+- `awaitAnswer(timeoutMs) { future -> … }` blocks the calling (native) thread until a callback completes the `CompletableFuture`, rethrowing the callback's own exception (not `ExecutionException`), and fails after `timeoutMs` (pass one when the target queue can drop posts silently, as RN's native-modules queue does at teardown).
+- `CompletableFuture<Unit>.completeWithError(error: String?)` completes a component's `(String?) -> Unit` callback answer.
+
+The Android counterpart of iOS `runOnMainThread` (`ios/audioapi/ios/utils/IOSUtils.h`); used by the Kotlin `AudioSystem` for main-thread and notification-thread calls.
+
 ## `common/cpp/audioapi/dsp/` — DSP helpers
 
 ### `AudioUtils.h` — inline DSP math

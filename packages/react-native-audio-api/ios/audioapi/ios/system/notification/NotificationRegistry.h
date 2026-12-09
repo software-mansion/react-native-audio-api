@@ -3,7 +3,10 @@
 #import <Foundation/Foundation.h>
 #import <audioapi/ios/system/notification/BaseNotification.h>
 
-@class AudioAPIModule;
+#include <audioapi/events/IAudioEventHandlerRegistry.h>
+#include <audioapi/system/SystemTypes.h>
+
+#include <memory>
 
 /**
  * NotificationRegistry
@@ -11,39 +14,37 @@
  * Central manager for all notification types.
  * Manages registration, lifecycle, and routing of notification implementations.
  *
- * Every method below hops onto the main queue, which owns the notifications, and answers from there.
+ * The main queue owns the notifications: call every method below except `cleanup` on it.
  */
 @interface NotificationRegistry : NSObject
 
-@property (nonatomic, weak) AudioAPIModule *audioAPIModule;
-
-- (instancetype)initWithAudioAPIModule:(AudioAPIModule *)audioAPIModule;
+/// @param eventRegistry receives the events of the notifications' controls.
+- (instancetype)initWithEventRegistry:
+    (std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)eventRegistry;
 
 /**
  * Show a notification. Creates it if it doesn't exist.
- * @param type The notification type identifier
+ * @param type The type of a notification it creates; ignored when @p key already exists
  * @param key The notification key
  * @param options Options for showing the notification
- * @param completion Receives YES if successful, NO otherwise
+ * @return YES if successful, NO otherwise
  */
-- (void)showNotificationWithType:(NSString *)type
+- (BOOL)showNotificationWithType:(audioapi::NotificationType)type
                              key:(NSString *)key
-                         options:(NSDictionary *)options
-                      completion:(void (^)(BOOL success))completion;
+                         options:(NSDictionary *)options;
 
 /**
  * Hide a notification.
  * @param key The notification key
- * @param completion Receives YES if successful, NO otherwise
+ * @return YES if successful, NO otherwise
  */
-- (void)hideNotificationWithKey:(NSString *)key completion:(void (^)(BOOL success))completion;
+- (BOOL)hideNotificationWithKey:(NSString *)key;
 
 /**
  * Check if a notification is active.
  * @param key The notification key
- * @param completion Receives YES if active, NO otherwise
  */
-- (void)isNotificationActiveWithKey:(NSString *)key completion:(void (^)(BOOL isActive))completion;
+- (BOOL)isNotificationActiveWithKey:(NSString *)key;
 
 /**
  * Clean up all notifications. Blocks until the main queue has run it.

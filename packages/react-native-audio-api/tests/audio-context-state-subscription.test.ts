@@ -3,21 +3,21 @@
 /**
  * A context's `stateChange` registration must not outlive the context.
  *
- * Every context registers one `stateChange` listener in the process-global native
- * AudioEventHandlerRegistry, which keeps the callback as a `std::shared_ptr<jsi::Function>`.
- * The callback closes over the context, so a registration that is never removed retains the
- * JS context and the native context behind it (graph, disposer and offloader threads, buffers)
- * for the lifetime of the runtime.
+ * Every context registers one `stateChange` listener in the process-global
+ * native AudioEventHandlerRegistry, which keeps the callback as a
+ * `std::shared_ptr<jsi::Function>`. The callback closes over the context, so a
+ * registration that is never removed retains the JS context and the native
+ * context behind it (graph, disposer and offloader threads, buffers) for the
+ * lifetime of the runtime.
  *
- * Natively the `closed` statechange is dispatched after the close/render promise resolves,
- * so the registration has to survive until that event is delivered and be released by it.
+ * Natively the `closed` statechange is dispatched after the close/render
+ * promise resolves, so the registration has to survive until that event is
+ * delivered and be released by it.
  */
 
 jest.mock('react-native', () => ({
   TurboModuleRegistry: {
-    get: jest.fn(() => ({
-      getDevicePreferredSampleRate: jest.fn(() => 44100),
-    })),
+    get: jest.fn(() => ({})),
   },
 }));
 
@@ -48,7 +48,10 @@ class RecordingEventEmitter {
       .map(([id]) => id);
   }
 
-  /** Mirrors the native registry: delivers to the listener id the context was given. */
+  /**
+   * Mirrors the native registry: delivers to the listener id the context was
+   * given.
+   */
   dispatch(id: string, event: unknown): void {
     this.listeners.get(id)?.callback(event);
   }

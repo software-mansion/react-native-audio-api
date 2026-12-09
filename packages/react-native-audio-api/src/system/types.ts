@@ -1,6 +1,3 @@
-import type { AudioEventSubscription } from '../events';
-import type { SystemEventCallback, SystemEventName } from '../events/types';
-
 export type IOSCategory =
   | 'ambient'
   | 'multiRoute'
@@ -106,27 +103,4 @@ export interface AudioDevicesInfo {
   currentInputs: AudioDeviceList;
   /** Outputs of the current route. Always empty on Android. */
   currentOutputs: AudioDeviceList;
-}
-
-export interface IAudioManager {
-  getDevicePreferredSampleRate(): number;
-  setAudioSessionActivity(enabled: boolean): Promise<void>;
-  setSystemOptions(options: SystemOptions): void;
-  disableSessionManagement(): void;
-  observeAudioInterruptions(enabled: boolean): void;
-  activelyReclaimSession(enabled: boolean): void;
-  observeAudioInterruptions(param: AudioFocusType | boolean | null): void;
-  getSystemVolume(): number;
-  addSystemEventListener<Name extends SystemEventName>(
-    name: Name,
-    callback: SystemEventCallback<Name>
-  ): AudioEventSubscription | undefined;
-  requestRecordingPermissions(): Promise<PermissionStatus>;
-  checkRecordingPermissions(): Promise<PermissionStatus>;
-  requestNotificationPermissions(): Promise<PermissionStatus>;
-  checkNotificationPermissions(): Promise<PermissionStatus>;
-  getDevicesInfo(): Promise<AudioDevicesInfo>;
-  setInputDevice(deviceId: InputDeviceSelection): Promise<void>;
-  setCommunicationDevice(device: CommunicationDevice): Promise<void>;
-  getCommunicationDevice(): Promise<AudioDeviceInfo | null>;
 }

@@ -60,7 +60,7 @@ class ArtworkLoader(
   ): Handle {
     val imagePipeline =
       imagePipelineOrNull() ?: run {
-        postToNativeModulesQueue { onResult(null) }
+        post { onResult(null) }
         return Handle {}
       }
 
@@ -79,7 +79,11 @@ class ArtworkLoader(
     return Fetch(imagePipeline.fetchDecodedImage(request, null), uri, onResult).also { it.start() }
   }
 
-  private fun postToNativeModulesQueue(action: () -> Unit) {
+  /**
+   * Runs [action] on the thread notifications run on and artwork is delivered to: React Native's
+   * NativeModules queue. Dropped once the React context is gone.
+   */
+  fun post(action: () -> Unit) {
     reactContext.get()?.runOnNativeModulesQueueThread { action() }
   }
 
@@ -158,7 +162,7 @@ class ArtworkLoader(
       // Closing aborts the fetch; closing an already finished source is harmless.
       dataSource.close()
       if (notify) {
-        postToNativeModulesQueue { onResult(bitmap) }
+        post { onResult(bitmap) }
       }
     }
   }

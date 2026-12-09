@@ -4,11 +4,11 @@ package com.swmansion.audioapi.system
 enum class PermissionStatus(
   val jsName: String,
 ) {
-  GRANTED("Granted"),
+  /** Never asked, or refused with "Don't ask again", matching iOS. */
+  UNDETERMINED("Undetermined"),
 
   /** Refused, and the app may still ask again. */
   DENIED("Denied"),
 
-  /** Never asked, or refused with "Don't ask again", matching iOS. */
-  UNDETERMINED("Undetermined"),
+  GRANTED("Granted"),
 }

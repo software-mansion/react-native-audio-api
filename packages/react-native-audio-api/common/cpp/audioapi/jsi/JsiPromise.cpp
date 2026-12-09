@@ -33,13 +33,19 @@ void Promise::resolve(const std::function<jsi::Value(jsi::Runtime &)> &&resolver
 }
 
 void Promise::reject(const std::string &errorMessage) const {
-  auto inner = inner_;
-  inner->jsInvoker->invokeAsync([inner, errorMessage](jsi::Runtime &runtime) -> void {
-    if (auto *reject = inner->reject.get()) {
-      auto error = jsi::JSError(runtime, errorMessage);
-      reject->call(runtime, error.value());
-    }
+  reject([errorMessage](jsi::Runtime &runtime) -> jsi::Value {
+    return jsi::Value(runtime, jsi::JSError(runtime, errorMessage).value());
   });
+}
+
+void Promise::reject(std::function<jsi::Value(jsi::Runtime &)> &&errorBuilder) const {
+  auto inner = inner_;
+  inner->jsInvoker->invokeAsync(
+      [inner, errorBuilder = std::move(errorBuilder)](jsi::Runtime &runtime) -> void {
+        if (auto *reject = inner->reject.get()) {
+          reject->call(runtime, errorBuilder(runtime));
+        }
+      });
 }
 
 jsi::Value PromiseVendor::createAsyncPromise(std::function<PromiseResolver()> &&function) {

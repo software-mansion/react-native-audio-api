@@ -1,63 +1,57 @@
 import { AudioEventEmitter, AudioEventSubscription } from '../events';
-import { SystemEventCallback, SystemEventName } from '../events/types';
+import type { IAudioEventEmitter, IAudioManager } from '../jsi-interfaces';
+import { audioEventEmitter, audioManager } from './backend';
 import { NativeAudioAPIModule } from '../specs';
-import { parseNativeError } from './errors';
+import { SystemEventCallback, SystemEventName } from '../events/types';
 import {
   AudioDevicesInfo,
   AudioFocusType,
   AudioDeviceInfo,
   CommunicationDevice,
-  IAudioManager,
   InputDeviceSelection,
   PermissionStatus,
   SystemOptions,
 } from './types';
 
-class AudioManager implements IAudioManager {
+class AudioManager {
   private readonly audioEventEmitter: AudioEventEmitter;
-  constructor() {
-    this.audioEventEmitter = new AudioEventEmitter(
-      globalThis.__AudioEventEmitter
-    );
+  constructor(
+    private readonly platform: IAudioManager,
+    events: IAudioEventEmitter
+  ) {
+    this.audioEventEmitter = new AudioEventEmitter(events);
   }
 
   getDevicePreferredSampleRate(): number {
-    return NativeAudioAPIModule.getDevicePreferredSampleRate();
+    return this.platform.getDevicePreferredSampleRate();
   }
 
   /**
    * Activates or deactivates the audio session.
    *
    * Resolves when the session activity was set successfully. On failure it
-   * rejects with a {@link SessionActivationError} carrying the native error
-   * details (`nativeErrorInfo`) when available.
+   * rejects with an error named `SessionActivationError`, carrying the OS error
+   * in `nativeErrorInfo` when there is one (iOS).
    */
   async setAudioSessionActivity(enabled: boolean): Promise<void> {
-    try {
-      await NativeAudioAPIModule.setAudioSessionActivity(enabled);
-    } catch (error) {
-      throw parseNativeError(error);
-    }
+    return this.platform.setAudioSessionActivity(enabled);
   }
 
   /** Each platform fills in the defaults for the keys its group leaves out. */
   setSystemOptions(options: SystemOptions) {
-    NativeAudioAPIModule.setSystemOptions(
-      options.ios ?? {},
-      options.android ?? {}
-    );
+    this.platform.setSystemOptions(options.ios ?? {}, options.android ?? {});
   }
 
   disableSessionManagement() {
-    NativeAudioAPIModule.disableSessionManagement();
+    this.platform.disableSessionManagement();
   }
 
   observeAudioInterruptions(param: AudioFocusType | boolean | null) {
     if (typeof param === 'string') {
-      NativeAudioAPIModule.observeAudioInterruptions(param, true);
+      this.platform.observeAudioInterruptions(param, true);
     } else {
       // audiofocusgain as default value if not provided
-      NativeAudioAPIModule.observeAudioInterruptions('gain', param === true);
+      this.platform.observeAudioInterruptions('gain', param === true);
     }
   }
 
@@ -75,11 +69,11 @@ class AudioManager implements IAudioManager {
    * interval polling to check if other audio is playing.
    */
   activelyReclaimSession(enabled: boolean) {
-    NativeAudioAPIModule.activelyReclaimSession(enabled);
+    this.platform.activelyReclaimSession(enabled);
   }
 
   observeVolumeChanges(enabled: boolean) {
-    NativeAudioAPIModule.observeVolumeChanges(enabled);
+    this.platform.observeVolumeChanges(enabled);
   }
 
   /**
@@ -91,7 +85,7 @@ class AudioManager implements IAudioManager {
    * speaks.
    */
   getSystemVolume(): number {
-    return NativeAudioAPIModule.getSystemVolume();
+    return this.platform.getSystemVolume();
   }
 
   addSystemEventListener<Name extends SystemEventName>(
@@ -118,7 +112,7 @@ class AudioManager implements IAudioManager {
   }
 
   async getDevicesInfo(): Promise<AudioDevicesInfo> {
-    return NativeAudioAPIModule.getDevicesInfo();
+    return this.platform.getDevicesInfo();
   }
 
   /**
@@ -133,7 +127,7 @@ class AudioManager implements IAudioManager {
    * the same file, whatever the new input's format.
    */
   async setInputDevice(deviceId: InputDeviceSelection): Promise<void> {
-    await NativeAudioAPIModule.setInputDevice(
+    await this.platform.setInputDevice(
       deviceId === 'default' ? null : deviceId
     );
   }
@@ -144,7 +138,7 @@ class AudioManager implements IAudioManager {
    * `setAudioSessionActivity(false)`.
    */
   async setCommunicationDevice(device: CommunicationDevice): Promise<void> {
-    await NativeAudioAPIModule.setCommunicationDevice(device);
+    await this.platform.setCommunicationDevice(device);
   }
 
   /**
@@ -152,8 +146,8 @@ class AudioManager implements IAudioManager {
    * route selected by the system after an accessory change.
    */
   async getCommunicationDevice(): Promise<AudioDeviceInfo | null> {
-    return NativeAudioAPIModule.getCommunicationDevice();
+    return this.platform.getCommunicationDevice();
   }
 }
 
-export default new AudioManager();
+export default new AudioManager(audioManager, audioEventEmitter);

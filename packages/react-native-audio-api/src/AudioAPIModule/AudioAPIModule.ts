@@ -24,7 +24,8 @@ class AudioAPIModule {
       globalThis.__createAudioBuffer != null &&
       globalThis.__createAudioDecoder != null &&
       globalThis.__createAudioFileUtils != null &&
-      globalThis.__AudioEventEmitter != null
+      globalThis.__AudioEventEmitter != null &&
+      globalThis.__AudioManager != null
     );
   }
 }

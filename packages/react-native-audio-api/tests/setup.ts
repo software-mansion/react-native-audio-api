@@ -1,11 +1,14 @@
 // __tests__/setup.ts
-import type { IAudioEventEmitter } from '../src/jsi-interfaces';
+import type { IAudioEventEmitter, IAudioManager } from '../src/jsi-interfaces';
 
 // Mock global objects that might be needed
 globalThis.__createAudioContext = jest.fn();
 globalThis.__createAudioRecorder = jest.fn();
 globalThis.__createAudioReadyConsumer = jest.fn();
 globalThis.__AudioEventEmitter = {} as IAudioEventEmitter;
+globalThis.__AudioManager = {
+  getDevicePreferredSampleRate: jest.fn(() => 44100),
+} as Partial<IAudioManager> as IAudioManager;
 
 // Set up global test environment
 beforeAll(() => {

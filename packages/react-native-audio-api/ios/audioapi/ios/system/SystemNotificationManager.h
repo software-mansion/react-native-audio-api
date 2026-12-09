@@ -3,11 +3,17 @@
 #import <AVFoundation/AVFoundation.h>
 #import <Foundation/Foundation.h>
 
-@class AudioAPIModule;
+#include <audioapi/events/IAudioEventHandlerRegistry.h>
+
+#include <memory>
+
+@class AudioEngine;
+@class AudioSessionManager;
 
 @interface SystemNotificationManager : NSObject
 
-@property (nonatomic, weak) AudioAPIModule *audioAPIModule;
+@property (nonatomic, weak) AudioEngine *audioEngine;
+@property (nonatomic, weak) AudioSessionManager *audioSessionManager;
 @property (nonatomic, weak) NSNotificationCenter *notificationCenter;
 
 @property (nonatomic, assign) bool isInterrupted;
@@ -24,7 +30,11 @@
 @property (nonatomic, assign) bool volumeChangesObserved;
 @property (nonatomic, assign) bool wasOtherAudioPlaying;
 
-- (instancetype)initWithAudioAPIModule:(AudioAPIModule *)audioAPIModule;
+/// @param eventRegistry receives the interruption, route and volume events.
+- (instancetype)initWithAudioEngine:(AudioEngine *)audioEngine
+                audioSessionManager:(AudioSessionManager *)audioSessionManager
+                      eventRegistry:
+                          (std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)eventRegistry;
 - (void)cleanup;
 
 - (void)observeAudioInterruptions:(BOOL)enabled;

@@ -2,7 +2,8 @@
 
 #import <AVFoundation/AVFoundation.h>
 #import <Foundation/Foundation.h>
-#import <React/RCTBridgeModule.h>
+
+#include <audioapi/system/SystemTypes.h>
 
 @interface AudioSessionManager : NSObject
 
@@ -24,11 +25,7 @@
 
 - (void)cleanup;
 
-- (void)setAudioSessionOptions:(NSString *)category
-                          mode:(NSString *)mode
-                       options:(NSArray *)options
-                  allowHaptics:(BOOL)allowHaptics
-    notifyOthersOnDeactivation:(BOOL)notifyOthersOnDeactivation;
+- (void)setSessionOptions:(const audioapi::IOSSessionOptions &)sessionOptions;
 
 - (bool)configureAudioSession:(NSError **)outError;
 /// Ensures the library-managed session is active. In external owner mode this is a no-op.
@@ -50,24 +47,12 @@
 - (NSNumber *)getSystemVolume;
 - (NSString *)inputDiagnosticsSnapshot;
 
-- (void)requestRecordingPermissions:(RCTPromiseResolveBlock)resolve
-                             reject:(RCTPromiseRejectBlock)reject;
-#ifndef RN_AUDIO_API_AUDIO_RECORDER_DISABLED
-- (NSString *)requestRecordingPermissions;
-#endif
-
-- (void)checkRecordingPermissions:(RCTPromiseResolveBlock)resolve
-                           reject:(RCTPromiseRejectBlock)reject;
-#ifndef RN_AUDIO_API_AUDIO_RECORDER_DISABLED
-- (NSString *)checkRecordingPermissions;
-#endif
-
-- (void)getDevicesInfo:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject;
+/// @return `parseDeviceList:` entries under `availableInputs`, `availableOutputs`,
+/// `currentInputs` and `currentOutputs`.
+- (NSDictionary<NSString *, NSArray<NSDictionary *> *> *)devicesInfo;
 - (NSArray<NSDictionary *> *)parseDeviceList:(NSArray<AVAudioSessionPortDescription *> *)devices;
 /// A nil @p deviceId clears the preferred input, so the system chooses again.
-- (void)setInputDevice:(NSString *)deviceId
-               resolve:(RCTPromiseResolveBlock)resolve
-                reject:(RCTPromiseRejectBlock)reject;
+- (BOOL)setInputDevice:(NSString *)deviceId error:(NSError **)error;
 
 - (double)outputLatencySeconds;
 - (double)inputLatencySeconds;

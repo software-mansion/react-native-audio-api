@@ -2,6 +2,7 @@
 #import <Foundation/Foundation.h>
 #import <audioapi/ios/system/AudioAPIError.h>
 #import <audioapi/ios/system/AudioEngine.h>
+#import <audioapi/ios/system/AudioPermissions.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
 
 #include <audioapi/core/inputs/RecorderInputGate.h>
@@ -100,8 +101,7 @@ Result<NoneType, std::string> IOSRecorderInput::open(
     std::shared_ptr<RecorderInputGate> gate,
     RecorderInputEvents events)
 {
-  AudioSessionManager *sessionManager = [AudioSessionManager sharedInstance];
-  if ([[sessionManager checkRecordingPermissions] isEqual:@"Denied"]) {
+  if ([AudioPermissions checkRecordingPermissions] == PermissionStatus::Denied) {
     return Err("Microphone permissions are not granted");
   }
 

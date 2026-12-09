@@ -268,7 +268,7 @@ std::string s = args[0].asString(runtime).utf8(runtime);
 double duration = (count > 2 && !args[2].isUndefined()) ? args[2].asNumber() : -1.0;
 ```
 
-Use `jsiutils::argToString(runtime, args, count, index, defaultValue)` for optional string args.
+An optional string argument follows the same pattern: `count > i && args[i].isString() ? args[i].getString(runtime).utf8(runtime) : fallback`. A required one is `args[i].asString(runtime).utf8(runtime)`, which throws a JS `Error` on a non-string. For optional properties of an options object, use `jsiutils::optionalString` / `optionalBool` (`jsi/JsiUtils.h`), which return `std::nullopt` when the property is missing or of another type.
 
 ### TypedArrays (Float32Array, Uint8Array, etc.)
 

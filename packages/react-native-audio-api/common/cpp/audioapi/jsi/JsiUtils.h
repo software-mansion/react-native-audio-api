@@ -4,6 +4,7 @@
 
 #include <jsi/jsi.h>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 
@@ -11,15 +12,15 @@ namespace audioapi::jsiutils {
 
 using namespace facebook;
 
-std::string argToString(
-    jsi::Runtime &runtime,
-    const jsi::Value *args,
-    size_t count,
-    size_t index,
-    const std::string &defaultValue = "");
-
 [[noreturn]] void
 throwException(jsi::Runtime &runtime, const char *name, const std::string &message);
+
+/// @return The property @p key of @p object; nullopt when it is not a string.
+std::optional<std::string>
+optionalString(jsi::Runtime &runtime, const jsi::Object &object, const char *key);
+
+/// @return The property @p key of @p object; nullopt when it is not a boolean.
+std::optional<bool> optionalBool(jsi::Runtime &runtime, const jsi::Object &object, const char *key);
 
 /// The `Result` shape the TS layer reads: `{status: 'success'}` or `{status: 'error', message}`.
 jsi::Object toJsResult(jsi::Runtime &runtime, const Result<NoneType, std::string> &result);

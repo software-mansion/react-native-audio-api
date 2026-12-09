@@ -2,9 +2,7 @@ import type { IAudioContext } from '../src/jsi-interfaces';
 
 jest.mock('react-native', () => ({
   TurboModuleRegistry: {
-    get: jest.fn(() => ({
-      getDevicePreferredSampleRate: jest.fn(() => 44100),
-    })),
+    get: jest.fn(() => ({})),
   },
 }));
 
