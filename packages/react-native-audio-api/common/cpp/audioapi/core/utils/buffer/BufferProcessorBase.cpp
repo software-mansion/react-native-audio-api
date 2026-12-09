@@ -21,7 +21,15 @@ void BufferProcessorBase::process(
   while (framesLeft > 0) {
     // Several short buffers can be crossed at once: consume until the cursor is inside one.
     while (atBoundary()) {
+      const double positionBefore = position_;
+      const AudioBuffer *bufferBefore = getBuffer().get();
       if (!shouldProcessFurther()) {
+        output.zero(writeIndex, framesLeft);
+        return;
+      }
+      // A degenerate loop range (e.g. loopStart past the buffer end) cannot move the cursor
+      // back inside; bail out instead of spinning on the audio thread.
+      if (atBoundary() && position_ == positionBefore && getBuffer().get() == bufferBefore) {
         output.zero(writeIndex, framesLeft);
         return;
       }
