@@ -14,7 +14,7 @@ TEST(AnalyserNodeTest, TrivialConstruct) {
   constexpr size_t LENGTH = 128;
   constexpr float SAMPLE_RATE = 44100.0f;
   auto context = std::make_shared<OfflineAudioContext>(2, LENGTH, SAMPLE_RATE, registry);
-  AnalyserNode analyser(context, AnalyserOptions{});
+  AnalyserNode analyser(context->getSampleRate(), AnalyserOptions{});
   EXPECT_EQ(analyser.getFFTSize(), AnalyserOptions::kDefaultFftSize);
 }
 

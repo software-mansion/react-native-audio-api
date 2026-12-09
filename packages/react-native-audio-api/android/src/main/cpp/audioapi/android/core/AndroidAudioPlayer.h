@@ -23,7 +23,6 @@ class AndroidAudioPlayer : public AudioPlayer,
   AndroidAudioPlayer(
       const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
       float sampleRate,
-      std::atomic<uint32_t> &currentRenders,
       std::mutex *driverMutex,
       AudioContextLatencyHint latencyHint,
       AndroidOutputProfile outputProfile);

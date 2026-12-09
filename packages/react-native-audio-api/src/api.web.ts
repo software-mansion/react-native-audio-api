@@ -48,6 +48,13 @@ export function concatAudioFiles(
   return Promise.reject(notSupportedOnWeb('concatAudioFiles'));
 }
 
+export function encodeAudioData(
+  _input: unknown,
+  _options?: unknown
+): Promise<never> {
+  return Promise.reject(notSupportedOnWeb('encodeAudioData'));
+}
+
 export * from './types';
 export * from './system/types';
 export { default as FilePreset } from './utils/filePresets';

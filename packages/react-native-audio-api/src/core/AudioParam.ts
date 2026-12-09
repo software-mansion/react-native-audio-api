@@ -2,7 +2,6 @@ import { AutomationEventData, AutomationEventType } from '../types';
 import { InvalidStateError, NotSupportedError, RangeError } from '../errors';
 import { IAudioParam } from '../jsi-interfaces';
 import type BaseAudioContext from './BaseAudioContext';
-import type AudioNode from './AudioNode';
 
 export default class AudioParam {
   public readonly defaultValue: number;
@@ -13,17 +12,10 @@ export default class AudioParam {
   public readonly audioParam: IAudioParam;
   /** @internal */
   public readonly context: BaseAudioContext;
-  /** @internal null for params not owned by an AudioNode (e.g. AudioListener params). */
-  public readonly owner: AudioNode | null;
 
-  constructor(
-    audioParam: IAudioParam,
-    context: BaseAudioContext,
-    owner: AudioNode | null = null
-  ) {
+  constructor(audioParam: IAudioParam, context: BaseAudioContext) {
     this.audioParam = audioParam;
     this.context = context;
-    this.owner = owner;
     this.value = audioParam.value;
     this.defaultValue = audioParam.defaultValue;
     this.minValue = audioParam.minValue;

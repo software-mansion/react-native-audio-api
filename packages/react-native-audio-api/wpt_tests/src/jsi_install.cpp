@@ -241,8 +241,7 @@ napi_value installUsingJsiBindings(napi_env env) {
     state->callInvoker = std::make_shared<SyncCallInvoker>();
     state->callInvoker->initialize(env);
     state->callInvoker->setRuntime(state->runtime.get());
-    state->eventRegistry =
-        std::make_shared<AudioEventHandlerRegistry>(state->runtime.get(), state->callInvoker);
+    state->eventRegistry = std::make_shared<AudioEventHandlerRegistry>(state->callInvoker);
 
     installOfflineBindings(*state->runtime, state->eventRegistry, state->callInvoker);
     installAudioContextBinding(*state->runtime, state->eventRegistry, state->callInvoker);

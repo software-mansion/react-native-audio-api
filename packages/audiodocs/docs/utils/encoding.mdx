@@ -1,0 +1,212 @@
+---
+sidebar_position: 2
+sidebar_label: Encoding
+title: Encoding Audio Buffers to Files | React Native Audio API
+description: Encode AudioBuffers into compressed or PCM audio files on iOS and Android with encodeAudioData, without creating an AudioContext.
+---
+
+import { MobileOnly, Optional } from '@site/src/components/Badges';
+
+# Encoding <MobileOnly />
+
+You can encode [`AudioBuffer`](../sources/audio-buffer.mdx)s into an audio file without creating an
+`AudioContext` using the exported [`encodeAudioData`](#encodeaudiodata) function. Every file it
+writes on a platform can be [decoded](./decoding.mdx#supported-formats) on the same platform.
+
+This is useful with the buffers delivered by
+[`AudioRecorder.onAudioReady`](../inputs/audio-recorder.mdx): collect them while
+recording, then write them as one compressed file (for example M4A or Opus) that is cheaper to
+upload than raw PCM.
+
+:::warning
+`encodeAudioData` is not supported on web.
+:::
+
+## Supported formats
+
+Encoding uses the same system encoders as [`AudioRecorder`](../inputs/audio-recorder.mdx) file
+output. Each platform exposes a different set of them, making format support platform-specific. The table below lists which [`FileFormat`](../inputs/audio-recorder.mdx#fileformat)s each platform can encode:
+
+| `FileFormat` | Container / codec    | iOS | Android |
+| :----------- | :------------------- | :-: | :-----: |
+| `Wav`        | WAV / PCM            | ✅  |   ✅    |
+| `M4A`        | M4A / AAC-LC         | ✅  |   ✅    |
+| `Flac`       | FLAC / FLAC          | ✅  |   ✅    |
+| `OpusOgg`    | OGG / Opus           | ✅  |   ✅    |
+| `Adts`       | ADTS / AAC-LC        | ✅  |   ✅    |
+| `Caf`        | CAF / PCM            | ✅  |   ❌    |
+| `Aiff`       | AIFF / PCM           | ✅  |   ❌    |
+| `Alac`       | M4A / Apple Lossless | ✅  |   ❌    |
+| `Ulaw`       | WAV / µ-law          | ✅  |   ❌    |
+| `Alaw`       | WAV / a-law          | ✅  |   ❌    |
+| `OpusWebm`   | WebM / Opus          | ❌  |   10+   |
+| `VorbisWebm` | WebM / Vorbis        | ❌  |   ✅    |
+
+:::tip Crash safety
+`Adts`, `OpusOgg` and `Flac` files stay playable if the app crashes mid-recording. Only the audio
+not yet written to the file is lost, at most the last few KB. A recovered `Flac` file reports its
+duration as unknown.
+:::
+
+:::note Opus and Vorbis
+`OpusOgg` and, on Android, `VorbisWebm` are encoded by the package's bundled static libraries.
+With them disabled through
+[`disableStaticExternalLibs`](../other/build-time-flags.mdx#disablestaticexternallibs), `OpusOgg`
+is unavailable on iOS and on Android falls back to the system muxer, which writes OGG on Android
+14 and later. `VorbisWebm` then needs a system Vorbis encoder, which no Android version ships.
+:::
+
+### Codec limits
+
+What a file of each codec can hold:
+
+| Codec         | Formats               | Channels                                | Sample rate (Hz)     | Bit depth                                                                                                                                                                                     |
+| :------------ | :-------------------- | :-------------------------------------- | :------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PCM           | `Wav`, `Caf`, `Aiff`  | 1–32                                    | up to 48000          | `bitDepth` (`Bit32` is float)                                                                                                                                                                 |
+| µ-law / a-law | `Ulaw`, `Alaw`        | 1–32                                    | up to 48000          | 8-bit                                                                                                                                                                                         |
+| AAC           | `M4A`, `Adts`         | iOS 1–8 (`Adts` 1–6), Android 1–3, 5, 6 | AAC rates, see below | from `bitRate`                                                                                                                                                                                |
+| FLAC          | `Flac`                | 1–8, Android 1–2                        | up to 48000          | iOS 24, Android 16 or 24                                                                                                                                                                      |
+| ALAC          | `Alac`                | 1–3, 5–7                                | up to 48000          | `bitDepth`                                                                                                                                                                                    |
+| Vorbis        | `VorbisWebm`          | 1–8                                     | up to 48000          | from `bitRate`, raised or lowered to the nearest the encoder takes (at 48000 Hz about 32–240 kbps per channel); when `preset.bitRate` is 0, libvorbis quality 0.4 (about 128 kbps for stereo) |
+| Opus          | `OpusOgg`, `OpusWebm` | 1–8 (`OpusWebm` on Android 1–2)         | always 48000         | from `bitRate`; when `preset.bitRate` is 0, bundled `OpusOgg` defaults to `96000 × ceil(channelCount / 2)` bps and the Android system encoder defaults to 96 kbps                             |
+
+- AAC rates: 8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100 and 48000 Hz. Other rates are rejected when the file is opened.
+- Uncompressed formats go past 7.1: channels 9 to 32 name no speakers and stay in the order they were given. The codecs stop at 8, the widest layout they define a channel order for.
+- Missing channel counts are layouts the codec has no speaker arrangement for; they are rejected rather than written in the wrong order. A device's own encoder may take fewer channels (Android's built-in FLAC and WebM Opus encoders stop at 2), which `encodeAudioData` reports as an error.
+
+:::caution
+Inputs beyond a format's [limits](#codec-limits) are resampled and mixed down. For
+`encodeAudioData`, an unset `channelCount` follows the first buffer, capped at the limit; an
+explicit one above it, such as 9 for `FileFormat.M4A`, is rejected.
+:::
+
+## Methods
+
+### `encodeAudioData`
+
+Encodes one or more buffers, back to back, into a single audio file.
+
+|       Parameter        |                     Type                      | Description                                                                           |
+| :--------------------: | :-------------------------------------------: | :------------------------------------------------------------------------------------ |
+|        `input`         |        `AudioBuffer \| AudioBuffer[]`         | Buffers to encode, in output order. They may differ in sample rate and channel count. |
+| `options` <Optional /> | [`AudioEncoderOptions`](#audioencoderoptions) | Format, quality, file layout and location. Every field is optional.                   |
+
+#### Returns `Promise<EncodedFileInfo>`.
+
+The promise resolves with an [`EncodedFileInfo`](#encodedfileinfo). A failed encode leaves no file
+behind.
+
+Buffers with different sample rates or channel counts can be mixed in one call: each is resampled
+and up- or down-mixed to the file's layout.
+
+:::caution Sample-rate changes between buffers
+They can leave a faint click at the boundary, also when a recording's input rate changes; no audio
+is lost. Channel-count changes are seamless. To avoid the click, decode every buffer with the same
+`sampleRate`.
+:::
+
+The samples are captured when you call `encodeAudioData`: changes you make to the buffers
+afterwards do not reach the file.
+
+### `AudioEncoderOptions`
+
+The same file options as the recorder's [`AudioRecorderFileOptions`](../inputs/audio-recorder.mdx#audiorecorderfileoptions), without the recording-only `rotateIntervalBytes` and `androidFlushIntervalMs`.
+
+|     Option     |                              Type                               |                                       Default                                       | Description                                                                                                                                                                                                                                                                  |
+| :------------: | :-------------------------------------------------------------: | :---------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+|    `format`    |     [`FileFormat`](../inputs/audio-recorder.mdx#fileformat)     |                                  `FileFormat.M4A`                                   | Container and codec of the file.                                                                                                                                                                                                                                             |
+|    `preset`    | [`FilePresetType`](../inputs/audio-recorder.mdx#filepresettype) | `FilePreset.High` at the first buffer's sample rate, capped at the format's maximum | Sample rate, bit rate, bit depth, FLAC compression level and iOS quality. Each buffer is resampled when its rate differs from the preset's.                                                                                                                                  |
+| `channelCount` |                            `number`                             |            first buffer's channel count, capped at the format's maximum             | Above 2, channels are in WAVE order — L, R, C, LFE, then the surrounds, which for 4 and 6 channels is the Web Audio quad and 5.1 order. Past 8 they name no speakers and keep their order. Each buffer is up- or down-mixed with the Web Audio mixing rules when it differs. |
+|  `directory`   |                         `FileDirectory`                         |                                `FileDirectory.Cache`                                | App directory the file is written to.                                                                                                                                                                                                                                        |
+| `subDirectory` |                            `string`                             |                                    `'AudioAPI'`                                     | Folder inside `directory`.                                                                                                                                                                                                                                                   |
+|   `fileName`   |                            `string`                             |                                `encoded_<timestamp>`                                | Bare file name: no extension (it follows from `format`), path separators or `..`. An existing file is never overwritten: a taken name gets `_1`, `_2`, … appended.                                                                                                           |
+
+### `EncodedFileInfo`
+
+```tsx
+interface EncodedFileInfo {
+  path: string;
+  size: number;
+  duration: number;
+}
+```
+
+- `path` - The written file, as a `file://` URI.
+- `size` - The file size (in MB).
+- `duration` - The audio duration (in seconds).
+
+`size` and `duration` come from `AudioFileStats`, which the recorder's
+[`FileInfo`](../inputs/audio-recorder.mdx#fileinfo) shares; that one lists `paths`, since a
+rotating recording writes several files.
+
+### File paths
+
+`path` is a `file://` URI, so characters such as spaces are percent-encoded (`take%20one.m4a`).
+Pass it unchanged to the package's other file APIs, such as
+[`decodeAudioData`](./decoding.mdx#decodeaudiodata),
+[`getAudioDuration`](./decoding.mdx#getaudioduration) and
+[`concatAudioFiles`](./file-concatenation.mdx#concataudiofiles). They accept two kinds of input:
+
+- A `file://` URI: the prefix is removed and percent-escapes are decoded.
+- A plain path without the prefix: used exactly as given, since it already is a filesystem path,
+  so a file literally named `take%20one.m4a` can be opened.
+
+Don't strip `file://` yourself: `/…/take%20one.m4a` then names a file with a literal `%20` in it,
+not a space, and is not found.
+
+<details>
+<summary>Example usage with recorded buffers</summary>
+
+```tsx
+import {
+  AudioBuffer,
+  AudioRecorder,
+  FileFormat,
+  encodeAudioData,
+} from 'react-native-audio-api';
+
+const audioRecorder = new AudioRecorder();
+const chunks: AudioBuffer[] = [];
+
+audioRecorder.onAudioReady(
+  { sampleRate: 16000, bufferLength: 1600, channelCount: 1 },
+  ({ buffer }) => {
+    chunks.push(buffer);
+  }
+);
+
+// Start and stop the recorder as usual, then:
+async function upload() {
+  const { path, size } = await encodeAudioData(chunks, {
+    format: FileFormat.OpusOgg,
+    fileName: 'voice-note',
+  });
+
+  // send `path` (`size` MB) to your server
+}
+```
+
+</details>
+
+<details>
+<summary>Example usage with a decoded buffer</summary>
+
+```tsx
+import {
+  FileFormat,
+  FilePreset,
+  decodeAudioData,
+  encodeAudioData,
+} from 'react-native-audio-api';
+
+const buffer = await decodeAudioData('/path/to/input.wav');
+
+// Re-encode as mono AAC at 22050 Hz.
+const { path } = await encodeAudioData(buffer, {
+  format: FileFormat.M4A,
+  preset: { ...FilePreset.Medium, sampleRate: 22050 },
+  channelCount: 1,
+});
+```
+
+</details>

@@ -47,7 +47,7 @@ class AudioRecorderTest : public ::testing::Test {
   RecorderAdapterConsumer *connectAdapter() {
     adapterContext_ = std::make_shared<OfflineAudioContext>(
         2, 512, 48000.0F, std::make_shared<MockAudioEventHandlerRegistry>());
-    adapterNode_ = std::make_unique<RecorderAdapterNode>(adapterContext_);
+    adapterNode_ = std::make_unique<RecorderAdapterNode>(adapterContext_->getSampleRate());
     EXPECT_TRUE(recorder_->addConsumer(adapterNode_->consumer()).is_ok());
     return adapterNode_->consumer().get();
   }
@@ -736,7 +736,7 @@ TEST_F(AudioRecorderTest, AConnectedAdapterNodeIsFedAgainByTheNextSession) {
   ASSERT_TRUE(recorder_->stop().is_ok());
 }
 
-TEST_F(AudioRecorderTest, AFileThatFailsToCloseStillLeavesTheOtherConsumersCleanedUp) {
+TEST_F(AudioRecorderTest, AFileThatFailsToCloseIsReportedIncompleteAndTheOtherConsumersCleanedUp) {
   enableFileOutput();
   auto *adapter = connectAdapter();
   ASSERT_TRUE(recorder_->start().is_ok());
@@ -744,7 +744,8 @@ TEST_F(AudioRecorderTest, AFileThatFailsToCloseStillLeavesTheOtherConsumersClean
 
   auto stopResult = recorder_->stop();
 
-  ASSERT_TRUE(stopResult.is_err());
+  ASSERT_TRUE(stopResult.is_ok());
+  EXPECT_EQ(stopResult.unwrap().incompleteFiles.size(), 1U);
   EXPECT_EQ(adapter->preparedChannelCount(), 0U);
   EXPECT_TRUE(recorder_->isIdle());
 }

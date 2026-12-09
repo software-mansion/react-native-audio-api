@@ -23,7 +23,7 @@ std::shared_ptr<OfflineAudioContext> makeContext() {
 
 TEST(RecorderAdapterNodeTest, ItsConsumerSizesTheNodeForTheRecordersFormat) {
   auto context = makeContext();
-  RecorderAdapterNode adapter(context);
+  RecorderAdapterNode adapter(context->getSampleRate());
 
   ASSERT_TRUE(adapter.consumer()->prepare(MONO_44K).is_ok());
 
@@ -35,7 +35,7 @@ TEST(RecorderAdapterNodeTest, ItsConsumerSizesTheNodeForTheRecordersFormat) {
 
 TEST(RecorderAdapterNodeTest, ItsConsumerOutlivesTheNodesContext) {
   auto context = makeContext();
-  auto consumer = RecorderAdapterNode(context).consumer();
+  auto consumer = RecorderAdapterNode(context->getSampleRate()).consumer();
 
   context.reset();
 

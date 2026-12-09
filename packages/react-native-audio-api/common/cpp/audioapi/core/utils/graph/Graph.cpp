@@ -8,10 +8,12 @@ namespace audioapi::utils::graph {
 
 Graph::Graph(
     size_t eventQueueCapacity,
-    Disposer<audioapi::DISPOSER_PAYLOAD_SIZE> *disposer,
     std::uint32_t initialNodeCapacity,
     std::uint32_t initialEdgeCapacity)
-    : disposer_(disposer), poolCapacity_(initialEdgeCapacity), nodeCapacity_(initialNodeCapacity) {
+    : disposer_(
+          std::make_unique<DisposerImpl<audioapi::DISPOSER_PAYLOAD_SIZE>>(eventQueueCapacity)),
+      poolCapacity_(initialEdgeCapacity),
+      nodeCapacity_(initialNodeCapacity) {
   using namespace audioapi::channels::spsc;
 
   auto [es, er] =
@@ -75,8 +77,8 @@ void Graph::process() {
   audioGraph.settleProcessableState();
 }
 
-void Graph::advanceUnpulledNodes(std::size_t currentSampleFrame) {
-  audioGraph.advanceUnpulledNodes(currentSampleFrame);
+void Graph::advanceUnpulledNodes(const RenderQuantum &quantum) {
+  audioGraph.advanceUnpulledNodes(quantum);
 }
 
 Graph::HostVertex *Graph::addNode(std::unique_ptr<GraphObject> audioNode) {

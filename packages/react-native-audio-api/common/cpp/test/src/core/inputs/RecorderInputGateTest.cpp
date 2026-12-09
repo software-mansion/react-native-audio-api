@@ -16,8 +16,8 @@ TEST(RecorderInputGateTest, OnlyACallbackEnteringAnArmedGateDelivers) {
   });
   const auto deliverThroughPass = [&gate](int numFrames) {
     const auto pass = gate.enter();
-    pass.deliver(nullptr, 1, numFrames);
-    return static_cast<bool>(pass);
+    gate.deliver(pass, nullptr, 1, numFrames);
+    return pass.isAdmitted();
   };
 
   EXPECT_FALSE(deliverThroughPass(1));
@@ -41,7 +41,7 @@ TEST(RecorderInputGateTest, DisarmWaitsForACallbackThatHasNotDeliveredYet) {
 
   std::thread audioThread([&] {
     const auto pass = gate.enter();
-    EXPECT_TRUE(pass);
+    EXPECT_TRUE(pass.isAdmitted());
     entered = true;
     while (!converted) {
       std::this_thread::yield();

@@ -488,7 +488,7 @@ export default MyRecorder;
       </div></td>
       <td>
         <div class="text-content">
-          Stops the input stream and cleans up each input access method. Returns a `Promise<FileInfo>` that resolves when recording has stopped, and rejects when the recorder was not started or the output files could not be finalized.
+          Stops the input stream and cleans up each input access method. Returns a `Promise<FileInfo>` that resolves when recording has stopped, and rejects when the recorder was not started. A file missing some audio is still returned, and listed in `incompleteFiles`.
 
           For details on the returned file information, see [FileInfo](#fileinfo).
         </div>
@@ -758,7 +758,7 @@ export default MyRecorder;
 
           Throws `NotSupportedError` when the format cannot be encoded on this platform, the options are invalid (including a sample rate above 48000 Hz), or a recording (or paused) session is active. In every case the previous file-output configuration stays in effect.
 
-          For further information, see [AudioRecorderFileOptions](#audiorecorderfileoptions) and the per-platform format table in [FileFormat](#fileformat).
+          For further information, see [AudioRecorderFileOptions](#audiorecorderfileoptions) and the [per-platform format table](../utils/encoding.mdx#supported-formats).
         </div>
 
         ```tsx
@@ -1012,7 +1012,7 @@ interface AudioRecorderFileOptions {
 }
 ```
 
-- `channelCount` - The channel count of the resulting file: `1` (mono) or `2` (stereo).
+- `channelCount` - The channel count of the resulting file: `1` to `8` (`1` to `32` for `Wav`, `Caf`, `Aiff`, `Ulaw` and `Alaw`; `1` to `6` for `Adts`; `Alac` rejects `4` and `8`; on Android `M4A` and `Adts` also reject `4`, `7` and `8`, and the device's encoder may take fewer channels). The microphone is mono or stereo, so more channels are up-mixed with the Web Audio rules.
 - `rotateIntervalBytes` - The threshold size (in bytes) at which the recorder will start writing to a new file. If set to `0` (default), file output rotation is disabled. When active, each segment carries a three-digit index (`_001`, `_002`, …) — see [File naming](#file-naming). You can join the rotated files after recording with [`concatAudioFiles`](../utils/file-concatenation.mdx#concataudiofiles).
   - Use a large enough value for your format. Very small thresholds rotate often, which increases the chance of audible gaps or muffled joins after concatenation — especially for **M4A**, where each segment is a separate AAC encode.
   - Practical starting points: **≥ 1 MB** for WAV, **≥ 200 KB** for M4A (adjust upward if you still hear artifacts at segment boundaries).
@@ -1053,16 +1053,9 @@ An audio route change mid-session (headphones connecting, say) alters the input 
 iOS, but the recording carries on in the same file: only the conversion from the input to
 the file's format is rebuilt. A recording without rotation is always a single file.
 
-A generated name never overwrites: when two recordings start within the same second and
-would share a timestamp, the later one gets a counter appended
-(`recording_20260909_101500_1.wav`, `_2`, …).
-
-:::caution
-`fileName` puts you in charge of telling recordings apart. An existing file of the same name
-is **overwritten**, with a warning in the native log, and two recordings started under the
-same `fileName` overwrite each other — with rotation, segment by segment, since numbering
-restarts at `_001` every time. Make the name unique per recording yourself.
-:::
+A recording never overwrites an existing file. When its name is taken, generated or set with
+`fileName`, a counter is appended (`recording_20260909_101500_1.wav`, `_2`, …; with rotation,
+`take_001_1.wav`), so use the paths `stop()` returns rather than the name you passed.
 
 #### FileFormat
 
@@ -1085,39 +1078,11 @@ enum FileFormat {
 }
 ```
 
-Each platform exposes a different set of encoders, making format support platform-specific. The table below lists which formats each platform can encode:
-
-| `FileFormat` | Container / codec    | iOS | Android |
-| :----------- | :------------------- | :-: | :-----: |
-| `Wav`        | WAV / PCM            | ✅  |   ✅    |
-| `M4A`        | M4A / AAC-LC         | ✅  |   ✅    |
-| `Flac`       | FLAC / FLAC          | ✅  |   ✅    |
-| `OpusOgg`    | OGG / Opus           | ✅  |   ✅    |
-| `Adts`       | ADTS / AAC-LC        | ✅  |   ✅    |
-| `Caf`        | CAF / PCM            | ✅  |   ❌    |
-| `Aiff`       | AIFF / PCM           | ✅  |   ❌    |
-| `Alac`       | M4A / Apple Lossless | ✅  |   ❌    |
-| `Ulaw`       | WAV / µ-law          | ✅  |   ❌    |
-| `Alaw`       | WAV / a-law          | ✅  |   ❌    |
-| `OpusWebm`   | WebM / Opus          | ❌  |   ✅    |
-| `VorbisWebm` | WebM / Vorbis        | ❌  |   ✅    |
-
-:::tip
-Both `Adts` and `Flac` files stay decodable after an app crash, but only the former is lossy.
-`Adts` accepts only the sample rates the device's AAC encoder supports: 8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100 and 48000 Hz with the iOS and Android system encoders.
-:::
-
-:::note Sample rate limit
-Every format is encoded at no more than 48000 Hz, because that is the highest rate the iOS and Android system encoders accept. [`enableFileOutput`](#enablefileoutput) rejects a higher `sampleRate`.
-:::
-
-:::caution Platform support
-Selecting a format the current platform cannot encode (for example `Caf` on Android or `OpusWebm` on iOS) fails when file output is enabled, with a descriptive error. If a device lacks a system encoder for the requested format, recording start returns an error. Use `Wav`, `M4A`, `Flac`, `Adts`, or `OpusOgg` for the widest cross-platform support.
-:::
-
-:::note Opus
-Opus always codes at 48 kHz, so `OpusOgg` files are 48 kHz on both platforms whatever `sampleRate` the preset asks for; the recorder resamples. `bitRate` applies (96 kbps when it is `0`), `bitDepth` does not. This format is encoded by the package's bundled static libraries. With them disabled through [`disableStaticExternalLibs`](../other/build-time-flags.mdx#disablestaticexternallibs), it is unavailable on iOS, and on Android it falls back to the system muxer, which writes OGG on Android 14 and later.
-:::
+Each platform exposes a different set of encoders, making format support platform-specific. The
+recorder writes files with the same encoders as [`encodeAudioData`](../utils/encoding.mdx), so
+[Supported formats](../utils/encoding.mdx#supported-formats) covers both: which formats each
+platform can encode, each format's channel counts, sample rates and bit depth, crash safety of
+`Adts`, `OpusOgg` and `Flac`, and `OpusOgg` without `disableStaticExternalLibs`.
 
 #### FileInfo
 
@@ -1126,12 +1091,14 @@ interface FileInfo {
   paths: string[];
   size: number;
   duration: number;
+  incompleteFiles?: { path: string; error: string }[];
 }
 ```
 
 - `paths` - Paths to the recorded audio files. When file rotation is disabled it has only one entry, otherwise list of paths to recorder files is returned.
 - `size` - The file size (in MB).
 - `duration` - The recording duration (in seconds).
+- `incompleteFiles` - Files of `paths` missing some audio, each with the first error that hit it: a write that failed while recording (also reported through `onError`), audio lost at an input format change, or a file that could not be finalized. They keep everything else, so they are returned anyway. Absent when every file is complete. A session that ended early (a format change or rotation that could not continue) is reported through `onError`; its files are complete up to that point.
 
 #### FilePresetType
 
@@ -1280,7 +1247,7 @@ export interface FilePresetType {
       </div></td>
       <td>
         <div class="text-content">
-            Specifies the sampling frequency used during recording. Higher sample rates capture a wider frequency range but increase processing and storage requirements. The maximum is 48000 Hz for every format; [`enableFileOutput`](#enablefileoutput) rejects higher values. AAC output in the `Adts` format is limited to the standard AAC rates listed under [`FileFormat`](#fileformat).
+            Specifies the sampling frequency used during recording. Higher sample rates capture a wider frequency range but increase processing and storage requirements. The maximum is 48000 Hz for every format; [`enableFileOutput`](#enablefileoutput) rejects higher values. AAC output in the `Adts` format is limited to the standard AAC rates listed under [Supported formats](../utils/encoding.mdx#supported-formats).
         </div>
       </td>
     </tr>
@@ -1290,7 +1257,7 @@ export interface FilePresetType {
       </div></td>
       <td>
         <div class="text-content">
-          Controls the PCM bit depth of the recorded audio. Higher bit depths increase dynamic range and precision, primarily affecting uncompressed or lossless output formats.
+          PCM bit depth of the file. The Bit depth column of [Supported formats](../utils/encoding.mdx#supported-formats) says which formats use it.
         </div>
       </td>
     </tr>
@@ -1320,7 +1287,7 @@ export interface FilePresetType {
       </div></td>
       <td>
         <div class="text-content">
-          Determines the compression level used when encoding FLAC files. Higher levels reduce file size at the cost of increased CPU usage, without affecting audio quality.
+          Determines the compression level used when encoding FLAC files. Higher levels reduce file size at the cost of increased CPU usage, without affecting audio quality. Applied on Android only; iOS always encodes at the default level (`L5`).
         </div>
 
         ```tsx

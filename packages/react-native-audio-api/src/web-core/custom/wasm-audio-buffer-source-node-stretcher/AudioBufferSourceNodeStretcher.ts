@@ -65,8 +65,8 @@ export default class AudioBufferSourceNodeStretcher implements AudioBufferSource
   private _onended: ((event: Event) => void) | null = null;
 
   private _loop: boolean = false;
-  private _loopStart: number = -1;
-  private _loopEnd: number = -1;
+  private _loopStart: number = 0;
+  private _loopEnd: number = 0;
   private _loopSkip: boolean = false;
   private _onloopended: ((event: object) => void) | undefined = undefined;
 
@@ -132,6 +132,9 @@ export default class AudioBufferSourceNodeStretcher implements AudioBufferSource
       }
     );
     this.buffer = (options.buffer as AudioBuffer) ?? null;
+    this._loop = options.loop ?? false;
+    this._loopStart = options.loopStart ?? 0;
+    this._loopEnd = options.loopEnd ?? 0;
   }
 
   private static forwardEnded(
@@ -286,12 +289,8 @@ export default class AudioBufferSourceNodeStretcher implements AudioBufferSource
       // Pin the loop to the same segment start() just scheduled (output=startAt).
       // A separate schedule() with no output would land at the worklet's own
       // (later) currentTime as an inactive trailing segment and silence playback.
-      if (this.loop && this._loopStart !== -1 && this._loopEnd !== -1) {
-        node.schedule({
-          output: startAt,
-          loopStart: this._loopStart,
-          loopEnd: this._loopEnd,
-        });
+      if (this.loop) {
+        node.schedule({ output: startAt, ...this.getLoopBounds() });
       }
 
       this.flushPendingParamEvents();
@@ -344,6 +343,15 @@ export default class AudioBufferSourceNodeStretcher implements AudioBufferSource
     });
   }
 
+  // As in AudioBufferSourceNode, loop points that don't form a range (the
+  // 0/0 default included) mean the whole buffer is looped.
+  private getLoopBounds(): { loopStart: number; loopEnd: number } {
+    if (this._loopStart >= 0 && this._loopStart < this._loopEnd) {
+      return { loopStart: this._loopStart, loopEnd: this._loopEnd };
+    }
+    return { loopStart: 0, loopEnd: this._buffer?.duration ?? 0 };
+  }
+
   // Unlike the browser AudioBufferSourceNode, the WASM worklet only picks up
   // loop bounds when they are scheduled. start() schedules the initial loop;
   // these setters must re-schedule so live changes take effect while playing.
@@ -352,11 +360,8 @@ export default class AudioBufferSourceNodeStretcher implements AudioBufferSource
       return;
     }
     this.runOnStretcher((node) => {
-      if (this._loop && this._loopStart !== -1 && this._loopEnd !== -1) {
-        node.schedule({
-          loopStart: this._loopStart,
-          loopEnd: this._loopEnd,
-        });
+      if (this._loop) {
+        node.schedule(this.getLoopBounds());
       } else {
         // Zero-length loop disables looping in the worklet going forward.
         node.schedule({ loopStart: 0, loopEnd: 0 });

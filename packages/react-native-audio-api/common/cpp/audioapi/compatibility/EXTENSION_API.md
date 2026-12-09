@@ -105,6 +105,7 @@ obvious in the podspec:
 | `audioapi::AudioNodeHostObject`                                               | Base HostObject for custom nodes exposed to JS                                                                                         |
 | `audioapi::BaseAudioContext`                                                  | Context handle; `getGraph()`, scheduling, sample rate                                                                                  |
 | `audioapi::AudioNode`                                                         | Base class for custom `AudioNode` implementations                                                                                      |
+| `audioapi::RenderQuantum` (via `core/utils/RenderQuantum.h`)                  | Argument of `AudioNode::processNode`: the context clock (`startFrame`, `startTime`) and the number of `frames` to render               |
 | `audioapi::AudioScheduledSourceNodeHostObject`                                | HostObject base for scheduled source nodes (`start`/`stop`/`onended`)                                                                  |
 | `audioapi::AudioScheduledSourceNode`                                          | Base class for scheduled sources (e.g. worklet generators)                                                                             |
 | `audioapi::AudioConsumer`                                                     | Base class for a custom consumer: receives every recorded buffer off the audio thread                                                  |
@@ -140,8 +141,13 @@ obvious in the podspec:
    ```cpp
    auto host = contextObject.getHostObject<audioapi::BaseAudioContextHostObject>(runtime);
    auto context = host->getContext();
-   auto graph = context->getGraph();
    ```
+
+   Pass `context` to your HostObject's `AudioNodeHostObject` base, which keeps it as `context_`;
+   schedule audio-thread work with `context_->scheduleAudioEvent(...)`. Do not store `context`
+   (or `context->getGraph()`, which owns it) in the node itself or in a queued audio event: the
+   context owns its nodes, so that would keep the context alive forever or destroy it on the audio
+   thread.
 
 6. **Build a custom node** by subclassing `audioapi::AudioNode` and wrapping it in a
    HostObject that extends `audioapi::AudioNodeHostObject`, then connect it through the

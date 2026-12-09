@@ -17,7 +17,7 @@ namespace audioapi {
 AudioScheduledSourceNode::AudioScheduledSourceNode(
     const std::shared_ptr<BaseAudioContext> &context,
     const AudioScheduledSourceNodeOptions &options)
-    : AudioNode(context, options),
+    : AudioNode(context->getSampleRate(), options),
       playbackState_(PlaybackState::UNSCHEDULED),
       onEndedEvent_(context->getAudioEventHandlerRegistry(), context->getAudioEventProducer()) {}
 
@@ -40,14 +40,13 @@ void AudioScheduledSourceNode::pause() {
   }
 }
 
-void AudioScheduledSourceNode::resume(double when) {
+void AudioScheduledSourceNode::resume(double when, double currentTime) {
   if (!isPaused()) {
     return;
   }
 
   if (stopTime_) {
-    const auto context = context_.lock();
-    const auto resumeTime = std::max(when, context ? context->getCurrentTime() : when);
+    const auto resumeTime = std::max(when, currentTime);
     if (*stopTime_ <= resumeTime) {
       return;
     }
@@ -102,17 +101,16 @@ std::optional<size_t> AudioScheduledSourceNode::getOutputChannelNumber() const {
 }
 
 void AudioScheduledSourceNode::updatePlaybackInfo(
+    size_t firstFrame,
     const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
     int framesToProcess,
     size_t &startOffset,
-    size_t &nonSilentFramesToProcess,
-    float sampleRate,
-    size_t currentSampleFrame) {
-  auto firstFrame = currentSampleFrame;
+    size_t &nonSilentFramesToProcess) {
+  const float sampleRate = getSampleRate();
   size_t lastFrame = firstFrame + framesToProcess - 1;
-  size_t startFrame = startTime_
-      ? std::max(dsp::timeToSampleFrame(*startTime_, sampleRate), firstFrame)
-      : firstFrame;
+  const size_t scheduledStartFrame =
+      startTime_ ? dsp::timeToSampleFrame(*startTime_, sampleRate) : firstFrame;
+  size_t startFrame = std::max(scheduledStartFrame, firstFrame);
   size_t stopFrame = stopTime_ ? dsp::timeToSampleFrame(*stopTime_, sampleRate)
                                : std::numeric_limits<size_t>::max();
   if (isFinished()) {
@@ -129,9 +127,8 @@ void AudioScheduledSourceNode::updatePlaybackInfo(
   }
 
   if (isScheduled()) {
-    // Stopped at or before its start: the node never plays, and finishes once the
-    // stop time comes. Until then a later stop() can still move it past the start.
-    if (stopTime_ && stopFrame <= dsp::timeToSampleFrame(*startTime_, sampleRate)) {
+    // stop() at or before the start time: the node never plays
+    if (stopFrame <= scheduledStartFrame) {
       startOffset = 0;
       nonSilentFramesToProcess = 0;
       finishIfStopFrameReached(stopFrame, lastFrame);
@@ -210,13 +207,13 @@ void AudioScheduledSourceNode::disable() {
   AudioNode::disable();
 }
 
-void AudioScheduledSourceNode::advanceWithoutRender(std::size_t currentSampleFrame) {
+void AudioScheduledSourceNode::advanceWithoutRender(const RenderQuantum &quantum) {
   if (isUnscheduled() || isFinished() || !stopTime_) {
     return;
   }
 
-  const auto stopFrame = dsp::timeToSampleFrame(*stopTime_, getContextSampleRate());
-  if (stopFrame >= currentSampleFrame) {
+  const auto stopFrame = dsp::timeToSampleFrame(*stopTime_, getSampleRate());
+  if (stopFrame >= quantum.startFrame) {
     return;
   }
 

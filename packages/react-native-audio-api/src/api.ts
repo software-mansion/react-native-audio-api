@@ -12,6 +12,7 @@ export {
   openAudioDecodeStream,
 } from './core/AudioDecoder';
 export { default as AudioDecodeStream } from './core/AudioDecodeStream';
+export { encodeAudioData } from './core/AudioEncoder';
 export { concatAudioFiles, getAudioDuration } from './core/AudioFileUtils';
 export { default as AudioDestinationNode } from './core/AudioDestinationNode';
 export { default as AudioListener } from './core/AudioListener';

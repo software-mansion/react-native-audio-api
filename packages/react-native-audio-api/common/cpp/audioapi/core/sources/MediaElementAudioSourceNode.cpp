@@ -1,4 +1,3 @@
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/sources/MediaElementAudioSourceNode.h>
 #include <audioapi/types/NodeOptions.h>
 
@@ -6,11 +5,10 @@
 
 namespace audioapi {
 
-MediaElementAudioSourceNode::MediaElementAudioSourceNode(
-    const std::shared_ptr<BaseAudioContext> &context)
-    : AudioNode(context, AudioNodeOptions()) {}
+MediaElementAudioSourceNode::MediaElementAudioSourceNode(float sampleRate)
+    : AudioNode(sampleRate, AudioNodeOptions()) {}
 
 // simple bypass
-void MediaElementAudioSourceNode::processNode(int /*framesToProcess*/) {}
+void MediaElementAudioSourceNode::processNode(const RenderQuantum & /*quantum*/) {}
 
 } // namespace audioapi

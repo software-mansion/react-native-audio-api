@@ -34,24 +34,25 @@ class AudioBufferSourceNode : public AudioBufferBaseSourceNode {
     return loopEnd_;
   }
 
+  /// @param disposer Destroys the replaced buffers off the audio thread.
   /// @note Audio Thread only
   void setBuffer(
       const std::shared_ptr<AudioBuffer> &buffer,
-      const std::shared_ptr<DSPAudioBuffer> &audioBuffer);
+      const std::shared_ptr<DSPAudioBuffer> &audioBuffer,
+      utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
   using AudioScheduledSourceNode::start;
   /// @note Audio Thread only
   void start(double when, double offset, double duration = -1);
 
-  /// @note Audio Thread only
-  void disable() override;
-
   void assignOnLoopEndedCallbackId(uint64_t callbackId);
 
  protected:
-  double getCurrentPosition() const final;
+  [[nodiscard]] double getCurrentPosition() const final;
 
   bool isEmpty() const final;
+
+  void disposeSpentBuffers(utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) final;
 
   void runBufferProcessor(
       const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
