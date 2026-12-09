@@ -96,7 +96,7 @@ class MediaElementAudioSourceNodeTest : public ::testing::Test {
   void SetUp() override {
     eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
     context = std::make_shared<OfflineAudioContext>(2, 5 * SAMPLE_RATE, SAMPLE_RATE, eventRegistry);
-    auto destination = std::make_unique<AudioDestinationNode>(context);
+    auto destination = std::make_unique<AudioDestinationNode>(context->getSampleRate());
     graph = context->getGraph().get();
     destinationHostNode = graph->addNode(std::move(destination));
   }
@@ -109,7 +109,8 @@ class MediaElementAudioSourceNodeTest : public ::testing::Test {
 
   /// A media element node wired to the destination, as an application would do.
   HostVertex *addMediaElementSourceConnectedToDestination() {
-    auto *mediaHostNode = graph->addNode(std::make_unique<MediaElementAudioSourceNode>(context));
+    auto *mediaHostNode =
+        graph->addNode(std::make_unique<MediaElementAudioSourceNode>(context->getSampleRate()));
     EXPECT_TRUE(graph->addEdge(mediaHostNode, destinationHostNode).is_ok());
     return mediaHostNode;
   }

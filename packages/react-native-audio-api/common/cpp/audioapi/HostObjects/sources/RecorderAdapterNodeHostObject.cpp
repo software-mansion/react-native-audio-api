@@ -11,8 +11,8 @@ RecorderAdapterNodeHostObject::RecorderAdapterNodeHostObject(
     const std::shared_ptr<BaseAudioContext> &context,
     const AudioScheduledSourceNodeOptions &options)
     : AudioNodeHostObject(
-          context->getGraph(),
-          std::make_unique<RecorderAdapterNode>(context),
+          context,
+          std::make_unique<RecorderAdapterNode>(context->getSampleRate()),
           options),
       consumer_(typedAudioNode<RecorderAdapterNode>(node_)->consumer()) {
   addGetters(JSI_EXPORT_PROPERTY_GETTER(RecorderAdapterNodeHostObject, consumer));

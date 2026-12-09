@@ -2,7 +2,7 @@
 #include <audioapi/android/core/AndroidAudioPlayer.h>
 #include <audioapi/core/AudioContext.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/core/utils/CurrentRenderScope.h>
+#include <audioapi/utils/AndroidLogTag.h>
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/Macros.h>
 
@@ -52,11 +52,10 @@ constexpr uint32_t CALLBACKS_BETWEEN_AFFINITY_CHECKS = 375;
 AndroidAudioPlayer::AndroidAudioPlayer(
     const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
     float sampleRate,
-    std::atomic<uint32_t> &currentRenders,
     std::mutex *driverMutex,
     AudioContextLatencyHint latencyHint,
     AndroidOutputProfile outputProfile)
-    : AudioPlayer(renderAudio, sampleRate, currentRenders, driverMutex, latencyHint),
+    : AudioPlayer(renderAudio, sampleRate, driverMutex, latencyHint),
       outputProfile_(outputProfile) {}
 
 bool AndroidAudioPlayer::openAudioStreamLocked() {
@@ -88,7 +87,7 @@ bool AndroidAudioPlayer::openAudioStreamLocked() {
   if (result != oboe::Result::OK || mStream_ == nullptr) {
     __android_log_print(
         ANDROID_LOG_ERROR,
-        "AndroidAudioPlayer",
+        RN_AUDIO_API_LOG_TAG("AndroidAudioPlayer"),
         "Failed to open stream: %s",
         oboe::convertToText(result));
     return false;
@@ -111,7 +110,11 @@ bool AndroidAudioPlayer::startStreamLocked() {
   streamStartedAtNs_ = steadyClockNowNs();
   markStarted();
   const bool started = mStream_ != nullptr && mStream_->requestStart() == oboe::Result::OK;
-  isRunning_->store(started, std::memory_order_release);
+  if (started) {
+    renderGate_->arm();
+  } else {
+    renderGate_->disarm();
+  }
   return started;
 }
 
@@ -128,7 +131,7 @@ bool AndroidAudioPlayer::start() {
 void AndroidAudioPlayer::stop() {
   std::scoped_lock lock(streamMutex_);
   if (mStream_ != nullptr) {
-    isRunning_->store(false, std::memory_order_release);
+    renderGate_->disarm();
     lastCallbackFrameCount_.store(0, std::memory_order_release);
     mStream_->requestStop();
   }
@@ -158,7 +161,7 @@ bool AndroidAudioPlayer::resume() {
 void AndroidAudioPlayer::suspend() {
   std::scoped_lock lock(streamMutex_);
   if (mStream_ != nullptr) {
-    isRunning_->store(false, std::memory_order_release);
+    renderGate_->disarm();
     mStream_->requestPause();
   }
 }
@@ -184,12 +187,12 @@ bool AndroidAudioPlayer::isRunning() const {
 
 bool AndroidAudioPlayer::isRunningLocked() const {
   return mStream_ != nullptr && mStream_->getState() == oboe::StreamState::Started &&
-      isRunning_->load(std::memory_order_acquire);
+      renderGate_->isArmed();
 }
 
 DataCallbackResult
 AndroidAudioPlayer::onAudioReady(AudioStream *oboeStream, void *audioData, int32_t numFrames) {
-  const CurrentRenderScope renderScope(currentRenders_);
+  const auto pass = renderGate_->enter();
 
   if (!isInitialized_.load(std::memory_order_acquire)) {
     return DataCallbackResult::Continue;
@@ -213,7 +216,7 @@ AndroidAudioPlayer::onAudioReady(AudioStream *oboeStream, void *audioData, int32
     lastFramesWritten_ = framesWritten;
   }
 
-  if (isRunning_->load(std::memory_order_acquire)) {
+  if (pass.isAdmitted()) {
     publishOutputAnchor(
         {.contextFrame = renderedFrames_,
          .hostTimeNs = steadyClockNowNs(),
@@ -228,7 +231,7 @@ AndroidAudioPlayer::onAudioReady(AudioStream *oboeStream, void *audioData, int32
   while (processedFrames < numFrames) {
     auto framesToProcess = std::min(numFrames - processedFrames, RENDER_QUANTUM_SIZE);
 
-    if (isRunning_->load(std::memory_order_acquire)) {
+    if (pass.isAdmitted()) {
       renderNormalizedQuantum(framesToProcess);
     } else {
       renderBuffer_->zero();
@@ -320,7 +323,7 @@ void AndroidAudioPlayer::onErrorAfterClose(oboe::AudioStream *stream, oboe::Resu
   }
 
   // Check if the stream was expected to be running when the error occurred
-  const bool wasRunning = isRunning_->load(std::memory_order_acquire);
+  const bool wasRunning = renderGate_->isArmed();
 
   // Best effort rebuild; a suspended context keeps the rebuilt stream paused until resume().
   if (error == oboe::Result::ErrorDisconnected && rebuildStreamLocked() &&
@@ -328,7 +331,7 @@ void AndroidAudioPlayer::onErrorAfterClose(oboe::AudioStream *stream, oboe::Resu
     return;
   }
 
-  isRunning_->store(false, std::memory_order_release);
+  renderGate_->disarm();
 
   if (!wasRunning) {
     // Nothing was playing, so there is no failure to report: drop the dead stream
@@ -420,12 +423,11 @@ double AndroidAudioPlayer::getOutputLatencyLocked() const {
 std::shared_ptr<AudioPlayer> createPlatformAudioPlayer(
     const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
     float sampleRate,
-    std::atomic<uint32_t> &currentRenders,
     std::mutex *driverMutex,
     AudioContextLatencyHint latencyHint,
     AndroidOutputProfile outputProfile) {
   return std::make_shared<AndroidAudioPlayer>(
-      renderAudio, sampleRate, currentRenders, driverMutex, latencyHint, outputProfile);
+      renderAudio, sampleRate, driverMutex, latencyHint, outputProfile);
 }
 
 } // namespace audioapi

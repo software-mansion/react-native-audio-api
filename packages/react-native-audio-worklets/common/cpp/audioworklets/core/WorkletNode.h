@@ -38,10 +38,11 @@ class WorkletNode : public audioapi::AudioNode {
   }
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(const audioapi::RenderQuantum &quantum) override;
 
-  void processInputs(const std::vector<const audioapi::DSPAudioBuffer *> &inputs, int numFrames)
-      override;
+  void processInputs(
+      const audioapi::RenderQuantum &quantum,
+      const std::vector<const audioapi::DSPAudioBuffer *> &inputs) override;
 
  private:
   std::unique_ptr<audioapi::DSPAudioBuffer> downMixBuffer_;

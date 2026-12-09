@@ -7,8 +7,6 @@ from the arrays, which `RootStack` builds screens from: check the array entry yo
 
 ## Audio in demos
 
-- Load buffers with `useDecodedAudio` (`utils/audio.ts`): it drops decodes that finish after
-  unmount. A hand-rolled load needs a cancelled flag.
 - Disconnect nodes when playback stops: the engine frees a node only after GC, no inputs and
   ended. Use the no-argument `disconnect()`. `onended` is reliable; clear it before a manual stop.
 - Schedule voices in a rolling ~1 s window and disconnect each after its stop time; never create
@@ -32,7 +30,6 @@ from the arrays, which `RootStack` builds screens from: check the array entry yo
 - `LiquidGlassView` stops rendering under animated or zero opacity: switch the effect off and fade
   the contents instead.
 - Icons are vendored Lucide SVGs; take new ones from `lucide-static` ≥ 1.68.0.
-- `testID` is the accessibility id on iOS and the view tag on Android.
 
 ## Tooling
 
@@ -40,6 +37,4 @@ from the arrays, which `RootStack` builds screens from: check the array entry yo
   packages: rebuild both after switching branches, or tsc checks a stale API.
 - `common-app` uses bundler module resolution: NodeNext turns Reanimated exports into `any`,
   hidden by `skipLibCheck`.
-- Metro's `resolveRequest` redirects `@babel/runtime/*` to the app: don't add `@babel/runtime` to
-  the root or to packages. A new workspace package goes in `workspacePackages` in
-  `fabric-example/metro.config.js`.
+- A new workspace package goes in `workspacePackages` in `fabric-example/metro.config.js`.

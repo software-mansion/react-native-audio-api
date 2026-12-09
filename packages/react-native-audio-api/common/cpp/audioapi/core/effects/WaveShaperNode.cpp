@@ -1,4 +1,3 @@
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/effects/WaveShaperNode.h>
 #include <audioapi/dsp/VectorMath.h>
 #include <audioapi/types/NodeOptions.h>
@@ -9,16 +8,13 @@
 
 namespace audioapi {
 
-WaveShaperNode::WaveShaperNode(
-    const std::shared_ptr<BaseAudioContext> &context,
-    const WaveShaperOptions &options)
-    : AudioNode(context, options), oversample_(options.oversample) {
+WaveShaperNode::WaveShaperNode(float sampleRate, const WaveShaperOptions &options)
+    : AudioNode(sampleRate, options), oversample_(options.oversample), curve_(options.curve) {
 
   waveShapers_.reserve(6);
   for (int i = 0; i < channelCount_; i++) {
-    waveShapers_.emplace_back(std::make_unique<WaveShaper>(nullptr, context->getSampleRate()));
+    waveShapers_.emplace_back(std::make_unique<WaveShaper>(curve_, sampleRate));
   }
-  setCurve(options.curve);
 }
 
 void WaveShaperNode::setOversample(
@@ -37,15 +33,19 @@ void WaveShaperNode::setOversample(
   disposer.dispose(std::move(update));
 }
 
-void WaveShaperNode::setCurve(const std::shared_ptr<AudioArray> &curve) {
-  curve_ = curve;
-
-  for (int i = 0; i < waveShapers_.size(); i++) {
-    waveShapers_[i]->setCurve(curve);
+void WaveShaperNode::setCurve(
+    std::shared_ptr<AudioArray> curve,
+    utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+  for (auto &waveShaper : waveShapers_) {
+    waveShaper->setCurve(curve);
+  }
+  // Last, so that the old curve's final reference is this one, not a shaper's.
+  if (auto oldCurve = std::exchange(curve_, std::move(curve))) {
+    disposer.dispose(std::move(oldCurve));
   }
 }
 
-void WaveShaperNode::processNode(int framesToProcess) {
+void WaveShaperNode::processNode(const RenderQuantum &quantum) {
   if (curve_ == nullptr) {
     return;
   }
@@ -53,7 +53,7 @@ void WaveShaperNode::processNode(int framesToProcess) {
   for (size_t channel = 0; channel < audioBuffer_->getNumberOfChannels(); channel++) {
     auto *channelData = audioBuffer_->getChannel(channel);
 
-    waveShapers_[channel]->process(*channelData, framesToProcess);
+    waveShapers_[channel]->process(*channelData, quantum.frames);
   }
 }
 

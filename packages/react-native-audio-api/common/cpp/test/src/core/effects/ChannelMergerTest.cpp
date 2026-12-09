@@ -5,6 +5,7 @@
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
 #include <vector>
 
@@ -36,14 +37,14 @@ class TestableMergerInput : public ChannelMergerInputNode {
     audioBuffer_ = buffer;
   }
 
-  void process(int frames) {
-    processNode(frames);
+  void process(const RenderQuantum &quantum) {
+    processNode(quantum);
   }
 };
 
 TEST_F(ChannelMergerTest, InputIsNotMixable) {
   auto bus = std::make_shared<DSPAudioBuffer>(kFrames, 4, kSampleRate);
-  TestableMergerInput input(context, bus, 0);
+  TestableMergerInput input(context->getSampleRate(), bus, 0);
   EXPECT_EQ(input.getOutput(), nullptr);
 }
 
@@ -53,7 +54,8 @@ TEST_F(ChannelMergerTest, PacksEachInputIntoItsOwnChannel) {
 
   std::vector<std::unique_ptr<TestableMergerInput>> inputs;
   for (int i = 0; i < channels; ++i) {
-    auto input = std::make_unique<TestableMergerInput>(context, bus, static_cast<size_t>(i));
+    auto input = std::make_unique<TestableMergerInput>(
+        context->getSampleRate(), bus, static_cast<size_t>(i));
 
     auto mono = std::make_shared<DSPAudioBuffer>(kFrames, 1, kSampleRate);
     for (int f = 0; f < kFrames; ++f) {
@@ -64,7 +66,7 @@ TEST_F(ChannelMergerTest, PacksEachInputIntoItsOwnChannel) {
   }
 
   for (auto &input : inputs) {
-    input->process(kFrames);
+    input->process(test::nextQuantumOf(*context, kFrames));
   }
 
   for (int c = 0; c < channels; ++c) {
@@ -76,7 +78,7 @@ TEST_F(ChannelMergerTest, PacksEachInputIntoItsOwnChannel) {
 
 TEST_F(ChannelMergerTest, OutputBufferHasNumberOfInputsChannels) {
   constexpr int channels = 6;
-  ChannelMergerOutputNode output(context, channels);
+  ChannelMergerOutputNode output(context->getSampleRate(), channels);
   EXPECT_EQ(output.getOutputBuffer()->getNumberOfChannels(), static_cast<size_t>(channels));
 }
 

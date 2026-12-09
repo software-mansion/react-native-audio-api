@@ -21,10 +21,9 @@ AudioEventHandlerRegistryHostObject::~AudioEventHandlerRegistryHostObject() = de
 
 JSI_HOST_FUNCTION_IMPL(AudioEventHandlerRegistryHostObject, addAudioEventListener) {
   auto eventName = args[0].getString(runtime).utf8(runtime);
-  auto callback = std::make_shared<jsi::Function>(args[1].getObject(runtime).getFunction(runtime));
-
   auto listenerId = eventHandlerRegistry_->registerHandler(
-      js_enum_parser::audioEventFromString(eventName), callback);
+      js_enum_parser::audioEventFromString(eventName),
+      RuntimeBound<jsi::Function>(runtime, args[1].getObject(runtime).getFunction(runtime)));
 
   return jsi::String::createFromUtf8(runtime, std::to_string(listenerId));
 }

@@ -82,11 +82,17 @@ class Graph {
   using GraphError = HostGraph::GraphError;
   using Res = Result<NoneType, GraphError>;
 
-  Graph(
+  /// @param eventQueueCapacity capacity of each event channel and of the disposer's queue
+  explicit Graph(
       size_t eventQueueCapacity,
-      Disposer<audioapi::DISPOSER_PAYLOAD_SIZE> *disposer,
       std::uint32_t initialNodeCapacity = AUDIO_GRAPH_INITIAL_CAPACITY,
       std::uint32_t initialEdgeCapacity = AUDIO_GRAPH_INITIAL_CAPACITY);
+
+  /// @brief Destroys audio-thread garbage (old pool buffers, released node buffers) on a worker
+  /// thread.
+  [[nodiscard]] DisposerImpl<audioapi::DISPOSER_PAYLOAD_SIZE> *getDisposer() const {
+    return disposer_.get();
+  }
 
   // ── Audio-thread API ────────────────────────────────────────────────────
 
@@ -112,7 +118,7 @@ class Graph {
   /// processable set (see GraphObject::advanceWithoutRender). Call after
   /// process() and before iter(). Allocation-free.
   /// @note Should be called only from the audio thread.
-  void advanceUnpulledNodes(std::size_t currentSampleFrame);
+  void advanceUnpulledNodes(const RenderQuantum &quantum);
 
   /// @brief Returns an iterable view of nodes in topological order.
   ///
@@ -150,6 +156,14 @@ class Graph {
   /// @brief Adds a directed edge from → to. Rejects duplicates and cycles that
   /// run through no cycle breaker.
   Res addEdge(HostVertex *from, HostVertex *to);
+
+  /// @brief The vertex of the node `handle` refers to. For a node whose vertex another object
+  /// owns: keep its handle as a `weak_ptr`, lock it, then look the vertex up. A raw vertex pointer
+  /// kept instead dangles once the owner releases the node, and its address can be reused.
+  /// @return nullptr once the vertex is collected; valid while the caller holds `handle`.
+  [[nodiscard]] HostVertex *vertexOf(const NodeHandle &handle) const {
+    return hostGraph.vertexOf(handle);
+  }
 
   /// @brief Removes a directed edge from → to.
   Res removeEdge(HostVertex *from, HostVertex *to);
@@ -203,6 +217,9 @@ class Graph {
   using OwnedSlotBuffer = std::unique_ptr<InputPool::Slot[]>;
   using OwnedNodeBuffer = AudioGraph::NodeBuffer;
 
+  // First, so it is destroyed last: everything below may still dispose through it.
+  std::unique_ptr<DisposerImpl<audioapi::DISPOSER_PAYLOAD_SIZE>> disposer_;
+
   // Aligning to cache line size to prevent false sharing between audio and main thread
   alignas(hardware_destructive_interference_size) AudioGraph audioGraph;
   alignas(hardware_destructive_interference_size) HostGraph hostGraph;
@@ -220,10 +237,6 @@ class Graph {
 
   GcEventSender gcEventSender_;
   GcEventReceiver gcEventReceiver_;
-
-  // ── Disposer — destroys old pool buffers off the audio thread ───────────
-
-  Disposer<audioapi::DISPOSER_PAYLOAD_SIZE> *disposer_;
 
   // ── Main-thread tracking for pre-growth ─────────────────────────────────
 

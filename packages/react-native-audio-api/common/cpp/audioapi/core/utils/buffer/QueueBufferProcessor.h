@@ -13,6 +13,8 @@ namespace audioapi {
 
 inline constexpr size_t ON_BUFFER_CONSUMED_CALLBACK_SIZE = 64;
 
+using BufferQueue = std::list<std::pair<size_t, std::shared_ptr<AudioBuffer>>>;
+
 using OnBufferConsumed = FatFunction<
     ON_BUFFER_CONSUMED_CALLBACK_SIZE,
     void(size_t &, const std::shared_ptr<AudioBuffer> &, bool &, bool &)>;
@@ -20,9 +22,7 @@ using OnBufferConsumed = FatFunction<
 /// @brief Buffer processor that handles a queue of audio buffers.
 class QueueBufferProcessor : public BufferProcessorBase {
  public:
-  QueueBufferProcessor(
-      std::list<std::pair<size_t, std::shared_ptr<AudioBuffer>>> *buffers,
-      OnBufferConsumed onBufferConsumed = {});
+  explicit QueueBufferProcessor(BufferQueue *buffers, OnBufferConsumed onBufferConsumed = {});
 
   /// @brief Arm an in-place tail buffer. When the main queue would drain during
   /// processing, handleBoundary() appends this tail instead of stopping.
@@ -34,6 +34,12 @@ class QueueBufferProcessor : public BufferProcessorBase {
   /// @return True if the tail buffer has been consumed, false otherwise.
   [[nodiscard]] bool didConsumeTail() const {
     return tailConsumed_;
+  }
+
+  /// @brief The buffers played through since the last call, still owned so that the caller
+  /// decides on which thread they are freed.
+  [[nodiscard]] BufferQueue takeConsumedBuffers() {
+    return std::exchange(consumedBuffers_, {});
   }
 
   [[nodiscard]] bool atBoundary() const override;
@@ -49,7 +55,8 @@ class QueueBufferProcessor : public BufferProcessorBase {
   void handleBoundary() override;
 
  private:
-  std::list<std::pair<size_t, std::shared_ptr<AudioBuffer>>> *buffers_;
+  BufferQueue *buffers_;
+  BufferQueue consumedBuffers_;
   OnBufferConsumed onBufferConsumed_;
   std::shared_ptr<AudioBuffer> pendingTailBuffer_ = nullptr;
   bool tailConsumed_ = false;

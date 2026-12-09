@@ -39,11 +39,16 @@ description: >
 
 - A finished context must `release()` its `AudioEventProducer` under `driverMutex_` once quiesced:
   only a released token returns its queue blocks, and nodes keep the producer alive.
-- A `jsi::Function` must not outlive its runtime: release JS handlers from the HostObject
-  destructor or `invalidate()`; never leave it to the engine object's destructor.
+- Never keep a JS value in C++ as a plain `jsi::Function` / `jsi::Object`: wrap it in
+  `RuntimeBound<T>` (`jsi/RuntimeBound.h`), or it can be destroyed after its runtime.
 
 ## Pitfalls
 
+- Never hand-roll a flag + in-flight counter between an audio callback and a control thread: use
+  `AudioThreadGate` (`core/utils/AudioThreadGate.h`).
+- Nothing on the audio or disposer thread may own the context (an event capture, a `lock()`
+  temporary): its destructor waits for in-flight renders, so the last owner must be a HostObject
+  or a promise.
 - Graph events (`core/utils/graph/`) must not read `HostGraph` adjacency: the JS thread mutates
   it under `nodesMutex_`.
 - Convolver tail prefetch (`dsp/Convolver.h`): the deadline is audio time, so a worker gets real

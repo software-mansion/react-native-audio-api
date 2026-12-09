@@ -25,23 +25,27 @@ description: >
 
 - A consumer skips inputs by `rendersThisQuantum_`, never `isProcessable()`: a conditional node
   demotes itself right after `process`, before its consumers run.
-- Cycle breakers (`canBreakCycle()`, today only `DelayNode`): the reader / writer contract is
-  documented in `core/utils/graph/GraphObject.h`.
-- Negotiation never resizes a source's buffer: the source swaps its own. A mono source derives
-  `MonoSourceNodeOptions`. When the width is known late, the HostObject calls
+- Negotiation never resizes a source's buffer: the source swaps its own. When the width is known late, the HostObject calls
   `setOutputChannelNumber` and `renegotiate()` before scheduling the swap
   (`AudioBufferSourceNodeHostObject::setBuffer`), never `updateChannelCount`.
 
+## Lifetime
+
+- An audio-thread setter never assigns over a heap-owning member: JS may have dropped the old
+  value, so hand it to the disposer (`disposer.dispose(std::exchange(member_, ...))`, see
+  `OscillatorNode::replacePeriodicWave`). Only byte-copyable types survive the disposer: no
+  `std::list`.
+
 ## AudioParam
 
-- `process*Param` caches its result per (frames, time): pass one `getCurrentTime()` value to every
-  param in a `processNode`, and advance the clock between quanta in tests.
+- A test that re-processes a node hands it a later `RenderQuantum` (`test::quantumAt` /
+  `test::nextQuantumOf`): the same one returns the params' cached values.
 - Store scheduled times as given and snap to the frame grid only when deciding an effect.
 
 ## Scheduled sources
 
-- `hasEnded` is the only state JS may read across threads; JS wrappers track the transitions they
-  request.
+- JS wrappers track the transitions they request themselves; only the end comes from native
+  (`hasEnded`).
 - A paused source must still reach `updatePlaybackInfo` every quantum, because its stop time
   still applies: no early return.
 - `AudioFileSourceNode` resumes through `start()`, so its override must keep `stopTime_`.

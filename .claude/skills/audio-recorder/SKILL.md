@@ -21,8 +21,6 @@ Read `core/inputs/AudioRecorder.h`, `core/inputs/RecordingSessionManager.h` and
   the wait re-check that the session and `inputGeneration` are still theirs.
 - `pause()` calls `input_->pause()` even when the system already stopped the input (iOS
   interruption).
-- A new consumer is an `AudioConsumer` subclass (`core/AudioConsumer.h`), never a new slot in the
-  recorder.
 - When AudioEngine takes over stop-around-attach on iOS, `open()` only attaches and `start()`
   starts.
 - Android: the Oboe stream holds its input's `shared_from_this`, so the input lives until

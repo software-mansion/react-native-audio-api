@@ -12,9 +12,6 @@ description: >
 
 # HostObjects
 
-Node HostObjects are created in `HostObjects/BaseAudioContextHostObject.cpp` (`createGain`) from
-options parsed by `HostObjects/utils/NodeOptionsParser.h`.
-
 ## Where a property's state lives
 
 | Property | Store it |
@@ -28,14 +25,16 @@ A getter never reads plain (non-atomic) node state.
 
 ## Rules
 
-- Throw named JS errors through `jsiutils::throwException` (`jsi/JsiUtils.h`).
 - A HostObject that wraps a non-thread-safe engine object owns a `SerialTaskExecutor` lane, built
   on the JS thread (single producer). Engine logic stays outside `HostObjects/`.
 - The destructor runs inside GC and must not wait: use `ShutdownPolicy::Detach` and hand teardown
-  to the lane. JS callbacks are the exception: release them in the destructor itself
-  (`thread-safety-itc`).
-- `AudioBuffer` copy-on-write and view tracking live in `core/sources/SharedAudioBuffer.h`, with
-  no inter-thread events, so C++ tests reach them.
+  to the lane.
+- Code that reads an `AudioBuffer` off the JS thread calls `acquireContent` on the JS thread
+  first (`AudioEncoderHostObject::encode`).
+- Read arguments with `asX()`, not `getX()`, which only asserts; most existing HostObjects still
+  use `getX()`, so don't copy them.
+- The C++ test binary does not compile node HostObjects: build them with
+  `pnpm --filter react-native-audio-api node:build` (the WPT addon).
 
 ## External memory (Hermes)
 

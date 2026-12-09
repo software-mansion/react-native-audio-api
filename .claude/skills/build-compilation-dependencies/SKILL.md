@@ -49,7 +49,7 @@ without FFmpeg exclude only `FfmpegDecoder.cpp` (in all four build files), so gu
 - SIMD paths need `HAVE_ARM_NEON_INTRINSICS` / `HAVE_X86_SSE2` / `HAVE_ACCELERATE` as compiler
   defines; a CMake variable alone silently builds scalar.
 - A hot includer of header-only r8brain needs its own `-O3`.
-- JSI internals keep distinct names (`RuntimeInstanceCache`, `RuntimeObserver`) so they don't
+- JSI internals keep distinct names (`HostObject`, `RuntimeBound`) so they don't
   clash with react-native-skia headers.
 - A platform selector header (`decoding/OSDecoding.h`, `encoding/OSEncoding.h`) names only the
   platform type; the library choice belongs in the factory.

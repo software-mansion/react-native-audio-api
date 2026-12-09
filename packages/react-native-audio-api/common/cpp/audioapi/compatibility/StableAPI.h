@@ -18,6 +18,7 @@
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
 #include <audioapi/core/utils/Constants.h>
+#include <audioapi/core/utils/RenderQuantum.h>
 #include <audioapi/dsp/SpectrumAnalyser.h>
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioArrayBuffer.hpp>

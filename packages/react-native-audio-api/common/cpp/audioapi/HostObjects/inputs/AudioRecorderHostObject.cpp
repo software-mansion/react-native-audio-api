@@ -88,12 +88,6 @@ PromiseResolver resolveWithUndefined() {
   };
 }
 
-PromiseResolver rejectWith(std::string message) {
-  return [message = std::move(message)](jsi::Runtime &) -> std::variant<jsi::Value, std::string> {
-    return message;
-  };
-}
-
 std::shared_ptr<AudioConsumer> audioConsumerFrom(jsi::Runtime &runtime, const jsi::Value &value) {
   auto hostObject = value.isObject()
       ? value.getObject(runtime).getHostObject<AudioConsumerHostObject>(runtime)
@@ -130,19 +124,10 @@ JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, stop) {
       return rejectWith(result.unwrap_err());
     }
 
-    return [info =
-                result.unwrap()](jsi::Runtime &runtime) -> std::variant<jsi::Value, std::string> {
-      auto pathsArray = jsi::Array(runtime, info.paths.size());
-      for (size_t i = 0; i < info.paths.size(); ++i) {
-        pathsArray.setValueAtIndex(runtime, i, jsi::String::createFromUtf8(runtime, info.paths[i]));
-      }
-
-      auto fileInfo = jsi::Object(runtime);
-      fileInfo.setProperty(runtime, "paths", pathsArray);
-      fileInfo.setProperty(runtime, "size", info.size);
-      fileInfo.setProperty(runtime, "duration", info.duration);
-      return jsi::Value(std::move(fileInfo));
-    };
+    return
+        [info = result.unwrap()](jsi::Runtime &runtime) -> std::variant<jsi::Value, std::string> {
+          return info.toJSIValue(runtime);
+        };
   });
 }
 

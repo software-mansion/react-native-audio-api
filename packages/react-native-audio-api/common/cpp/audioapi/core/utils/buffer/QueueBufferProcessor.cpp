@@ -8,9 +8,7 @@
 
 namespace audioapi {
 
-QueueBufferProcessor::QueueBufferProcessor(
-    std::list<std::pair<size_t, std::shared_ptr<AudioBuffer>>> *buffers,
-    OnBufferConsumed onBufferConsumed)
+QueueBufferProcessor::QueueBufferProcessor(BufferQueue *buffers, OnBufferConsumed onBufferConsumed)
     : buffers_(buffers), onBufferConsumed_(std::move(onBufferConsumed)) {}
 
 CursorState QueueBufferProcessor::advance(double rate) {
@@ -104,11 +102,11 @@ void QueueBufferProcessor::handleBoundary() {
     return;
   }
 
-  auto bufferId = buffers_->front().first;
-  auto buffer = std::move(buffers_->front().second);
-  const auto consumedSize = static_cast<double>(buffer->getSize());
-  buffers_->pop_front();
-  position_ -= consumedSize;
+  // Kept alive until the owner disposes it, so the buffer is not freed on the audio thread.
+  consumedBuffers_.splice(consumedBuffers_.end(), *buffers_, buffers_->begin());
+  auto bufferId = consumedBuffers_.back().first;
+  const auto &buffer = consumedBuffers_.back().second;
+  position_ -= static_cast<double>(buffer->getSize());
 
   bool queueEmptyAfterPop = buffers_->empty();
   const bool willAppendTail = queueEmptyAfterPop && pendingTailBuffer_ != nullptr;

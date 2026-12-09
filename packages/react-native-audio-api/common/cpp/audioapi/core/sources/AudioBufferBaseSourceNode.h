@@ -3,6 +3,7 @@
 #include <audioapi/core/CompositeAudioParam.hpp>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
 #include <audioapi/core/utils/Constants.h>
+#include <audioapi/core/utils/Disposer.hpp>
 #include <audioapi/dsp/WsolaTimeStretcher.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/events/PositionChangedDispatcher.h>
@@ -45,9 +46,16 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
   // internal helper
   double vReadIndex_;
 
-  void processNode(int framesToProcess) final;
+  void processNode(const RenderQuantum &quantum) final;
+  void advanceWithoutRender(const RenderQuantum &quantum) final;
 
-  virtual double getCurrentPosition() const = 0;
+  /// @brief Hands the buffers the node no longer plays to `disposer`: the ones it played
+  /// through, and all of them once it has finished.
+  /// @note Audio Thread only, after every quantum the node renders, and once when it finishes
+  /// without being rendered
+  virtual void disposeSpentBuffers(utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) = 0;
+
+  [[nodiscard]] virtual double getCurrentPosition() const = 0;
 
   virtual bool isEmpty() const = 0;
 
@@ -84,14 +92,12 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
   PositionChangedDispatcher positionChanged_;
 
   void processWithPitchCorrection(
-      const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-      int framesToProcess,
-      double time);
+      const RenderQuantum &quantum,
+      const std::shared_ptr<DSPAudioBuffer> &processingBuffer);
 
   void processWithoutPitchCorrection(
-      const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-      int framesToProcess,
-      double time);
+      const RenderQuantum &quantum,
+      const std::shared_ptr<DSPAudioBuffer> &processingBuffer);
 };
 
 } // namespace audioapi

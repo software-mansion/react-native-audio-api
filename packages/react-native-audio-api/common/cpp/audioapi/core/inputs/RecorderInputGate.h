@@ -1,16 +1,16 @@
 #pragma once
 
+#include <audioapi/core/utils/AudioThreadGate.h>
 #include <audioapi/utils/FatFunction.hpp>
-#include <audioapi/utils/Macros.h>
 
-#include <atomic>
-#include <cstdint>
 #include <utility>
 
 namespace audioapi {
 
-/// @brief Lets the audio thread reach the recorder only while armed, without taking a lock.
-class RecorderInputGate {
+/// @brief An `AudioThreadGate` that hands input frames to the recorder's Sink, only to a callback
+/// holding an admitted pass. A platform callback takes `enter()` as its first statement, so
+/// disarmAndWait() waits for its whole body.
+class RecorderInputGate : public AudioThreadGate {
  public:
   /// @p channels holds @p channelCount pointers to @p numFrames float32 samples each.
   using Sink = FatFunction<
@@ -18,41 +18,18 @@ class RecorderInputGate {
       void(const float *const *channels, int channelCount, int numFrames)>;
 
   explicit RecorderInputGate(Sink sink) : sink_(std::move(sink)) {}
-  DELETE_COPY_AND_MOVE(RecorderInputGate);
-  ~RecorderInputGate() = default;
 
-  /// @brief Taken first in a platform callback: disarmAndWait() waits for its whole body. Empty
-  /// when disarmed at entry; the callback then returns without touching anything.
-  struct Pass {
-    explicit Pass(RecorderInputGate &gate);
-    DELETE_COPY_AND_MOVE(Pass);
-    ~Pass();
-
-    explicit operator bool() const {
-      return isAdmitted;
+  /// Passes @p frames on to the Sink when @p pass, taken from this gate, is admitted.
+  /// @note Audio callback thread only.
+  template <typename... Frames>
+  void deliver(const AudioThreadPass &pass, Frames &&...frames) const {
+    if (pass.isAdmitted()) {
+      sink_(std::forward<Frames>(frames)...);
     }
-
-    /// Passes @p frames on to the Sink when admitted.
-    template <typename... Frames>
-    void deliver(Frames &&...frames) const {
-      if (isAdmitted) {
-        gate.sink_(std::forward<Frames>(frames)...);
-      }
-    }
-
-    RecorderInputGate &gate;
-    bool isAdmitted;
-  };
-
-  [[nodiscard]] Pass enter();
-
-  void arm();
-  void disarmAndWait();
+  }
 
  private:
   const Sink sink_;
-  std::atomic<bool> armed_{false};
-  std::atomic<uint32_t> callbacksInFlight_{0};
 };
 
 } // namespace audioapi

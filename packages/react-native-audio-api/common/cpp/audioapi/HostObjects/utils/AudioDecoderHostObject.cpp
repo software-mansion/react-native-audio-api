@@ -5,6 +5,8 @@
 #include <audioapi/decoding/AudioDecoding.h>
 #include <audioapi/decoding/DecoderSource.h>
 #include <audioapi/jsi/JsiPromise.h>
+#include <audioapi/jsi/JsiUtils.h>
+#include <audioapi/utils/Path.h>
 
 #include <jsi/jsi.h>
 #include <memory>
@@ -28,12 +30,6 @@ AudioDecoderHostObject::AudioDecoderHostObject(
 
 namespace {
 
-PromiseResolver rejectWithMessage(std::string message) {
-  return [message = std::move(message)](jsi::Runtime &) {
-    return message;
-  };
-}
-
 PromiseResolver resolveWithAudioBuffer(std::shared_ptr<AudioBuffer> buffer) {
   return [buffer = std::move(buffer)](jsi::Runtime &runtime) {
     return AudioBufferHostObject::createJsObject(runtime, buffer);
@@ -46,7 +42,7 @@ PromiseResolver resolveWithDecodeStream(
     audiodecoding::AudioDecodeStream::OpenResult &&openResult,
     const std::shared_ptr<react::CallInvoker> &callInvoker) {
   if (openResult.is_err()) {
-    return rejectWithMessage(openResult.unwrap_err());
+    return rejectWith(openResult.unwrap_err());
   }
 
   std::shared_ptr<audiodecoding::AudioDecodeStream> stream = std::move(openResult).unwrap();
@@ -59,19 +55,17 @@ PromiseResolver resolveWithDecodeStream(
 } // namespace
 
 JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, decodeWithMemoryBlock) {
-  auto arrayBuffer =
-      args[0].getObject(runtime).getPropertyAsObject(runtime, "buffer").getArrayBuffer(runtime);
-  const auto *data = arrayBuffer.data(runtime);
-  const auto size = arrayBuffer.size(runtime);
+  auto encoded = jsiutils::typedArrayElements<const uint8_t>(runtime, args[0]);
 
   auto sampleRate = static_cast<float>(args[1].getNumber());
 
   auto promise = promiseVendor_->createAsyncPromise(
-      [bytes = decoding::EncodedBytes(data, data + size), sampleRate]() -> PromiseResolver {
+      [bytes = decoding::EncodedBytes(encoded.begin(), encoded.end()),
+       sampleRate]() -> PromiseResolver {
         auto result = audiodecoding::decodeWithMemoryBlock(bytes.data(), bytes.size(), sampleRate);
 
         if (result.is_err()) {
-          return rejectWithMessage(result.unwrap_err());
+          return rejectWith(result.unwrap_err());
         }
 
         return resolveWithAudioBuffer(result.unwrap());
@@ -80,14 +74,14 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, decodeWithMemoryBlock) {
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, decodeWithFilePath) {
-  auto sourcePath = args[0].getString(runtime).utf8(runtime);
+  auto sourcePath = path::fromFileUrl(args[0].getString(runtime).utf8(runtime));
   auto sampleRate = static_cast<float>(args[1].getNumber());
 
   auto promise = promiseVendor_->createAsyncPromise([sourcePath, sampleRate]() -> PromiseResolver {
     auto result = audiodecoding::decodeWithFilePath(sourcePath, sampleRate);
 
     if (result.is_err()) {
-      return rejectWithMessage(result.unwrap_err());
+      return rejectWith(result.unwrap_err());
     }
 
     return resolveWithAudioBuffer(result.unwrap());
@@ -116,7 +110,7 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, openStreamWithMemoryBlock) {
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, openStreamWithFilePath) {
-  auto sourcePath = args[0].getString(runtime).utf8(runtime);
+  auto sourcePath = path::fromFileUrl(args[0].getString(runtime).utf8(runtime));
   auto sampleRate = static_cast<float>(args[1].getNumber());
 
   return promiseVendor_->createAsyncPromise(
@@ -139,7 +133,7 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, decodeWithPCMInBase64) {
             b64, inputSampleRate, inputChannelCount, interleaved);
 
         if (result.is_err()) {
-          return rejectWithMessage(result.unwrap_err());
+          return rejectWith(result.unwrap_err());
         }
 
         return resolveWithAudioBuffer(result.unwrap());

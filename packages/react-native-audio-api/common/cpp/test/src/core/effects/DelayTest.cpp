@@ -9,6 +9,7 @@
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
 #include <vector>
 
@@ -26,14 +27,14 @@ class DelayTest : public ::testing::Test {
   void SetUp() override {
     eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
     context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventRegistry);
-    destination = std::make_shared<AudioDestinationNode>(context);
+    destination = std::make_shared<AudioDestinationNode>(context->getSampleRate());
   }
 };
 
 class TestableDelayNode : public DelayNode {
  public:
   explicit TestableDelayNode(std::shared_ptr<BaseAudioContext> context, const DelayOptions &options)
-      : DelayNode(context, options) {}
+      : DelayNode(context->getSampleRate(), options) {}
 
   void setDelayTimeParam(float value) {
     getDelayTimeParam()->setValue(value);
@@ -51,7 +52,7 @@ class TestableDelayNode : public DelayNode {
 };
 
 TEST_F(DelayTest, DelayCanBeCreated) {
-  auto delay = std::make_shared<DelayNode>(context, DelayOptions());
+  auto delay = std::make_shared<DelayNode>(context->getSampleRate(), DelayOptions());
   ASSERT_NE(delay, nullptr);
 }
 
@@ -70,7 +71,7 @@ TEST_F(DelayTest, DelayWithZeroDelayOutputsInputSignal) {
   }
 
   delayNode.setInputBuffer(buffer);
-  delayNode.processNode(FRAMES_TO_PROCESS);
+  delayNode.processNode(test::nextQuantumOf(*context, FRAMES_TO_PROCESS));
   auto resultBuffer = delayNode.getOutputBuffer();
   for (size_t i = 0; i < FRAMES_TO_PROCESS; ++i) {
     EXPECT_FLOAT_EQ((*resultBuffer->getChannel(0))[i], static_cast<float>(i + 1));
@@ -92,7 +93,7 @@ TEST_F(DelayTest, DelayAppliesTimeShiftCorrectly) {
   }
 
   delayNode.setInputBuffer(buffer);
-  delayNode.processNode(FRAMES_TO_PROCESS);
+  delayNode.processNode(test::nextQuantumOf(*context, FRAMES_TO_PROCESS));
   auto resultBuffer = delayNode.getOutputBuffer();
   for (size_t i = 0; i < FRAMES_TO_PROCESS; ++i) {
     if (i < FRAMES_TO_PROCESS / 2) { // First 64 samples should be zero due to delay
@@ -121,10 +122,10 @@ TEST_F(DelayTest, DelayHandlesTailCorrectly) {
   }
 
   delayNode.setInputBuffer(buffer);
-  delayNode.processNode(FRAMES_TO_PROCESS);
+  delayNode.processNode(test::nextQuantumOf(*context, FRAMES_TO_PROCESS));
   // The second quantum has silent input
   delayNode.getOutputBuffer()->zero();
-  delayNode.processNode(FRAMES_TO_PROCESS);
+  delayNode.processNode(test::nextQuantumOf(*context, FRAMES_TO_PROCESS));
   auto resultBuffer = delayNode.getOutputBuffer();
   for (size_t i = 0; i < FRAMES_TO_PROCESS; ++i) {
     if (i < FRAMES_TO_PROCESS / 2) { // First samples should be 2nd part of buffer
@@ -148,12 +149,12 @@ class ClickNode : public AudioNode {
       int clickFrame = 0,
       int numberOfChannels = 1,
       int clickChannel = 0)
-      : AudioNode(context, clickOptions(numberOfChannels)),
+      : AudioNode(context->getSampleRate(), clickOptions(numberOfChannels)),
         clickFrame_(clickFrame),
         clickChannel_(clickChannel) {}
 
  protected:
-  void processNode(int /*framesToProcess*/) override {
+  void processNode(const RenderQuantum & /*quantum*/) override {
     audioBuffer_->zero();
     if (!fired_) {
       (*audioBuffer_->getChannel(clickChannel_))[clickFrame_] = 1.0f;
@@ -179,14 +180,14 @@ class ClickNode : public AudioNode {
 class HalfQuantumStepNode : public AudioNode {
  public:
   HalfQuantumStepNode(const std::shared_ptr<BaseAudioContext> &context, float value)
-      : AudioNode(context, signalOptions()), value_(value) {}
+      : AudioNode(context->getSampleRate(), signalOptions()), value_(value) {}
 
  protected:
-  void processNode(int framesToProcess) override {
+  void processNode(const RenderQuantum &quantum) override {
     auto channel = audioBuffer_->getChannel(0)->span();
-    const int half = framesToProcess / 2;
+    const int half = quantum.frames / 2;
     std::fill(channel.begin(), channel.begin() + half, 0.0f);
-    std::fill(channel.begin() + half, channel.begin() + framesToProcess, value_);
+    std::fill(channel.begin() + half, channel.begin() + quantum.frames, value_);
   }
 
  private:
@@ -204,12 +205,12 @@ class HalfQuantumStepNode : public AudioNode {
 class ConstantSignalNode : public AudioNode {
  public:
   ConstantSignalNode(const std::shared_ptr<BaseAudioContext> &context, float value)
-      : AudioNode(context, signalOptions()), value_(value) {}
+      : AudioNode(context->getSampleRate(), signalOptions()), value_(value) {}
 
  protected:
-  void processNode(int framesToProcess) override {
+  void processNode(const RenderQuantum &quantum) override {
     auto channel = audioBuffer_->getChannel(0)->span();
-    std::fill(channel.begin(), channel.begin() + framesToProcess, value_);
+    std::fill(channel.begin(), channel.begin() + quantum.frames, value_);
   }
 
  private:
@@ -245,7 +246,7 @@ class DelayGraphTest : public ::testing::Test {
     eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
     context = std::make_shared<OfflineAudioContext>(1, 2 * kSampleRate, kSampleRate, eventRegistry);
     graph = context->getGraph();
-    auto destination = std::make_unique<AudioDestinationNode>(context);
+    auto destination = std::make_unique<AudioDestinationNode>(context->getSampleRate());
     destinationVertex = graph->addNode(std::move(destination));
   }
 
@@ -254,7 +255,7 @@ class DelayGraphTest : public ::testing::Test {
     options.channelCount = 1;
     options.maxDelayTime = kMaxDelayTime;
     options.delayTime = delayTime;
-    auto node = std::make_unique<DelayNode>(context, options);
+    auto node = std::make_unique<DelayNode>(context->getSampleRate(), options);
     delayNode = node.get();
     return graph->addNode(std::move(node));
   }
@@ -270,8 +271,8 @@ class DelayGraphTest : public ::testing::Test {
   /// signal -> bridge -> delay, the edge AudioParamHostObject adds for `signal.connect(delayTime)`.
   void connectToDelayTime(std::unique_ptr<AudioNode> signal) {
     auto *signalVertex = graph->addNode(std::move(signal));
-    auto *bridgeVertex = graph->addNode(
-        std::make_unique<utils::graph::BridgeNode>(delayNode->getDelayTimeParam().get()));
+    auto *bridgeVertex =
+        graph->addNode(std::make_unique<utils::graph::BridgeNode>(delayNode->getDelayTimeParam()));
     ASSERT_TRUE(graph->addEdge(signalVertex, bridgeVertex).is_ok());
     ASSERT_TRUE(graph->addEdge(bridgeVertex, delayVertex).is_ok());
   }
@@ -350,7 +351,8 @@ TEST_F(DelayGraphTest, DelayFeedingAFeedbackLoopKeepsItsZeroDelay) {
   // be clamped.
   auto *loopDelayVertex = addDelay(0.25f);
   buildDelay(0.0f);
-  auto *mixVertex = graph->addNode(std::make_unique<GainNode>(context, GainOptions{}));
+  auto *mixVertex =
+      graph->addNode(std::make_unique<GainNode>(context->getSampleRate(), GainOptions{}));
   ASSERT_TRUE(graph->addEdge(delayVertex, mixVertex).is_ok());
   ASSERT_TRUE(graph->addEdge(loopDelayVertex, mixVertex).is_ok());
   ASSERT_TRUE(graph->addEdge(mixVertex, loopDelayVertex).is_ok());
@@ -374,8 +376,9 @@ TEST_F(DelayGraphTest, TwoDelaysFeedingEachOtherEachAddOneQuantum) {
 }
 
 TEST_F(DelayGraphTest, CycleWithoutADelayIsRejected) {
-  auto *first = graph->addNode(std::make_unique<GainNode>(context, GainOptions{}));
-  auto *second = graph->addNode(std::make_unique<GainNode>(context, GainOptions{}));
+  auto *first = graph->addNode(std::make_unique<GainNode>(context->getSampleRate(), GainOptions{}));
+  auto *second =
+      graph->addNode(std::make_unique<GainNode>(context->getSampleRate(), GainOptions{}));
   ASSERT_TRUE(graph->addEdge(first, second).is_ok());
   EXPECT_TRUE(graph->addEdge(second, first).is_err());
 }
@@ -414,7 +417,7 @@ TEST_F(DelayGraphTest, DelayKeepsEveryNegotiatedChannel) {
   options.channelCount = 2;
   options.channelInterpretation = ChannelInterpretation::DISCRETE;
   options.maxDelayTime = kMaxDelayTime;
-  auto node = std::make_unique<DelayNode>(context, options);
+  auto node = std::make_unique<DelayNode>(context->getSampleRate(), options);
   delayNode = node.get();
   delayVertex = graph->addNode(std::move(node));
   auto *clickVertex = graph->addNode(std::make_unique<ClickNode>(context, 5, 4, 3));
@@ -436,9 +439,10 @@ TEST_F(DelayGraphTest, ChannelCountPropagatesAroundAFeedbackLoop) {
   monoOptions.channelCount = 1;
   GainOptions explicitMonoOptions = monoOptions;
   explicitMonoOptions.channelCountMode = ChannelCountMode::EXPLICIT;
-  auto *a = graph->addNode(std::make_unique<GainNode>(context, monoOptions));
-  auto *b = graph->addNode(std::make_unique<GainNode>(context, explicitMonoOptions));
-  auto c = std::make_unique<GainNode>(context, monoOptions);
+  auto *a = graph->addNode(std::make_unique<GainNode>(context->getSampleRate(), monoOptions));
+  auto *b =
+      graph->addNode(std::make_unique<GainNode>(context->getSampleRate(), explicitMonoOptions));
+  auto c = std::make_unique<GainNode>(context->getSampleRate(), monoOptions);
   auto *cNode = c.get();
   auto *cVertex = graph->addNode(std::move(c));
   auto *loopDelay = addDelay(0.0f);
