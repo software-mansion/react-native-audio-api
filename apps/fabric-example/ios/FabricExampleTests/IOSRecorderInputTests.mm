@@ -372,6 +372,9 @@ static void ClearFakeRecorderSharedAudioSession(void)
 @property (nonatomic, strong) FakeRecorderAudioSessionManager *sessionManager;
 @property (nonatomic, strong) FakeRecorderSharedAVAudioSession *sharedSession;
 
+/// The shared instances before `setUp` replaced them, put back in `tearDown`.
+@property (nonatomic, strong) AudioEngine *savedAudioEngine;
+@property (nonatomic, strong) AudioSessionManager *savedSessionManager;
 @end
 
 @implementation IOSRecorderInputTests
@@ -382,6 +385,11 @@ static void ClearFakeRecorderSharedAudioSession(void)
 
   self.sessionManager = [[FakeRecorderAudioSessionManager alloc] init];
   self.audioEngine = [[FakeRecorderAudioEngine alloc] init];
+  self.audioEngine.sessionManager = self.sessionManager;
+  self.savedAudioEngine = [AudioEngine sharedInstance];
+  self.savedSessionManager = [AudioSessionManager sharedInstance];
+  [AudioEngine setSharedInstanceForTesting:self.audioEngine];
+  [AudioSessionManager setSharedInstanceForTesting:self.sessionManager];
   [self.audioEngine createAudioEngineIfNeeded];
   self.sharedSession = [[FakeRecorderSharedAVAudioSession alloc] init];
   self.sharedSession.IOBufferDuration = 0.01;
@@ -403,6 +411,8 @@ static void ClearFakeRecorderSharedAudioSession(void)
 
   [self.audioEngine cleanup];
   [self.sessionManager cleanup];
+  [AudioEngine setSharedInstanceForTesting:self.savedAudioEngine];
+  [AudioSessionManager setSharedInstanceForTesting:self.savedSessionManager];
   ClearFakeRecorderSharedAudioSession();
 
   self.sharedSession = nil;

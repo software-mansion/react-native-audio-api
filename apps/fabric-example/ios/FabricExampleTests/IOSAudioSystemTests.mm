@@ -4,6 +4,8 @@
 #import <audioapi/ios/system/AudioSessionManager.h>
 #import <audioapi/ios/system/IOSAudioSystem.h>
 
+#include <memory>
+
 static void AppendAudioSystemEvent(NSMutableArray<NSString *> *eventLog, NSString *event)
 {
   @synchronized(eventLog) {
@@ -91,9 +93,15 @@ static NSArray<NSString *> *CopyAudioSystemEvents(NSMutableArray<NSString *> *ev
 @property (nonatomic, strong) FakeAudioSystemSessionManager *fakeSessionManager;
 @property (nonatomic, strong) NSMutableArray<NSString *> *eventLog;
 
+/// The shared instances before `setUp` replaced them, put back in `tearDown`.
+@property (nonatomic, strong) AudioEngine *savedAudioEngine;
+@property (nonatomic, strong) AudioSessionManager *savedSessionManager;
 @end
 
-@implementation IOSAudioSystemTests
+@implementation IOSAudioSystemTests {
+  /// Kept until `tearDown`: dropping it cleans the fakes up, which would add calls the tests count.
+  std::unique_ptr<audioapi::IOSAudioSystem> _audioSystem;
+}
 
 - (void)setUp
 {
@@ -104,12 +112,21 @@ static NSArray<NSString *> *CopyAudioSystemEvents(NSMutableArray<NSString *> *ev
   self.fakeAudioEngine.eventLog = self.eventLog;
   self.fakeSessionManager = [[FakeAudioSystemSessionManager alloc] init];
   self.fakeSessionManager.eventLog = self.eventLog;
+  self.fakeAudioEngine.sessionManager = self.fakeSessionManager;
+  self.savedAudioEngine = [AudioEngine sharedInstance];
+  self.savedSessionManager = [AudioSessionManager sharedInstance];
+  [AudioEngine setSharedInstanceForTesting:self.fakeAudioEngine];
+  [AudioSessionManager setSharedInstanceForTesting:self.fakeSessionManager];
+  _audioSystem = std::make_unique<audioapi::IOSAudioSystem>(/* eventRegistry */ nullptr);
 }
 
 - (void)tearDown
 {
+  _audioSystem.reset();
   [self.fakeAudioEngine cleanup];
   [self.fakeSessionManager cleanup];
+  [AudioEngine setSharedInstanceForTesting:self.savedAudioEngine];
+  [AudioSessionManager setSharedInstanceForTesting:self.savedSessionManager];
 
   self.fakeAudioEngine = nil;
   self.fakeSessionManager = nil;
@@ -122,12 +139,7 @@ static NSArray<NSString *> *CopyAudioSystemEvents(NSMutableArray<NSString *> *ev
 - (NSArray<NSString *> *)invokeSetAudioSessionActivity:(BOOL)enabled
                                             failureOut:(NSString **)failureOut
 {
-  audioapi::IOSAudioSystem audioSystem(
-      self.fakeAudioEngine,
-      self.fakeSessionManager,
-      /* notificationManager */ nil,
-      /* notificationRegistry */ nil);
-  auto result = audioSystem.setAudioSessionActivity(enabled);
+  auto result = _audioSystem->setAudioSessionActivity(enabled);
 
   if (result.is_err()) {
     if (failureOut != nil) {

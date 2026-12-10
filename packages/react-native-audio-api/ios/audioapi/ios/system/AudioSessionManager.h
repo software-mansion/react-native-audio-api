@@ -21,8 +21,15 @@
 @property (nonatomic, assign) bool notifyOthersOnDeactivation;
 
 - (instancetype)init;
+/// @brief The app's session manager, built on first use.
 + (instancetype)sharedInstance;
+/// @brief Makes `sharedInstance` return @p instance from now on. Tests only: a test that puts a
+/// fake there saves `sharedInstance` first and puts it back afterwards, since nothing rebuilds the
+/// app's instance. Not thread-safe against a concurrent `sharedInstance`.
++ (void)setSharedInstanceForTesting:(AudioSessionManager *)instance;
 
+/// @brief Deactivates the library-managed session and restores the defaults: the playback
+/// category, library-managed, one render quantum of IO buffer.
 - (void)cleanup;
 
 - (void)setSessionOptions:(const audioapi::IOSSessionOptions &)sessionOptions;

@@ -3,7 +3,7 @@
 
 #import <audioapi/events/AudioEvent.h>
 #import <audioapi/events/AudioEventPayload.h>
-#import <audioapi/events/IAudioEventHandlerRegistry.h>
+#import <audioapi/events/AudioEventSink.h>
 #import <audioapi/ios/system/AudioEngine.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
 #import <audioapi/ios/system/SystemNotificationManager.h>
@@ -245,42 +245,17 @@
 
 @end
 
-/// Hands every broadcast event to `CapturedAudioEvents`; the manager never registers handlers or
-/// dispatches from an audio thread.
-class CapturingAudioEventRegistry final : public audioapi::IAudioEventHandlerRegistry {
+/// Hands every broadcast event to `CapturedAudioEvents`.
+class CapturingAudioEventSink final : public audioapi::AudioEventSink {
  public:
-  explicit CapturingAudioEventRegistry(CapturedAudioEvents *events) : events_(events) {}
+  explicit CapturingAudioEventSink(CapturedAudioEvents *events) : events_(events) {}
 
-  uint64_t registerHandler(
+  bool broadcastEvent(
       audioapi::AudioEvent eventName,
-      audioapi::RuntimeBound<facebook::jsi::Function> handler) override
-  {
-    return 0;
-  }
-
-  void unregisterHandler(audioapi::AudioEvent eventName, uint64_t listenerId) override {}
-
-  bool dispatchEvent(
-      audioapi::AudioEvent eventName,
-      uint64_t listenerId,
       audioapi::AudioEventPayload &&payload) noexcept override
   {
     [events_ captureEvent:eventName payload:std::move(payload)];
     return true;
-  }
-
-  std::shared_ptr<audioapi::AudioEventProducer> createAudioEventProducer() override
-  {
-    return nullptr;
-  }
-
-  bool dispatchEventFromAudioThread(
-      audioapi::AudioEventProducer &producer,
-      audioapi::AudioEvent eventName,
-      uint64_t listenerId,
-      audioapi::AudioEventPayload &&payload) noexcept override
-  {
-    return false;
   }
 
  private:
@@ -344,6 +319,9 @@ static void ClearFakeSharedAudioSession(void)
 @property (nonatomic, strong) SNMFakeAudioSessionManager *fakeSessionManager;
 @property (nonatomic, strong) FakeSharedAVAudioSession *fakeSharedAudioSession;
 
+/// The shared instances before `setUp` replaced them, put back in `tearDown`.
+@property (nonatomic, strong) AudioEngine *savedAudioEngine;
+@property (nonatomic, strong) AudioSessionManager *savedSessionManager;
 @end
 
 @implementation SystemNotificationManagerTests
@@ -356,6 +334,11 @@ static void ClearFakeSharedAudioSession(void)
   self.fakeAudioEngine.interruptionBeginAccepted = YES;
   self.fakeAudioEngine.interruptionEndOutcome = AudioEngineInterruptionEndOutcomeRunning;
   self.fakeSessionManager = [[SNMFakeAudioSessionManager alloc] init];
+  self.fakeAudioEngine.sessionManager = self.fakeSessionManager;
+  self.savedAudioEngine = [AudioEngine sharedInstance];
+  self.savedSessionManager = [AudioSessionManager sharedInstance];
+  [AudioEngine setSharedInstanceForTesting:self.fakeAudioEngine];
+  [AudioSessionManager setSharedInstanceForTesting:self.fakeSessionManager];
   self.fakeSharedAudioSession = [[FakeSharedAVAudioSession alloc] init];
   SetFakeSharedAudioSession(self.fakeSharedAudioSession);
 
@@ -365,7 +348,8 @@ static void ClearFakeSharedAudioSession(void)
   self.manager = [[SystemNotificationManager alloc]
       initWithAudioEngine:self.fakeAudioEngine
       audioSessionManager:self.fakeSessionManager
-            eventRegistry:std::make_shared<CapturingAudioEventRegistry>(self.events)];
+                eventSink:std::make_shared<CapturingAudioEventSink>(self.events)];
+  [self.manager startObservingSystem];
 }
 
 - (void)tearDown
@@ -374,6 +358,8 @@ static void ClearFakeSharedAudioSession(void)
   [self.manager cleanup];
   [self.fakeAudioEngine cleanup];
   [self.fakeSessionManager cleanup];
+  [AudioEngine setSharedInstanceForTesting:self.savedAudioEngine];
+  [AudioSessionManager setSharedInstanceForTesting:self.savedSessionManager];
   self.manager = nil;
   self.events = nil;
   self.fakeAudioEngine = nil;

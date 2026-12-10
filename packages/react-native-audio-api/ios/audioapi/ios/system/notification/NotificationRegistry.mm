@@ -1,21 +1,27 @@
+#import <audioapi/ios/system/IOSAudioPlatform.h>
 #import <audioapi/ios/system/notification/ArtworkLoader.h>
 #import <audioapi/ios/system/notification/NotificationQueueAssertions.h>
 #import <audioapi/ios/system/notification/NotificationRegistry.h>
 #import <audioapi/ios/system/notification/PlaybackNotification.h>
 #define LOG_MODULE NotificationRegistry
+#import <audioapi/ios/utils/IOSUtils.h>
 #import <audioapi/ios/utils/Log.h>
+
+#include <audioapi/events/AudioEventSink.h>
+
+#include <memory>
+#include <utility>
 
 @implementation NotificationRegistry {
   NSMutableDictionary<NSString *, id<BaseNotification>> *_notifications;
   ArtworkLoader *_artworkLoader;
-  std::shared_ptr<audioapi::IAudioEventHandlerRegistry> _eventRegistry;
+  std::shared_ptr<audioapi::AudioEventSink> _eventSink;
 }
 
-- (instancetype)initWithEventRegistry:
-    (std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)eventRegistry
+- (instancetype)initWithEventSink:(std::shared_ptr<audioapi::AudioEventSink>)eventSink
 {
   if (self = [super init]) {
-    _eventRegistry = std::move(eventRegistry);
+    _eventSink = std::move(eventSink);
     _notifications = [[NSMutableDictionary alloc] init];
     _artworkLoader = [[ArtworkLoader alloc] init];
   }
@@ -23,16 +29,26 @@
   return self;
 }
 
++ (instancetype)sharedInstance
+{
+  static NotificationRegistry *sharedInstance = nil;
+  static dispatch_once_t onceToken;
+  dispatch_once(&onceToken, ^{
+    sharedInstance = [[NotificationRegistry alloc]
+        initWithEventSink:audioapi::IOSAudioPlatform::shared().eventSink()];
+  });
+  return sharedInstance;
+}
+
 - (void)cleanup
 {
-  // Synchronous, so teardown cannot race work already queued.
-  if ([NSThread isMainThread]) {
+  // Synchronous, so it cannot race work already queued.
+  audioapi::runOnMainThread(^{
     [self cleanupOnMainQueue];
-  } else {
-    dispatch_sync(dispatch_get_main_queue(), ^{ [self cleanupOnMainQueue]; });
-  }
-
-  [_artworkLoader cleanup];
+    // Cancels the loads in flight; the next notification loads through a new session.
+    [self->_artworkLoader cleanup];
+    self->_artworkLoader = [[ArtworkLoader alloc] init];
+  });
 }
 
 - (BOOL)showNotificationWithType:(audioapi::NotificationType)type
@@ -120,8 +136,7 @@
 - (id<BaseNotification>)createNotificationForType:(audioapi::NotificationType)type
 {
   if (type == audioapi::NotificationType::Playback) {
-    return [[PlaybackNotification alloc] initWithEventRegistry:_eventRegistry
-                                                 artworkLoader:_artworkLoader];
+    return [[PlaybackNotification alloc] initWithEventSink:_eventSink artworkLoader:_artworkLoader];
   }
   return nil;
 }

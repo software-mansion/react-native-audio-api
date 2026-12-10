@@ -17,37 +17,53 @@
 @implementation AudioSessionManager
 
 static AudioSessionManager *_sharedInstance = nil;
+static dispatch_once_t _sharedInstanceOnce;
 
 - (instancetype)init
 {
   if (self = [super init]) {
     self.audioSession = [AVAudioSession sharedInstance];
-
-    self.isActive = false;
-    self.shouldManageSession = true;
-
-    self.desiredCategory = AVAudioSessionCategoryPlayback;
-    self.desiredMode = AVAudioSessionModeDefault;
-    self.desiredOptions = 0;
-    self.allowHapticsAndSounds = false;
-    self.notifyOthersOnDeactivation = true;
+    [self applyDefaults];
   }
 
-  _sharedInstance = self;
   return self;
 }
 
 + (instancetype)sharedInstance
 {
+  dispatch_once(&_sharedInstanceOnce, ^{
+    if (_sharedInstance == nil) {
+      _sharedInstance = [[AudioSessionManager alloc] init];
+    }
+  });
   return _sharedInstance;
+}
+
++ (void)setSharedInstanceForTesting:(AudioSessionManager *)instance
+{
+  // Spends the token, so a later `sharedInstance` never replaces `instance`.
+  dispatch_once(&_sharedInstanceOnce, ^{});
+  _sharedInstance = instance;
+}
+
+- (void)applyDefaults
+{
+  self.isActive = false;
+  self.shouldManageSession = true;
+
+  self.desiredCategory = AVAudioSessionCategoryPlayback;
+  self.desiredMode = AVAudioSessionModeDefault;
+  self.desiredOptions = 0;
+  self.allowHapticsAndSounds = false;
+  self.notifyOthersOnDeactivation = true;
 }
 
 - (void)cleanup
 {
-  // The preference outlives this manager.
+  [self setActive:false error:nil];
+  [self setInputDevice:nil error:nil];
   [self resetPreferredIOBufferFrames];
-
-  self.audioSession = nil;
+  [self applyDefaults];
 }
 
 - (bool)areDesiredOptionsSet

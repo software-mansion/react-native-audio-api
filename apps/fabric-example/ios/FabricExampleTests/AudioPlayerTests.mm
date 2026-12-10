@@ -181,14 +181,16 @@ class IOSAudioPlayer : public AudioPlayer {
   return self.returnedSourceNodeId;
 }
 
-- (void)detachSourceNodeWithId:(NSString *)sourceNodeId
+- (BOOL)detachSourceNodeWithId:(NSString *)sourceNodeId
 {
   self.detachSourceNodeCallCount += 1;
   self.lastDetachedSourceNodeId = sourceNodeId;
 
-  if (sourceNodeId != nil) {
-    [self.attachedSourceNodeIds removeObject:sourceNodeId];
+  if (sourceNodeId == nil || ![self.attachedSourceNodeIds containsObject:sourceNodeId]) {
+    return NO;
   }
+  [self.attachedSourceNodeIds removeObject:sourceNodeId];
+  return YES;
 }
 
 - (void)attachInputNodeWithReceiverBlock:(AVAudioSinkNodeReceiverBlock)receiverBlock
@@ -287,6 +289,9 @@ static std::unique_ptr<TestableIOSAudioPlayer> makePlayer()
 @property (nonatomic, strong) FakePlayerAudioEngine *audioEngine;
 @property (nonatomic, strong) FakePlayerAudioSessionManager *sessionManager;
 
+/// The shared instances before `setUp` replaced them, put back in `tearDown`.
+@property (nonatomic, strong) AudioEngine *savedAudioEngine;
+@property (nonatomic, strong) AudioSessionManager *savedSessionManager;
 @end
 
 @implementation IOSAudioPlayerTests
@@ -298,12 +303,18 @@ static std::unique_ptr<TestableIOSAudioPlayer> makePlayer()
   self.audioEngine = [[FakePlayerAudioEngine alloc] init];
   self.sessionManager = [[FakePlayerAudioSessionManager alloc] init];
   self.audioEngine.sessionManager = self.sessionManager;
+  self.savedAudioEngine = [AudioEngine sharedInstance];
+  self.savedSessionManager = [AudioSessionManager sharedInstance];
+  [AudioEngine setSharedInstanceForTesting:self.audioEngine];
+  [AudioSessionManager setSharedInstanceForTesting:self.sessionManager];
 }
 
 - (void)tearDown
 {
   [self.audioEngine cleanup];
   [self.sessionManager cleanup];
+  [AudioEngine setSharedInstanceForTesting:self.savedAudioEngine];
+  [AudioSessionManager setSharedInstanceForTesting:self.savedSessionManager];
   self.audioEngine = nil;
   self.sessionManager = nil;
 
