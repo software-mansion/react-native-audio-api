@@ -77,8 +77,8 @@ RCT_EXPORT_MODULE(AudioAPIModule);
 
 RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(install)
 {
-  self.audioSessionManager = [[AudioSessionManager alloc] init];
-  self.audioEngine = [[AudioEngine alloc] init];
+  self.audioSessionManager = [AudioSessionManager sharedInstance];
+  self.audioEngine = [AudioEngine sharedInstance];
   self.notificationManager = [[SystemNotificationManager alloc] initWithAudioAPIModule:self];
   self.notificationRegistry = [[NotificationRegistry alloc] initWithAudioAPIModule:self];
 

@@ -116,12 +116,16 @@ static NSArray<NSString *> *CopyAudioModuleEvents(NSMutableArray<NSString *> *ev
   self.fakeSessionManager.eventLog = self.eventLog;
   self.module.audioEngine = self.fakeAudioEngine;
   self.module.audioSessionManager = self.fakeSessionManager;
+  [AudioSessionManager setSharedInstanceForTesting:self.fakeSessionManager];
+  [AudioEngine setSharedInstanceForTesting:self.fakeAudioEngine];
 }
 
 - (void)tearDown
 {
   [self.fakeAudioEngine cleanup];
   [self.fakeSessionManager cleanup];
+  [AudioEngine setSharedInstanceForTesting:nil];
+  [AudioSessionManager setSharedInstanceForTesting:nil];
 
   self.module = nil;
   self.fakeAudioEngine = nil;

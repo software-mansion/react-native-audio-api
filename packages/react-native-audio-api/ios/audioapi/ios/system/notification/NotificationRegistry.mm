@@ -54,8 +54,6 @@
   } else {
     dispatch_sync(dispatch_get_main_queue(), ^{ [self cleanupOnMainQueue]; });
   }
-
-  [_artworkLoader cleanup];
 }
 
 #pragma mark - Private Methods
@@ -118,6 +116,7 @@
   }
 
   [_notifications removeAllObjects];
+  [_artworkLoader cleanup];
 }
 
 - (id<BaseNotification>)createNotificationForType:(NSString *)type

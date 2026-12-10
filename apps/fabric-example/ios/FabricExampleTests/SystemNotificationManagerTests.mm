@@ -318,6 +318,8 @@ static void ClearFakeSharedAudioSession(void)
   self.fakeAudioEngine.interruptionBeginAccepted = YES;
   self.fakeAudioEngine.interruptionEndOutcome = AudioEngineInterruptionEndOutcomeRunning;
   self.fakeSessionManager = [[SNMFakeAudioSessionManager alloc] init];
+  [AudioSessionManager setSharedInstanceForTesting:self.fakeSessionManager];
+  [AudioEngine setSharedInstanceForTesting:self.fakeAudioEngine];
   self.fakeSharedAudioSession = [[FakeSharedAVAudioSession alloc] init];
   SetFakeSharedAudioSession(self.fakeSharedAudioSession);
 
@@ -335,6 +337,8 @@ static void ClearFakeSharedAudioSession(void)
   [self.manager cleanup];
   [self.fakeAudioEngine cleanup];
   [self.fakeSessionManager cleanup];
+  [AudioEngine setSharedInstanceForTesting:nil];
+  [AudioSessionManager setSharedInstanceForTesting:nil];
   self.manager = nil;
   self.module = nil;
   self.fakeAudioEngine = nil;

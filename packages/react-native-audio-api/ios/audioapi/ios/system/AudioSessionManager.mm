@@ -9,6 +9,7 @@
 
 @interface AudioSessionManager ()
 
+- (void)restoreDefaults;
 - (NSString *)formatPorts:(NSArray<AVAudioSessionPortDescription *> *)ports;
 
 @end
@@ -24,37 +25,49 @@ static const AVAudioSessionCategoryOptions RNAudioSessionCategoryOptionFarFieldI
 @implementation AudioSessionManager
 
 static AudioSessionManager *_sharedInstance = nil;
+static dispatch_once_t _sharedInstanceOnce;
 
 - (instancetype)init
 {
   if (self = [super init]) {
     self.audioSession = [AVAudioSession sharedInstance];
-
     self.isActive = false;
-    self.shouldManageSession = true;
-
-    self.desiredCategory = AVAudioSessionCategoryPlayback;
-    self.desiredMode = AVAudioSessionModeDefault;
-    self.desiredOptions = 0;
-    self.allowHapticsAndSounds = false;
-    self.notifyOthersOnDeactivation = true;
+    [self restoreDefaults];
   }
 
-  _sharedInstance = self;
   return self;
 }
 
 + (instancetype)sharedInstance
 {
+  dispatch_once(&_sharedInstanceOnce, ^{ _sharedInstance = [[AudioSessionManager alloc] init]; });
   return _sharedInstance;
+}
+
++ (void)setSharedInstanceForTesting:(AudioSessionManager *)instance
+{
+  // Spends the token, so a later `sharedInstance` never replaces `instance`.
+  dispatch_once(&_sharedInstanceOnce, ^{});
+  _sharedInstance = instance;
 }
 
 - (void)cleanup
 {
-  // The preference outlives this manager.
+  // The preference outlives the JS runtime.
   [self resetPreferredIOBufferFrames];
+  [self restoreDefaults];
+}
 
-  self.audioSession = nil;
+// Leaves `isActive`, which follows the session itself.
+- (void)restoreDefaults
+{
+  self.shouldManageSession = true;
+
+  self.desiredCategory = AVAudioSessionCategoryPlayback;
+  self.desiredMode = AVAudioSessionModeDefault;
+  self.desiredOptions = 0;
+  self.allowHapticsAndSounds = false;
+  self.notifyOthersOnDeactivation = true;
 }
 
 - (bool)areDesiredOptionsSet

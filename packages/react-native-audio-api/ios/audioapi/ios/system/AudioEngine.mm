@@ -45,6 +45,7 @@
 @property (nonatomic, strong) AudioEngineInputRegistration *inputRegistration;
 
 - (void)createAudioEngineIfNeeded;
+- (void)resetTrackedGraph;
 - (void)destroyAudioEnginePreservingSessionDeactivationState:(BOOL)preserveSessionDeactivationState;
 - (BOOL)hasInput;
 - (BOOL)hasActiveInput;
@@ -78,6 +79,7 @@
 @implementation AudioEngine
 
 static AudioEngine *_sharedInstance = nil;
+static dispatch_once_t _sharedInstanceOnce;
 
 - (void)createAudioEngineIfNeeded
 {
@@ -139,27 +141,24 @@ static AudioEngine *_sharedInstance = nil;
 
 + (instancetype)sharedInstance
 {
+  dispatch_once(&_sharedInstanceOnce, ^{ _sharedInstance = [[AudioEngine alloc] init]; });
   return _sharedInstance;
+}
+
++ (void)setSharedInstanceForTesting:(AudioEngine *)instance
+{
+  // Spends the token, so a later `sharedInstance` never replaces `instance`.
+  dispatch_once(&_sharedInstanceOnce, ^{});
+  _sharedInstance = instance;
 }
 
 - (instancetype)init
 {
   if (self = [super init]) {
-    self.state = AudioEngineState::AudioEngineStateIdle;
-    self.audioEngine = nil;
-    self.inputNode = nil;
-    self.graphNeedsRebuild = false;
-    self.sessionDeactivationInvalidatedGraph = false;
-
-    self.sourceRegistrations = [[NSMutableDictionary alloc] init];
-    self.sourceNodes = [[NSMutableDictionary alloc] init];
-    self.sourceFormats = [[NSMutableDictionary alloc] init];
-    self.inputRegistration = nil;
-
+    [self resetTrackedGraph];
     self.sessionManager = [AudioSessionManager sharedInstance];
   }
 
-  _sharedInstance = self;
   return self;
 }
 
@@ -170,21 +169,22 @@ static AudioEngine *_sharedInstance = nil;
 
   std::scoped_lock lock(_engineLock);
   [self destroyAudioEngine];
+  [self resetTrackedGraph];
+
+  [self.sessionManager setActive:false error:nil];
+}
+
+/// Forgets every source and the input, as in a newly created engine.
+- (void)resetTrackedGraph
+{
   self.state = AudioEngineState::AudioEngineStateIdle;
-  self.sourceRegistrations = nil;
-  self.sourceNodes = nil;
-  self.sourceFormats = nil;
+  self.sourceRegistrations = [[NSMutableDictionary alloc] init];
+  self.sourceNodes = [[NSMutableDictionary alloc] init];
+  self.sourceFormats = [[NSMutableDictionary alloc] init];
   self.inputRegistration = nil;
   self.inputNode = nil;
   self.graphNeedsRebuild = false;
   self.sessionDeactivationInvalidatedGraph = false;
-
-  [self.sessionManager setActive:false error:nil];
-  self.sessionManager = nil;
-
-  if (_sharedInstance == self) {
-    _sharedInstance = nil;
-  }
 }
 
 - (void)notifyOutputRecoveryFailed

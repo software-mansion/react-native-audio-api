@@ -28,7 +28,15 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
 - (void)cleanup
 {
   [self observeVolumeChanges:NO];
-  self.notificationCenter = nil;
+  [self.notificationCenter removeObserver:self];
+
+  // The timer is scheduled on the main run loop and must be invalidated there; it also retains
+  // this manager until then.
+  if ([NSThread isMainThread]) {
+    [self stopPollingSecondaryAudioHint];
+  } else {
+    dispatch_sync(dispatch_get_main_queue(), ^{ [self stopPollingSecondaryAudioHint]; });
+  }
 }
 
 - (void)observeAudioInterruptions:(BOOL)enabled
