@@ -12,6 +12,16 @@ typedef NS_ERROR_ENUM(AudioAPIErrorDomain, AudioAPIErrorCode){
     AudioAPIErrorCodeSessionActivityChangeFailed,
     AudioAPIErrorCodeInputFormatUnavailable,
     AudioAPIErrorCodeEngineStartFailed,
+    AudioAPIErrorCodeVoiceProcessingChangeFailed,
+    AudioAPIErrorCodeRecordingDisabled,
+    AudioAPIErrorCodeMicrophoneUsageDescriptionMissing,
+    AudioAPIErrorCodeInputDeviceNotFound,
+    AudioAPIErrorCodePreferredInputRejected,
+    AudioAPIErrorCodeNotificationKeyMissing,
+    AudioAPIErrorCodeNotificationTypeMissing,
+    AudioAPIErrorCodeNotificationTypeUnknown,
+    AudioAPIErrorCodeNotificationShowFailed,
+    AudioAPIErrorCodeNotificationHideFailed,
 };
 
 /// @brief Builds the errors the iOS layer reports itself, one constructor per failure, so a code
@@ -30,6 +40,35 @@ typedef NS_ERROR_ENUM(AudioAPIErrorDomain, AudioAPIErrorCode){
 
 /// @param systemError The error AVAudioEngine returned from `startAndReturnError:`.
 + (NSError *)engineStartFailed:(NSError *)systemError;
+
+/// @param systemError The error AVAudioInputNode returned from `setVoiceProcessingEnabled:error:`.
++ (NSError *)voiceProcessingChangeFailed:(NSError *)systemError;
+
+/// The library was built with `disableAudioRecorder`.
++ (NSError *)recordingDisabled;
+
+/// The app's Info.plist has no `NSMicrophoneUsageDescription`.
++ (NSError *)microphoneUsageDescriptionMissing;
+
+/// @param deviceId The UID no available input has.
++ (NSError *)inputDeviceNotFound:(NSString *)deviceId;
+
+/// @param systemError The error AVAudioSession returned from `setPreferredInput:error:`.
++ (NSError *)preferredInputRejected:(NSError *)systemError;
+
++ (NSError *)notificationKeyMissing;
+
+/// @param key The key of the notification that does not exist yet.
++ (NSError *)notificationTypeMissing:(NSString *)key;
+
+/// @param type The type no notification class handles.
++ (NSError *)notificationTypeUnknown:(NSString *)type;
+
+/// @param key The key of the notification that could not be shown.
++ (NSError *)notificationShowFailed:(NSString *)key;
+
+/// @param key The key of the notification that could not be hidden.
++ (NSError *)notificationHideFailed:(NSString *)key;
 
 /// @brief Logs `failure` and hands it to the caller.
 /// @param outError Receives `failure`; may be nil when the caller does not want the error.

@@ -1,4 +1,5 @@
 #import <AVFAudio/AVFAudio.h>
+#import <audioapi/ios/system/AudioAPIError.h>
 #import <audioapi/ios/system/AudioEngine.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
 #define LOG_MODULE AudioSessionManager
@@ -361,20 +362,18 @@ static AudioSessionManager *_sharedInstance = nil;
 }
 
 #ifdef RN_AUDIO_API_AUDIO_RECORDER_DISABLED
-static NSString *const RecordingDisabledCode = @"E_RECORDER_DISABLED";
-static NSString *const RecordingDisabledMessage =
-    @"Recording is unavailable: react-native-audio-api was built with \"disableAudioRecorder\": true.";
-
 - (void)requestRecordingPermissions:(RCTPromiseResolveBlock)resolve
                              reject:(RCTPromiseRejectBlock)reject
 {
-  reject(RecordingDisabledCode, RecordingDisabledMessage, nil);
+  NSError *failure = [AudioAPIError recordingDisabled];
+  reject(@"E_RECORDER_DISABLED", failure.localizedDescription, failure);
 }
 
 - (void)checkRecordingPermissions:(RCTPromiseResolveBlock)resolve
                            reject:(RCTPromiseRejectBlock)reject
 {
-  reject(RecordingDisabledCode, RecordingDisabledMessage, nil);
+  NSError *failure = [AudioAPIError recordingDisabled];
+  reject(@"E_RECORDER_DISABLED", failure.localizedDescription, failure);
 }
 #else
 - (void)requestRecordingPermissions:(RCTPromiseResolveBlock)resolve
@@ -384,10 +383,8 @@ static NSString *const RecordingDisabledMessage =
   // if there is no entry NSMicrophoneUsageDescription calling
   // requestRecordPermission will quit an app
   if (value == nil) {
-    reject(
-        nil,
-        @"There is no NSMicrophoneUsageDescription entry in info.plist file. App cannot access microphone without it.",
-        nil);
+    NSError *failure = [AudioAPIError microphoneUsageDescriptionMissing];
+    reject(@"E_PERMISSION_REQUEST", failure.localizedDescription, failure);
     return;
   }
 
@@ -465,11 +462,8 @@ static NSString *const RecordingDisabledMessage =
 
   if (deviceId == nil) {
     if (![self.audioSession setPreferredInput:nil error:&error]) {
-      reject(
-          nil,
-          [NSString stringWithFormat:@"Error while clearing preferred input: %@",
-                                     [error debugDescription]],
-          error);
+      NSError *failure = [AudioAPIError preferredInputRejected:error];
+      reject(@"E_INPUT_DEVICE", [AudioAPIError messageOf:failure], failure);
       return;
     }
 
@@ -489,18 +483,16 @@ static NSString *const RecordingDisabledMessage =
   }
 
   if (selectedInput == nil) {
-    reject(nil, [NSString stringWithFormat:@"Input device with id %@ not found", deviceId], nil);
+    NSError *failure = [AudioAPIError inputDeviceNotFound:deviceId];
+    reject(@"E_INPUT_DEVICE", failure.localizedDescription, failure);
     return;
   }
 
   [self.audioSession setPreferredInput:selectedInput error:&error];
 
   if (error != nil) {
-    reject(
-        nil,
-        [NSString
-            stringWithFormat:@"Error while setting preferred input: %@", [error debugDescription]],
-        error);
+    NSError *failure = [AudioAPIError preferredInputRejected:error];
+    reject(@"E_INPUT_DEVICE", [AudioAPIError messageOf:failure], failure);
     return;
   }
 
