@@ -7,7 +7,6 @@ import type {
   RecordingNotificationEventName,
   RecordingNotificationInfo,
 } from './types';
-import { AudioApiError } from '../../errors';
 
 class RecordingNotificationManager implements NotificationManager<
   RecordingNotificationInfo,
@@ -22,15 +21,11 @@ class RecordingNotificationManager implements NotificationManager<
    * @returns Promise that resolves after creating notification.
    */
   async show(info: RecordingNotificationInfo): Promise<void> {
-    const result = await audioAPIModule().native.showNotification(
+    await audioAPIModule().native.showNotification(
       'recording',
       this.notificationKey,
       info as Record<string, string | number | boolean | undefined>
     );
-
-    if (result.error) {
-      throw new AudioApiError(result.error);
-    }
   }
 
   /**
@@ -39,13 +34,7 @@ class RecordingNotificationManager implements NotificationManager<
    * @returns Promise that resolves after hiding notification.
    */
   async hide(): Promise<void> {
-    const result = await audioAPIModule().native.hideNotification(
-      this.notificationKey
-    );
-
-    if (result.error) {
-      throw new AudioApiError(result.error);
-    }
+    await audioAPIModule().native.hideNotification(this.notificationKey);
   }
 
   /**

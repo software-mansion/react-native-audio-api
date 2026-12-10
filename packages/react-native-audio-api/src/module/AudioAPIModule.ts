@@ -9,7 +9,6 @@ type NotificationType = 'playback' | 'recording';
 type NotificationOptions = {
   [key: string]: string | boolean | number | undefined;
 };
-type NotificationOpResponse = { success: boolean; error?: string };
 
 /**
  * The host's native module: React Native's TurboModule
@@ -44,8 +43,8 @@ export interface AudioAPINativeModule {
     type: NotificationType,
     key: string,
     options: NotificationOptions
-  ): Promise<NotificationOpResponse>;
-  hideNotification(key: string): Promise<NotificationOpResponse>;
+  ): Promise<void>;
+  hideNotification(key: string): Promise<void>;
   isNotificationActive(key: string): Promise<boolean>;
   readAndroidReleaseAssetBytesAsBase64(assetPath: string): Promise<string>;
 }

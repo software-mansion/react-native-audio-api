@@ -278,9 +278,9 @@ RCT_EXPORT_METHOD(
                        options:options
                     completion:^(BOOL success) {
                       if (success) {
-                        resolve(@{@"success" : @true});
+                        resolve(nil);
                       } else {
-                        resolve(@{@"success" : @false, @"error" : @"Failed to show notification"});
+                        reject(@"E_NOTIFICATION", @"Failed to show notification", nil);
                       }
                     }];
 }
@@ -293,9 +293,9 @@ RCT_EXPORT_METHOD(
       hideNotificationWithKey:key
                    completion:^(BOOL success) {
                      if (success) {
-                       resolve(@{@"success" : @true});
+                       resolve(nil);
                      } else {
-                       resolve(@{@"success" : @false, @"error" : @"Failed to hide notification"});
+                       reject(@"E_NOTIFICATION", @"Failed to hide notification", nil);
                      }
                    }];
 }
