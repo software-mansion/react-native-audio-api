@@ -7,6 +7,7 @@
 #import <audioapi/ios/system/SystemNotificationManager.h>
 #define LOG_MODULE SystemNotificationManager
 #import <audioapi/ios/utils/Log.h>
+#import <audioapi/ios/utils/MainQueue.h>
 
 @implementation SystemNotificationManager
 
@@ -32,11 +33,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
 
   // The timer is scheduled on the main run loop and must be invalidated there; it also retains
   // this manager until then.
-  if ([NSThread isMainThread]) {
-    [self stopPollingSecondaryAudioHint];
-  } else {
-    dispatch_sync(dispatch_get_main_queue(), ^{ [self stopPollingSecondaryAudioHint]; });
-  }
+  RunOnMainQueueSync(^{ [self stopPollingSecondaryAudioHint]; });
 }
 
 - (void)observeAudioInterruptions:(BOOL)enabled

@@ -4,6 +4,7 @@
 #import <audioapi/ios/system/notification/NotificationQueueAssertions.h>
 #import <audioapi/ios/system/notification/NotificationRegistry.h>
 #import <audioapi/ios/system/notification/PlaybackNotification.h>
+#import <audioapi/ios/utils/MainQueue.h>
 
 @implementation NotificationRegistry {
   NSMutableDictionary<NSString *, id<BaseNotification>> *_notifications;
@@ -49,11 +50,7 @@
 - (void)cleanup
 {
   // Synchronous, so teardown cannot race work already queued.
-  if ([NSThread isMainThread]) {
-    [self cleanupOnMainQueue];
-  } else {
-    dispatch_sync(dispatch_get_main_queue(), ^{ [self cleanupOnMainQueue]; });
-  }
+  RunOnMainQueueSync(^{ [self cleanupOnMainQueue]; });
 }
 
 #pragma mark - Private Methods
