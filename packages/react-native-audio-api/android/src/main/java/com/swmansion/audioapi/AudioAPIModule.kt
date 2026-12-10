@@ -34,6 +34,7 @@ class AudioAPIModule(
     private const val INPUT_DEVICE_ERROR = "E_INPUT_DEVICE"
     private const val RECORDING_DISABLED_ERROR = "E_RECORDER_DISABLED"
     private const val NOTIFICATION_ERROR = "E_NOTIFICATION"
+    private const val SESSION_ACTIVATION_ERROR = "SessionActivationError"
 
     /** The permission dialog could not be shown, e.g. with no foreground activity. */
     private const val PERMISSION_REQUEST_ERROR = "E_PERMISSION_REQUEST"
@@ -101,7 +102,7 @@ class AudioAPIModule(
     promise: Promise?,
   ) {
     AudioSystem.session.setActivity(enabled) { error ->
-      if (error == null) promise?.resolve(null) else promise?.reject("E_AUDIO_SESSION_ACTIVITY", error)
+      if (error == null) promise?.resolve(null) else promise?.reject(SESSION_ACTIVATION_ERROR, error)
     }
   }
 

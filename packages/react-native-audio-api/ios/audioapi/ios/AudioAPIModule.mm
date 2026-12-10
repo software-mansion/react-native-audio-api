@@ -142,7 +142,7 @@ RCT_EXPORT_METHOD(
 
     if (!success) {
       NSError *failure = [AudioAPIError sessionActivityChangeFailed:error];
-      reject(@"E_AUDIO_SESSION", failure.localizedDescription, failure);
+      reject(@"SessionActivationError", [AudioAPIError messageOf:failure], failure);
       return;
     }
 

@@ -2,7 +2,6 @@ import type { AudioEventSubscription } from '../events';
 import systemEvents from './systemEvents';
 import { SystemEventCallback, SystemEventName } from '../events/types';
 import { audioAPIModule } from '../module';
-import { parseNativeError } from './errors';
 import {
   AudioDevicesInfo,
   AudioFocusType,
@@ -22,15 +21,12 @@ class AudioManager {
    * Activates or deactivates the audio session.
    *
    * Resolves when the session activity was set successfully. On failure it
-   * rejects with a {@link SessionActivationError} carrying the native error
-   * details (`nativeErrorInfo`) when available.
+   * rejects with an error whose `code` is `SessionActivationError`; on iOS its
+   * `userInfo.meta` carries the OS error (`nativeCode`, `nativeDomain`,
+   * `nativeDesc`).
    */
   async setAudioSessionActivity(enabled: boolean): Promise<void> {
-    try {
-      await audioAPIModule().native.setAudioSessionActivity(enabled);
-    } catch (error) {
-      throw parseNativeError(error);
-    }
+    return audioAPIModule().native.setAudioSessionActivity(enabled);
   }
 
   /** Each platform fills in the defaults for the keys its group leaves out. */
