@@ -40,6 +40,7 @@ describe('decodeAudioData in an Android release build', () => {
       decodeWithPCMInBase64: jest.fn(),
     };
     globalThis.__createAudioDecoder = jest.fn(() => decoder);
+    require('../src/registerModule');
     ({ decodeAudioData } =
       require('../src/core/AudioDecoder') as AudioDecoderExports);
   });

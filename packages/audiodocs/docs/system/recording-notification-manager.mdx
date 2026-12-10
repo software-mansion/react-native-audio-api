@@ -11,7 +11,7 @@ The `RecordingNotificationManager` provides system integration with [`AudioRecor
 It shows a standard notification with pause/resume and (optionally) stop actions, can route notification taps to a specific screen, and sends action events to your application.
 
 :::note iOS
-`RecordingNotificationManager` is not available on iOS. For a recording indicator on the Lock Screen and in the Dynamic Island, use a [Live Activity](https://docs.expo.dev/versions/latest/sdk/widgets/) built with [`expo-widgets`](https://docs.expo.dev/versions/latest/sdk/widgets/).
+`RecordingNotificationManager` is not available on iOS: its methods do nothing there and `isActive()` resolves `false`, so the same code runs on both platforms. For a recording indicator on the Lock Screen and in the Dynamic Island, use a [Live Activity](https://docs.expo.dev/versions/latest/sdk/widgets/) built with [`expo-widgets`](https://docs.expo.dev/versions/latest/sdk/widgets/).
 :::
 
 ## Example
