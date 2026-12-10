@@ -78,8 +78,19 @@ object ForegroundServiceManager {
     restartAfterDestroyPending = false
   }
 
-  @Synchronized
-  internal fun onServiceDestroyed() {
+  /**
+   * Called from [CentralizedForegroundService.onDestroy]; [bySystem] unless the service was stopped
+   * through [stopForegroundService].
+   */
+  internal fun onServiceDestroyed(bySystem: Boolean) {
+    if (bySystem) {
+      // Unlocked: a subscriber that hides itself unsubscribes from here.
+      synchronized(this) { subscribers.toList() }.forEach(BaseNotification::onServiceDestroyedBySystem)
+    }
+    synchronized(this) { restartIfStillWanted() }
+  }
+
+  private fun restartIfStillWanted() {
     isServiceRunning = false
 
     val stillWanted = startIntentSent && subscribers.isNotEmpty() && !restartAfterDestroyPending

@@ -19,6 +19,15 @@ interface BaseNotification {
   fun show(options: Map<String, Any?>?): Notification
 
   /**
+   * The system is destroying the foreground service while this notification still holds it: with
+   * android:stopWithTask="true", swiping the task away destroys the service without delivering
+   * onTaskRemoved, and the process may be frozen as soon as the service's onDestroy returns. On the
+   * main thread, before [com.swmansion.audioapi.system.ForegroundServiceManager] decides whether to
+   * restart the service, so a notification that hides itself here keeps it down.
+   */
+  fun onServiceDestroyedBySystem() {}
+
+  /**
    * Hide the notification and cleanup resources.
    * This should clear any stored data and stop any ongoing processes.
    */

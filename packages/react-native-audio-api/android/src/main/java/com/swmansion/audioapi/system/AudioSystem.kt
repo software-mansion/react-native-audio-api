@@ -22,63 +22,60 @@ import com.swmansion.audioapi.utils.awaitAnswer
 import com.swmansion.audioapi.utils.completeWithError
 
 /**
- * The process-wide owner of the library's Android system components (Android's audio resources are
- * per process). The host's Kotlin side calls [initialize] before installing the library; the native
- * `AudioSystem` (`AndroidAudioSystem.h`) calls the `@JvmStatic` methods and, at teardown, [cleanup].
+ * The library's Android system integration for one JS runtime, as `IOSAudioSystem` is on iOS: built
+ * by that runtime's native `AudioSystem` (`AndroidAudioSystem.h`) from the application context and
+ * the [ArtworkLoader] the host passes it, which calls its methods and, at teardown, [cleanup]. It builds the runtime's components over
+ * what exists once per process ([AudioRouting], [ForegroundServiceManager], the recorder), and
+ * its events reach that runtime's JS through [emitter].
  *
  * Its methods take JS's names and shapes and are called on native threads, never on the main
  * thread: each returns once done and reports a failure by throwing.
  */
-object AudioSystem {
-  internal const val RECORDING_DISABLED_MESSAGE =
-    "Recording is unavailable: react-native-audio-api was built with \"disableAudioRecorder\": true."
+class AudioSystem(
+  applicationContext: Context,
+  artworkLoader: ArtworkLoader,
+  /** Names this runtime to the native side, which delivers [emitter]'s events to its JS. */
+  runtimeId: Int,
+) {
+  companion object {
+    internal const val RECORDING_DISABLED_MESSAGE =
+      "Recording is unavailable: react-native-audio-api was built with \"disableAudioRecorder\": true."
 
-  /**
-   * [AudioNotifications.post] drops its action once React Native tears down the queue it runs on,
-   * with no way to tell, so a wait for the notification thread gives up after this long.
-   */
-  private const val NOTIFICATION_THREAD_TIMEOUT_MS = 10_000L
+    /**
+     * [AudioNotifications.post] drops its action once React Native tears down the queue it runs on,
+     * with no way to tell, so a wait for the notification thread gives up after this long.
+     */
+    private const val NOTIFICATION_THREAD_TIMEOUT_MS = 10_000L
 
-  private val mainHandler = Handler(Looper.getMainLooper())
+    private val mainHandler = Handler(Looper.getMainLooper())
 
-  private var isInitialized = false
+    /** Hands an event to the registry of the native `AudioSystem` that built the runtime's [AudioSystem]; dropped once it is invalidated. */
+    @JvmStatic
+    external fun broadcastEvent(
+      runtimeId: Int,
+      eventOrdinal: Int,
+      eventBody: Map<String, Any>,
+    )
+  }
 
-  /** Shared by the session and routing; see [CommunicationRoute]. */
-  private lateinit var communicationRoute: CommunicationRoute
+  private val emitter = AudioEventEmitter(runtimeId)
 
   /** Every lifetime subscription of the components; [cleanup] unregisters them all. */
   private val subscriptions = mutableListOf<SystemSubscription>()
 
-  lateinit var notifications: AudioNotifications
-    private set
-  lateinit var session: AudioSession
-    private set
-  lateinit var routing: AudioRouting
-    private set
+  private val notifications: AudioNotifications
+  private val session: AudioSession
+  private val routing: AudioRouting.Parts
 
-  /** For what Android can start before [initialize]: the foreground service and the receivers. */
-  val notificationsIfReady: AudioNotifications?
-    get() = if (::notifications.isInitialized) notifications else null
-
-  /** Builds the components, first cleaning up what an earlier call left. */
-  @Synchronized
-  fun initialize(
-    applicationContext: Context,
-    artworkLoader: ArtworkLoader,
-  ) {
-    cleanup()
-
+  init {
     val context = applicationContext
     val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    val emitter = AudioEventEmitter()
 
     NativeFileInfo.initialize(context)
-    communicationRoute = CommunicationRoute(audioManager)
+    routing = AudioRouting.attach(context, emitter)
     notifications = AudioNotifications(context, emitter, artworkLoader)
-    session = AudioSession(audioManager, emitter, mainHandler, context, communicationRoute)
-    routing = AudioRouting(audioManager, context, emitter, communicationRoute)
-    val routeEvents = AudioRouteEvents(audioManager, context, mainHandler, RouteEventDispatch(routing, session))
-    isInitialized = true
+    session = AudioSession(audioManager, emitter, mainHandler, context, routing.communicationRoute)
+    val routeEvents = AudioRouteEvents(audioManager, context, mainHandler, RouteEventDispatch(emitter, session))
 
     // Last: route events reach the routing and the session as soon as they are registered.
     (notifications.subscriptions + routeEvents).forEach { subscription ->
@@ -87,51 +84,29 @@ object AudioSystem {
     }
   }
 
-  /** Called by the native `AudioSystem`'s `invalidate()` while it is the live instance. Idempotent. */
-  @JvmStatic
-  @Synchronized
+  /**
+   * Releases this runtime's components and detaches it from [AudioRouting], which the last
+   * runtime releases. Called once, by the native `AudioSystem`'s `invalidate()`.
+   */
   fun cleanup() {
-    if (!isInitialized) return
-    isInitialized = false
-
-    // Before the cleanup below pulls the foreground service and input routing from under it.
-    NativeRecorderControl.stop()
-
     notifications.release()
     session.release()
 
     subscriptions.forEach(SystemSubscription::unregister)
     subscriptions.clear()
 
-    routing.release()
-
-    // Last: the recording's teardown above can hand the route back to a session request that the
-    // session's own release, posted to the main thread, has not withdrawn yet.
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      communicationRoute.release()
-    }
+    AudioRouting.detach(emitter)
   }
 
-  /** Hands an event to the live native `AudioSystem`'s registry; dropped while there is none. */
-  @JvmStatic
-  external fun broadcastEvent(
-    eventOrdinal: Int,
-    eventBody: Map<String, Any>,
-  )
-
-  @JvmStatic
   fun devicePreferredSampleRate(): Double = session.preferredSampleRate()
 
-  @JvmStatic
   fun systemVolume(): Double = session.systemVolume()
 
-  @JvmStatic
   fun setAudioSessionActivity(enabled: Boolean) =
     awaitAnswer<Unit> { answer ->
       session.setActivity(enabled) { error -> answer.completeWithError(error) }
     }
 
-  @JvmStatic
   fun setSystemOptions(
     mode: String?,
     communicationDevice: String?,
@@ -144,17 +119,14 @@ object AudioSystem {
     session.setSystemOptions(AndroidAudioMode.fromJs(mode), device)
   }
 
-  @JvmStatic
   fun observeAudioInterruptions(
     focusType: String,
     enabled: Boolean,
   ) = session.observeInterruptions(AudioFocusType.fromJs(focusType), enabled)
 
-  @JvmStatic
   fun observeVolumeChanges(enabled: Boolean) = session.observeVolumeChanges(enabled)
 
   @RequiresApi(Build.VERSION_CODES.O)
-  @JvmStatic
   fun getDevicesInfo(): AudioDevicesDescription {
     val devices = routing.devicesInfo()
 
@@ -168,16 +140,14 @@ object AudioSystem {
   }
 
   /** May block while a running recording moves to the new input. */
-  @JvmStatic
   fun setInputDevice(deviceId: String?) {
-    val device = deviceId?.let { routing.findInputDevice(it) }
+    val device = deviceId?.let { routing.inputRouter.findInputDevice(it) }
     require(deviceId == null || device != null) { "Input device with id $deviceId not found" }
-    check(routing.setPreferredInputDevice(device)) {
+    check(routing.inputRouter.setPreferredInputDevice(device)) {
       "The running recording could not continue on the selected input device."
     }
   }
 
-  @JvmStatic
   fun setCommunicationDevice(device: String) {
     check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       "Communication-device routing requires Android 12 (API 31) or later"
@@ -192,14 +162,12 @@ object AudioSystem {
 
   /** @return null when no communication device is set. */
   @RequiresApi(Build.VERSION_CODES.O)
-  @JvmStatic
   fun getCommunicationDevice(): AudioDeviceDescription? =
     awaitAnswer { answer ->
       session.getCommunicationDevice { device -> answer.complete(device?.let(::AudioDeviceDescription)) }
     }
 
   @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
-  @JvmStatic
   fun showNotification(
     type: String,
     key: String,
@@ -209,10 +177,8 @@ object AudioSystem {
     onNotificationThread { notifications.show(type, key, options) }
   }
 
-  @JvmStatic
   fun hideNotification(key: String) = onNotificationThread { notifications.hide(key) }
 
-  @JvmStatic
   fun isNotificationActive(key: String): Boolean = onNotificationThread { notifications.isActive(key) }
 
   private fun <T> onNotificationThread(action: () -> T): T =

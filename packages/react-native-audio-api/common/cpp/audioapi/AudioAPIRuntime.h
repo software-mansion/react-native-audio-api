@@ -20,19 +20,24 @@ namespace audioapi {
 /// else here depends on the host framework.
 class AudioAPIRuntime {
  public:
-  /// @brief Builds the platform's `System` over the registry it emits its events into, e.g.
-  /// `AudioAPIRuntime(runtime, jsInvoker, std::in_place_type<IOSAudioSystem>)`.
-  template <typename System>
+  /// @brief Builds the platform's `System` over the registry it emits its events into and @p args,
+  /// e.g. `AudioAPIRuntime(runtime, jsInvoker, std::in_place_type<IOSAudioSystem>)`, or on Android
+  /// with the application `Context` and `ArtworkLoader` its Kotlin `AudioSystem` is built over.
+  template <typename System, typename... Args>
     requires std::derived_from<System, AudioSystem> &&
-                 std::constructible_from<System, std::shared_ptr<IAudioEventHandlerRegistry>>
+                 std::constructible_from<
+                     System,
+                     std::shared_ptr<IAudioEventHandlerRegistry>,
+                     Args...>
   AudioAPIRuntime(
       facebook::jsi::Runtime &runtime,
       std::shared_ptr<JsThreadInvoker> jsInvoker,
-      std::in_place_type_t<System> /*system*/)
+      std::in_place_type_t<System> /*system*/,
+      Args &&...args)
       : runtime_(&runtime),
         jsInvoker_(std::move(jsInvoker)),
         eventRegistry_(std::make_shared<AudioEventHandlerRegistry>(jsInvoker_)),
-        audioSystem_(std::make_shared<System>(eventRegistry_)) {}
+        audioSystem_(std::make_shared<System>(eventRegistry_, std::forward<Args>(args)...)) {}
 
   /// @brief Sets the library's globals on the runtime. On the JS thread.
   void install() {

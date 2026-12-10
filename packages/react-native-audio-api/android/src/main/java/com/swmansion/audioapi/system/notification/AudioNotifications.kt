@@ -57,12 +57,6 @@ class AudioNotifications(
 
   fun hide(key: String) = registry.hideNotification(key)
 
-  /** Used by the notification stop action, which also unwinds the foreground service through the registry. */
-  fun hideRecording() = registry.hideNotification(RecordingNotification.ID)
-
-  /** Used by native-initiated pause/resume, which has no JS to supply options for [show]. */
-  fun setRecordingPaused(paused: Boolean) = registry.updateRecordingNotificationPausedState(paused)
-
   fun isActive(key: String): Boolean = registry.isNotificationActive(key)
 
   /** Also stops the foreground service. */

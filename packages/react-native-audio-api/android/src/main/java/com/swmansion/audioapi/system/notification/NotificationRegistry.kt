@@ -9,6 +9,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.AudioEventEmitter
 import com.swmansion.audioapi.system.ForegroundServiceManager
+import com.swmansion.audioapi.system.RecorderState
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -105,6 +106,14 @@ class NotificationRegistry(
       ?.let { hideNotification(it.key) }
   }
 
+  /** Renders a recorder state no JS supplied options for: an action on the recording notification changed it. */
+  fun showRecorderState(state: RecorderState) =
+    when (state) {
+      RecorderState.RECORDING -> updateRecordingNotificationPausedState(false)
+      RecorderState.PAUSED -> updateRecordingNotificationPausedState(true)
+      RecorderState.IDLE -> hideNotification(RecordingNotification.ID)
+    }
+
   /**
    * Rebuild and re-post the recording notification with a new paused state.
    */
@@ -150,6 +159,7 @@ class NotificationRegistry(
             emitter,
             RecordingNotification.ID,
             "audio_recording4",
+            ::showRecorderState,
           )
         }
 

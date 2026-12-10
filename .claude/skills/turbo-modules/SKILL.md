@@ -52,7 +52,7 @@ flowchart TD
   end
 
   subgraph android["Android — AudioAPIModule.kt + .cpp"]
-    C["AudioSystem.initialize()\nJNI: installNative()"]
+    C["JNI: initHybrid(…, context, artworkLoader)\nJNI: installNative()"]
   end
 
   D["AudioAPIRuntime(runtime, jsInvoker, in_place_type<System>).install()\n→ AudioAPIModuleInstaller::injectJSIBindings"]
@@ -100,7 +100,7 @@ The session, devices and notifications are not here: they go through the `__Audi
 
 ## `AudioAPIRuntime` (`common/cpp/audioapi/AudioAPIRuntime.h`)
 
-What a host builds, one per JS runtime: it creates the `AudioEventHandlerRegistry` from the host's `JsThreadInvoker`, the platform `AudioSystem` over that registry, its type named by a `std::in_place_type<IOSAudioSystem>` / `std::in_place_type<AndroidAudioSystem>` tag (a constructor cannot take explicit template arguments; a concept requires an `AudioSystem` constructible from the registry), `install()` runs `AudioAPIModuleInstaller::injectJSIBindings` over them, and its destructor calls `AudioSystem::invalidate()` (pure virtual on the interface), so a host tears down by dropping it: RN iOS resets its `unique_ptr` in `invalidate`, RN Android calls `mHybridData.resetNative()` (destroying the hybrid now rather than at GC), a Nitro owner from its own destructor. `AndroidAudioSystem::invalidate()` also runs the Kotlin `AudioSystem.cleanup()` over JNI, only while it is still the live instance and outside its mutex (a stopped recording emits an event back through `broadcastEvent`). A host only supplies the runtime, the invoker, the system type and the moment it drops it; permissions and, on Android, the Kotlin `AudioSystem.initialize(context, artworkLoader)` stay with the host (its Kotlin side, before install). Header-only and kept out of the prefab, like the installer it includes.
+What a host builds, one per JS runtime: it creates the `AudioEventHandlerRegistry` from the host's `JsThreadInvoker`, the platform `AudioSystem` over that registry, its type named by a `std::in_place_type<IOSAudioSystem>` / `std::in_place_type<AndroidAudioSystem>` tag (a constructor cannot take explicit template arguments; a concept requires an `AudioSystem` constructible from the registry and any further arguments, which the runtime forwards: on Android the application `Context` and `ArtworkLoader` its Kotlin `AudioSystem` is built over), `install()` runs `AudioAPIModuleInstaller::injectJSIBindings` over them, and its destructor calls `AudioSystem::invalidate()` (pure virtual on the interface), so a host tears down by dropping it: RN iOS resets its `unique_ptr` in `invalidate`, RN Android calls `mHybridData.resetNative()` (destroying the hybrid now rather than at GC), a Nitro owner from its own destructor. `AndroidAudioSystem::invalidate()` removes its registry from the event map and runs its own Kotlin `AudioSystem`'s `cleanup()` over JNI, outside the map's mutex (a cleanup can emit events back through `broadcastEvent`). A host only supplies the runtime, the invoker, the system type (on Android with the `Context` and `ArtworkLoader` its Kotlin side passes down) and the moment it drops it; permissions stay with the host. Header-only and kept out of the prefab, like the installer it includes.
 
 ## `AudioAPIModuleInstaller` (`common/cpp/audioapi/AudioAPIModuleInstaller.h`)
 
@@ -199,8 +199,7 @@ AudioAPIModule.kt (init block)
 
 ```
 AudioAPIModule.kt::install()
-  ├── initHybrid(jsContext, callInvoker)   // builds AudioAPIRuntime → AndroidAudioSystem
-  ├── AudioSystem.initialize(context, ArtworkLoader)
+  ├── initHybrid(jsContext, callInvoker, applicationContext, ArtworkLoader)   // builds AudioAPIRuntime → AndroidAudioSystem → its Kotlin AudioSystem
   └── installNative()   // external fun → JNI call
             │
             ▼
@@ -221,7 +220,7 @@ void AudioAPIModule::registerNatives() {
 
 `registerNatives()` is called from `android/src/main/cpp/audioapi/android/OnLoad.cpp` at `.so` load time.
 
-**`AudioSystem.broadcastEvent`** (Kotlin `system/AudioSystem.kt`) (static native, registered by `AndroidAudioSystem::registerNatives()` from `OnLoad.cpp`; the Android counterpart of iOS components calling `broadcastEvent` on the registry `IOSAudioSystem` hands them): called from Kotlin only by `AudioEventEmitter.emit` (`system/AudioEventEmitter.kt`) to fire events into JS, through the registry of the live `AndroidAudioSystem` (dropped once the module's `invalidate()` → `mHybridData.resetNative()` → `~AudioAPIRuntime` has invalidated it). Takes a Java `Map<String, Object>` and converts it to a typed `AudioEventPayload` in `buildPayloadFromJniMap` (`android/src/main/cpp/audioapi/android/JniEventPayloadParser.cpp`), which switches on the event. An event without a case there falls to `EmptyPayload{}`: the event still reaches JS, but with an empty body. When Kotlin starts sending a new event, add its case, building the same payload type the iOS side dispatches (e.g. `ROUTE_CHANGE` → `StringPayload{.name = "reason", ...}`).
+**`AudioSystem.broadcastEvent`** (Kotlin `system/AudioSystem.kt`) (static native, registered by `AndroidAudioSystem::registerNatives()` from `OnLoad.cpp`; the Android counterpart of iOS components calling `broadcastEvent` on the registry `IOSAudioSystem` hands them): called from Kotlin only by `AudioEventEmitter.emit` (`system/AudioEventEmitter.kt`) with its runtime's id to fire events into that runtime's JS, through the registry its `AndroidAudioSystem` put in the static `registries_` map (dropped once the module's `invalidate()` → `mHybridData.resetNative()` → `~AudioAPIRuntime` has invalidated it). Takes a Java `Map<String, Object>` and converts it to a typed `AudioEventPayload` in `buildPayloadFromJniMap` (`android/src/main/cpp/audioapi/android/JniEventPayloadParser.cpp`), which switches on the event. An event without a case there falls to `EmptyPayload{}`: the event still reaches JS, but with an empty body. When Kotlin starts sending a new event, add its case, building the same payload type the iOS side dispatches (e.g. `ROUTE_CHANGE` → `StringPayload{.name = "reason", ...}`).
 
 ---
 

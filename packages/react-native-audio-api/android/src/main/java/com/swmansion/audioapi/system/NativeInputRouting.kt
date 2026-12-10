@@ -2,6 +2,7 @@ package com.swmansion.audioapi.system
 
 import android.util.Log
 import com.swmansion.audioapi.LogTag
+import com.swmansion.audioapi.system.routing.AudioRouting
 
 /** Both directions of the input-routing bridge to the native recorder, see `NativeInputRouting.h`. */
 object NativeInputRouting {
@@ -33,7 +34,7 @@ object NativeInputRouting {
   @JvmStatic
   fun acquireInputRoute(): Int =
     try {
-      val route = AudioSystem.routing.acquireInputRoute()
+      val route = inputRouter().acquireInputRoute()
 
       if (route.routed) route.deviceId ?: SYSTEM_DEFAULT_DEVICE_ID else ROUTING_FAILED
     } catch (exception: RuntimeException) {
@@ -48,7 +49,7 @@ object NativeInputRouting {
   @JvmStatic
   fun captureStreamOpened(deviceId: Int) {
     try {
-      AudioSystem.routing.captureStreamOpened(deviceId.takeIf { it != SYSTEM_DEFAULT_DEVICE_ID })
+      inputRouter().captureStreamOpened(deviceId.takeIf { it != SYSTEM_DEFAULT_DEVICE_ID })
     } catch (exception: RuntimeException) {
       Log.w(TAG, "Could not report the capture device", exception)
     }
@@ -57,9 +58,11 @@ object NativeInputRouting {
   @JvmStatic
   fun releaseInputRoute() {
     try {
-      AudioSystem.routing.releaseInputRoute()
+      inputRouter().releaseInputRoute()
     } catch (exception: RuntimeException) {
       Log.w(TAG, "Could not release the input route", exception)
     }
   }
+
+  private fun inputRouter() = checkNotNull(AudioRouting.inputRouter) { "No audio system is installed" }
 }
