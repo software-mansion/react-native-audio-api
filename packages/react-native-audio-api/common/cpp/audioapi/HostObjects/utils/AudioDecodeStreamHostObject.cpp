@@ -54,16 +54,6 @@ jsi::Object AudioDecodeStreamHostObject::createJsObject(
   return object;
 }
 
-namespace {
-
-PromiseResolver rejectWithMessage(std::string message) {
-  return [message = std::move(message)](jsi::Runtime &) {
-    return message;
-  };
-}
-
-} // namespace
-
 JSI_PROPERTY_GETTER_IMPL(AudioDecodeStreamHostObject, sampleRate) {
   return {stream_->sampleRate()};
 }
@@ -91,7 +81,7 @@ JSI_HOST_FUNCTION_IMPL(AudioDecodeStreamHostObject, read) {
   return promiseVendor_->createAsyncPromise([stream = stream_, frameCount]() -> PromiseResolver {
     auto result = stream->read(frameCount);
     if (result.is_err()) {
-      return rejectWithMessage(result.unwrap_err());
+      return rejectWith(result.unwrap_err());
     }
 
     return [buffer = result.unwrap()](jsi::Runtime &runtime) -> jsi::Value {
@@ -113,7 +103,7 @@ JSI_HOST_FUNCTION_IMPL(AudioDecodeStreamHostObject, seek) {
   return promiseVendor_->createAsyncPromise([stream = stream_, seconds]() -> PromiseResolver {
     auto result = stream->seek(seconds);
     if (result.is_err()) {
-      return rejectWithMessage(result.unwrap_err());
+      return rejectWith(result.unwrap_err());
     }
 
     return [](jsi::Runtime &) {
@@ -127,7 +117,7 @@ JSI_HOST_FUNCTION_IMPL(AudioDecodeStreamHostObject, close) {
     return jsi::Value::undefined();
   }
 
-  lane_->schedule([stream = stream_]() { stream->close(); });
+  lane_->schedule([stream = stream_] { stream->close(); });
   // Nothing is scheduled on the lane after a close, so it is let go now rather than when the
   // collector reaches this object: a closed stream does not keep a worker thread. Its worker
   // runs the operations requested before the close, then the close, and stops.

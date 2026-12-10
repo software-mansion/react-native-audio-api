@@ -1,15 +1,16 @@
 #pragma once
 
 #include <audioapi/core/AudioConsumer.h>
+#include <audioapi/core/inputs/FileInfo.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/encoding/AudioEncoder.h>
+#include <audioapi/encoding/PlatformFileBackend.h>
 #include <audioapi/events/EventCaller.hpp>
 #include <audioapi/utils/AudioBufferOffloader.hpp>
 #include <audioapi/utils/Macros.h>
 #include <audioapi/utils/Result.hpp>
 #include <atomic>
 #include <cstddef>
-#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -27,26 +28,10 @@ struct ClosedSession {
   std::vector<std::string> filePaths;
   double sizeMB = 0.0;
   double durationSec = 0.0;
+  /// Files of @ref filePaths missing some audio: an encode that failed, audio a format change
+  /// could not flush, or a close that did not finish the file cleanly. They stay, with whatever reached them.
+  std::vector<IncompleteFile> incompleteFiles;
 };
-
-struct PlatformFileBackend {
-  /// Maps the requested file format to the container, codec and file extension this platform
-  /// writes it as. Fails when the platform cannot encode that format, before any file exists.
-  std::function<Result<EncoderOutputSpec, std::string>(AudioFileProperties::FileFormat)>
-      resolveOutputSpec;
-  /// Turns a bare file name (stem and extension, no directory) into the absolute path inside
-  /// the directory the properties select, creating that directory if it is missing.
-  std::function<Result<std::string, std::string>(
-      const std::shared_ptr<AudioFileProperties> &,
-      const std::string &fileName)>
-      resolvePath;
-  /// Builds an encoder that is not open yet; the writer opens it on the resolved path. Called
-  /// once per file, so a rotating session creates one encoder per segment.
-  EncoderFactory createEncoder;
-};
-
-/// The iOS and Android backend, built once and shared by every writer.
-[[nodiscard]] const std::shared_ptr<const PlatformFileBackend> &osFileBackend();
 
 /// Writes a recording session to one file, or to a series of them when the properties rotate
 /// files. Fed and repointed like any other consumer; once closed, its output is the session's
@@ -85,8 +70,8 @@ class AudioFileWriter final : public ProducingAudioConsumer<ClosedSession> {
  protected:
   /// Ends the session and reports its files, with sizes and durations summed over them. A
   /// session whose current file a failed format change or rotation already finished is still
-  /// reported, with the files it got to. Fails when no session is open, or when the current file
-  /// cannot be finished, leaving the session open to close again.
+  /// reported, with the files it got to, and files missing some audio are listed in
+  /// incompleteFiles. Fails only when no session is open.
   Result<ClosedSession, std::string> finish() override;
 
  private:
@@ -105,19 +90,14 @@ class AudioFileWriter final : public ProducingAudioConsumer<ClosedSession> {
   /// @p fileNumber is 1-based. A rotated session numbers every file; one that is not has a
   /// single file under the plain stem.
   [[nodiscard]] std::string fileStem(size_t fileNumber) const;
-  [[nodiscard]] Result<std::string, std::string> resolveNextFilePath(
-      const std::string &stem,
-      const std::string &extension) const;
-  /// Appends _1, _2, ... to @p stem until the resolved path names no existing file, so a
-  /// generated name never overwrites an earlier recording. @p path is the unsuffixed one.
-  [[nodiscard]] Result<std::string, std::string>
-  firstUnusedPath(const std::string &stem, const std::string &extension, std::string path) const;
   /// The caller must hold fileMutex_.
   Result<std::string, std::string> openNextFile();
   /// The caller must hold fileMutex_.
   Result<std::string, std::string> changeCurrentFileInputFormat();
   /// The caller must hold fileMutex_.
   CloseEncoderResult closeCurrentFile();
+  /// The caller must hold fileMutex_. Keeps only the first error per file.
+  void noteIncompleteFile(const std::string &path, const std::string &error);
   /// The caller must hold fileMutex_.
   void addFinishedFile(const std::tuple<double, double> &finished);
   /// Closes the current encoder and deletes its file, for a file that must not outlive a
@@ -149,6 +129,8 @@ class AudioFileWriter final : public ProducingAudioConsumer<ClosedSession> {
   bool isSessionOpen_{false};
   std::string sessionStem_;
   std::vector<std::string> sessionFilePaths_;
+  /// Files of the session missing some audio, until finish() reports them.
+  std::vector<IncompleteFile> incompleteFiles_;
   size_t openedFileCount_{0};
   int writesSinceLastSizeCheck_{0};
   double finishedFilesSizeMB_{0.0};

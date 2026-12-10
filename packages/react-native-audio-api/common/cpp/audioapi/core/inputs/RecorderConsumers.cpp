@@ -5,6 +5,7 @@
 #include <audioapi/events/AudioEventPayload.h>
 #include <audioapi/events/EventCaller.hpp>
 #include <audioapi/utils/AudioFileProperties.h>
+#include <audioapi/utils/Path.h>
 
 #include <algorithm>
 #include <memory>
@@ -120,12 +121,18 @@ Result<FileInfo, std::string> RecorderConsumers::finalize(
         std::vector<std::string> fileUris;
         fileUris.reserve(session.filePaths.size());
         for (const auto &filePath : session.filePaths) {
-          fileUris.push_back("file://" + filePath);
+          fileUris.push_back(path::toFileUrl(filePath));
+        }
+        std::vector<IncompleteFile> incompleteFiles;
+        incompleteFiles.reserve(session.incompleteFiles.size());
+        for (const auto &file : session.incompleteFiles) {
+          incompleteFiles.push_back({.path = path::toFileUrl(file.path), .error = file.error});
         }
         return FileInfo{
             .paths = std::move(fileUris),
             .size = session.sizeMB,
             .duration = session.durationSec,
+            .incompleteFiles = std::move(incompleteFiles),
         };
       });
 }
