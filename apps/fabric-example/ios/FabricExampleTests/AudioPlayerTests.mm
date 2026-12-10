@@ -298,12 +298,16 @@ static std::unique_ptr<TestableIOSAudioPlayer> makePlayer()
   self.audioEngine = [[FakePlayerAudioEngine alloc] init];
   self.sessionManager = [[FakePlayerAudioSessionManager alloc] init];
   self.audioEngine.sessionManager = self.sessionManager;
+  [AudioSessionManager setSharedInstanceForTesting:self.sessionManager];
+  [AudioEngine setSharedInstanceForTesting:self.audioEngine];
 }
 
 - (void)tearDown
 {
   [self.audioEngine cleanup];
   [self.sessionManager cleanup];
+  [AudioEngine setSharedInstanceForTesting:nil];
+  [AudioSessionManager setSharedInstanceForTesting:nil];
   self.audioEngine = nil;
   self.sessionManager = nil;
 

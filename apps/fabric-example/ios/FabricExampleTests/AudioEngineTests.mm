@@ -289,11 +289,15 @@
   self.audioEngine.defaultCreatedEngineInputFormat = inputFormat;
   self.sessionManager = [[FakeAudioSessionManager alloc] init];
   self.audioEngine.sessionManager = self.sessionManager;
+  [AudioSessionManager setSharedInstanceForTesting:self.sessionManager];
+  [AudioEngine setSharedInstanceForTesting:self.audioEngine];
 }
 
 - (void)tearDown
 {
   [self.audioEngine cleanup];
+  [AudioEngine setSharedInstanceForTesting:nil];
+  [AudioSessionManager setSharedInstanceForTesting:nil];
   self.audioEngine = nil;
   self.sessionManager = nil;
 
@@ -377,8 +381,8 @@
 
   XCTAssertNil(self.audioEngine.audioEngine);
   XCTAssertEqual(self.audioEngine.state, AudioEngineStateIdle);
-  XCTAssertNil(self.audioEngine.sourceNodes);
-  XCTAssertNil(self.audioEngine.sourceFormats);
+  XCTAssertEqual(self.audioEngine.sourceNodes.count, 0u);
+  XCTAssertEqual(self.audioEngine.sourceFormats.count, 0u);
   XCTAssertNil(self.audioEngine.inputNode);
   XCTAssertFalse(self.audioEngine.graphNeedsRebuild);
   XCTAssertFalse(self.audioEngine.sessionDeactivationInvalidatedGraph);

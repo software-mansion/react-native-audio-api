@@ -25,6 +25,7 @@
 @property (nonatomic, assign) bool wasOtherAudioPlaying;
 
 - (instancetype)initWithAudioAPIModule:(AudioAPIModule *)audioAPIModule;
+/// Stops observing the system: unregisters every observer and stops the secondary-audio polling.
 - (void)cleanup;
 
 - (void)observeAudioInterruptions:(BOOL)enabled;

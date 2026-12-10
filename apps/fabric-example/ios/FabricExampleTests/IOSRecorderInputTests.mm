@@ -355,7 +355,9 @@ static void ClearFakeRecorderSharedAudioSession(void) {
   [super setUp];
 
   self.sessionManager = [[FakeRecorderAudioSessionManager alloc] init];
+  [AudioSessionManager setSharedInstanceForTesting:self.sessionManager];
   self.audioEngine = [[FakeRecorderAudioEngine alloc] init];
+  [AudioEngine setSharedInstanceForTesting:self.audioEngine];
   [self.audioEngine createAudioEngineIfNeeded];
   self.sharedSession = [[FakeRecorderSharedAVAudioSession alloc] init];
   self.sharedSession.IOBufferDuration = 0.01;
@@ -378,6 +380,8 @@ static void ClearFakeRecorderSharedAudioSession(void) {
 
   [self.audioEngine cleanup];
   [self.sessionManager cleanup];
+  [AudioEngine setSharedInstanceForTesting:nil];
+  [AudioSessionManager setSharedInstanceForTesting:nil];
   ClearFakeRecorderSharedAudioSession();
 
   self.sharedSession = nil;

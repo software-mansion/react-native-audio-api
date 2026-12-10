@@ -19,8 +19,12 @@
 @property (nonatomic, assign) bool notifyOthersOnDeactivation;
 
 - (instancetype)init;
+/// The process's manager, created on first use; reloads keep it.
 + (instancetype)sharedInstance;
+/// Makes @p instance the shared manager, also when `sharedInstance` has already created one.
++ (void)setSharedInstanceForTesting:(AudioSessionManager *)instance;
 
+/// Restores the options a new manager has, keeping the object.
 - (void)cleanup;
 
 - (void)setAudioSessionOptions:(NSString *)category
