@@ -13,6 +13,7 @@
 #import <audioapi/ios/system/notification/NotificationRegistry.h>
 #define LOG_MODULE AudioAPIModule
 #import <audioapi/ios/utils/Log.h>
+#import <audioapi/ios/utils/MainQueue.h>
 
 #import <audioapi/core/inputs/ActiveRecorderHandle.h>
 #import <audioapi/events/AudioEventHandlerRegistry.h>
@@ -155,11 +156,7 @@ RCT_EXPORT_METHOD(
     }
 
     if (!enabled && managedSessionWasActive) {
-      if ([NSThread isMainThread]) {
-        [self handleSessionDeactivation];
-      } else {
-        dispatch_sync(dispatch_get_main_queue(), ^{ [self handleSessionDeactivation]; });
-      }
+      RunOnMainQueueSync(^{ [self handleSessionDeactivation]; });
     }
 
     resolve(nil);
