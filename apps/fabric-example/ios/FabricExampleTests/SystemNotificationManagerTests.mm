@@ -521,6 +521,52 @@ static void ClearFakeSharedAudioSession(void)
   XCTAssertEqualObjects(self.module.lastEventBody[@"shouldResume"], @NO);
 }
 
+- (void)testHandleInterruptionEndedEmitsWhenRecorderStoppedDuringInterruption
+{
+  [self.manager observeAudioInterruptions:YES];
+
+  [self.manager
+      handleInterruption:[self interruptionNotificationWithType:AVAudioSessionInterruptionTypeBegan
+                                                         option:0]];
+  [self flushMainQueue];
+  // The recorder was stopped on `began`, so the engine is Idle and has nothing to rebuild.
+  self.fakeAudioEngine.interruptionEndOutcome = AudioEngineInterruptionEndOutcomeNoOp;
+
+  [self.manager
+      handleInterruption:
+          [self interruptionNotificationWithType:AVAudioSessionInterruptionTypeEnded
+                                          option:AVAudioSessionInterruptionOptionShouldResume]];
+  [self flushMainQueue];
+
+  XCTAssertEqual(self.fakeAudioEngine.interruptionEndCallCount, 1);
+  XCTAssertEqual(self.module.eventInvocationCount, 2);
+  XCTAssertEqualObjects(self.module.lastEventBody[@"type"], @"ended");
+  XCTAssertEqualObjects(self.module.lastEventBody[@"shouldResume"], @YES);
+
+  [self.manager
+      handleInterruption:
+          [self interruptionNotificationWithType:AVAudioSessionInterruptionTypeEnded
+                                          option:AVAudioSessionInterruptionOptionShouldResume]];
+  [self flushMainQueue];
+
+  XCTAssertEqual(self.module.eventInvocationCount, 2);
+}
+
+- (void)testHandleInterruptionEndedNoOpWithoutBeganDoesNotEmit
+{
+  [self.manager observeAudioInterruptions:YES];
+  self.fakeAudioEngine.interruptionEndOutcome = AudioEngineInterruptionEndOutcomeNoOp;
+
+  [self.manager
+      handleInterruption:
+          [self interruptionNotificationWithType:AVAudioSessionInterruptionTypeEnded
+                                          option:AVAudioSessionInterruptionOptionShouldResume]];
+  [self flushMainQueue];
+
+  XCTAssertEqual(self.fakeAudioEngine.interruptionEndCallCount, 1);
+  XCTAssertEqual(self.module.eventInvocationCount, 0);
+}
+
 - (void)testHandleInterruptionEndedResumesEngineWhenNotObserved
 {
   [self.manager handleInterruption:[self interruptionNotificationWithType:AVAudioSessionInterruptionTypeEnded
