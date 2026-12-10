@@ -276,11 +276,11 @@ RCT_EXPORT_METHOD(
       showNotificationWithType:type
                            key:key
                        options:options
-                    completion:^(BOOL success) {
-                      if (success) {
+                    completion:^(NSError *failure) {
+                      if (failure == nil) {
                         resolve(nil);
                       } else {
-                        reject(@"E_NOTIFICATION", @"Failed to show notification", nil);
+                        reject(@"E_NOTIFICATION", failure.localizedDescription, failure);
                       }
                     }];
 }
@@ -291,11 +291,11 @@ RCT_EXPORT_METHOD(
 {
   [self.notificationRegistry
       hideNotificationWithKey:key
-                   completion:^(BOOL success) {
-                     if (success) {
+                   completion:^(NSError *failure) {
+                     if (failure == nil) {
                        resolve(nil);
                      } else {
-                       reject(@"E_NOTIFICATION", @"Failed to hide notification", nil);
+                       reject(@"E_NOTIFICATION", failure.localizedDescription, failure);
                      }
                    }];
 }

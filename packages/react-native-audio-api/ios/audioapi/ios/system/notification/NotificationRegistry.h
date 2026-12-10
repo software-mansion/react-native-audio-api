@@ -24,19 +24,20 @@
  * @param type The notification type identifier
  * @param key The notification key
  * @param options Options for showing the notification
- * @param completion Receives YES if successful, NO otherwise
+ * @param completion Receives nil on success, otherwise an `AudioAPIErrorDomain` error
  */
 - (void)showNotificationWithType:(NSString *)type
                              key:(NSString *)key
                          options:(NSDictionary *)options
-                      completion:(void (^)(BOOL success))completion;
+                      completion:(void (^)(NSError *_Nullable error))completion;
 
 /**
  * Hide a notification.
  * @param key The notification key
- * @param completion Receives YES if successful, NO otherwise
+ * @param completion Receives nil on success, otherwise an `AudioAPIErrorDomain` error
  */
-- (void)hideNotificationWithKey:(NSString *)key completion:(void (^)(BOOL success))completion;
+- (void)hideNotificationWithKey:(NSString *)key
+                     completion:(void (^)(NSError *_Nullable error))completion;
 
 /**
  * Check if a notification is active.

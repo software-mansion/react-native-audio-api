@@ -286,9 +286,7 @@ static AudioEngine *_sharedInstance = nil;
   [self applyVoiceProcessing];
   NSError *sessionError = nil;
   if (![self.sessionManager ensureActive:true error:&sessionError]) {
-    AUDIO_LOG_ERROR(
-        "Error while activating audio session before input materialization: %{public}@",
-        [sessionError debugDescription]);
+    [AudioAPIError fail:nil with:[AudioAPIError sessionActivationFailed:sessionError]];
     return NO;
   }
 
@@ -356,10 +354,7 @@ static AudioEngine *_sharedInstance = nil;
   NSError *error = nil;
 
   if (![systemInputNode setVoiceProcessingEnabled:wantsVoiceProcessing error:&error]) {
-    AUDIO_LOG_ERROR(
-        "Error while setting voice processing to %{public}s: %{public}@",
-        wantsVoiceProcessing ? "true" : "false",
-        [error debugDescription]);
+    [AudioAPIError fail:nil with:[AudioAPIError voiceProcessingChangeFailed:error]];
     return;
   }
 
