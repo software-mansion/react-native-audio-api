@@ -606,6 +606,26 @@ export default MyRecorder;
 
     <tr>
       <td><div class="text-content">
+        ##### isRecordingInterrupted
+        <br />
+        (static)
+      </div></td>
+      <td>
+        <div class="text-content">
+          Returns `true` while the system has taken the microphone from the active recording (a phone or VoIP call, the assistant, another app recording, the microphone privacy toggle). The recording keeps running but writes nothing meanwhile, so the file skips the interruption. Pair it with [`AudioManager.observeRecordingInterruptions`](../system/audio-manager.mdx#observerecordinginterruptions), whose events report only changes: read it after [start](#start) to catch a recording that started already interrupted.
+        </div>
+
+        ```tsx
+          await recorder.start();
+          setInterrupted(AudioRecorder.isRecordingInterrupted());
+        ```
+      </td>
+    </tr>
+
+<!-- -->
+
+    <tr>
+      <td><div class="text-content">
         ##### consumeLastRecordingResult
         <br />
         (static)

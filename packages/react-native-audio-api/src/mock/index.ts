@@ -1009,6 +1009,10 @@ class AudioRecorderMock {
     return recorder != null && (recorder._isRecording || recorder._isPaused);
   }
 
+  static isRecordingInterrupted(): boolean {
+    return false;
+  }
+
   static consumeLastRecordingResult(): FileInfo | null {
     return null;
   }
@@ -1336,10 +1340,6 @@ class AudioManagerMock {
   static observeVolumeChanges(_observe: boolean): void {}
 
   static observeRecordingInterruptions(_enabled: boolean): void {}
-
-  static isRecordingSilenced(): boolean {
-    return false;
-  }
 
   static setCommunicationDevice(_device: string): Promise<void> {
     return Promise.resolve();

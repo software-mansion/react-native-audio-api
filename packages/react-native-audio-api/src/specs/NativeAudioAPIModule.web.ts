@@ -30,7 +30,7 @@ interface Spec extends TurboModule {
   // Remote commands, system events and interruptions
   observeAudioInterruptions(focusType: AudioFocusType, enabled: boolean): void;
   observeRecordingInterruptions(enabled: boolean): void;
-  isRecordingSilenced(): boolean;
+  isRecordingInterrupted(): boolean;
   activelyReclaimSession(enabled: boolean): void;
   observeVolumeChanges(enabled: boolean): void;
 
@@ -75,7 +75,7 @@ const NativeAudioAPIModule: Spec = {
   disableSessionManagement: mockSync({}),
   observeAudioInterruptions: mockSync({}),
   observeRecordingInterruptions: mockSync({}),
-  isRecordingSilenced: mockSync(false),
+  isRecordingInterrupted: mockSync(false),
   activelyReclaimSession: mockSync({}),
   observeVolumeChanges: mockSync({}),
   requestRecordingPermissions: mockAsync('Granted'),

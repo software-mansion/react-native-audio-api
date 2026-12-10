@@ -181,12 +181,12 @@ RCT_EXPORT_METHOD(observeAudioInterruptions : (NSString *)focusType enabled : (B
 
 RCT_EXPORT_METHOD(observeRecordingInterruptions : (BOOL)enabled)
 {
-  // noop: Android only, iOS reports capture interruptions through the audio session
+  [self.notificationManager observeRecordingInterruptions:enabled];
 }
 
-RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(isRecordingSilenced)
+RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(isRecordingInterrupted)
 {
-  return @NO;
+  return @([self.audioEngine isInputInterrupted]);
 }
 
 RCT_EXPORT_METHOD(activelyReclaimSession : (BOOL)enabled)

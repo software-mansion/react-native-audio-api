@@ -100,6 +100,7 @@
 @property (nonatomic, assign) NSInteger restartAudioEngineCallCount;
 @property (nonatomic, assign) BOOL lastShouldResume;
 @property (nonatomic, assign) BOOL fakeHasInputRegistration;
+@property (nonatomic, assign) BOOL fakeIsInputActive;
 @property (nonatomic, assign) BOOL interruptionBeginAccepted;
 @property (nonatomic, assign) AudioEngineInterruptionEndOutcome interruptionEndOutcome;
 
@@ -146,6 +147,11 @@
 - (bool)hasInputRegistration
 {
   return self.fakeHasInputRegistration;
+}
+
+- (bool)isInputActive
+{
+  return self.fakeIsInputActive;
 }
 
 /// The engine is created lazily, so a fresh fake reads as not in use and the manager would
@@ -202,6 +208,7 @@
 @property (nonatomic, assign) NSInteger eventInvocationCount;
 @property (nonatomic, assign) NSInteger lastEventNameRaw;
 @property (nonatomic, strong) NSDictionary *lastEventBody;
+@property (nonatomic, strong) NSMutableArray<NSDictionary *> *interruptionBodies;
 
 - (void)resetCapturedEvent;
 - (void)invokeHandlerWithEventName:(audioapi::AudioEvent)eventName
@@ -216,6 +223,7 @@
   self.eventInvocationCount = 0;
   self.lastEventNameRaw = -1;
   self.lastEventBody = nil;
+  self.interruptionBodies = [NSMutableArray array];
 }
 
 - (void)invokeHandlerWithEventName:(audioapi::AudioEvent)eventName
@@ -233,7 +241,9 @@
     self.lastEventBody = @{
       @"type" : [NSString stringWithUTF8String:interruptionPayload->type.c_str()],
       @"shouldResume" : @(interruptionPayload->shouldResume),
+      @"source" : [NSString stringWithUTF8String:interruptionPayload->source.c_str()],
     };
+    [self.interruptionBodies addObject:self.lastEventBody];
     return;
   }
 
@@ -462,6 +472,57 @@ static void ClearFakeSharedAudioSession(void)
       self.module.lastEventNameRaw, static_cast<NSInteger>(audioapi::AudioEvent::INTERRUPTION));
   XCTAssertEqualObjects(self.module.lastEventBody[@"type"], @"began");
   XCTAssertEqualObjects(self.module.lastEventBody[@"shouldResume"], @NO);
+}
+
+- (void)testRecordingObserverIgnoresInterruptionWithoutActiveInput
+{
+  [self.manager observeRecordingInterruptions:YES];
+
+  [self.manager
+      handleInterruption:[self interruptionNotificationWithType:AVAudioSessionInterruptionTypeBegan
+                                                         option:0]];
+  [self flushMainQueue];
+
+  XCTAssertEqual(self.module.eventInvocationCount, 0);
+}
+
+- (void)testRecordingObserverReportsResumeRegardlessOfAppleHint
+{
+  [self.manager observeRecordingInterruptions:YES];
+  self.fakeAudioEngine.fakeIsInputActive = YES;
+  self.fakeAudioEngine.interruptionEndOutcome = AudioEngineInterruptionEndOutcomePaused;
+
+  [self.manager
+      handleInterruption:[self interruptionNotificationWithType:AVAudioSessionInterruptionTypeEnded
+                                                         option:0]];
+  [self flushMainQueue];
+
+  NSArray *expected = @[ @{@"type" : @"ended", @"shouldResume" : @YES, @"source" : @"recording"} ];
+  XCTAssertEqualObjects(self.module.interruptionBodies, expected);
+}
+
+- (void)testBothObserversReportEachInterruptionWithTheirSource
+{
+  [self.manager observeAudioInterruptions:YES];
+  [self.manager observeRecordingInterruptions:YES];
+  self.fakeAudioEngine.fakeIsInputActive = YES;
+  self.fakeAudioEngine.interruptionEndOutcome = AudioEngineInterruptionEndOutcomePaused;
+
+  [self.manager
+      handleInterruption:[self interruptionNotificationWithType:AVAudioSessionInterruptionTypeBegan
+                                                         option:0]];
+  [self.manager
+      handleInterruption:[self interruptionNotificationWithType:AVAudioSessionInterruptionTypeEnded
+                                                         option:0]];
+  [self flushMainQueue];
+
+  NSArray *expected = @[
+    @{@"type" : @"began", @"shouldResume" : @NO, @"source" : @"audio"},
+    @{@"type" : @"began", @"shouldResume" : @NO, @"source" : @"recording"},
+    @{@"type" : @"ended", @"shouldResume" : @NO, @"source" : @"audio"},
+    @{@"type" : @"ended", @"shouldResume" : @YES, @"source" : @"recording"},
+  ];
+  XCTAssertEqualObjects(self.module.interruptionBodies, expected);
 }
 
 - (void)testHandleInterruptionBeganDoesNotEmitWhenBeginIsRejected

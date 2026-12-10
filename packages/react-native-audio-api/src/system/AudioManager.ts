@@ -62,23 +62,13 @@ class AudioManager implements IAudioManager {
   }
 
   /**
-   * Android 29+: emits the `interruption` event when the system silences the
-   * active `AudioRecorder`'s capture (a call, VoIP, the Assistant, another
-   * recorder, the mic privacy toggle) and when it lets go. Requests no audio
-   * focus, so other apps' playback is left alone. No-op on iOS, web and below
-   * Android 29.
+   * Emits the `interruption` event while an `AudioRecorder` is capturing, when
+   * the system takes the microphone from it (a call, the assistant, another app
+   * recording, the mic privacy toggle) and when it gives it back. Requests no
+   * audio focus, so other apps' playback is left alone.
    */
   observeRecordingInterruptions(enabled: boolean) {
     NativeAudioAPIModule.observeRecordingInterruptions(enabled);
-  }
-
-  /**
-   * Android 29+: whether the active recorder's capture is silenced right now,
-   * or the interruption that silenced it is a call that's still in progress.
-   * False elsewhere.
-   */
-  isRecordingSilenced(): boolean {
-    return NativeAudioAPIModule.isRecordingSilenced();
   }
 
   /**

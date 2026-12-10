@@ -51,19 +51,28 @@ object AudioSystem {
     artworkLoader: ArtworkLoader,
   ) {
     val emitter = AudioEventEmitter(audioAPIModule)
-    val context = applicationContext
-    val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    val audioManager = applicationContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
-    NativeFileInfo.initialize(context)
+    NativeFileInfo.initialize(applicationContext)
     communicationRoute = CommunicationRoute(audioManager)
-    notifications = AudioNotifications(context, emitter, artworkLoader)
+    notifications = AudioNotifications(applicationContext, emitter, artworkLoader)
     notificationsIfReady = notifications
-    session = AudioSession(audioManager, emitter, mainHandler, context, communicationRoute)
-    routing = AudioRouting(audioManager, context, emitter, communicationRoute)
-    val routeEvents = AudioRouteEvents(audioManager, context, mainHandler, RouteEventDispatch(routing, session))
+    session = AudioSession(audioManager, emitter, mainHandler, applicationContext, communicationRoute)
+    routing = AudioRouting(audioManager, applicationContext, emitter, communicationRoute)
+    val routeEvents =
+      AudioRouteEvents(
+        audioManager,
+        applicationContext,
+        mainHandler,
+        RouteEventDispatch(routing, session),
+      )
 
     // Last: route events reach the routing and the session as soon as they are registered.
-    (notifications.subscriptions + routeEvents).forEach { subscription ->
+    buildList {
+      addAll(this@AudioSystem.notifications.subscriptions)
+      addAll(this@AudioSystem.session.subscriptions)
+      add(routeEvents)
+    }.forEach { subscription ->
       subscription.register()
       subscriptions += subscription
     }

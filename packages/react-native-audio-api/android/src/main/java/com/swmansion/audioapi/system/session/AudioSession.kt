@@ -24,6 +24,12 @@ class AudioSession(
   context: Context,
   communicationRoute: CommunicationRoute,
 ) {
+  private val recordingSilence = RecordingSilenceListener(audioManager, emitter, mainHandler)
+
+  /** Registered by `AudioSystem` for the module's lifetime. */
+  val subscriptions: List<SystemSubscription> = listOf(recordingSilence)
+
+  /** Registered on demand from JS. */
   private val focusListener: AudioFocusListener =
     AudioFocusListener(WeakReference(audioManager), emitter, mainHandler) {
       communicationSession.isActive
@@ -31,10 +37,7 @@ class AudioSession(
   private val communicationSession: CommunicationSession =
     CommunicationSession(audioManager, focusListener, communicationRoute, emitter::emitRouteChange)
 
-  /** Emits `interruption` when the system silences the recording, see [observeRecordingInterruptions]. */
-  private val recordingSilence = RecordingSilenceListener(audioManager, emitter, mainHandler)
-
-  /** Registered only while JS observes volume, see [observeVolumeChanges]. */
+  /** Registered on demand from JS. */
   private val volumeChanges: SystemSubscription =
     VolumeChangeListener(emitter, ::systemVolume).let { listener ->
       BroadcastSubscription(context, listener, listener.getIntentFilter(), exported = false)
@@ -97,15 +100,11 @@ class AudioSession(
     }
   }
 
-  /** Observes the recorder being silenced by the system, without requesting audio focus. API 29+. */
-  fun observeRecordingInterruptions(enabled: Boolean) =
-    runOnMain {
-      if (enabled) {
-        recordingSilence.register()
-      } else {
-        recordingSilence.unregister()
-      }
-    }
+  /**
+   * Emits `interruption` when the system silences the recorder and when it lets go, without
+   * requesting audio focus. API 29+. The silenced audio is dropped either way.
+   */
+  fun observeRecordingInterruptions(enabled: Boolean) = runOnMain { recordingSilence.isEmitting = enabled }
 
   /** Whether the system silences the recorder now; read synchronously, observation not needed. API 29+. */
   fun isRecordingSilenced(): Boolean = recordingSilence.isRecordingSilenced()
@@ -119,10 +118,10 @@ class AudioSession(
 
   fun preferredSampleRate(): Double = audioManager.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE).toDouble()
 
-  /** Ends the communication session, gives up focus and stops observing volume and recording silence. */
+  /** Ends the communication session, gives up focus and stops observing volume and emitting recording interruptions. */
   fun release() {
     runOnMain {
-      recordingSilence.unregister()
+      recordingSilence.isEmitting = false
       communicationSession.deactivate()
       focusListener.abandonAudioFocus()
     }

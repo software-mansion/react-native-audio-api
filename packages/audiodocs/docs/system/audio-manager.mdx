@@ -128,28 +128,29 @@ On iOS, passing `true` or `false` only enables or disables interruption event em
 
 #### Returns `undefined`.
 
-### `observeRecordingInterruptions` <AndroidAPI level={29} /> {#observerecordinginterruptions}
+### `observeRecordingInterruptions` {#observerecordinginterruptions}
 
-| Parameter | Type | Description |
-| :---: | :---: | :---- |
+| Parameter |   Type    | Description                                                                                                |
+| :-------: | :-------: | :--------------------------------------------------------------------------------------------------------- |
 | `enabled` | `boolean` | Enables or disables observing interruptions of the active [`AudioRecorder`](../inputs/audio-recorder.mdx). |
 
-Emits the `interruption` event when the system silences the active recorder's capture (a phone or VoIP call, the Assistant, another recorder, the microphone privacy toggle) and when it lets go:
+Emits the `interruption` event while an [`AudioRecorder`](../inputs/audio-recorder.mdx) is capturing, when the system takes the microphone from it (a phone or VoIP call, the assistant, another app recording, the microphone privacy toggle) and when it gives it back:
 
-- `began` (`shouldResume: false`) once per interruption, including a recording that starts already silenced.
-- `ended` (`shouldResume: true`) once capture is no longer silenced. If a call started after `began`, `ended` waits until the call is over.
+- `began` (`shouldResume: false`) once per interruption, including a recording that starts already interrupted.
+- `ended` (`shouldResume: true`) as soon as the system gives the microphone back, even while another app's call is still in progress.
 
-Don't pause the recorder on `began`: a paused recorder stops capturing, so `ended` is not reported until it resumes. While capture is silenced the recording continues with silence.
+While the recording is interrupted, the recorder keeps running but writes nothing, whether or not you observe these events. The recording continues on its own once the interruption ends. Don't pause the recorder on `began`: a paused recorder is not resumed when the interruption ends.
 
-Unlike [`observeAudioInterruptions`](#observeaudiointerruptions), it requests no audio focus, so other apps' playback neither stops nor interrupts the recording. It is a no-op on iOS, web and below Android 10 (API 29).
+
+:::tip Android
+Unlike [`observeAudioInterruptions`](#observeaudiointerruptions), it requests no audio focus, so other apps' playback neither stops nor interrupts the recording. Android below 10 (API 29) reports no recording interruptions.
+
+On iOS both observers listen for the same audio session interruption.
+:::
+
+Events report only changes. To learn whether a recording is interrupted right now, for example one that started while another app already held the microphone, read [`AudioRecorder.isRecordingInterrupted()`](../inputs/audio-recorder.mdx#isrecordinginterrupted) after [`start()`](../inputs/audio-recorder.mdx#start).
 
 #### Returns `undefined`.
-
-### `isRecordingSilenced` <AndroidAPI level={29} /> {#isrecordingsilenced}
-
-Use it to avoid resuming a recording that would only capture silence.
-
-#### Returns `boolean`, `true` while the active recorder's capture is silenced or the call that silenced it is still in progress. Always `false` on iOS, web and below Android 10 (API 29).
 
 ### `activelyReclaimSession` <IOS /> <Experimental />
 
@@ -384,6 +385,7 @@ interface EventTypeWithValue {
 interface OnInterruptionEventType {
   type: 'ended' | 'began'; // if the interruption event has started or ended
   shouldResume: boolean; // if the interruption was temporary and we can resume the playback/recording
+  source: 'audio' | 'recording'; // the observer that reported it: observeAudioInterruptions or observeRecordingInterruptions
 }
 
 interface OnRouteChangeEventType {

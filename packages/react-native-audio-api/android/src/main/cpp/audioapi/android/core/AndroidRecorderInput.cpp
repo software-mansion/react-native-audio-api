@@ -267,6 +267,10 @@ oboe::DataCallbackResult AndroidRecorderInput::onAudioReady(
       frames > planarInput_.getSize()) {
     return oboe::DataCallbackResult::Continue;
   }
+  // Another app holds the microphone: skip the silence, as iOS does by stopping I/O.
+  if (NativeRecorderControl::isCaptureSilenced()) {
+    return oboe::DataCallbackResult::Continue;
+  }
 
   planarInput_.deinterleaveFrom(static_cast<const float *>(audioData), frames);
 

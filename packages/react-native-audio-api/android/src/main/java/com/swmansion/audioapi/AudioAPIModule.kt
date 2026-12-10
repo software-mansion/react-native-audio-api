@@ -129,7 +129,7 @@ class AudioAPIModule(
     AudioSystem.session.observeRecordingInterruptions(enabled)
   }
 
-  override fun isRecordingSilenced(): Boolean = AudioSystem.session.isRecordingSilenced()
+  override fun isRecordingInterrupted(): Boolean = AudioSystem.session.isRecordingSilenced()
 
   override fun activelyReclaimSession(enabled: Boolean) {
     // nothing to do on Android

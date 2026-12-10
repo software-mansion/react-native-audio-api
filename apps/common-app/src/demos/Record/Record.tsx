@@ -7,12 +7,12 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import type { FileInfo } from 'react-native-audio-api';
 import {
   AudioManager,
   AudioRecorder,
   concatAudioFiles,
   FileFormat,
-  type FileInfo,
   RecordingNotificationManager,
   useAudioInput,
 } from 'react-native-audio-api';
@@ -171,7 +171,7 @@ const Record: FC = () => {
     }
 
     setupNotification(false);
-    setIsInterrupted(false);
+    setIsInterrupted(AudioRecorder.isRecordingInterrupted());
     setState(RecordingState.Recording);
   }, [state, hasPermissions]);
 
@@ -286,15 +286,13 @@ const Record: FC = () => {
   }, []);
 
   useEffect(() => {
-    AudioManager.observeAudioInterruptions(true);
+    AudioManager.observeRecordingInterruptions(true);
 
     const interruptionSubscription = AudioManager.addSystemEventListener(
       'interruption',
       (event) => {
         if (event.type === 'began') {
-          if (stateRef.current === RecordingState.Recording) {
-            setIsInterrupted(true);
-          }
+          setIsInterrupted(true);
           return;
         }
 
@@ -306,7 +304,7 @@ const Record: FC = () => {
 
     return () => {
       interruptionSubscription.remove();
-      AudioManager.observeAudioInterruptions(false);
+      AudioManager.observeRecordingInterruptions(false);
     };
   }, []);
 
