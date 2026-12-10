@@ -284,20 +284,18 @@ static AudioSessionManager *_sharedInstance = nil;
   return [NSString stringWithFormat:@"[%@]", [formattedPorts componentsJoinedByString:@", "]];
 }
 
-- (void)getDevicesInfo:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+- (NSDictionary<NSString *, NSArray<NSDictionary *> *> *)devicesInfo
 {
-  NSMutableDictionary *devicesInfo = [[NSMutableDictionary alloc] init];
+  NSArray<NSDictionary *> *currentOutputs =
+      [self parseDeviceList:[[self.audioSession currentRoute] outputs]];
 
-  [devicesInfo setValue:[self parseDeviceList:[self.audioSession availableInputs]]
-                 forKey:@"availableInputs"];
-  [devicesInfo setValue:[self parseDeviceList:[[self.audioSession currentRoute] inputs]]
-                 forKey:@"currentInputs"];
-  [devicesInfo setValue:[self parseDeviceList:[[self.audioSession currentRoute] outputs]]
-                 forKey:@"availableOutputs"];
-  [devicesInfo setValue:[self parseDeviceList:[[self.audioSession currentRoute] outputs]]
-                 forKey:@"currentOutputs"];
-
-  resolve(devicesInfo);
+  // iOS lists no outputs beyond the current route.
+  return @{
+    @"availableInputs" : [self parseDeviceList:[self.audioSession availableInputs]],
+    @"currentInputs" : [self parseDeviceList:[[self.audioSession currentRoute] inputs]],
+    @"availableOutputs" : currentOutputs,
+    @"currentOutputs" : currentOutputs,
+  };
 }
 
 - (NSArray<NSDictionary *> *)parseDeviceList:(NSArray<AVAudioSessionPortDescription *> *)devices
@@ -315,49 +313,33 @@ static AudioSessionManager *_sharedInstance = nil;
   return deviceList;
 }
 
-- (void)setInputDevice:(NSString *)deviceId
-               resolve:(RCTPromiseResolveBlock)resolve
-                reject:(RCTPromiseRejectBlock)reject
+- (BOOL)setInputDevice:(NSString *)deviceId error:(NSError **)error
 {
-  NSError *error = nil;
-
-  if (deviceId == nil) {
-    if (![self.audioSession setPreferredInput:nil error:&error]) {
-      NSError *failure = [AudioAPIError preferredInputRejected:error];
-      reject(@"E_INPUT_DEVICE", [AudioAPIError messageOf:failure], failure);
-      return;
-    }
-
-    resolve(nil);
-    return;
-  }
-
-  NSArray<AVAudioSessionPortDescription *> *availableInputs = [self.audioSession availableInputs];
-
   AVAudioSessionPortDescription *selectedInput = nil;
 
-  for (AVAudioSessionPortDescription *input in availableInputs) {
-    if ([input.UID isEqualToString:deviceId]) {
-      selectedInput = input;
-      break;
+  if (deviceId != nil) {
+    for (AVAudioSessionPortDescription *input in [self.audioSession availableInputs]) {
+      if ([input.UID isEqualToString:deviceId]) {
+        selectedInput = input;
+        break;
+      }
+    }
+
+    if (selectedInput == nil) {
+      [AudioAPIError fail:error with:[AudioAPIError inputDeviceNotFound:deviceId]];
+      return NO;
     }
   }
 
-  if (selectedInput == nil) {
-    NSError *failure = [AudioAPIError inputDeviceNotFound:deviceId];
-    reject(@"E_INPUT_DEVICE", failure.localizedDescription, failure);
-    return;
+  NSError *systemError = nil;
+  [self.audioSession setPreferredInput:selectedInput error:&systemError];
+
+  if (systemError != nil) {
+    [AudioAPIError fail:error with:[AudioAPIError preferredInputRejected:systemError]];
+    return NO;
   }
 
-  [self.audioSession setPreferredInput:selectedInput error:&error];
-
-  if (error != nil) {
-    NSError *failure = [AudioAPIError preferredInputRejected:error];
-    reject(@"E_INPUT_DEVICE", [AudioAPIError messageOf:failure], failure);
-    return;
-  }
-
-  resolve(nil);
+  return YES;
 }
 
 - (AVAudioSessionCategory)categoryFromString:(NSString *)categorySTR

@@ -456,13 +456,8 @@
   self.fakeSession.currentRoute.inputs = @[ currentInput ];
   self.fakeSession.currentRoute.outputs = @[ currentOutput ];
 
-  __block NSDictionary *resolvedValue = nil;
+  NSDictionary *resolvedValue = [self.manager devicesInfo];
 
-  [self.manager
-      getDevicesInfo:^(id result) { resolvedValue = result; }
-              reject:^(NSString *code, NSString *message, NSError *error){}];
-
-  XCTAssertNotNil(resolvedValue);
   XCTAssertEqualObjects(resolvedValue[@"availableInputs"], (@[
                           @{
                             @"name" : @"Available Mic",
@@ -493,59 +488,45 @@
                         ]));
 }
 
-- (void)testSetInputDeviceRejectsWhenDeviceIsMissing
+- (void)testSetInputDeviceFailsWhenDeviceIsMissing
 {
   self.fakeSession.availableInputs = @[ [self portWithName:@"Mic" type:@"mic" uid:@"mic-1"] ];
-  __block NSString *rejectedCode = nil;
-  __block NSString *rejectedMessage = nil;
+  NSError *error = nil;
 
-  [self.manager setInputDevice:@"missing-device"
-      resolve:^(id result) {}
-      reject:^(NSString *code, NSString *message, NSError *error) {
-        rejectedCode = code;
-        rejectedMessage = message;
-      }];
+  XCTAssertFalse([self.manager setInputDevice:@"missing-device" error:&error]);
 
-  XCTAssertEqualObjects(rejectedCode, @"E_INPUT_DEVICE");
-  XCTAssertEqualObjects(rejectedMessage, @"Input device not found: missing-device");
+  XCTAssertEqualObjects(error.domain, AudioAPIErrorDomain);
+  XCTAssertEqual(error.code, AudioAPIErrorCodeInputDeviceNotFound);
+  XCTAssertEqualObjects(error.localizedDescription, @"Input device not found: missing-device");
   XCTAssertEqual(self.fakeSession.setPreferredInputCallCount, 0);
 }
 
-- (void)testSetInputDeviceRejectsWhenSettingPreferredInputFails
+- (void)testSetInputDeviceFailsWhenSettingPreferredInputFails
 {
   FakeAudioPortDescription *input = [self portWithName:@"Mic" type:@"mic" uid:@"mic-1"];
   self.fakeSession.availableInputs = @[ input ];
   self.fakeSession.setPreferredInputError = [NSError errorWithDomain:@"AudioSessionTests"
                                                                 code:103
                                                             userInfo:nil];
-  __block NSString *rejectedMessage = nil;
-  __block NSError *rejectedError = nil;
+  NSError *error = nil;
 
-  [self.manager setInputDevice:@"mic-1"
-      resolve:^(id result) {}
-      reject:^(NSString *code, NSString *message, NSError *error) {
-        rejectedMessage = message;
-        rejectedError = error;
-      }];
+  XCTAssertFalse([self.manager setInputDevice:@"mic-1" error:&error]);
 
-  XCTAssertEqualObjects(rejectedMessage, @"Audio session rejected the preferred input");
-  XCTAssertEqualObjects(rejectedError.domain, AudioAPIErrorDomain);
-  XCTAssertEqual(rejectedError.code, AudioAPIErrorCodePreferredInputRejected);
-  XCTAssertEqual(((NSError *)rejectedError.userInfo[NSUnderlyingErrorKey]).code, 103);
+  XCTAssertEqualObjects(error.domain, AudioAPIErrorDomain);
+  XCTAssertEqual(error.code, AudioAPIErrorCodePreferredInputRejected);
+  XCTAssertEqual(((NSError *)error.userInfo[NSUnderlyingErrorKey]).code, 103);
   XCTAssertEqual(self.fakeSession.setPreferredInputCallCount, 1);
 }
 
-- (void)testSetInputDeviceResolvesWhenSettingPreferredInputSucceeds
+- (void)testSetInputDeviceSucceedsWhenSettingPreferredInputSucceeds
 {
   FakeAudioPortDescription *input = [self portWithName:@"Mic" type:@"mic" uid:@"mic-1"];
   self.fakeSession.availableInputs = @[ input ];
-  __block id resolvedValue = nil;
+  NSError *error = nil;
 
-  [self.manager setInputDevice:@"mic-1"
-                       resolve:^(id result) { resolvedValue = result; }
-                        reject:^(NSString *code, NSString *message, NSError *error){}];
+  XCTAssertTrue([self.manager setInputDevice:@"mic-1" error:&error]);
 
-  XCTAssertNil(resolvedValue);
+  XCTAssertNil(error);
   XCTAssertEqual(self.fakeSession.setPreferredInputCallCount, 1);
   XCTAssertEqualObjects(self.fakeSession.lastPreferredInput, input);
 }
