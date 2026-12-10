@@ -8,8 +8,8 @@
 #import <audioapi/core/inputs/AudioRecorder.h>
 #import <audioapi/core/utils/Constants.h>
 #import <audioapi/ios/core/IOSRecorderInput.h>
-#import <audioapi/ios/system/AudioEngine.h>
-#import <audioapi/ios/system/AudioSessionManager.h>
+#import <audioapi/ios/system/AudioEngine+Testing.h>
+#import <audioapi/ios/system/AudioSessionManager+Testing.h>
 #import <audioapi/utils/AudioBuffer.hpp>
 #import <audioapi/utils/AudioRecorderOptions.h>
 
@@ -73,9 +73,9 @@ class IOSAudioPlayer : public AudioPlayer {
 
 @implementation FakePlayerAudioSessionManager
 
-- (instancetype)init
+- (instancetype)initForTesting
 {
-  if (self = [super init]) {
+  if (self = [super initForTesting]) {
     self.ensureActiveResult = YES;
   }
 
@@ -124,9 +124,9 @@ class IOSAudioPlayer : public AudioPlayer {
 
 @implementation FakePlayerAudioEngine
 
-- (instancetype)init
+- (instancetype)initForTesting
 {
-  if (self = [super init]) {
+  if (self = [super initForTesting]) {
     self.startIfNecessaryResult = YES;
     self.returnedSourceNodeId = @"fake-source-node-id";
     self.attachedSourceNodeIds = [NSMutableSet set];
@@ -295,8 +295,8 @@ static std::unique_ptr<TestableIOSAudioPlayer> makePlayer()
 {
   [super setUp];
 
-  self.audioEngine = [[FakePlayerAudioEngine alloc] init];
-  self.sessionManager = [[FakePlayerAudioSessionManager alloc] init];
+  self.audioEngine = [[FakePlayerAudioEngine alloc] initForTesting];
+  self.sessionManager = [[FakePlayerAudioSessionManager alloc] initForTesting];
   self.audioEngine.sessionManager = self.sessionManager;
   [AudioSessionManager setSharedInstanceForTesting:self.sessionManager];
   [AudioEngine setSharedInstanceForTesting:self.audioEngine];

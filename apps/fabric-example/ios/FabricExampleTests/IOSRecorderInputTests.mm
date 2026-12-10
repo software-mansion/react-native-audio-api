@@ -10,9 +10,9 @@
 #import <audioapi/events/IAudioEventHandlerRegistry.h>
 #import <audioapi/ios/core/IOSRecorderInput.h>
 #import <audioapi/ios/system/AudioAPIError.h>
-#import <audioapi/ios/system/AudioEngine.h>
+#import <audioapi/ios/system/AudioEngine+Testing.h>
 #import <audioapi/ios/system/AudioPermissions.h>
-#import <audioapi/ios/system/AudioSessionManager.h>
+#import <audioapi/ios/system/AudioSessionManager+Testing.h>
 #import <audioapi/utils/AudioFileProperties.h>
 #import <audioapi/utils/AudioRecorderOptions.h>
 
@@ -138,8 +138,8 @@ public:
 
 @implementation FakeRecorderAudioSessionManager
 
-- (instancetype)init {
-  if (self = [super init]) {
+- (instancetype)initForTesting {
+  if (self = [super initForTesting]) {
     self.routeReady = YES;
   }
   return self;
@@ -354,9 +354,9 @@ static void ClearFakeRecorderSharedAudioSession(void) {
 - (void)setUp {
   [super setUp];
 
-  self.sessionManager = [[FakeRecorderAudioSessionManager alloc] init];
+  self.sessionManager = [[FakeRecorderAudioSessionManager alloc] initForTesting];
   [AudioSessionManager setSharedInstanceForTesting:self.sessionManager];
-  self.audioEngine = [[FakeRecorderAudioEngine alloc] init];
+  self.audioEngine = [[FakeRecorderAudioEngine alloc] initForTesting];
   [AudioEngine setSharedInstanceForTesting:self.audioEngine];
   [self.audioEngine createAudioEngineIfNeeded];
   self.sharedSession = [[FakeRecorderSharedAVAudioSession alloc] init];

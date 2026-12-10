@@ -7,8 +7,8 @@
 #import <audioapi/ios/system/AudioSessionManager.h>
 #import <audioapi/ios/system/SystemNotificationManager.h>
 #define LOG_MODULE SystemNotificationManager
+#import <audioapi/ios/utils/Dispatch.h>
 #import <audioapi/ios/utils/Log.h>
-#import <audioapi/ios/utils/MainQueue.h>
 
 @implementation SystemNotificationManager
 
@@ -166,8 +166,8 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
 
 - (void)handleInterruptionBegin
 {
-  AudioEngine *audioEngine = self.audioAPIModule.audioEngine;
-  AudioSessionManager *sessionManager = self.audioAPIModule.audioSessionManager;
+  AudioEngine *audioEngine = [AudioEngine sharedInstance];
+  AudioSessionManager *sessionManager = [AudioSessionManager sharedInstance];
 
   dispatch_async(dispatch_get_main_queue(), ^{
     AUDIO_LOG_TRACE("handleInterruptionBegin");
@@ -189,7 +189,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
 
 - (void)handleInterruptionEnd:(bool)shouldResume
 {
-  AudioEngine *audioEngine = self.audioAPIModule.audioEngine;
+  AudioEngine *audioEngine = [AudioEngine sharedInstance];
 
   dispatch_async(dispatch_get_main_queue(), ^{
     AUDIO_LOG_TRACE("handleInterruptionEnd shouldResume=%{public}s", logBool(shouldResume));
@@ -220,7 +220,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
 - (void)retryInterruptedRecordingIfNeeded
 {
   AUDIO_LOG_TRACE_FUNCTION();
-  AudioEngine *audioEngine = self.audioAPIModule.audioEngine;
+  AudioEngine *audioEngine = [AudioEngine sharedInstance];
   AudioEngineState engineState = [audioEngine getState];
   bool retry = self.interruptionEndedDelivered && engineState == AudioEngineStateInterrupted;
 
@@ -328,7 +328,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
     case AVAudioSessionRouteChangeReasonRouteConfigurationChange: {
       // Not a restart: a rebuild posts RouteConfigurationChange itself, so restarting would loop.
       // Real format changes arrive as AVAudioEngineConfigurationChangeNotification.
-      AudioEngine *audioEngine = self.audioAPIModule.audioEngine;
+      AudioEngine *audioEngine = [AudioEngine sharedInstance];
       dispatch_async(dispatch_get_main_queue(), ^{ [audioEngine onRouteChange]; });
       break;
     }
@@ -339,8 +339,8 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
 
 - (void)handleMediaServicesReset:(NSNotification *)notification
 {
-  AudioEngine *audioEngine = self.audioAPIModule.audioEngine;
-  AudioSessionManager *sessionManager = self.audioAPIModule.audioSessionManager;
+  AudioEngine *audioEngine = [AudioEngine sharedInstance];
+  AudioSessionManager *sessionManager = [AudioSessionManager sharedInstance];
 
   if (![audioEngine isInUse] && !sessionManager.isActive) {
     return;
@@ -362,8 +362,8 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
 
 - (void)handleEngineConfigurationChange:(NSNotification *)notification
 {
-  AudioEngine *audioEngine = self.audioAPIModule.audioEngine;
-  AudioSessionManager *sessionManager = self.audioAPIModule.audioSessionManager;
+  AudioEngine *audioEngine = [AudioEngine sharedInstance];
+  AudioSessionManager *sessionManager = [AudioSessionManager sharedInstance];
 
   // A token, not the engine: AVFAudio can post this from its own queue while the engine is
   // being deallocated on another thread, and a weak reference to it would abort the process.

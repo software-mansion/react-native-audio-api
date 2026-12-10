@@ -1,6 +1,7 @@
 #import <AVFAudio/AVFAudio.h>
 #import <audioapi/ios/system/AudioAPIError.h>
 #import <audioapi/ios/system/AudioEngine.h>
+#import <audioapi/ios/system/AudioSessionManager+Testing.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
 #define LOG_MODULE AudioSessionManager
 #import <audioapi/ios/utils/Log.h>
@@ -9,6 +10,7 @@
 
 @interface AudioSessionManager ()
 
+- (instancetype)initShared;
 - (void)restoreDefaults;
 - (NSString *)formatPorts:(NSArray<AVAudioSessionPortDescription *> *)ports;
 
@@ -27,7 +29,7 @@ static const AVAudioSessionCategoryOptions RNAudioSessionCategoryOptionFarFieldI
 static AudioSessionManager *_sharedInstance = nil;
 static dispatch_once_t _sharedInstanceOnce;
 
-- (instancetype)init
+- (instancetype)initShared
 {
   if (self = [super init]) {
     self.audioSession = [AVAudioSession sharedInstance];
@@ -40,8 +42,14 @@ static dispatch_once_t _sharedInstanceOnce;
 
 + (instancetype)sharedInstance
 {
-  dispatch_once(&_sharedInstanceOnce, ^{ _sharedInstance = [[AudioSessionManager alloc] init]; });
+  dispatch_once(
+      &_sharedInstanceOnce, ^{ _sharedInstance = [[AudioSessionManager alloc] initShared]; });
   return _sharedInstance;
+}
+
+- (instancetype)initForTesting
+{
+  return [self initShared];
 }
 
 + (void)setSharedInstanceForTesting:(AudioSessionManager *)instance

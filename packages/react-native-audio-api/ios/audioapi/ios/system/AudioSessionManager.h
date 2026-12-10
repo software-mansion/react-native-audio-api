@@ -18,11 +18,11 @@
 @property (nonatomic, assign) bool allowHapticsAndSounds;
 @property (nonatomic, assign) bool notifyOthersOnDeactivation;
 
-- (instancetype)init;
+/// The process has one; use `sharedInstance`.
+- (instancetype)init NS_UNAVAILABLE;
++ (instancetype)new NS_UNAVAILABLE;
 /// The process's manager, created on first use; reloads keep it.
 + (instancetype)sharedInstance;
-/// Makes @p instance the shared manager, also when `sharedInstance` has already created one.
-+ (void)setSharedInstanceForTesting:(AudioSessionManager *)instance;
 
 /// Restores the options a new manager has, keeping the object.
 - (void)cleanup;

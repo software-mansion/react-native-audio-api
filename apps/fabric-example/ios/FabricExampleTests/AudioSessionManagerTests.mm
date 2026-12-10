@@ -1,7 +1,7 @@
 #import <XCTest/XCTest.h>
 
 #import <audioapi/ios/system/AudioAPIError.h>
-#import <audioapi/ios/system/AudioSessionManager.h>
+#import <audioapi/ios/system/AudioSessionManager+Testing.h>
 
 @interface AudioSessionManager (TestingPrivate)
 
@@ -168,7 +168,7 @@
 {
   [super setUp];
 
-  self.manager = [[AudioSessionManager alloc] init];
+  self.manager = [[AudioSessionManager alloc] initForTesting];
   self.fakeSession = [[FakeAVAudioSession alloc] init];
   self.manager.audioSession = (AVAudioSession *)self.fakeSession;
 }

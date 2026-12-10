@@ -12,3 +12,9 @@ static inline void RunOnMainQueueSync(dispatch_block_t work)
     dispatch_sync(dispatch_get_main_queue(), work);
   }
 }
+
+/// Runs @p work on a background queue, for system calls that can block, and returns at once.
+static inline void RunInBackground(dispatch_block_t work)
+{
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), work);
+}
