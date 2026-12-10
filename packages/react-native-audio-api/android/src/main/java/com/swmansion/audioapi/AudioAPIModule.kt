@@ -33,6 +33,7 @@ class AudioAPIModule(
     private const val TAG = LogTag.PREFIX + "AudioAPIModule"
     private const val INPUT_DEVICE_ERROR = "E_INPUT_DEVICE"
     private const val RECORDING_DISABLED_ERROR = "E_RECORDER_DISABLED"
+    private const val NOTIFICATION_ERROR = "E_NOTIFICATION"
 
     /** The permission dialog could not be shown, e.g. with no foreground activity. */
     private const val PERMISSION_REQUEST_ERROR = "E_PERMISSION_REQUEST"
@@ -242,30 +243,21 @@ class AudioAPIModule(
     options: ReadableMap?,
     promise: Promise?,
   ) {
-    val result = Arguments.createMap()
+    if (type == null || key == null) {
+      promise?.reject(NOTIFICATION_ERROR, "Type and key are required")
+      return
+    }
+
+    if (type == "recording" && BuildConfig.RN_AUDIO_API_AUDIO_RECORDER_DISABLED) {
+      promise?.reject(RECORDING_DISABLED_ERROR, RECORDING_DISABLED_MESSAGE)
+      return
+    }
+
     try {
-      if (type == null || key == null) {
-        result.putBoolean("success", false)
-        result.putString("error", "Type and key are required")
-        promise?.resolve(result)
-        return
-      }
-
-      if (type == "recording" && BuildConfig.RN_AUDIO_API_AUDIO_RECORDER_DISABLED) {
-        result.putBoolean("success", false)
-        result.putString("error", RECORDING_DISABLED_MESSAGE)
-        promise?.resolve(result)
-        return
-      }
-
       AudioSystem.notifications.show(type, key, options?.toHashMap())
-
-      result.putBoolean("success", true)
-      promise?.resolve(result)
+      promise?.resolve(null)
     } catch (e: Exception) {
-      result.putBoolean("success", false)
-      result.putString("error", e.message ?: "Unknown error")
-      promise?.resolve(result)
+      promise?.reject(NOTIFICATION_ERROR, e.message ?: "Failed to show notification", e)
     }
   }
 
@@ -273,25 +265,16 @@ class AudioAPIModule(
     key: String?,
     promise: Promise?,
   ) {
+    if (key == null) {
+      promise?.reject(NOTIFICATION_ERROR, "Key is required")
+      return
+    }
+
     try {
-      if (key == null) {
-        val result = Arguments.createMap()
-        result.putBoolean("success", false)
-        result.putString("error", "Key is required")
-        promise?.resolve(result)
-        return
-      }
-
       AudioSystem.notifications.hide(key)
-
-      val result = Arguments.createMap()
-      result.putBoolean("success", true)
-      promise?.resolve(result)
+      promise?.resolve(null)
     } catch (e: Exception) {
-      val result = Arguments.createMap()
-      result.putBoolean("success", false)
-      result.putString("error", e.message ?: "Unknown error")
-      promise?.resolve(result)
+      promise?.reject(NOTIFICATION_ERROR, e.message ?: "Failed to hide notification", e)
     }
   }
 

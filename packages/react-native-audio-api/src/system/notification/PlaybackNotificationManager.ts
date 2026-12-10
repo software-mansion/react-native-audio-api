@@ -8,7 +8,6 @@ import type {
   PlaybackNotificationEventName,
   PlaybackNotificationInfo,
 } from './types';
-import { AudioApiError } from '../../errors';
 import { clamp } from '../../utils';
 
 const DEFAULT_SKIP_INTERVAL_SECONDS = 15;
@@ -38,7 +37,7 @@ class PlaybackNotificationManager implements NotificationManager<
       );
     }
 
-    const result = await audioAPIModule().native.showNotification(
+    await audioAPIModule().native.showNotification(
       'playback',
       this.notificationKey,
       {
@@ -46,10 +45,6 @@ class PlaybackNotificationManager implements NotificationManager<
         skipInterval: this.skipIntervalSeconds,
       } as Record<string, string | number | boolean | undefined>
     );
-
-    if (result.error) {
-      throw new AudioApiError(result.error);
-    }
   }
 
   /**
@@ -58,13 +53,7 @@ class PlaybackNotificationManager implements NotificationManager<
    * @returns Promise that resolves after hiding notification.
    */
   async hide(): Promise<void> {
-    const result = await audioAPIModule().native.hideNotification(
-      this.notificationKey
-    );
-
-    if (result.error) {
-      throw new AudioApiError(result.error);
-    }
+    await audioAPIModule().native.hideNotification(this.notificationKey);
   }
 
   /**
@@ -79,15 +68,11 @@ class PlaybackNotificationManager implements NotificationManager<
     enabled: boolean
   ): Promise<void> {
     const params = { control, enabled };
-    const result = await audioAPIModule().native.showNotification(
+    await audioAPIModule().native.showNotification(
       'playback',
       this.notificationKey,
       params
     );
-
-    if (result.error) {
-      throw new AudioApiError(result.error);
-    }
   }
 
   /**
