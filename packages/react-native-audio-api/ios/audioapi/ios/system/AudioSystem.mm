@@ -27,15 +27,14 @@ static NotificationRegistry *_notifications = nil;
 
 @implementation AudioSystem
 
-+ (void)initializeWithModule:(AudioAPIModule *)module
++ (void)initializeWithEventRegistry:(std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)events
 {
   // A host with no teardown hook (NitroUI) never calls `cleanup`.
   [self cleanup];
 
   SystemNotificationManager *systemNotifications =
-      [[SystemNotificationManager alloc] initWithAudioAPIModule:module];
-  NotificationRegistry *notifications =
-      [[NotificationRegistry alloc] initWithAudioAPIModule:module];
+      [[SystemNotificationManager alloc] initWithEventRegistry:events];
+  NotificationRegistry *notifications = [[NotificationRegistry alloc] initWithEventRegistry:events];
 
   os_unfair_lock_lock(&stateLock);
   _systemNotifications = systemNotifications;

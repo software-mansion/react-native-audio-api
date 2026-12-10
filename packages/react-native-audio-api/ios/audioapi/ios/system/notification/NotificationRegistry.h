@@ -3,7 +3,11 @@
 #import <Foundation/Foundation.h>
 #import <audioapi/ios/system/notification/BaseNotification.h>
 
-@class AudioAPIModule;
+#include <memory>
+
+namespace audioapi {
+class IAudioEventHandlerRegistry;
+} // namespace audioapi
 
 /**
  * NotificationRegistry
@@ -15,9 +19,8 @@
  */
 @interface NotificationRegistry : NSObject
 
-@property (nonatomic, weak) AudioAPIModule *audioAPIModule;
-
-- (instancetype)initWithAudioAPIModule:(AudioAPIModule *)audioAPIModule;
+/// @param events Receives the notifications' events.
+- (instancetype)initWithEventRegistry:(std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)events;
 
 /**
  * Show a notification. Creates it if it doesn't exist.
