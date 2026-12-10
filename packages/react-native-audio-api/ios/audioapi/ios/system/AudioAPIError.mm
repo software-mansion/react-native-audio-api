@@ -153,6 +153,29 @@ static NSString *nameOfSessionErrorCode(NSInteger code)
                                     (long)systemError.code];
 }
 
++ (NSString *)codeOf:(NSError *)failure
+{
+  switch (failure.code) {
+    case AudioAPIErrorCodeSessionActivityChangeFailed:
+      return @"SessionActivationError";
+    case AudioAPIErrorCodeInputDeviceNotFound:
+    case AudioAPIErrorCodePreferredInputRejected:
+      return @"E_INPUT_DEVICE";
+    case AudioAPIErrorCodeRecordingDisabled:
+      return @"E_RECORDER_DISABLED";
+    case AudioAPIErrorCodeMicrophoneUsageDescriptionMissing:
+      return @"E_PERMISSION_REQUEST";
+    case AudioAPIErrorCodeNotificationKeyMissing:
+    case AudioAPIErrorCodeNotificationTypeMissing:
+    case AudioAPIErrorCodeNotificationTypeUnknown:
+    case AudioAPIErrorCodeNotificationShowFailed:
+    case AudioAPIErrorCodeNotificationHideFailed:
+      return @"E_NOTIFICATION";
+    default:
+      return @"E_AUDIO_API";
+  }
+}
+
 + (NSString *)describe:(NSError *)error
 {
   NSMutableString *description = [NSMutableString string];

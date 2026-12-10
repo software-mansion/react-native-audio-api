@@ -4,8 +4,8 @@
 #import <audioapi/events/AudioEvent.h>
 #import <audioapi/events/AudioEventPayload.h>
 #import <audioapi/ios/AudioAPIModule.h>
-#import <audioapi/ios/system/AudioEngine.h>
-#import <audioapi/ios/system/AudioSessionManager.h>
+#import <audioapi/ios/system/AudioEngine+Testing.h>
+#import <audioapi/ios/system/AudioSessionManager+Testing.h>
 #import <audioapi/ios/system/SystemNotificationManager.h>
 
 @interface SystemNotificationManager (TestingPrivate)
@@ -197,8 +197,6 @@
 
 @interface FakeAudioAPIModule : NSObject
 
-@property (nonatomic, strong) AudioEngine *audioEngine;
-@property (nonatomic, strong) AudioSessionManager *audioSessionManager;
 @property (nonatomic, assign) NSInteger eventInvocationCount;
 @property (nonatomic, assign) NSInteger lastEventNameRaw;
 @property (nonatomic, strong) NSDictionary *lastEventBody;
@@ -314,18 +312,16 @@ static void ClearFakeSharedAudioSession(void)
 {
   [super setUp];
 
-  self.fakeAudioEngine = [[SNMFakeAudioEngine alloc] init];
+  self.fakeAudioEngine = [[SNMFakeAudioEngine alloc] initForTesting];
   self.fakeAudioEngine.interruptionBeginAccepted = YES;
   self.fakeAudioEngine.interruptionEndOutcome = AudioEngineInterruptionEndOutcomeRunning;
-  self.fakeSessionManager = [[SNMFakeAudioSessionManager alloc] init];
+  self.fakeSessionManager = [[SNMFakeAudioSessionManager alloc] initForTesting];
   [AudioSessionManager setSharedInstanceForTesting:self.fakeSessionManager];
   [AudioEngine setSharedInstanceForTesting:self.fakeAudioEngine];
   self.fakeSharedAudioSession = [[FakeSharedAVAudioSession alloc] init];
   SetFakeSharedAudioSession(self.fakeSharedAudioSession);
 
   self.module = [[FakeAudioAPIModule alloc] init];
-  self.module.audioEngine = self.fakeAudioEngine;
-  self.module.audioSessionManager = self.fakeSessionManager;
   [self.module resetCapturedEvent];
 
   self.manager = [[SystemNotificationManager alloc] initWithAudioAPIModule:(id)self.module];

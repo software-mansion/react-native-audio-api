@@ -82,6 +82,9 @@ typedef NS_ERROR_ENUM(AudioAPIErrorDomain, AudioAPIErrorCode){
 /// `[IsBusy] Failed to set audio session active state, code: 560030580`.
 + (NSString *)messageOf:(NSError *)failure;
 
+/// @return The code a JS rejection carries for `failure`; Android rejects with the same codes.
++ (NSString *)codeOf:(NSError *)failure;
+
 /// @brief Formats `error` and each error under it as `domain code: description`, outermost first,
 /// joined by ` <- `.
 /// @return The text the recorder sends to JS as its error message.

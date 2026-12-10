@@ -84,11 +84,11 @@ typedef void (^OnOutputRecoveryFailedBlock)(void);
 @property (nonatomic, assign) BOOL graphNeedsRebuild;
 @property (nonatomic, assign) BOOL sessionDeactivationInvalidatedGraph;
 
-- (instancetype)init;
+/// The process has one; use `sharedInstance`.
+- (instancetype)init NS_UNAVAILABLE;
++ (instancetype)new NS_UNAVAILABLE;
 /// The process's engine, created on first use; reloads keep it.
 + (instancetype)sharedInstance;
-/// Makes @p instance the shared engine, also when `sharedInstance` has already created one.
-+ (void)setSharedInstanceForTesting:(AudioEngine *)instance;
 
 - (void)cleanup;
 

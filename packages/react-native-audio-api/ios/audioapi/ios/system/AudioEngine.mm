@@ -1,4 +1,5 @@
 #import <audioapi/ios/system/AudioAPIError.h>
+#import <audioapi/ios/system/AudioEngine+Testing.h>
 #import <audioapi/ios/system/AudioEngine.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
 #define LOG_MODULE AudioEngine
@@ -44,6 +45,7 @@
     NSMutableDictionary<NSString *, AudioEngineSourceRegistration *> *sourceRegistrations;
 @property (nonatomic, strong) AudioEngineInputRegistration *inputRegistration;
 
+- (instancetype)initShared;
 - (void)createAudioEngineIfNeeded;
 - (void)resetTrackedGraph;
 - (void)destroyAudioEnginePreservingSessionDeactivationState:(BOOL)preserveSessionDeactivationState;
@@ -141,8 +143,13 @@ static dispatch_once_t _sharedInstanceOnce;
 
 + (instancetype)sharedInstance
 {
-  dispatch_once(&_sharedInstanceOnce, ^{ _sharedInstance = [[AudioEngine alloc] init]; });
+  dispatch_once(&_sharedInstanceOnce, ^{ _sharedInstance = [[AudioEngine alloc] initShared]; });
   return _sharedInstance;
+}
+
+- (instancetype)initForTesting
+{
+  return [self initShared];
 }
 
 + (void)setSharedInstanceForTesting:(AudioEngine *)instance
@@ -152,7 +159,7 @@ static dispatch_once_t _sharedInstanceOnce;
   _sharedInstance = instance;
 }
 
-- (instancetype)init
+- (instancetype)initShared
 {
   if (self = [super init]) {
     [self resetTrackedGraph];

@@ -1,8 +1,8 @@
 #import <XCTest/XCTest.h>
 
 #import <audioapi/ios/system/AudioAPIError.h>
-#import <audioapi/ios/system/AudioEngine.h>
-#import <audioapi/ios/system/AudioSessionManager.h>
+#import <audioapi/ios/system/AudioEngine+Testing.h>
+#import <audioapi/ios/system/AudioSessionManager+Testing.h>
 
 @interface AudioEngine (TestingPrivate)
 
@@ -167,9 +167,9 @@
 
 @implementation FakeAudioSessionManager
 
-- (instancetype)init
+- (instancetype)initForTesting
 {
-  if (self = [super init]) {
+  if (self = [super initForTesting]) {
     self.ensureActiveResult = YES;
   }
 
@@ -223,9 +223,9 @@
 
 @implementation TestableAudioEngine
 
-- (instancetype)init
+- (instancetype)initForTesting
 {
-  if (self = [super init]) {
+  if (self = [super initForTesting]) {
     if (self.createdFakeEngines == nil) {
       self.createdFakeEngines = [[NSMutableArray alloc] init];
     }
@@ -282,10 +282,10 @@
 {
   [super setUp];
 
-  self.audioEngine = [[TestableAudioEngine alloc] init];
+  self.audioEngine = [[TestableAudioEngine alloc] initForTesting];
   AVAudioFormat *inputFormat = [self testInputFormat];
   self.audioEngine.defaultCreatedEngineInputFormat = inputFormat;
-  self.sessionManager = [[FakeAudioSessionManager alloc] init];
+  self.sessionManager = [[FakeAudioSessionManager alloc] initForTesting];
   self.audioEngine.sessionManager = self.sessionManager;
   [AudioSessionManager setSharedInstanceForTesting:self.sessionManager];
   [AudioEngine setSharedInstanceForTesting:self.audioEngine];
