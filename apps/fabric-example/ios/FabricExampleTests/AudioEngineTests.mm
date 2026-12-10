@@ -1417,7 +1417,9 @@
   XCTAssertEqual(notifications.count, 0UL);
 }
 
-- (void)testResumeInputRebuildsWithTheInputAndNotifiesItBeforeStarting
+/// The recorder resumes the input while it holds its control mutex, which the notification handler
+/// takes, so the rebuild is not announced: the input reads the new format once this returns.
+- (void)testResumeInputRebuildsWithTheInputWithoutNotifyingIt
 {
   NSMutableArray<NSArray *> *notifications = [self startRecordingWithPlayback:NO];
   [self.audioEngine suspendInput];
@@ -1431,9 +1433,7 @@
   XCTAssertEqual(self.audioEngine.state, AudioEngineStateRunning);
   XCTAssertNotNil(self.audioEngine.inputNode);
   XCTAssertTrue([self isSinkAttachedTo:recordingEngine]);
-  XCTAssertEqual(notifications.count, 1UL);
-  XCTAssertEqualObjects(
-      notifications.firstObject[0], @(AudioEngineInputNotificationHardwareChanged));
+  XCTAssertEqual(notifications.count, 0UL);
 }
 
 - (void)testResumeInputFailureTellsPlayingSources

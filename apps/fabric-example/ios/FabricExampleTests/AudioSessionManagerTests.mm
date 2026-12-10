@@ -1,5 +1,6 @@
 #import <XCTest/XCTest.h>
 
+#import <audioapi/ios/system/AudioAPIError.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
 
 @interface AudioSessionManager (TestingPrivate)
@@ -495,13 +496,18 @@
 - (void)testSetInputDeviceRejectsWhenDeviceIsMissing
 {
   self.fakeSession.availableInputs = @[ [self portWithName:@"Mic" type:@"mic" uid:@"mic-1"] ];
+  __block NSString *rejectedCode = nil;
   __block NSString *rejectedMessage = nil;
 
   [self.manager setInputDevice:@"missing-device"
       resolve:^(id result) {}
-      reject:^(NSString *code, NSString *message, NSError *error) { rejectedMessage = message; }];
+      reject:^(NSString *code, NSString *message, NSError *error) {
+        rejectedCode = code;
+        rejectedMessage = message;
+      }];
 
-  XCTAssertEqualObjects(rejectedMessage, @"Input device with id missing-device not found");
+  XCTAssertEqualObjects(rejectedCode, @"E_INPUT_DEVICE");
+  XCTAssertEqualObjects(rejectedMessage, @"Input device not found: missing-device");
   XCTAssertEqual(self.fakeSession.setPreferredInputCallCount, 0);
 }
 
@@ -522,9 +528,10 @@
         rejectedError = error;
       }];
 
-  XCTAssertNotNil(rejectedMessage);
-  XCTAssertTrue([rejectedMessage containsString:@"Error while setting preferred input"]);
-  XCTAssertEqual(rejectedError.code, 103);
+  XCTAssertEqualObjects(rejectedMessage, @"Audio session rejected the preferred input");
+  XCTAssertEqualObjects(rejectedError.domain, AudioAPIErrorDomain);
+  XCTAssertEqual(rejectedError.code, AudioAPIErrorCodePreferredInputRejected);
+  XCTAssertEqual(((NSError *)rejectedError.userInfo[NSUnderlyingErrorKey]).code, 103);
   XCTAssertEqual(self.fakeSession.setPreferredInputCallCount, 1);
 }
 

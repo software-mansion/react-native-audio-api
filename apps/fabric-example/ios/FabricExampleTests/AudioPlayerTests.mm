@@ -157,6 +157,12 @@ class IOSAudioPlayer : public AudioPlayer {
   return self.startIfNecessaryResult;
 }
 
+// The real one starts through a private method the fake cannot override.
+- (bool)startInputIfNecessary:(NSError **)error
+{
+  return [self startIfNecessary:error];
+}
+
 - (void)stopIfPossible
 {
   self.stopIfPossibleCallCount += 1;
@@ -413,7 +419,7 @@ static std::unique_ptr<TestableIOSAudioPlayer> makePlayer()
   auto recorder = std::make_shared<audioapi::AudioRecorder>(
       nullptr,
       std::make_shared<audioapi::IOSRecorderInput>(audioapi::AudioRecorderOptions{}),
-      std::make_shared<audioapi::ActiveRecorderHandle>());
+      std::make_shared<audioapi::RecordingSessionManager>());
 
   XCTAssertTrue(recorder->start().is_ok());
   XCTAssertEqual(self.audioEngine.attachInputNodeCallCount, 1);
