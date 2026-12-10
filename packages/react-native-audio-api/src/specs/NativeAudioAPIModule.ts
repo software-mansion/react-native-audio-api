@@ -9,7 +9,7 @@ import {
 
 type OptionsMap = { [key: string]: string | boolean | number | undefined };
 type NotificationOpResponse = { success: boolean; error?: string };
-type NotificationType = 'playback' | 'recording' | 'simple';
+type NotificationType = 'playback' | 'recording';
 type AudioFocusType =
   | 'gain'
   | 'gainTransient'

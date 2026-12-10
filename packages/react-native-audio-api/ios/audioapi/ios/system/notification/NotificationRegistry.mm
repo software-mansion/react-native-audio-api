@@ -75,6 +75,12 @@
 
   bool created = false;
   if (!notification) {
+    // iOS needs no recording notification: the `audio` background mode keeps a recording alive
+    // and the system shows its own indicator, so cross-platform callers get a no-op.
+    if ([type isEqualToString:@"recording"]) {
+      return true;
+    }
+
     if (!type) {
       AUDIO_LOG_ERROR("Type required for new notification: %{public}@", key);
       return false;
@@ -106,9 +112,9 @@
 
   id<BaseNotification> notification = _notifications[key];
 
+  // Nothing to hide: never shown, already hidden, or a recording notification (a no-op on iOS).
   if (!notification) {
-    AUDIO_LOG_WARNING("No notification found with key: %{public}@", key);
-    return false;
+    return true;
   }
 
   BOOL success = [notification hide];

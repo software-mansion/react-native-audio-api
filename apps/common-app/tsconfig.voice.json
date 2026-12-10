@@ -13,7 +13,7 @@
   "include": [
     "src/demos/VoiceChat/**/*.ts",
     "src/demos/VoiceChat/**/*.tsx",
-    "../../packages/react-native-audio-api/src/AudioAPIModule/globals.d.ts",
+    "../../packages/react-native-audio-api/src/module/globals.d.ts",
     "../../packages/react-native-audio-api/src/Audio/assets.d.ts"
   ]
 }
