@@ -1,8 +1,8 @@
-#import <audioapi/ios/system/IOSAudioPlatform.h>
 #import <audioapi/ios/system/notification/ArtworkLoader.h>
 #import <audioapi/ios/system/notification/NotificationQueueAssertions.h>
 #import <audioapi/ios/system/notification/NotificationRegistry.h>
 #import <audioapi/ios/system/notification/PlaybackNotification.h>
+#include <audioapi/system/AudioClients.h>
 #define LOG_MODULE NotificationRegistry
 #import <audioapi/ios/utils/IOSUtils.h>
 #import <audioapi/ios/utils/Log.h>
@@ -34,8 +34,8 @@
   static NotificationRegistry *sharedInstance = nil;
   static dispatch_once_t onceToken;
   dispatch_once(&onceToken, ^{
-    sharedInstance = [[NotificationRegistry alloc]
-        initWithEventSink:audioapi::IOSAudioPlatform::shared().eventSink()];
+    sharedInstance =
+        [[NotificationRegistry alloc] initWithEventSink:audioapi::AudioClients::shared()];
   });
   return sharedInstance;
 }

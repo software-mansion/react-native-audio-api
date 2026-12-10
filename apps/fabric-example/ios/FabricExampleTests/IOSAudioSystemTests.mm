@@ -4,6 +4,8 @@
 #import <audioapi/ios/system/AudioSessionManager.h>
 #import <audioapi/ios/system/IOSAudioSystem.h>
 
+#include <audioapi/system/AudioClients.h>
+
 #include <memory>
 
 static void AppendAudioSystemEvent(NSMutableArray<NSString *> *eventLog, NSString *event)
@@ -117,7 +119,9 @@ static NSArray<NSString *> *CopyAudioSystemEvents(NSMutableArray<NSString *> *ev
   self.savedSessionManager = [AudioSessionManager sharedInstance];
   [AudioEngine setSharedInstanceForTesting:self.fakeAudioEngine];
   [AudioSessionManager setSharedInstanceForTesting:self.fakeSessionManager];
-  _audioSystem = std::make_unique<audioapi::IOSAudioSystem>(/* eventRegistry */ nullptr);
+  // A lease of its own, so the test leaves `AudioClients::shared()` alone.
+  _audioSystem = std::make_unique<audioapi::IOSAudioSystem>(
+      std::make_shared<audioapi::AudioClients>([] {})->attach(nullptr));
 }
 
 - (void)tearDown

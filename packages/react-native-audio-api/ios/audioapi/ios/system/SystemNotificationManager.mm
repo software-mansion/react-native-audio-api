@@ -3,9 +3,9 @@
 #import <audioapi/events/AudioEvent.h>
 #import <audioapi/ios/system/AudioEngine.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
-#import <audioapi/ios/system/IOSAudioPlatform.h>
 #import <audioapi/ios/system/SystemNotificationManager.h>
 #import <audioapi/ios/utils/IOSUtils.h>
+#include <audioapi/system/AudioClients.h>
 #define LOG_MODULE SystemNotificationManager
 #import <audioapi/ios/utils/Log.h>
 
@@ -42,10 +42,10 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
   static SystemNotificationManager *sharedInstance = nil;
   static dispatch_once_t onceToken;
   dispatch_once(&onceToken, ^{
-    sharedInstance = [[SystemNotificationManager alloc]
-        initWithAudioEngine:[AudioEngine sharedInstance]
-        audioSessionManager:[AudioSessionManager sharedInstance]
-                  eventSink:audioapi::IOSAudioPlatform::shared().eventSink()];
+    sharedInstance =
+        [[SystemNotificationManager alloc] initWithAudioEngine:[AudioEngine sharedInstance]
+                                           audioSessionManager:[AudioSessionManager sharedInstance]
+                                                     eventSink:audioapi::AudioClients::shared()];
   });
   return sharedInstance;
 }

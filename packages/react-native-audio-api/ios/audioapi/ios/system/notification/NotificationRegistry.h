@@ -24,7 +24,7 @@
     NS_DESIGNATED_INITIALIZER;
 - (instancetype)init NS_UNAVAILABLE;
 /// @brief The app's registry, built on first use; the controls' events go to
-/// `IOSAudioPlatform`'s sink.
+/// `AudioClients::shared()`.
 + (instancetype)sharedInstance;
 
 /**

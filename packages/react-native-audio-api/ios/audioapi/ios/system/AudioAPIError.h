@@ -18,7 +18,6 @@ typedef NS_ERROR_ENUM(AudioAPIErrorDomain, AudioAPIErrorCode){
     AudioAPIErrorCodeMicrophoneUsageDescriptionMissing,
     AudioAPIErrorCodeInputDeviceNotFound,
     AudioAPIErrorCodePreferredInputRejected,
-    AudioAPIErrorCodeSystemInvalidated,
     AudioAPIErrorCodeNotificationShowFailed,
     AudioAPIErrorCodeNotificationHideFailed,
 };
@@ -51,9 +50,6 @@ typedef NS_ERROR_ENUM(AudioAPIErrorDomain, AudioAPIErrorCode){
 
 /// @param systemError The error AVAudioSession returned from `setPreferredInput:error:`.
 + (NSError *)preferredInputRejected:(NSError *)systemError;
-
-/// `IOSAudioSystem` was called after `invalidate()`.
-+ (NSError *)systemInvalidated;
 
 + (NSError *)notificationShowFailed;
 

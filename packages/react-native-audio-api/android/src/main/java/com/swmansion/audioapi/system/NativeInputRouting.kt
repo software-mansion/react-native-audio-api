@@ -64,5 +64,5 @@ object NativeInputRouting {
     }
   }
 
-  private fun inputRouter() = checkNotNull(AudioRouting.inputRouter) { "No audio system is installed" }
+  private fun inputRouter() = checkNotNull(AudioRouting.inputRouter) { "No audio system was ever installed" }
 }

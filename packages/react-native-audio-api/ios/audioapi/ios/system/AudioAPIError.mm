@@ -60,11 +60,6 @@ NSErrorDomain const AudioAPIErrorDomain = @"AudioAPIErrorDomain";
                       sessionError:systemError];
 }
 
-+ (NSError *)systemInvalidated
-{
-  return [self createErrorWithCode:AudioAPIErrorCodeSystemInvalidated systemError:nil];
-}
-
 + (NSError *)notificationShowFailed
 {
   return [self createErrorWithCode:AudioAPIErrorCodeNotificationShowFailed systemError:nil];
@@ -165,8 +160,6 @@ NSErrorDomain const AudioAPIErrorDomain = @"AudioAPIErrorDomain";
       return @"Input device not found";
     case AudioAPIErrorCodePreferredInputRejected:
       return @"Audio session rejected the preferred input";
-    case AudioAPIErrorCodeSystemInvalidated:
-      return @"The audio system has been invalidated";
     case AudioAPIErrorCodeNotificationShowFailed:
       return @"Failed to show notification";
     case AudioAPIErrorCodeNotificationHideFailed:

@@ -37,7 +37,7 @@
     NS_DESIGNATED_INITIALIZER;
 - (instancetype)init NS_UNAVAILABLE;
 /// @brief The app's manager, built on first use over the shared engine and session manager; its
-/// events go to `IOSAudioPlatform`'s sink.
+/// events go to `AudioClients::shared()`.
 + (instancetype)sharedInstance;
 /// @brief Starts handling route changes, interruptions, media-services resets and engine
 /// configuration changes, which the engine recovers through and JS hears as events, for as long as

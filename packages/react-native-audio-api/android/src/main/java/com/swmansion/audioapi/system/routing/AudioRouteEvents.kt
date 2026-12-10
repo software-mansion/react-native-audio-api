@@ -14,8 +14,7 @@ import com.swmansion.audioapi.system.SystemSubscription
 import java.util.concurrent.Executor
 
 /**
- * A subscription to the system's audio route events: one per runtime's
- * [com.swmansion.audioapi.system.AudioSystem] and one in [AudioRouting]. Every callback arrives
+ * A subscription to the system's audio route events, [AudioRouting]'s. Every callback arrives
  * on the handler's thread (the main thread) and only reports what changed; [Listener] decides
  * which components act on it.
  */

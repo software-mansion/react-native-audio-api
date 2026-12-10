@@ -23,6 +23,12 @@ struct SystemError {
   std::string name = "Error";
 };
 
+/// The failure of a call from a runtime that is no longer the current one
+/// (`AudioClientLease::lockIfCurrent`).
+inline SystemError notCurrentRuntimeError() {
+  return SystemError{.message = "The audio system has been invalidated"};
+}
+
 template <typename T>
 using SystemResult = Result<T, SystemError>;
 

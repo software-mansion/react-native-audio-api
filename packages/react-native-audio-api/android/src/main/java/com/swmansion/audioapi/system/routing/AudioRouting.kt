@@ -8,26 +8,26 @@ import android.os.Handler
 import android.os.Looper
 import com.swmansion.audioapi.system.AudioEventEmitter
 import com.swmansion.audioapi.system.CommunicationRoute
-import com.swmansion.audioapi.system.NativeRecorderControl
 import com.swmansion.audioapi.system.RouteChangeReason
-import java.util.concurrent.CopyOnWriteArraySet
 
 /**
- * The audio route, which Android keeps once per process, as iOS keeps it in its `AVAudioSession`:
- * the communication device ([CommunicationRoute]), the capture device and Bluetooth link the
- * process-wide recorder records through ([AudioInputRouter], which the recorder reaches through
- * [com.swmansion.audioapi.system.NativeInputRouting]) following the system route events, and the
- * devices JS can choose from ([Parts.devicesInfo]).
+ * The audio route, which Android keeps once per process (`AudioManager` state is the app's):
+ * the communication device ([CommunicationRoute]), the capture device and Bluetooth
+ * link the process-wide recorder records through ([AudioInputRouter], which the recorder reaches through
+ * [com.swmansion.audioapi.system.NativeInputRouting]), and the devices JS can choose from
+ * ([Parts.devicesInfo]). Its parts hold the one subscription to the system route events: the
+ * router follows them, the current runtime's JS hears of added and removed devices and its
+ * session of communication-device changes ([onCommunicationDeviceChanged]).
  *
- * Every runtime's [com.swmansion.audioapi.system.AudioSystem] [attach]es while it lives: the first
- * builds it, the last to [detach] releases it, and the router's route changes reach every
- * attached runtime.
+ * The runtime's [com.swmansion.audioapi.system.AudioSystem] builds the parts ([parts]) and
+ * [release]s them on cleanup, so the next runtime starts on a fresh route. The routes a recording
+ * holds go down with its stream ([AudioInputRouter.releaseInputRoute]).
  */
 object AudioRouting {
   class Parts(
     val communicationRoute: CommunicationRoute,
     val inputRouter: AudioInputRouter,
-    internal val routeEvents: AudioRouteEvents,
+    val routeEvents: AudioRouteEvents,
     private val audioManager: AudioManager,
     private val inputDevices: InputDevices,
   ) {
@@ -50,38 +50,30 @@ object AudioRouting {
     }
   }
 
-  /** Written under the object's lock; volatile so the recorder's threads read it without. */
+  /** Set once, under the object's lock; volatile so the recorder's threads read it without. */
   @Volatile
-  private var parts: Parts? = null
+  private var builtParts: Parts? = null
 
-  /** The emitters of the attached runtimes. Guarded by the object's lock. */
-  private val emitters = CopyOnWriteArraySet<AudioEventEmitter>()
+  /** The current runtime's communication session's; null between runtimes. Main thread. */
+  @Volatile
+  var onCommunicationDeviceChanged: (() -> Unit)? = null
 
-  /** The router the native recorder takes its routes from; null while no runtime is attached. */
+  /** The router the native recorder takes its routes from; null until the first runtime asked. */
   val inputRouter: AudioInputRouter?
-    get() = parts?.inputRouter
+    get() = builtParts?.inputRouter
 
   @Synchronized
-  fun attach(
-    context: Context,
-    emitter: AudioEventEmitter,
-  ): Parts {
-    emitters += emitter
-    return parts ?: build(context).also { parts = it }
-  }
+  fun parts(context: Context): Parts = builtParts ?: build(context).also { builtParts = it }
 
+  /** Drops the parts, once the recording stopped; the next [parts] builds them again. */
   @Synchronized
-  fun detach(emitter: AudioEventEmitter) {
-    if (!emitters.remove(emitter) || emitters.isNotEmpty()) return
-    val released = parts ?: return
-
-    // No runtime is left to own a recording; it is stopped while the route it holds still exists.
-    NativeRecorderControl.stop()
-    parts = null
+  fun release() {
+    val released = builtParts ?: return
+    builtParts = null
 
     released.routeEvents.unregister()
     released.inputRouter.cleanup()
-    // Last: the recording's teardown above can hand the route back to a session request that the
+    // Last: the recording's teardown can hand the route back to a session request that the
     // session's own release, posted to the main thread, has not withdrawn yet.
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       released.communicationRoute.release()
@@ -96,26 +88,32 @@ object AudioRouting {
       AudioInputRouter(
         inputDevices,
         BluetoothScoLink(audioManager, context, communicationRoute),
-        ::emitRouteChange,
+        AudioEventEmitter::emitRouteChange,
       )
-    val routeEvents = AudioRouteEvents(audioManager, context, Handler(Looper.getMainLooper()), RouterEvents(inputRouter))
+    val routeEvents = AudioRouteEvents(audioManager, context, Handler(Looper.getMainLooper()), RouteEventDispatch(inputRouter))
     routeEvents.register()
     return Parts(communicationRoute, inputRouter, routeEvents, audioManager, inputDevices)
   }
+}
 
-  private fun emitRouteChange(reason: RouteChangeReason) = emitters.forEach { it.emitRouteChange(reason) }
-
-  /** What the router follows; each runtime reports the same events to its JS itself. */
-  private class RouterEvents(
-    private val inputRouter: AudioInputRouter,
-  ) : AudioRouteEvents.Listener {
-    override fun onDevicesAdded(devices: Array<out AudioDeviceInfo>) = inputRouter.followAddedInputDevices(devices)
-
-    override fun onDevicesRemoved(devices: Array<out AudioDeviceInfo>) = inputRouter.forgetPreferredInputDeviceIfRemoved(devices)
-
-    override fun onCommunicationDeviceChanged(device: AudioDeviceInfo?) =
-      inputRouter.onCommunicationRouteChanged(scoRouted = device?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
-
-    override fun onScoAudioStateChanged(connected: Boolean) = inputRouter.onCommunicationRouteChanged(scoRouted = connected)
+/** Decides who hears each system route event: the router first, then the current runtime. */
+private class RouteEventDispatch(
+  private val inputRouter: AudioInputRouter,
+) : AudioRouteEvents.Listener {
+  override fun onDevicesAdded(devices: Array<out AudioDeviceInfo>) {
+    inputRouter.followAddedInputDevices(devices)
+    AudioEventEmitter.emitRouteChange(RouteChangeReason.NEW_DEVICE_AVAILABLE)
   }
+
+  override fun onDevicesRemoved(devices: Array<out AudioDeviceInfo>) {
+    inputRouter.forgetPreferredInputDeviceIfRemoved(devices)
+    AudioEventEmitter.emitRouteChange(RouteChangeReason.OLD_DEVICE_UNAVAILABLE)
+  }
+
+  override fun onCommunicationDeviceChanged(device: AudioDeviceInfo?) {
+    inputRouter.onCommunicationRouteChanged(scoRouted = device?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
+    AudioRouting.onCommunicationDeviceChanged?.invoke()
+  }
+
+  override fun onScoAudioStateChanged(connected: Boolean) = inputRouter.onCommunicationRouteChanged(scoRouted = connected)
 }

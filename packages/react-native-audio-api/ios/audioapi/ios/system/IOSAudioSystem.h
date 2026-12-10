@@ -1,6 +1,5 @@
 #pragma once
 
-#include <audioapi/events/IAudioEventHandlerRegistry.h>
 #include <audioapi/system/AudioClients.h>
 #include <audioapi/system/AudioSystem.h>
 
@@ -10,21 +9,15 @@
 
 namespace audioapi {
 
-/// @brief `AudioSystem` for one runtime: its lease on `IOSAudioPlatform`; every call goes to the
-/// app's audio singletons, and only while it holds the lease's `lockIfCurrent`.
-///
-/// Once a newer runtime attached or `invalidate()` ran, every call that returns a result fails with
-/// an error, the other calls do nothing and the synchronous getters return 0. A cleanup waits for a
-/// call in progress.
+/// @brief The iOS `AudioSystem`: forwards every call to the app's audio singletons
+/// (`AudioSessionManager`, `AudioEngine`, `SystemNotificationManager`, `NotificationRegistry`)
+/// while its runtime's lease is current: every call holds `lockIfCurrent()`, and without it does
+/// nothing (results fail, getters return 0).
 class IOSAudioSystem final : public AudioSystem {
  public:
-  /// @brief Attaches `eventRegistry` to `IOSAudioPlatform`: the app-wide components' events go to
-  /// it until a newer runtime attaches.
-  explicit IOSAudioSystem(std::shared_ptr<IAudioEventHandlerRegistry> eventRegistry);
-
-  /// @brief Releases the lease: the components are cleaned up if this runtime is still the
-  /// current one.
-  void invalidate() override;
+  /// @brief Starts the system observation the engine recovers through.
+  /// @param lease the runtime's, already attached.
+  explicit IOSAudioSystem(std::shared_ptr<AudioClientLease> lease);
 
   [[nodiscard]] double devicePreferredSampleRate() override;
   [[nodiscard]] double systemVolume() override;
@@ -51,7 +44,7 @@ class IOSAudioSystem final : public AudioSystem {
   SystemResult<bool> isNotificationActive(const std::string &key) override;
 
  private:
-  const std::unique_ptr<AudioClientLease> lease_;
+  const std::shared_ptr<AudioClientLease> lease_;
 };
 
 } // namespace audioapi

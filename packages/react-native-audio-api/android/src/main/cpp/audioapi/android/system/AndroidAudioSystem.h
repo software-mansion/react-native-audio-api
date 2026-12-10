@@ -1,41 +1,31 @@
 #pragma once
 
-#include <audioapi/events/IAudioEventHandlerRegistry.h>
+#include <audioapi/system/AudioClients.h>
 #include <audioapi/system/AudioSystem.h>
 #include <fbjni/fbjni.h>
 
-#include <atomic>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <string>
-#include <unordered_map>
 #include <utility>
 
 namespace audioapi {
 
 using namespace facebook;
 
-/// @brief The Android `AudioSystem`, one per runtime as `IOSAudioSystem` is: builds its own Kotlin
-/// `AudioSystem` (`system/AudioSystem.kt`) and forwards every call to it.
+/// @brief The Android `AudioSystem`: forwards every call to the Kotlin `AudioSystem` object
+/// (`system/AudioSystem.kt`), which its constructor attaches the runtime's components to, while
+/// its runtime's lease is current: every call holds `lockIfCurrent()`, and without it does nothing
+/// (results fail, getters return 0).
 ///
 /// Each call attaches its thread to the JVM with the app's class loader for its duration, so it may
-/// come from a native thread.
-///
-/// Kotlin's system events come back through the static native `AudioSystem.broadcastEvent`
-/// (Kotlin), tagged with this instance's `runtimeId_`, and reach its registry
-/// until `invalidate()`.
+/// come from a native thread. Kotlin's system events come back through the static native
+/// `AudioSystem.broadcastEvent` (Kotlin) to `AudioClients::shared()`.
 class AndroidAudioSystem final : public AudioSystem {
  public:
   /// Kotlin `system/AudioSystem`.
   struct JAudioSystem : jni::JavaClass<JAudioSystem> {
     static auto constexpr kJavaDescriptor = "Lcom/swmansion/audioapi/system/AudioSystem;";
-
-    /// Its constructor, whose signature fbjni derives from @p args (`newInstance` is protected).
-    template <typename... Args>
-    static jni::local_ref<javaobject> create(Args &&...args) {
-      return newInstance(std::forward<Args>(args)...);
-    }
   };
 
   /// `android.content.Context`
@@ -49,20 +39,18 @@ class AndroidAudioSystem final : public AudioSystem {
         "Lcom/swmansion/audioapi/system/notification/ArtworkLoader;";
   };
 
-  /// @param applicationContext and @p artworkLoader are what the Kotlin `AudioSystem` is built over.
+  /// @param lease the runtime's, already attached.
+  /// @param applicationContext and @p artworkLoader are what the runtime's components are built over.
   AndroidAudioSystem(
-      std::shared_ptr<IAudioEventHandlerRegistry> eventRegistry,
+      std::shared_ptr<AudioClientLease> lease,
       const jni::alias_ref<JContext::javaobject> &applicationContext,
       const jni::alias_ref<JArtworkLoader::javaobject> &artworkLoader);
-  ~AndroidAudioSystem() override;
+
+  /// @brief Returns the Kotlin `AudioSystem` to idle (`cleanup()`): the platform's cleanup.
+  static void cleanup();
 
   /// @brief Registers `AudioSystem.broadcastEvent` (Kotlin).
   static void registerNatives();
-
-  /// @brief Stops sending Kotlin's events to this instance's registry (once it returns, none is on
-  /// its way there) and releases its Kotlin `AudioSystem` (`cleanup()`); every later call fails.
-  /// Idempotent.
-  void invalidate() override;
 
   [[nodiscard]] double devicePreferredSampleRate() override;
   [[nodiscard]] double systemVolume() override;
@@ -89,27 +77,17 @@ class AndroidAudioSystem final : public AudioSystem {
   SystemResult<bool> isNotificationActive(const std::string &key) override;
 
  private:
-  inline static std::atomic<jint> nextRuntimeId_{0};
-  /// Each live instance's registry, by its `runtimeId_`. Guarded by `registriesMutex_`.
-  inline static std::unordered_map<jint, std::shared_ptr<IAudioEventHandlerRegistry>> registries_;
-  inline static std::mutex registriesMutex_;
-
-  /// Names this instance to its Kotlin `AudioSystem`, whose events carry it to `broadcastEvent`.
-  const jint runtimeId_ = ++nextRuntimeId_;
-  jni::global_ref<JAudioSystem::javaobject> kotlin_;
-  std::atomic<bool> invalidated_{false};
-
-  /// `AudioSystem.broadcastEvent` (Kotlin): hands the event to the registry of @p runtimeId, or
-  /// drops it.
+  /// `AudioSystem.broadcastEvent` (Kotlin): hands the event to `AudioClients::shared()`.
   static void broadcastEvent(
       jni::alias_ref<jni::JClass> /*clazz*/,
-      jint runtimeId,
       jint eventOrdinal,
       const jni::alias_ref<jni::JMap<jstring, jobject>> &eventBody);
 
-  /// Runs @p call on the Kotlin `AudioSystem` (see `callJava`), or fails once invalidated.
+  /// Runs @p call (see `callJava`) under `lockIfCurrent()`.
   template <typename T, typename Call>
   SystemResult<T> callKotlin(Call &&call);
+
+  const std::shared_ptr<AudioClientLease> lease_;
 };
 
 } // namespace audioapi

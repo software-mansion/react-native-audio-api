@@ -71,8 +71,8 @@ class AudioAPIModule(
   }
 
   override fun invalidate() {
-    // Destroys the native module now rather than at garbage collection; its teardown also
-    // cleans this runtime's Kotlin `AudioSystem` up.
+    // Destroys the native module now rather than at garbage collection; its teardown detaches
+    // the runtime, which returns the Kotlin `AudioSystem` to idle.
     if (::mHybridData.isInitialized) {
       mHybridData.resetNative()
     }

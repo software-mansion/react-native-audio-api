@@ -52,6 +52,17 @@ class AudioClientLease {
 class AudioClients final : public AudioEventSink,
                            public std::enable_shared_from_this<AudioClients> {
  public:
+  /// @brief The process's clients, which `AudioAPIRuntime` attaches each runtime to and the app's
+  /// components broadcast through. Each platform defines it with `forPlatform`
+  /// (`ios/system/IOSAudioSystem.mm`, Android's `AndroidAudioSystem.cpp`). The components and
+  /// every lease share its ownership, so its destruction at exit leaves them a working sink.
+  static const std::shared_ptr<AudioClients> &shared();
+
+  /// @brief Clients whose cleanup stops the recording, so its file is finished while the
+  /// components still run, then runs @p cleanupComponents. Never touches the components: their
+  /// one-time init may call `shared()`.
+  static std::shared_ptr<AudioClients> forPlatform(std::function<void()> cleanupComponents);
+
   /// @param cleanup stops what a client left running in the app-wide components.
   explicit AudioClients(std::function<void()> cleanup);
 
@@ -70,6 +81,8 @@ class AudioClients final : public AudioEventSink,
 
   std::shared_lock<std::shared_mutex> lockIfCurrent(const AudioClientLease &lease);
   void release(const AudioClientLease &lease);
+  /// Runs under `mutex_`, held exclusively, with a current lease.
+  void cleanUpAfterCurrentClient();
   void setEventRegistry(std::shared_ptr<IAudioEventHandlerRegistry> eventRegistry);
 
   std::function<void()> cleanup_;

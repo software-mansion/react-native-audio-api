@@ -12,18 +12,15 @@ namespace audioapi {
 /// @brief The platform's audio session, devices and notifications, as `AudioManagerHostObject`
 /// exposes them to JS. Permissions are not here: the host framework's module asks for them.
 ///
-/// Calls come one at a time from a worker thread, never the main or the JS thread, and return
-/// once done: an implementation hops to the threads its platform needs and waits there. A setter
+/// An implementation is built with its runtime's lease on `AudioClients::shared()` and acts only while it
+/// holds the lease's `lockIfCurrent`. Calls come one at a time from a worker thread, never the
+/// main or the JS thread, and return once done: an implementation hops to the threads its platform needs and waits there. A setter
 /// that does not apply to a platform is accepted and ignored there.
 class AudioSystem {
  public:
   AudioSystem() = default;
   virtual ~AudioSystem() = default;
   DELETE_COPY_AND_MOVE(AudioSystem);
-
-  /// @brief Called by the host when its JS runtime goes away: drops the platform components, so
-  /// later calls fail or do nothing and no further event reaches the registry. Any thread.
-  virtual void invalidate() = 0;
 
   /// Called on the JS thread.
   [[nodiscard]] virtual double devicePreferredSampleRate() = 0;

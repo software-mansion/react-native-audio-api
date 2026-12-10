@@ -1,7 +1,6 @@
 #import <audioapi/ios/system/AudioAPIError.h>
 #import <audioapi/ios/system/AudioEngine.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
-#import <audioapi/ios/system/IOSAudioPlatform.h>
 #import <audioapi/ios/system/IOSAudioSystem.h>
 #import <audioapi/ios/system/SystemNotificationManager.h>
 #import <audioapi/ios/system/notification/NotificationRegistry.h>
@@ -57,11 +56,6 @@ id toObjC(const NotificationValue &value)
       value);
 }
 
-SystemError notCurrentError()
-{
-  return [AudioAPIError toSystemError:[AudioAPIError systemInvalidated]];
-}
-
 NSDictionary *toNSDictionary(const NotificationOptions &options)
 {
   NSMutableDictionary *dictionary = [NSMutableDictionary dictionaryWithCapacity:options.size()];
@@ -73,15 +67,22 @@ NSDictionary *toNSDictionary(const NotificationOptions &options)
 
 } // namespace
 
-IOSAudioSystem::IOSAudioSystem(std::shared_ptr<IAudioEventHandlerRegistry> eventRegistry)
-    : lease_(IOSAudioPlatform::shared().attach(std::move(eventRegistry)))
+// iOS's components are app-wide singletons: the cleanup returns them to how a newly started app
+// has them.
+const std::shared_ptr<AudioClients> &AudioClients::shared()
 {
+  static const auto clients = forPlatform([] {
+    [[AudioEngine sharedInstance] cleanup];
+    [[AudioSessionManager sharedInstance] cleanup];
+    [[SystemNotificationManager sharedInstance] cleanup];
+    [[NotificationRegistry sharedInstance] cleanup];
+  });
+  return clients;
 }
 
-void IOSAudioSystem::invalidate()
+IOSAudioSystem::IOSAudioSystem(std::shared_ptr<AudioClientLease> lease) : lease_(std::move(lease))
 {
-  // Cleaning up waits for the main thread.
-  lease_->release();
+  [[SystemNotificationManager sharedInstance] startObservingSystem];
 }
 
 double IOSAudioSystem::devicePreferredSampleRate()
@@ -90,6 +91,7 @@ double IOSAudioSystem::devicePreferredSampleRate()
   if (!use) {
     return 0;
   }
+
   return [[[AudioSessionManager sharedInstance] getDevicePreferredSampleRate] doubleValue];
 }
 
@@ -99,6 +101,7 @@ double IOSAudioSystem::systemVolume()
   if (!use) {
     return 0;
   }
+
   return [[[AudioSessionManager sharedInstance] getSystemVolume] doubleValue];
 }
 
@@ -106,8 +109,9 @@ SystemResult<NoneType> IOSAudioSystem::setAudioSessionActivity(bool enabled)
 {
   const auto use = lease_->lockIfCurrent();
   if (!use) {
-    return Err(notCurrentError());
+    return Err(notCurrentRuntimeError());
   }
+
   AudioSessionManager *sessionManager = [AudioSessionManager sharedInstance];
 
   // Deactivating the session underneath a live recording would corrupt its output, so
@@ -144,6 +148,7 @@ void IOSAudioSystem::setSystemOptions(
   if (!use) {
     return;
   }
+
   AudioSessionManager *sessionManager = [AudioSessionManager sharedInstance];
   if (!sessionManager.shouldManageSession) {
     [sessionManager setShouldManageSession:true];
@@ -158,6 +163,7 @@ void IOSAudioSystem::disableSessionManagement()
   if (!use) {
     return;
   }
+
   [[AudioSessionManager sharedInstance] disableSessionManagement];
 }
 
@@ -167,6 +173,7 @@ void IOSAudioSystem::observeAudioInterruptions(AudioFocusType /* focusType */, b
   if (!use) {
     return;
   }
+
   [[SystemNotificationManager sharedInstance] observeAudioInterruptions:enabled];
 }
 
@@ -176,6 +183,7 @@ void IOSAudioSystem::activelyReclaimSession(bool enabled)
   if (!use) {
     return;
   }
+
   [[SystemNotificationManager sharedInstance] activelyReclaimSession:enabled];
 }
 
@@ -185,6 +193,7 @@ void IOSAudioSystem::observeVolumeChanges(bool enabled)
   if (!use) {
     return;
   }
+
   [[SystemNotificationManager sharedInstance] observeVolumeChanges:enabled];
 }
 
@@ -192,8 +201,9 @@ SystemResult<AudioDevicesInfo> IOSAudioSystem::getDevicesInfo()
 {
   const auto use = lease_->lockIfCurrent();
   if (!use) {
-    return Err(notCurrentError());
+    return Err(notCurrentRuntimeError());
   }
+
   NSDictionary<NSString *, NSArray<NSDictionary *> *> *devicesInfo =
       [[AudioSessionManager sharedInstance] devicesInfo];
   return Ok(
@@ -209,8 +219,9 @@ SystemResult<NoneType> IOSAudioSystem::setInputDevice(const std::optional<std::s
 {
   const auto use = lease_->lockIfCurrent();
   if (!use) {
-    return Err(notCurrentError());
+    return Err(notCurrentRuntimeError());
   }
+
   NSError *error = nil;
   NSString *deviceUID = deviceId.has_value() ? toNSString(*deviceId) : nil;
   if (![[AudioSessionManager sharedInstance] setInputDevice:deviceUID error:&error]) {
@@ -223,11 +234,13 @@ SystemResult<NoneType> IOSAudioSystem::setInputDevice(const std::optional<std::s
 // accepted and ignored, like the Android options of setSystemOptions.
 SystemResult<NoneType> IOSAudioSystem::setCommunicationDevice(CommunicationDevice /* device */)
 {
+
   return Ok(None);
 }
 
 SystemResult<std::optional<AudioDeviceInfo>> IOSAudioSystem::getCommunicationDevice()
 {
+
   return Ok(std::optional<AudioDeviceInfo>());
 }
 
@@ -238,8 +251,9 @@ SystemResult<NoneType> IOSAudioSystem::showNotification(
 {
   const auto use = lease_->lockIfCurrent();
   if (!use) {
-    return Err(notCurrentError());
+    return Err(notCurrentRuntimeError());
   }
+
   NotificationRegistry *registry = [NotificationRegistry sharedInstance];
 
   NSString *notificationKey = toNSString(key);
@@ -260,8 +274,9 @@ SystemResult<NoneType> IOSAudioSystem::hideNotification(const std::string &key)
 {
   const auto use = lease_->lockIfCurrent();
   if (!use) {
-    return Err(notCurrentError());
+    return Err(notCurrentRuntimeError());
   }
+
   NotificationRegistry *registry = [NotificationRegistry sharedInstance];
 
   NSString *notificationKey = toNSString(key);
@@ -277,8 +292,9 @@ SystemResult<bool> IOSAudioSystem::isNotificationActive(const std::string &key)
 {
   const auto use = lease_->lockIfCurrent();
   if (!use) {
-    return Err(notCurrentError());
+    return Err(notCurrentRuntimeError());
   }
+
   NotificationRegistry *registry = [NotificationRegistry sharedInstance];
 
   NSString *notificationKey = toNSString(key);

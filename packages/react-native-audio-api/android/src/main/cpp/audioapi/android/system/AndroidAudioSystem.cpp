@@ -5,7 +5,6 @@
 #include <android/log.h>
 
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -106,39 +105,44 @@ void logFailure(const char *call, const SystemResult<NoneType> &result) {
 
 template <typename Signature>
 auto kotlinMethod(const char *name) {
-  return AndroidAudioSystem::JAudioSystem::javaClassStatic()->getMethod<Signature>(name);
+  return AndroidAudioSystem::JAudioSystem::javaClassStatic()->getStaticMethod<Signature>(name);
+}
+
+jni::alias_ref<jclass> kotlinObject() {
+  return AndroidAudioSystem::JAudioSystem::javaClassStatic();
 }
 
 } // namespace
 
-AndroidAudioSystem::AndroidAudioSystem(
-    std::shared_ptr<IAudioEventHandlerRegistry> eventRegistry,
-    const jni::alias_ref<JContext::javaobject> &applicationContext,
-    const jni::alias_ref<JArtworkLoader::javaobject> &artworkLoader)
-    : kotlin_(
-          jni::make_global(JAudioSystem::create(applicationContext, artworkLoader, runtimeId_))) {
-  std::scoped_lock lock(registriesMutex_);
-  registries_.insert_or_assign(runtimeId_, std::move(eventRegistry));
+const std::shared_ptr<AudioClients> &AudioClients::shared() {
+  static const auto clients = forPlatform(&AndroidAudioSystem::cleanup);
+  return clients;
 }
 
-AndroidAudioSystem::~AndroidAudioSystem() {
-  invalidate();
-  // Any thread, so attached for the release of the reference.
-  jni::ThreadScope::WithClassLoader([this] { kotlin_.reset(); });
+AndroidAudioSystem::AndroidAudioSystem(
+    std::shared_ptr<AudioClientLease> lease,
+    const jni::alias_ref<JContext::javaobject> &applicationContext,
+    const jni::alias_ref<JArtworkLoader::javaobject> &artworkLoader)
+    : lease_(std::move(lease)) {
+  static const auto method =
+      kotlinMethod<void(JContext::javaobject, JArtworkLoader::javaobject)>("attach");
+  method(kotlinObject(), applicationContext.get(), artworkLoader.get());
+}
+
+void AndroidAudioSystem::cleanup() {
+  logFailure("cleanup", callJava<NoneType>([] {
+               static const auto method = kotlinMethod<void()>("cleanup");
+               method(kotlinObject());
+               return None;
+             }));
 }
 
 void AndroidAudioSystem::broadcastEvent(
     jni::alias_ref<jni::JClass> /*clazz*/,
-    jint runtimeId,
     jint eventOrdinal,
     const jni::alias_ref<jni::JMap<jstring, jobject>> &eventBody) {
   auto event = static_cast<AudioEvent>(eventOrdinal);
-  auto payload = buildPayloadFromJniMap(event, eventBody);
-  // Under the lock (it only enqueues), so none is in flight once `invalidate()` returns.
-  std::scoped_lock lock(registriesMutex_);
-  if (auto registry = registries_.find(runtimeId); registry != registries_.end()) {
-    registry->second->broadcastEvent(event, std::move(payload));
-  }
+  AudioClients::shared()->broadcastEvent(event, buildPayloadFromJniMap(event, eventBody));
 }
 
 void AndroidAudioSystem::registerNatives() {
@@ -149,32 +153,17 @@ void AndroidAudioSystem::registerNatives() {
 
 template <typename T, typename Call>
 SystemResult<T> AndroidAudioSystem::callKotlin(Call &&call) {
-  if (invalidated_) {
-    return Err(SystemError{.message = "The audio system has been invalidated"});
+  const auto use = lease_->lockIfCurrent();
+  if (!use) {
+    return Err(notCurrentRuntimeError());
   }
   return callJava<T>(std::forward<Call>(call));
 }
 
-void AndroidAudioSystem::invalidate() {
-  if (invalidated_.exchange(true)) {
-    return;
-  }
-  {
-    std::scoped_lock lock(registriesMutex_);
-    registries_.erase(runtimeId_);
-  }
-  // Outside the lock: the cleanup can emit events, which come back through `broadcastEvent`.
-  logFailure("cleanup", callJava<NoneType>([this] {
-               static const auto method = kotlinMethod<void()>("cleanup");
-               method(kotlin_);
-               return None;
-             }));
-}
-
 double AndroidAudioSystem::devicePreferredSampleRate() {
-  auto sampleRate = callKotlin<double>([this] {
+  auto sampleRate = callKotlin<double>([] {
     static const auto method = kotlinMethod<jdouble()>("devicePreferredSampleRate");
-    return method(kotlin_);
+    return method(kotlinObject());
   });
   if (sampleRate.is_err()) {
     throw std::runtime_error(std::move(sampleRate).unwrap_err().message);
@@ -183,9 +172,9 @@ double AndroidAudioSystem::devicePreferredSampleRate() {
 }
 
 double AndroidAudioSystem::systemVolume() {
-  auto volume = callKotlin<double>([this] {
+  auto volume = callKotlin<double>([] {
     static const auto method = kotlinMethod<jdouble()>("systemVolume");
-    return method(kotlin_);
+    return method(kotlinObject());
   });
   if (volume.is_err()) {
     throw std::runtime_error(std::move(volume).unwrap_err().message);
@@ -194,9 +183,9 @@ double AndroidAudioSystem::systemVolume() {
 }
 
 SystemResult<NoneType> AndroidAudioSystem::setAudioSessionActivity(bool enabled) {
-  return callKotlin<NoneType>([this, enabled] {
+  return callKotlin<NoneType>([enabled] {
     static const auto method = kotlinMethod<void(jboolean)>("setAudioSessionActivity");
-    method(kotlin_, static_cast<jboolean>(enabled));
+    method(kotlinObject(), static_cast<jboolean>(enabled));
     return None;
   });
 }
@@ -204,10 +193,10 @@ SystemResult<NoneType> AndroidAudioSystem::setAudioSessionActivity(bool enabled)
 void AndroidAudioSystem::setSystemOptions(
     const IOSSessionOptions & /*ios*/,
     const AndroidSessionOptions &android) {
-  logFailure("setSystemOptions", callKotlin<NoneType>([this, &android] {
+  logFailure("setSystemOptions", callKotlin<NoneType>([&android] {
                static const auto method = kotlinMethod<void(jstring, jstring)>("setSystemOptions");
                method(
-                   kotlin_,
+                   kotlinObject(),
                    optionalJsNameJString(android.mode).get(),
                    optionalJsNameJString(android.communicationDevice).get());
                return None;
@@ -219,56 +208,57 @@ void AndroidAudioSystem::disableSessionManagement() {
 }
 
 void AndroidAudioSystem::observeAudioInterruptions(AudioFocusType focusType, bool enabled) {
-  logFailure("observeAudioInterruptions", callKotlin<NoneType>([this, focusType, enabled] {
+  logFailure("observeAudioInterruptions", callKotlin<NoneType>([focusType, enabled] {
                static const auto method =
                    kotlinMethod<void(jstring, jboolean)>("observeAudioInterruptions");
-               method(kotlin_, jsNameJString(focusType).get(), static_cast<jboolean>(enabled));
+               method(
+                   kotlinObject(), jsNameJString(focusType).get(), static_cast<jboolean>(enabled));
                return None;
              }));
 }
 
 void AndroidAudioSystem::activelyReclaimSession(bool /*enabled*/) {
-  // Reclaiming the session after an interruption is an iOS behavior.
+  // Android has no session to reclaim: focus comes back as `AUDIOFOCUS_GAIN`.
 }
 
 void AndroidAudioSystem::observeVolumeChanges(bool enabled) {
-  logFailure("observeVolumeChanges", callKotlin<NoneType>([this, enabled] {
+  logFailure("observeVolumeChanges", callKotlin<NoneType>([enabled] {
                static const auto method = kotlinMethod<void(jboolean)>("observeVolumeChanges");
-               method(kotlin_, static_cast<jboolean>(enabled));
+               method(kotlinObject(), static_cast<jboolean>(enabled));
                return None;
              }));
 }
 
 SystemResult<AudioDevicesInfo> AndroidAudioSystem::getDevicesInfo() {
-  return callKotlin<AudioDevicesInfo>([this] {
+  return callKotlin<AudioDevicesInfo>([] {
     static const auto method =
         kotlinMethod<JAudioDevicesDescription::javaobject()>("getDevicesInfo");
-    return method(kotlin_)->toCpp();
+    return method(kotlinObject())->toCpp();
   });
 }
 
 SystemResult<NoneType> AndroidAudioSystem::setInputDevice(
     const std::optional<std::string> &deviceId) {
-  return callKotlin<NoneType>([this, &deviceId] {
+  return callKotlin<NoneType>([&deviceId] {
     static const auto method = kotlinMethod<void(jstring)>("setInputDevice");
-    method(kotlin_, optionalJString(deviceId).get());
+    method(kotlinObject(), optionalJString(deviceId).get());
     return None;
   });
 }
 
 SystemResult<NoneType> AndroidAudioSystem::setCommunicationDevice(CommunicationDevice device) {
-  return callKotlin<NoneType>([this, device] {
+  return callKotlin<NoneType>([device] {
     static const auto method = kotlinMethod<void(jstring)>("setCommunicationDevice");
-    method(kotlin_, jsNameJString(device).get());
+    method(kotlinObject(), jsNameJString(device).get());
     return None;
   });
 }
 
 SystemResult<std::optional<AudioDeviceInfo>> AndroidAudioSystem::getCommunicationDevice() {
-  return callKotlin<std::optional<AudioDeviceInfo>>([this]() -> std::optional<AudioDeviceInfo> {
+  return callKotlin<std::optional<AudioDeviceInfo>>([]() -> std::optional<AudioDeviceInfo> {
     static const auto method =
         kotlinMethod<JAudioDeviceDescription::javaobject()>("getCommunicationDevice");
-    auto device = method(kotlin_);
+    auto device = method(kotlinObject());
     if (!device) {
       return std::nullopt;
     }
@@ -280,12 +270,12 @@ SystemResult<NoneType> AndroidAudioSystem::showNotification(
     NotificationType type,
     const std::string &key,
     const NotificationOptions &options) {
-  return callKotlin<NoneType>([this, type, &key, &options] {
+  return callKotlin<NoneType>([type, &key, &options] {
     static const auto method =
         kotlinMethod<void(jstring, jstring, jni::JMap<jstring, jobject>::javaobject)>(
             "showNotification");
     method(
-        kotlin_,
+        kotlinObject(),
         jsNameJString(type).get(),
         jni::make_jstring(key).get(),
         notificationOptionsToJava(options).get());
@@ -294,17 +284,17 @@ SystemResult<NoneType> AndroidAudioSystem::showNotification(
 }
 
 SystemResult<NoneType> AndroidAudioSystem::hideNotification(const std::string &key) {
-  return callKotlin<NoneType>([this, &key] {
+  return callKotlin<NoneType>([&key] {
     static const auto method = kotlinMethod<void(jstring)>("hideNotification");
-    method(kotlin_, jni::make_jstring(key).get());
+    method(kotlinObject(), jni::make_jstring(key).get());
     return None;
   });
 }
 
 SystemResult<bool> AndroidAudioSystem::isNotificationActive(const std::string &key) {
-  return callKotlin<bool>([this, &key] {
+  return callKotlin<bool>([&key] {
     static const auto method = kotlinMethod<jboolean(jstring)>("isNotificationActive");
-    return static_cast<bool>(method(kotlin_, jni::make_jstring(key).get()));
+    return static_cast<bool>(method(kotlinObject(), jni::make_jstring(key).get()));
   });
 }
 
