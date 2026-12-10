@@ -176,6 +176,8 @@ public:
 
 @property(nonatomic, assign) NSTimeInterval IOBufferDuration;
 @property(nonatomic, assign) double sampleRate;
+// What AudioPermissions reads on the simulator.
+@property(nonatomic, assign) AVAudioSessionRecordPermission recordPermission;
 
 @end
 
@@ -184,7 +186,6 @@ public:
 
 @interface FakeRecorderAudioSessionManager : AudioSessionManager
 
-@property(nonatomic, copy) NSString *recordingPermissions;
 @property(nonatomic, assign) BOOL routeReady;
 
 @end
@@ -193,14 +194,9 @@ public:
 
 - (instancetype)init {
   if (self = [super init]) {
-    self.recordingPermissions = @"Granted";
     self.routeReady = YES;
   }
   return self;
-}
-
-- (NSString *)checkRecordingPermissions {
-  return self.recordingPermissions;
 }
 
 - (NSString *)inputDiagnosticsSnapshot {
@@ -424,6 +420,7 @@ static void ClearFakeRecorderSharedAudioSession(void) {
   self.sharedSession = [[FakeRecorderSharedAVAudioSession alloc] init];
   self.sharedSession.IOBufferDuration = 0.01;
   self.sharedSession.sampleRate = 48000;
+  self.sharedSession.recordPermission = AVAudioSessionRecordPermissionGranted;
   SetFakeRecorderSharedAudioSession(self.sharedSession);
 
   self.audioEngine.fakeAVAudioEngine.fakeInputNode.inputFormat =
@@ -518,7 +515,7 @@ static void ClearFakeRecorderSharedAudioSession(void) {
 }
 
 - (void)testStartFailsWhenRecordingPermissionIsDenied {
-  self.sessionManager.recordingPermissions = @"Denied";
+  self.sharedSession.recordPermission = AVAudioSessionRecordPermissionDenied;
 
   auto result = _recorder->start();
 

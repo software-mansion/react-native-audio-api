@@ -9,13 +9,6 @@
 
 @interface AudioSessionManager ()
 
-#ifndef RN_AUDIO_API_AUDIO_RECORDER_DISABLED
-- (id)microphoneUsageDescriptionValue;
-- (bool)usesAudioApplicationRecordPermissionAPI;
-- (void)requestSystemRecordPermission:(void (^)(BOOL granted))completion;
-- (NSInteger)currentRecordPermissionStatus;
-- (NSString *)recordPermissionStatusString:(NSInteger)status;
-#endif
 - (NSString *)formatPorts:(NSArray<AVAudioSessionPortDescription *> *)ports;
 
 @end
@@ -272,76 +265,6 @@ static AudioSessionManager *_sharedInstance = nil;
                        [self formatPorts:outputs]];
 }
 
-#ifndef RN_AUDIO_API_AUDIO_RECORDER_DISABLED
-- (id)microphoneUsageDescriptionValue
-{
-  return [[NSBundle mainBundle] objectForInfoDictionaryKey:@"NSMicrophoneUsageDescription"];
-}
-
-- (bool)usesAudioApplicationRecordPermissionAPI
-{
-#if TARGET_OS_SIMULATOR
-  return false;
-#else
-  if (@available(iOS 17.0, *)) {
-    return true;
-  }
-
-  return false;
-#endif
-}
-
-- (void)requestSystemRecordPermission:(void (^)(BOOL granted))completion
-{
-  if ([self usesAudioApplicationRecordPermissionAPI]) {
-    if (@available(iOS 17.0, *)) {
-      [AVAudioApplication requestRecordPermissionWithCompletionHandler:completion];
-      return;
-    }
-  }
-
-  [self.audioSession requestRecordPermission:completion];
-}
-
-- (NSInteger)currentRecordPermissionStatus
-{
-  if ([self usesAudioApplicationRecordPermissionAPI]) {
-    if (@available(iOS 17.0, *)) {
-      return [[AVAudioApplication sharedInstance] recordPermission];
-    }
-  }
-
-  return [self.audioSession recordPermission];
-}
-
-- (NSString *)recordPermissionStatusString:(NSInteger)status
-{
-  if ([self usesAudioApplicationRecordPermissionAPI]) {
-    switch (status) {
-      case AVAudioApplicationRecordPermissionUndetermined:
-        return @"Undetermined";
-      case AVAudioApplicationRecordPermissionGranted:
-        return @"Granted";
-      case AVAudioApplicationRecordPermissionDenied:
-        return @"Denied";
-      default:
-        return @"Undetermined";
-    }
-  }
-
-  switch (status) {
-    case AVAudioSessionRecordPermissionUndetermined:
-      return @"Undetermined";
-    case AVAudioSessionRecordPermissionGranted:
-      return @"Granted";
-    case AVAudioSessionRecordPermissionDenied:
-      return @"Denied";
-    default:
-      return @"Undetermined";
-  }
-}
-#endif
-
 - (NSString *)formatPorts:(NSArray<AVAudioSessionPortDescription *> *)ports
 {
   if (ports.count == 0) {
@@ -360,68 +283,6 @@ static AudioSessionManager *_sharedInstance = nil;
 
   return [NSString stringWithFormat:@"[%@]", [formattedPorts componentsJoinedByString:@", "]];
 }
-
-#ifdef RN_AUDIO_API_AUDIO_RECORDER_DISABLED
-- (void)requestRecordingPermissions:(RCTPromiseResolveBlock)resolve
-                             reject:(RCTPromiseRejectBlock)reject
-{
-  NSError *failure = [AudioAPIError recordingDisabled];
-  reject(@"E_RECORDER_DISABLED", failure.localizedDescription, failure);
-}
-
-- (void)checkRecordingPermissions:(RCTPromiseResolveBlock)resolve
-                           reject:(RCTPromiseRejectBlock)reject
-{
-  NSError *failure = [AudioAPIError recordingDisabled];
-  reject(@"E_RECORDER_DISABLED", failure.localizedDescription, failure);
-}
-#else
-- (void)requestRecordingPermissions:(RCTPromiseResolveBlock)resolve
-                             reject:(RCTPromiseRejectBlock)reject
-{
-  id value = [self microphoneUsageDescriptionValue];
-  // if there is no entry NSMicrophoneUsageDescription calling
-  // requestRecordPermission will quit an app
-  if (value == nil) {
-    NSError *failure = [AudioAPIError microphoneUsageDescriptionMissing];
-    reject(@"E_PERMISSION_REQUEST", failure.localizedDescription, failure);
-    return;
-  }
-
-  resolve([self requestRecordingPermissions]);
-}
-
-- (NSString *)requestRecordingPermissions
-{
-  id value = [self microphoneUsageDescriptionValue];
-
-  if (value == nil) {
-    return @"Denied";
-  }
-
-  __block NSString *result = @"Denied";
-  dispatch_semaphore_t sem = dispatch_semaphore_create(0);
-
-  [self requestSystemRecordPermission:^(BOOL granted) {
-    result = granted ? @"Granted" : @"Denied";
-    dispatch_semaphore_signal(sem);
-  }];
-
-  dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
-  return result;
-}
-
-- (void)checkRecordingPermissions:(RCTPromiseResolveBlock)resolve
-                           reject:(RCTPromiseRejectBlock)reject
-{
-  resolve([self checkRecordingPermissions]);
-}
-
-- (NSString *)checkRecordingPermissions
-{
-  return [self recordPermissionStatusString:[self currentRecordPermissionStatus]];
-}
-#endif
 
 - (void)getDevicesInfo:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {

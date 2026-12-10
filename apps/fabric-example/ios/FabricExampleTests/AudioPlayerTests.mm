@@ -73,11 +73,6 @@ class IOSAudioPlayer : public AudioPlayer {
 
 @implementation FakePlayerAudioSessionManager
 
-- (NSString *)checkRecordingPermissions
-{
-  return @"Granted";
-}
-
 - (instancetype)init
 {
   if (self = [super init]) {

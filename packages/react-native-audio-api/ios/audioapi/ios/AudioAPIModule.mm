@@ -7,6 +7,7 @@
 #import <audioapi/AudioAPIModuleInstaller.h>
 #import <audioapi/ios/system/AudioAPIError.h>
 #import <audioapi/ios/system/AudioEngine.h>
+#import <audioapi/ios/system/AudioPermissions.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
 #import <audioapi/ios/system/SystemNotificationManager.h>
 #import <audioapi/ios/system/notification/NotificationRegistry.h>
@@ -32,6 +33,13 @@ using namespace facebook::react;
 - (void)_tryAndHandleError:(dispatch_block_t)block;
 @end
 #endif // RCT_NEW_ARCH_ENABLED
+
+/// The JS code of a failed permission call: Android uses the same two.
+static NSString *permissionErrorCode(NSError *failure)
+{
+  return failure.code == AudioAPIErrorCodeRecordingDisabled ? @"E_RECORDER_DISABLED"
+                                                            : @"E_PERMISSION_REQUEST";
+}
 
 @implementation AudioAPIModule {
   std::shared_ptr<AudioEventHandlerRegistry> _eventHandler;
@@ -195,18 +203,26 @@ RCT_EXPORT_METHOD(
     requestRecordingPermissions : (nonnull RCTPromiseResolveBlock)
         resolve reject : (nonnull RCTPromiseRejectBlock)reject)
 {
-  dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-    [self.audioSessionManager requestRecordingPermissions:resolve reject:reject];
-  });
+  [AudioPermissions requestRecordingPermissions:^(AudioPermissionStatus status, NSError *failure) {
+    if (failure != nil) {
+      reject(permissionErrorCode(failure), failure.localizedDescription, failure);
+    } else {
+      resolve(status);
+    }
+  }];
 }
 
 RCT_EXPORT_METHOD(
     checkRecordingPermissions : (nonnull RCTPromiseResolveBlock)
         resolve reject : (nonnull RCTPromiseRejectBlock)reject)
 {
-  dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-    [self.audioSessionManager checkRecordingPermissions:resolve reject:reject];
-  });
+  NSError *failure = nil;
+  AudioPermissionStatus status = [AudioPermissions checkRecordingPermissions:&failure];
+  if (failure != nil) {
+    reject(permissionErrorCode(failure), failure.localizedDescription, failure);
+  } else {
+    resolve(status);
+  }
 }
 
 RCT_EXPORT_METHOD(
