@@ -269,6 +269,9 @@
 @property (nonatomic, strong) TestableAudioEngine *audioEngine;
 @property (nonatomic, strong) FakeAudioSessionManager *sessionManager;
 
+/// The shared instances before `setUp` replaced them, put back in `tearDown`.
+@property (nonatomic, strong) AudioEngine *savedAudioEngine;
+@property (nonatomic, strong) AudioSessionManager *savedSessionManager;
 @end
 
 @implementation AudioEngineTests
@@ -287,11 +290,17 @@
   self.audioEngine.defaultCreatedEngineInputFormat = inputFormat;
   self.sessionManager = [[FakeAudioSessionManager alloc] init];
   self.audioEngine.sessionManager = self.sessionManager;
+  self.savedAudioEngine = [AudioEngine sharedInstance];
+  self.savedSessionManager = [AudioSessionManager sharedInstance];
+  [AudioEngine setSharedInstanceForTesting:self.audioEngine];
+  [AudioSessionManager setSharedInstanceForTesting:self.sessionManager];
 }
 
 - (void)tearDown
 {
   [self.audioEngine cleanup];
+  [AudioEngine setSharedInstanceForTesting:self.savedAudioEngine];
+  [AudioSessionManager setSharedInstanceForTesting:self.savedSessionManager];
   self.audioEngine = nil;
   self.sessionManager = nil;
 
@@ -366,7 +375,7 @@
   return self.audioEngine.currentFakeAudioEngine;
 }
 
-- (void)testCleanupDestroysInternalEngineAndResetsStateAndDeactivatesSession
+- (void)testCleanupDestroysInternalEngineAndResetsStateLeavingSession
 {
   [self attachSourceNodeToAudioEngine];
   self.audioEngine.graphNeedsRebuild = YES;
@@ -375,13 +384,13 @@
 
   XCTAssertNil(self.audioEngine.audioEngine);
   XCTAssertEqual(self.audioEngine.state, AudioEngineStateIdle);
-  XCTAssertNil(self.audioEngine.sourceNodes);
-  XCTAssertNil(self.audioEngine.sourceFormats);
+  XCTAssertEqual(self.audioEngine.sourceNodes.count, 0UL);
+  XCTAssertEqual(self.audioEngine.sourceFormats.count, 0UL);
   XCTAssertNil(self.audioEngine.inputNode);
   XCTAssertFalse(self.audioEngine.graphNeedsRebuild);
   XCTAssertFalse(self.audioEngine.sessionDeactivationInvalidatedGraph);
-  XCTAssertEqual(self.sessionManager.setActiveCallCount, 1);
-  XCTAssertFalse(self.sessionManager.lastSetActiveValue);
+  // The session is `AudioSessionManager`'s to deactivate.
+  XCTAssertEqual(self.sessionManager.setActiveCallCount, 0);
 }
 
 - (void)testGetStateAndIsEngineRunningReflectUnderlyingEngine

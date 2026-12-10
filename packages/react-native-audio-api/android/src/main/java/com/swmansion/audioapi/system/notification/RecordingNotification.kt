@@ -15,6 +15,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.AudioEventEmitter
+import com.swmansion.audioapi.system.NativeRecorderControl
+import com.swmansion.audioapi.system.RecorderState
 import com.swmansion.audioapi.system.notification.state.RecordingNotificationState
 
 class RecordingNotification(
@@ -22,6 +24,8 @@ class RecordingNotification(
   private val emitter: AudioEventEmitter,
   private val notificationId: Int,
   private val channelId: String,
+  /** Shows the recorder's state, changed by an action, on this notification; see [RecordingNotificationReceiver]. */
+  private val showRecorderState: (RecorderState) -> Unit,
 ) : BaseNotification {
   companion object {
     private const val TAG = LogTag.PREFIX + "RecordingNotification"
@@ -42,7 +46,7 @@ class RecordingNotification(
     }
 
     createNotificationChannel(context)
-    state.receiver = RecordingNotificationReceiver(emitter) { state.nativePauseControl }
+    state.receiver = RecordingNotificationReceiver(emitter, { state.nativePauseControl }, showRecorderState)
     val filter =
       IntentFilter().apply {
         addAction(RecordingNotificationReceiver.ACTION_PAUSE)
@@ -57,6 +61,19 @@ class RecordingNotification(
       ContextCompat.RECEIVER_NOT_EXPORTED,
     )
     state.initialized = true
+  }
+
+  /** The last chance to finalize an in-progress recording; an AAC finalize is only a flush and close. */
+  override fun onServiceDestroyedBySystem() {
+    try {
+      if (NativeRecorderControl.stop() == RecorderState.IDLE) {
+        showRecorderState(RecorderState.IDLE)
+      }
+    } catch (e: LinkageError) {
+      Log.w(TAG, "Native library unavailable, cannot finalize the recording: ${e.message}")
+    } catch (e: Exception) {
+      Log.e(TAG, "Error finalizing the recording on service destroy: ${e.message}", e)
+    }
   }
 
   override fun show(options: Map<String, Any?>?): Notification {

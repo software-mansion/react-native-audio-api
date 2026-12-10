@@ -1,41 +1,73 @@
 #import <UIKit/UIKit.h>
 
 #import <audioapi/events/AudioEvent.h>
-#import <audioapi/events/IAudioEventHandlerRegistry.h>
 #import <audioapi/ios/system/AudioEngine.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
 #import <audioapi/ios/system/SystemNotificationManager.h>
+#import <audioapi/ios/utils/IOSUtils.h>
+#include <audioapi/system/AudioClients.h>
 #define LOG_MODULE SystemNotificationManager
 #import <audioapi/ios/utils/Log.h>
 
+#include <audioapi/events/AudioEventSink.h>
+
+#include <memory>
+#include <mutex>
+#include <utility>
+
 @implementation SystemNotificationManager {
-  std::shared_ptr<audioapi::IAudioEventHandlerRegistry> _eventRegistry;
+  std::shared_ptr<audioapi::AudioEventSink> _eventSink;
+  std::once_flag _systemObservationStarted;
 }
 
 static NSString *NotificationManagerContext = @"SystemNotificationManagerContext";
 
 - (instancetype)initWithAudioEngine:(AudioEngine *)audioEngine
                 audioSessionManager:(AudioSessionManager *)audioSessionManager
-                      eventRegistry:
-                          (std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)eventRegistry
+                          eventSink:(std::shared_ptr<audioapi::AudioEventSink>)eventSink
 {
   if (self = [super init]) {
+    _eventSink = std::move(eventSink);
     self.audioEngine = audioEngine;
     self.audioSessionManager = audioSessionManager;
-    _eventRegistry = std::move(eventRegistry);
     self.notificationCenter = [NSNotificationCenter defaultCenter];
     self.audioInterruptionsObserved = false;
-
-    [self configureNotifications];
   }
 
   return self;
 }
 
++ (instancetype)sharedInstance
+{
+  static SystemNotificationManager *sharedInstance = nil;
+  static dispatch_once_t onceToken;
+  dispatch_once(&onceToken, ^{
+    sharedInstance =
+        [[SystemNotificationManager alloc] initWithAudioEngine:[AudioEngine sharedInstance]
+                                           audioSessionManager:[AudioSessionManager sharedInstance]
+                                                     eventSink:audioapi::AudioClients::shared()];
+  });
+  return sharedInstance;
+}
+
+- (void)startObservingSystem
+{
+  std::call_once(_systemObservationStarted, [self] { [self configureNotifications]; });
+}
+
 - (void)cleanup
 {
-  [self observeVolumeChanges:NO];
-  self.notificationCenter = nil;
+  audioapi::runOnMainThread(^{
+    [self observeAudioInterruptions:NO];
+    [self activelyReclaimSession:NO];
+    [self observeVolumeChanges:NO];
+
+    self.isInterrupted = false;
+    self.hadConfigurationChange = false;
+    self.interruptionEndedDelivered = false;
+    self.interruptionShouldResume = nil;
+    self.wasOtherAudioPlaying = false;
+  });
 }
 
 - (void)observeAudioInterruptions:(BOOL)enabled
@@ -123,7 +155,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
 
   if ([keyPath isEqualToString:@"outputVolume"]) {
     if (self.volumeChangesObserved) {
-      _eventRegistry->broadcastEvent(
+      _eventSink->broadcastEvent(
           audioapi::AudioEvent::VOLUME_CHANGE,
           audioapi::DoubleValuePayload{.value = [change[@"new"] floatValue]});
     }
@@ -148,7 +180,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
     return;
   }
 
-  _eventRegistry->broadcastEvent(
+  _eventSink->broadcastEvent(
       audioapi::AudioEvent::INTERRUPTION,
       audioapi::InterruptionPayload{.type = "began", .shouldResume = false});
 }
@@ -159,7 +191,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
     return;
   }
 
-  _eventRegistry->broadcastEvent(
+  _eventSink->broadcastEvent(
       audioapi::AudioEvent::INTERRUPTION,
       audioapi::InterruptionPayload{.type = "ended", .shouldResume = shouldResume});
 }
@@ -317,7 +349,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
       break;
   }
 
-  _eventRegistry->broadcastEvent(
+  _eventSink->broadcastEvent(
       audioapi::AudioEvent::ROUTE_CHANGE,
       audioapi::StringPayload{.name = "reason", .reason = [reasonStr UTF8String]});
 

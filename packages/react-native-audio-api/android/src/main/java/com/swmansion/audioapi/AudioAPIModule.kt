@@ -1,5 +1,6 @@
 package com.swmansion.audioapi
 
+import android.content.Context
 import android.util.Base64
 import com.facebook.jni.HybridData
 import com.facebook.react.bridge.Promise
@@ -40,6 +41,8 @@ class AudioAPIModule(
   private external fun initHybrid(
     jsContext: Long,
     callInvoker: CallInvokerHolderImpl,
+    applicationContext: Context,
+    artworkLoader: ArtworkLoader,
   ): HybridData
 
   @OptIn(markerClass = [FrameworkAPI::class])
@@ -61,16 +64,15 @@ class AudioAPIModule(
     val jsContext = context.javaScriptContextHolder!!.get()
     val jsCallInvokerHolder = context.jsCallInvokerHolder as CallInvokerHolderImpl
 
-    mHybridData = initHybrid(jsContext, jsCallInvokerHolder)
-    AudioSystem.initialize(context.applicationContext, ArtworkLoader(reactContext))
+    mHybridData = initHybrid(jsContext, jsCallInvokerHolder, context.applicationContext, ArtworkLoader(reactContext))
     installNative()
 
     return true
   }
 
   override fun invalidate() {
-    // Destroys the native module now rather than at garbage collection; its teardown also
-    // cleans the Kotlin `AudioSystem` up.
+    // Destroys the native module now rather than at garbage collection; its teardown detaches
+    // the runtime, which returns the Kotlin `AudioSystem` to idle.
     if (::mHybridData.isInitialized) {
       mHybridData.resetNative()
     }

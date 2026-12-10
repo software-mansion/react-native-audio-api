@@ -2,6 +2,7 @@
 
 #include <ReactCommon/CallInvokerHolder.h>
 #include <audioapi/AudioAPIRuntime.h>
+#include <audioapi/android/system/AndroidAudioSystem.h>
 #include <fbjni/fbjni.h>
 #include <memory>
 
@@ -16,7 +17,9 @@ class AudioAPIModule : public jni::HybridClass<AudioAPIModule> {
   static jni::local_ref<AudioAPIModule::jhybriddata> initHybrid(
       jni::alias_ref<jhybridobject> jThis,
       jlong jsContext,
-      jni::alias_ref<facebook::react::CallInvokerHolder::javaobject> jsCallInvokerHolder);
+      jni::alias_ref<facebook::react::CallInvokerHolder::javaobject> jsCallInvokerHolder,
+      const jni::alias_ref<AndroidAudioSystem::JContext::javaobject> &applicationContext,
+      const jni::alias_ref<AndroidAudioSystem::JArtworkLoader::javaobject> &artworkLoader);
 
   static void registerNatives();
 
@@ -31,7 +34,9 @@ class AudioAPIModule : public jni::HybridClass<AudioAPIModule> {
   explicit AudioAPIModule(
       jni::alias_ref<AudioAPIModule::jhybridobject> &jThis,
       jsi::Runtime *jsiRuntime,
-      const std::shared_ptr<facebook::react::CallInvoker> &jsCallInvoker);
+      const std::shared_ptr<facebook::react::CallInvoker> &jsCallInvoker,
+      const jni::alias_ref<AndroidAudioSystem::JContext::javaobject> &applicationContext,
+      const jni::alias_ref<AndroidAudioSystem::JArtworkLoader::javaobject> &artworkLoader);
 };
 
 } // namespace audioapi

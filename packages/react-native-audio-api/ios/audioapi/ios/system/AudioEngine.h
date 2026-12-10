@@ -85,8 +85,15 @@ typedef void (^OnOutputRecoveryFailedBlock)(void);
 @property (nonatomic, assign) BOOL sessionDeactivationInvalidatedGraph;
 
 - (instancetype)init;
+/// @brief The app's engine, built on first use; every player and recorder runs on it.
 + (instancetype)sharedInstance;
+/// @brief Makes `sharedInstance` return @p instance from now on. Tests only: a test that puts a
+/// fake there saves `sharedInstance` first and puts it back afterwards, since nothing rebuilds the
+/// app's instance. Not thread-safe against a concurrent `sharedInstance`.
++ (void)setSharedInstanceForTesting:(AudioEngine *)instance;
 
+/// @brief Stops and drops the AVAudioEngine and every source and input registered on it, as in a
+/// newly started app. Leaves the recording and the session to their owners.
 - (void)cleanup;
 
 - (NSString *)attachSourceNodeWithRenderBlock:(AVAudioSourceNodeRenderBlock)renderBlock
@@ -94,7 +101,8 @@ typedef void (^OnOutputRecoveryFailedBlock)(void);
                                  channelCount:(AVAudioChannelCount)channelCount
                        onOutputRecoveryFailed:
                            (nullable OnOutputRecoveryFailedBlock)onOutputRecoveryFailed;
-- (void)detachSourceNodeWithId:(NSString *)sourceNodeId;
+/// @return Whether the source was attached; NO once `cleanup` dropped it for the next runtime.
+- (BOOL)detachSourceNodeWithId:(NSString *)sourceNodeId;
 
 - (void)attachInputNodeWithReceiverBlock:(AVAudioSinkNodeReceiverBlock)receiverBlock
                   voiceProcessingEnabled:(BOOL)voiceProcessingEnabled

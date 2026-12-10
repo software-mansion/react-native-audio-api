@@ -216,6 +216,8 @@ static struct {
 @property (nonatomic, strong) AudioSessionManager *manager;
 @property (nonatomic, strong) FakeAVAudioSession *fakeSession;
 
+/// The shared instance before `setUp` replaced it, put back in `tearDown`.
+@property (nonatomic, strong) AudioSessionManager *savedSessionManager;
 @end
 
 @implementation AudioSessionManagerTests
@@ -227,6 +229,8 @@ static struct {
   self.manager = [[AudioSessionManager alloc] init];
   self.fakeSession = [[FakeAVAudioSession alloc] init];
   self.manager.audioSession = (AVAudioSession *)self.fakeSession;
+  self.savedSessionManager = [AudioSessionManager sharedInstance];
+  [AudioSessionManager setSharedInstanceForTesting:self.manager];
   gPermissionHooks = {};
   gPermissionHooks.shouldOverrideMicrophoneUsageDescription = YES;
   gPermissionHooks.overriddenMicrophoneUsageDescription = @"Microphone usage";
@@ -235,6 +239,7 @@ static struct {
 - (void)tearDown
 {
   [self.manager cleanup];
+  [AudioSessionManager setSharedInstanceForTesting:self.savedSessionManager];
   self.manager = nil;
   self.fakeSession = nil;
 

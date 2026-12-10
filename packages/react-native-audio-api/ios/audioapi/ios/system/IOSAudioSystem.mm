@@ -67,82 +67,52 @@ NSDictionary *toNSDictionary(const NotificationOptions &options)
 
 } // namespace
 
-IOSAudioSystem::IOSAudioSystem(std::shared_ptr<IAudioEventHandlerRegistry> eventRegistry)
+// iOS's components are app-wide singletons: the cleanup returns them to how a newly started app
+// has them.
+const std::shared_ptr<AudioClients> &AudioClients::shared()
 {
-  AudioSessionManager *sessionManager = [[AudioSessionManager alloc] init];
-  AudioEngine *audioEngine = [[AudioEngine alloc] init];
-  platformComponents_ = PlatformComponents{
-      .audioEngine = audioEngine,
-      .sessionManager = sessionManager,
-      .notificationManager = [[SystemNotificationManager alloc] initWithAudioEngine:audioEngine
-                                                                audioSessionManager:sessionManager
-                                                                      eventRegistry:eventRegistry],
-      .notificationRegistry =
-          [[NotificationRegistry alloc] initWithEventRegistry:std::move(eventRegistry)],
-  };
-}
-
-IOSAudioSystem::IOSAudioSystem(
-    AudioEngine *audioEngine,
-    AudioSessionManager *sessionManager,
-    SystemNotificationManager *notificationManager,
-    NotificationRegistry *notificationRegistry)
-    : platformComponents_{
-          .audioEngine = audioEngine,
-          .sessionManager = sessionManager,
-          .notificationManager = notificationManager,
-          .notificationRegistry = notificationRegistry,
-      }
-{
-}
-
-void IOSAudioSystem::invalidate()
-{
-  PlatformComponents platformComponents;
-  {
-    std::scoped_lock lock(platformComponentsMutex_);
-    platformComponents = std::exchange(platformComponents_, PlatformComponents{});
-  }
-
-  [platformComponents.audioEngine cleanup];
-  [platformComponents.notificationManager cleanup];
-  [platformComponents.sessionManager cleanup];
-  [platformComponents.notificationRegistry cleanup];
-}
-
-IOSAudioSystem::PlatformComponents IOSAudioSystem::platformComponentsSnapshot()
-{
-  std::scoped_lock lock(platformComponentsMutex_);
-  return platformComponents_;
-}
-
-void IOSAudioSystem::handleSessionDeactivation(const PlatformComponents &platformComponents)
-{
-  AudioSessionManager *sessionManager = platformComponents.sessionManager;
-  AudioEngine *audioEngine = platformComponents.audioEngine;
-  runOnMainThread(^{
-    [sessionManager markInactive];
-    [audioEngine onSessionDeactivated];
+  static const auto clients = forPlatform([] {
+    [[AudioEngine sharedInstance] cleanup];
+    [[AudioSessionManager sharedInstance] cleanup];
+    [[SystemNotificationManager sharedInstance] cleanup];
+    [[NotificationRegistry sharedInstance] cleanup];
   });
+  return clients;
+}
+
+IOSAudioSystem::IOSAudioSystem(std::shared_ptr<AudioClientLease> lease) : lease_(std::move(lease))
+{
+  [[SystemNotificationManager sharedInstance] startObservingSystem];
 }
 
 double IOSAudioSystem::devicePreferredSampleRate()
 {
-  return [[platformComponentsSnapshot().sessionManager getDevicePreferredSampleRate] doubleValue];
+  const auto use = lease_->lockIfCurrent();
+  if (!use) {
+    return 0;
+  }
+
+  return [[[AudioSessionManager sharedInstance] getDevicePreferredSampleRate] doubleValue];
 }
 
 double IOSAudioSystem::systemVolume()
 {
-  return [[platformComponentsSnapshot().sessionManager getSystemVolume] doubleValue];
+  const auto use = lease_->lockIfCurrent();
+  if (!use) {
+    return 0;
+  }
+
+  return [[[AudioSessionManager sharedInstance] getSystemVolume] doubleValue];
 }
 
 SystemResult<NoneType> IOSAudioSystem::setAudioSessionActivity(bool enabled)
 {
-  const PlatformComponents platformComponents = platformComponentsSnapshot();
-  AudioSessionManager *sessionManager = platformComponents.sessionManager;
-  if (sessionManager == nil) {
-    return Err([AudioAPIError toSystemError:[AudioAPIError systemInvalidated]]);
+  const auto use = lease_->lockIfCurrent();
+  if (!use) {
+    return Err(notCurrentRuntimeError());
   }
+
+  AudioSessionManager *sessionManager = [AudioSessionManager sharedInstance];
 
   // Deactivating the session underneath a live recording would corrupt its output, so
   // the recording is finalized first
@@ -159,7 +129,12 @@ SystemResult<NoneType> IOSAudioSystem::setAudioSessionActivity(bool enabled)
   }
 
   if (!enabled && managedSessionWasActive) {
-    handleSessionDeactivation(platformComponents);
+    // Tells the session manager and the engine, on the main thread, and waits for them.
+    AudioEngine *audioEngine = [AudioEngine sharedInstance];
+    runOnMainThread(^{
+      [sessionManager markInactive];
+      [audioEngine onSessionDeactivated];
+    });
   }
 
   return Ok(None);
@@ -169,7 +144,12 @@ void IOSAudioSystem::setSystemOptions(
     const IOSSessionOptions &ios,
     const AndroidSessionOptions & /* android */)
 {
-  AudioSessionManager *sessionManager = platformComponentsSnapshot().sessionManager;
+  const auto use = lease_->lockIfCurrent();
+  if (!use) {
+    return;
+  }
+
+  AudioSessionManager *sessionManager = [AudioSessionManager sharedInstance];
   if (!sessionManager.shouldManageSession) {
     [sessionManager setShouldManageSession:true];
   }
@@ -179,32 +159,53 @@ void IOSAudioSystem::setSystemOptions(
 
 void IOSAudioSystem::disableSessionManagement()
 {
-  [platformComponentsSnapshot().sessionManager disableSessionManagement];
+  const auto use = lease_->lockIfCurrent();
+  if (!use) {
+    return;
+  }
+
+  [[AudioSessionManager sharedInstance] disableSessionManagement];
 }
 
 void IOSAudioSystem::observeAudioInterruptions(AudioFocusType /* focusType */, bool enabled)
 {
-  [platformComponentsSnapshot().notificationManager observeAudioInterruptions:enabled];
+  const auto use = lease_->lockIfCurrent();
+  if (!use) {
+    return;
+  }
+
+  [[SystemNotificationManager sharedInstance] observeAudioInterruptions:enabled];
 }
 
 void IOSAudioSystem::activelyReclaimSession(bool enabled)
 {
-  [platformComponentsSnapshot().notificationManager activelyReclaimSession:enabled];
+  const auto use = lease_->lockIfCurrent();
+  if (!use) {
+    return;
+  }
+
+  [[SystemNotificationManager sharedInstance] activelyReclaimSession:enabled];
 }
 
 void IOSAudioSystem::observeVolumeChanges(bool enabled)
 {
-  [platformComponentsSnapshot().notificationManager observeVolumeChanges:enabled];
+  const auto use = lease_->lockIfCurrent();
+  if (!use) {
+    return;
+  }
+
+  [[SystemNotificationManager sharedInstance] observeVolumeChanges:enabled];
 }
 
 SystemResult<AudioDevicesInfo> IOSAudioSystem::getDevicesInfo()
 {
-  AudioSessionManager *sessionManager = platformComponentsSnapshot().sessionManager;
-  if (sessionManager == nil) {
-    return Err([AudioAPIError toSystemError:[AudioAPIError systemInvalidated]]);
+  const auto use = lease_->lockIfCurrent();
+  if (!use) {
+    return Err(notCurrentRuntimeError());
   }
 
-  NSDictionary<NSString *, NSArray<NSDictionary *> *> *devicesInfo = [sessionManager devicesInfo];
+  NSDictionary<NSString *, NSArray<NSDictionary *> *> *devicesInfo =
+      [[AudioSessionManager sharedInstance] devicesInfo];
   return Ok(
       AudioDevicesInfo{
           .availableInputs = devicesFrom(devicesInfo[@"availableInputs"]),
@@ -216,14 +217,14 @@ SystemResult<AudioDevicesInfo> IOSAudioSystem::getDevicesInfo()
 
 SystemResult<NoneType> IOSAudioSystem::setInputDevice(const std::optional<std::string> &deviceId)
 {
-  AudioSessionManager *sessionManager = platformComponentsSnapshot().sessionManager;
-  if (sessionManager == nil) {
-    return Err([AudioAPIError toSystemError:[AudioAPIError systemInvalidated]]);
+  const auto use = lease_->lockIfCurrent();
+  if (!use) {
+    return Err(notCurrentRuntimeError());
   }
 
   NSError *error = nil;
   NSString *deviceUID = deviceId.has_value() ? toNSString(*deviceId) : nil;
-  if (![sessionManager setInputDevice:deviceUID error:&error]) {
+  if (![[AudioSessionManager sharedInstance] setInputDevice:deviceUID error:&error]) {
     return Err([AudioAPIError toSystemError:error]);
   }
   return Ok(None);
@@ -233,11 +234,13 @@ SystemResult<NoneType> IOSAudioSystem::setInputDevice(const std::optional<std::s
 // accepted and ignored, like the Android options of setSystemOptions.
 SystemResult<NoneType> IOSAudioSystem::setCommunicationDevice(CommunicationDevice /* device */)
 {
+
   return Ok(None);
 }
 
 SystemResult<std::optional<AudioDeviceInfo>> IOSAudioSystem::getCommunicationDevice()
 {
+
   return Ok(std::optional<AudioDeviceInfo>());
 }
 
@@ -246,10 +249,12 @@ SystemResult<NoneType> IOSAudioSystem::showNotification(
     const std::string &key,
     const NotificationOptions &options)
 {
-  NotificationRegistry *registry = platformComponentsSnapshot().notificationRegistry;
-  if (registry == nil) {
-    return Err([AudioAPIError toSystemError:[AudioAPIError systemInvalidated]]);
+  const auto use = lease_->lockIfCurrent();
+  if (!use) {
+    return Err(notCurrentRuntimeError());
   }
+
+  NotificationRegistry *registry = [NotificationRegistry sharedInstance];
 
   NSString *notificationKey = toNSString(key);
   NSDictionary *notificationOptions = toNSDictionary(options);
@@ -267,10 +272,12 @@ SystemResult<NoneType> IOSAudioSystem::showNotification(
 
 SystemResult<NoneType> IOSAudioSystem::hideNotification(const std::string &key)
 {
-  NotificationRegistry *registry = platformComponentsSnapshot().notificationRegistry;
-  if (registry == nil) {
-    return Err([AudioAPIError toSystemError:[AudioAPIError systemInvalidated]]);
+  const auto use = lease_->lockIfCurrent();
+  if (!use) {
+    return Err(notCurrentRuntimeError());
   }
+
+  NotificationRegistry *registry = [NotificationRegistry sharedInstance];
 
   NSString *notificationKey = toNSString(key);
   __block BOOL success = NO;
@@ -283,10 +290,12 @@ SystemResult<NoneType> IOSAudioSystem::hideNotification(const std::string &key)
 
 SystemResult<bool> IOSAudioSystem::isNotificationActive(const std::string &key)
 {
-  NotificationRegistry *registry = platformComponentsSnapshot().notificationRegistry;
-  if (registry == nil) {
-    return Err([AudioAPIError toSystemError:[AudioAPIError systemInvalidated]]);
+  const auto use = lease_->lockIfCurrent();
+  if (!use) {
+    return Err(notCurrentRuntimeError());
   }
+
+  NotificationRegistry *registry = [NotificationRegistry sharedInstance];
 
   NSString *notificationKey = toNSString(key);
   __block BOOL isActive = NO;

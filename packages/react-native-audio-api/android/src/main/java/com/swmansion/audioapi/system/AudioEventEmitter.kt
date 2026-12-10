@@ -1,7 +1,7 @@
 package com.swmansion.audioapi.system
 
-/** Sends system events to JS, through the live native `AudioSystem`'s registry. */
-class AudioEventEmitter {
+/** Sends system events to the JS of the current runtime (the native `AudioClients` decide which). */
+object AudioEventEmitter {
   fun emit(
     event: AudioEvent,
     body: Map<String, Any> = emptyMap(),

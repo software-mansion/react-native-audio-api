@@ -7,7 +7,6 @@ import android.util.Log
 import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.AudioEvent
 import com.swmansion.audioapi.system.AudioEventEmitter
-import com.swmansion.audioapi.system.AudioSystem
 import com.swmansion.audioapi.system.NativeRecorderControl
 import com.swmansion.audioapi.system.RecorderState
 import java.util.concurrent.Executors
@@ -16,6 +15,8 @@ class RecordingNotificationReceiver(
   private val emitter: AudioEventEmitter,
   /** Whether the pause and resume actions act on the recorder, or only notify JS and leave it to the app. */
   private val nativePauseControl: () -> Boolean,
+  /** Shows the recorder's state on the notification: paused, recording, or hidden once idle. */
+  private val showRecorderState: (RecorderState) -> Unit,
 ) : BroadcastReceiver() {
   companion object {
     const val ACTION_PAUSE = "com.swmansion.audioapi.RECORDING_NOTIFICATION_PAUSE"
@@ -94,11 +95,7 @@ class RecordingNotificationReceiver(
     val pendingResult = goAsync()
     controlExecutor.execute {
       try {
-        when (NativeRecorderControl.currentState()) {
-          RecorderState.RECORDING -> AudioSystem.notificationsIfReady?.setRecordingPaused(false)
-          RecorderState.PAUSED -> AudioSystem.notificationsIfReady?.setRecordingPaused(true)
-          RecorderState.IDLE -> Unit
-        }
+        NativeRecorderControl.currentState().takeIf { it != RecorderState.IDLE }?.let(showRecorderState)
       } catch (e: LinkageError) {
         Log.e(TAG, "Native library unavailable, cannot restore the recording notification: ${e.message}", e)
       } catch (e: Exception) {
@@ -126,7 +123,7 @@ class RecordingNotificationReceiver(
     controlExecutor.execute {
       try {
         val state = action()
-        renderNotification(state)
+        showRecorderState(state)
         if (state == intendedState) {
           dispatchEventToJs(event)
         }
@@ -137,14 +134,6 @@ class RecordingNotificationReceiver(
       } finally {
         pendingResult.finish()
       }
-    }
-  }
-
-  private fun renderNotification(state: RecorderState) {
-    when (state) {
-      RecorderState.RECORDING -> AudioSystem.notificationsIfReady?.setRecordingPaused(false)
-      RecorderState.PAUSED -> AudioSystem.notificationsIfReady?.setRecordingPaused(true)
-      RecorderState.IDLE -> AudioSystem.notificationsIfReady?.hideRecording()
     }
   }
 

@@ -52,7 +52,7 @@ flowchart TD
   end
 
   subgraph android["Android — AudioAPIModule.kt + .cpp"]
-    C["AudioSystem.initialize()\nJNI: installNative()"]
+    C["JNI: initHybrid(…, context, artworkLoader)\nJNI: installNative()"]
   end
 
   D["AudioAPIRuntime(runtime, jsInvoker, in_place_type<System>).install()\n→ AudioAPIModuleInstaller::injectJSIBindings"]
@@ -100,7 +100,7 @@ The session, devices and notifications are not here: they go through the `__Audi
 
 ## `AudioAPIRuntime` (`common/cpp/audioapi/AudioAPIRuntime.h`)
 
-What a host builds, one per JS runtime: it creates the `AudioEventHandlerRegistry` from the host's `JsThreadInvoker`, the platform `AudioSystem` over that registry, its type named by a `std::in_place_type<IOSAudioSystem>` / `std::in_place_type<AndroidAudioSystem>` tag (a constructor cannot take explicit template arguments; a concept requires an `AudioSystem` constructible from the registry), `install()` runs `AudioAPIModuleInstaller::injectJSIBindings` over them, and its destructor calls `AudioSystem::invalidate()` (pure virtual on the interface), so a host tears down by dropping it: RN iOS resets its `unique_ptr` in `invalidate`, RN Android calls `mHybridData.resetNative()` (destroying the hybrid now rather than at GC), a Nitro owner from its own destructor. `AndroidAudioSystem::invalidate()` also runs the Kotlin `AudioSystem.cleanup()` over JNI, only while it is still the live instance and outside its mutex (a stopped recording emits an event back through `broadcastEvent`). A host only supplies the runtime, the invoker, the system type and the moment it drops it; permissions and, on Android, the Kotlin `AudioSystem.initialize(context, artworkLoader)` stay with the host (its Kotlin side, before install). Header-only and kept out of the prefab, like the installer it includes.
+What a host builds, one per JS runtime: it creates the `AudioEventHandlerRegistry` from the host's `JsThreadInvoker`, attaches it to `AudioClients::shared()`, then builds the platform `AudioSystem`, its type named by a `std::in_place_type<IOSAudioSystem>` / `std::in_place_type<AndroidAudioSystem>` tag (a constructor cannot take explicit template arguments; a concept requires an `AudioSystem` constructible from the lease and the further arguments, which the runtime forwards: on Android the application `Context` and `ArtworkLoader` the runtime's components are built over); `install()` runs `AudioAPIModuleInstaller::injectJSIBindings` over them, and its destructor releases the lease, so a host tears down by dropping it: RN iOS resets its `unique_ptr` in `invalidate`, RN Android calls `mHybridData.resetNative()` (destroying the hybrid now rather than at GC), a Nitro owner from its own destructor. A host only supplies the runtime, the invoker, the system type (on Android with the `Context` and `ArtworkLoader` its Kotlin side passes down) and the moment it drops it; permissions stay with the host. Header-only and kept out of the prefab, like the installer it includes.
 
 ## `AudioAPIModuleInstaller` (`common/cpp/audioapi/AudioAPIModuleInstaller.h`)
 
@@ -136,7 +136,7 @@ Each `get*Function()` private method creates a `jsi::Function` via `jsi::Functio
 
 Uses ObjC++ with `RCT_EXPORT_MODULE` and `RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD`. A plain `NSObject` (not `RCTEventEmitter`) and a pure React Native adapter: it holds only its `AudioAPIRuntime`, and nothing under `ios/audioapi/ios/system` or `core` imports it or React headers.
 
-**`IOSAudioSystem`** (`system/IOSAudioSystem.{h,mm}`) owns the platform components (`AudioSessionManager`, `AudioEngine`, `SystemNotificationManager`, `NotificationRegistry`). Its `IOSAudioSystem(std::shared_ptr<IAudioEventHandlerRegistry>)` constructor creates them; the other constructor takes them built, so tests inject fakes (`IOSAudioSystemTests.mm`). Components reach their siblings and the event sink through their initializers (`SystemNotificationManager initWithAudioEngine:audioSessionManager:eventRegistry:`, `NotificationRegistry` / `PlaybackNotification initWithEventRegistry:`) and emit with `dispatchEvent(event, kBroadcastListenerId, payload)`, dropping events when the registry is null. `invalidate()` takes the components out under a mutex and cleans them up; every call copies the components first, so a call after it returns `Err("The audio system has been invalidated")` (void calls do nothing, getters return 0) and a call already running finishes on the components it took.
+**`IOSAudioSystem`** (`system/IOSAudioSystem.{h,mm}`) is a thin per-runtime handle over the app's `sharedInstance` singletons (`AudioSessionManager`, `AudioEngine`, `SystemNotificationManager`, `NotificationRegistry`) and the common `AudioClients::shared()` (`common/cpp/audioapi/system/AudioClients.h`; iOS defines it in `system/IOSAudioSystem.mm` with `forPlatform`), which the two event-emitting singletons' `+sharedInstance` hand to their initializers as the sink. Its constructor takes the lease `AudioAPIRuntime` attached before building it and calls `[SystemNotificationManager startObservingSystem]`. Components reach their siblings and their `AudioEventSink` through their initializers (`SystemNotificationManager initWithAudioEngine:audioSessionManager:eventSink:`, `NotificationRegistry` / `PlaybackNotification initWithEventSink:`) and emit with `_eventSink->broadcastEvent(event, payload)`; the sink is the platform's `AudioClients`, which reaches the current runtime and drops the event while none is attached. Only their `+sharedInstance` factories reference the platform. It is built with the runtime's lease and every call holds `lease_->lockIfCurrent()` (see `CLAUDE.md`); the HostObject never checks it.
 
 **Key steps in `install`**:
 
@@ -154,7 +154,7 @@ Uses ObjC++ with `RCT_EXPORT_MODULE` and `RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD
 
 **Lazy `AVAudioEngine` invariant**: allocating the `AudioEngine` ObjC object at install does NOT create the underlying `AVAudioEngine`. It is created on demand by `createAudioEngineIfNeeded` (first node attach, engine start, rebuild), so apps that only use session management and notifications never allocate it. Every reader of `self.audioEngine` (the `AVAudioEngine` property) inside `AudioEngine.mm` must either nil-guard or call `createAudioEngineIfNeeded` first, and system-driven restart paths (`restartAudioEngine`) must not resurrect an engine when there is no tracked graph.
 
-**Teardown order on reload**: the module's `invalidate` drops its `AudioAPIRuntime`, whose destructor calls `IOSAudioSystem::invalidate()`, which cleans up `AudioEngine` (nils `sharedInstance`) and `AudioSessionManager` (nils `audioSession`) _before_ the JS runtime destroys its HostObjects. So `-[AudioEngine cleanup]` stops the active recorder through `ActiveRecorderHandle` (before taking `_engineLock`) and the later `~AudioRecorderHostObject` stop finds its recorder already idle. Native recorder/player paths keep `assert`ing on the engine singleton: anything that must run at teardown belongs in `cleanup`, not in a destructor. Not in `destroyAudioEnginePreservingSessionDeactivationState`: it runs with `_engineLock` held and is also the route-change rebuild path.
+**Teardown order on reload**: an iOS reload attaches the new runtime first, which runs the `AudioClients` cleanup (stop the recording, then the singletons' `cleanup`); otherwise the module's `invalidate` drops its `AudioAPIRuntime`, whose lease release runs it, _before_ the JS runtime destroys its HostObjects. So the later `~AudioRecorderHostObject` stop finds its recorder already idle. Native recorder/player paths keep `assert`ing on the engine singleton: anything that must run at teardown belongs in `cleanup`, not in a destructor. Not in `destroyAudioEnginePreservingSessionDeactivationState`: it runs with `_engineLock` held and is also the route-change rebuild path.
 
 **New Architecture support** (`getTurboModule`):
 
@@ -199,8 +199,7 @@ AudioAPIModule.kt (init block)
 
 ```
 AudioAPIModule.kt::install()
-  ├── initHybrid(jsContext, callInvoker)   // builds AudioAPIRuntime → AndroidAudioSystem
-  ├── AudioSystem.initialize(context, ArtworkLoader)
+  ├── initHybrid(jsContext, callInvoker, applicationContext, ArtworkLoader)   // builds AudioAPIRuntime: attaches to AudioClients::shared(), then AndroidAudioSystem → AudioSystem.attach (Kotlin object)
   └── installNative()   // external fun → JNI call
             │
             ▼
@@ -221,7 +220,7 @@ void AudioAPIModule::registerNatives() {
 
 `registerNatives()` is called from `android/src/main/cpp/audioapi/android/OnLoad.cpp` at `.so` load time.
 
-**`AudioSystem.broadcastEvent`** (Kotlin `system/AudioSystem.kt`) (static native, registered by `AndroidAudioSystem::registerNatives()` from `OnLoad.cpp`; the Android counterpart of iOS components calling `broadcastEvent` on the registry `IOSAudioSystem` hands them): called from Kotlin only by `AudioEventEmitter.emit` (`system/AudioEventEmitter.kt`) to fire events into JS, through the registry of the live `AndroidAudioSystem` (dropped once the module's `invalidate()` → `mHybridData.resetNative()` → `~AudioAPIRuntime` has invalidated it). Takes a Java `Map<String, Object>` and converts it to a typed `AudioEventPayload` in `buildPayloadFromJniMap` (`android/src/main/cpp/audioapi/android/JniEventPayloadParser.cpp`), which switches on the event. An event without a case there falls to `EmptyPayload{}`: the event still reaches JS, but with an empty body. When Kotlin starts sending a new event, add its case, building the same payload type the iOS side dispatches (e.g. `ROUTE_CHANGE` → `StringPayload{.name = "reason", ...}`).
+**`AudioSystem.broadcastEvent`** (Kotlin `system/AudioSystem.kt`) (static native, registered by `AndroidAudioSystem::registerNatives()` from `OnLoad.cpp`; the Android counterpart of iOS components calling `broadcastEvent` on the registry `IOSAudioSystem` hands them): called from Kotlin only by the `AudioEventEmitter` object's `emit` (`system/AudioEventEmitter.kt`) to fire events into the current runtime's JS, through `AudioClients::shared()` (dropped while no runtime is attached; the Kotlin `AudioSystem`'s runtime components are cleaned up, their listeners unregistered, once that runtime stops being the current one). Takes a Java `Map<String, Object>` and converts it to a typed `AudioEventPayload` in `buildPayloadFromJniMap` (`android/src/main/cpp/audioapi/android/JniEventPayloadParser.cpp`), which switches on the event. An event without a case there falls to `EmptyPayload{}`: the event still reaches JS, but with an empty body. When Kotlin starts sending a new event, add its case, building the same payload type the iOS side dispatches (e.g. `ROUTE_CHANGE` → `StringPayload{.name = "reason", ...}`).
 
 ---
 

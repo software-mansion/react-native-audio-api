@@ -3,7 +3,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <Foundation/Foundation.h>
 
-#include <audioapi/events/IAudioEventHandlerRegistry.h>
+#include <audioapi/events/AudioEventSink.h>
 
 #include <memory>
 
@@ -30,11 +30,21 @@
 @property (nonatomic, assign) bool volumeChangesObserved;
 @property (nonatomic, assign) bool wasOtherAudioPlaying;
 
-/// @param eventRegistry receives the interruption, route and volume events.
+/// @param eventSink receives the interruption, route and volume events.
 - (instancetype)initWithAudioEngine:(AudioEngine *)audioEngine
                 audioSessionManager:(AudioSessionManager *)audioSessionManager
-                      eventRegistry:
-                          (std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)eventRegistry;
+                          eventSink:(std::shared_ptr<audioapi::AudioEventSink>)eventSink
+    NS_DESIGNATED_INITIALIZER;
+- (instancetype)init NS_UNAVAILABLE;
+/// @brief The app's manager, built on first use over the shared engine and session manager; its
+/// events go to `AudioClients::shared()`.
++ (instancetype)sharedInstance;
+/// @brief Starts handling route changes, interruptions, media-services resets and engine
+/// configuration changes, which the engine recovers through and JS hears as events, for as long as
+/// the app runs. Further calls do nothing; `cleanup` keeps it.
+- (void)startObservingSystem;
+/// @brief Stops observing what JS asked for (interruptions, secondary audio, volume) and forgets
+/// the interruption in progress, as in a newly started app. Blocks until the main queue ran it.
 - (void)cleanup;
 
 - (void)observeAudioInterruptions:(BOOL)enabled;

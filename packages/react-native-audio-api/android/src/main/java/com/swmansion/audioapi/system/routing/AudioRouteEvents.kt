@@ -14,9 +14,9 @@ import com.swmansion.audioapi.system.SystemSubscription
 import java.util.concurrent.Executor
 
 /**
- * The one subscription to the system's audio route events. Every callback arrives on the
- * handler's thread (the main thread) and only reports what changed; [Listener] decides which
- * components act on it (see [com.swmansion.audioapi.system.RouteEventDispatch]).
+ * A subscription to the system's audio route events, [AudioRouting]'s. Every callback arrives
+ * on the handler's thread (the main thread) and only reports what changed; [Listener] decides
+ * which components act on it.
  */
 class AudioRouteEvents(
   private val audioManager: AudioManager,

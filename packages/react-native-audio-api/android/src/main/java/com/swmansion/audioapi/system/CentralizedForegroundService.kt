@@ -219,30 +219,7 @@ class CentralizedForegroundService : Service() {
 
   override fun onDestroy() {
     Log.d(TAG, "Centralized foreground service destroyed")
-    if (!explicitStop) {
-      finalizeRecordingOnSystemDestroy()
-    }
-    ForegroundServiceManager.onServiceDestroyed()
+    ForegroundServiceManager.onServiceDestroyed(bySystem = !explicitStop)
     super.onDestroy()
-  }
-
-  /**
-   * With android:stopWithTask="true" swiping the task away destroys the service without
-   * delivering onTaskRemoved, so this is the last chance to finalize an in-progress
-   * recording. It runs synchronously on the calling thread: the process may be frozen as
-   * soon as onDestroy returns, and an AAC finalize is only a flush and close. Hiding the
-   * notification unsubscribes it from ForegroundServiceManager before onServiceDestroyed
-   * evaluates whether the service is still wanted, so a dying process does not restart it.
-   */
-  private fun finalizeRecordingOnSystemDestroy() {
-    try {
-      if (NativeRecorderControl.stop() == RecorderState.IDLE) {
-        AudioSystem.notificationsIfReady?.hideRecording()
-      }
-    } catch (e: LinkageError) {
-      Log.w(TAG, "Native library unavailable, cannot finalize the recording: ${e.message}")
-    } catch (e: Exception) {
-      Log.e(TAG, "Error finalizing the recording on service destroy: ${e.message}", e)
-    }
   }
 }

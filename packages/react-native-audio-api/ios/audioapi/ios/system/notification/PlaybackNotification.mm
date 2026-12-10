@@ -1,6 +1,7 @@
-#import <audioapi/events/IAudioEventHandlerRegistry.h>
 #import <audioapi/ios/system/notification/NotificationQueueAssertions.h>
 #import <audioapi/ios/system/notification/PlaybackNotification.h>
+
+#include <utility>
 
 // Must match PlaybackNotification.DEFAULT_SKIP_INTERVAL_SECONDS on Android.
 static const NSInteger kDefaultSkipIntervalSeconds = 15;
@@ -60,7 +61,7 @@ static MPMediaItemArtwork *ArtworkForImage(UIImage *image)
 }
 
 @implementation PlaybackNotification {
-  std::shared_ptr<audioapi::IAudioEventHandlerRegistry> _eventRegistry;
+  std::shared_ptr<audioapi::AudioEventSink> _eventSink;
   ArtworkLoader *_artworkLoader;
 
   BOOL _isInitialized;
@@ -93,14 +94,13 @@ static MPMediaItemArtwork *ArtworkForImage(UIImage *image)
   uint64_t _artworkGeneration;
 }
 
-- (instancetype)initWithEventRegistry:
-                    (std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)eventRegistry
-                        artworkLoader:(ArtworkLoader *)artworkLoader
+- (instancetype)initWithEventSink:(std::shared_ptr<audioapi::AudioEventSink>)eventSink
+                    artworkLoader:(ArtworkLoader *)artworkLoader
 {
   AUDIOAPI_ASSERT_ON_QUEUE(dispatch_get_main_queue());
 
   if (self = [super init]) {
-    _eventRegistry = std::move(eventRegistry);
+    _eventSink = std::move(eventSink);
     _artworkLoader = artworkLoader;
     _isInitialized = false;
     _isActive = false;
@@ -488,56 +488,56 @@ static MPMediaItemArtwork *ArtworkForImage(UIImage *image)
 
 - (MPRemoteCommandHandlerStatus)onPlay:(MPRemoteCommandEvent *)event
 {
-  _eventRegistry->broadcastEvent(
+  _eventSink->broadcastEvent(
       audioapi::AudioEvent::PLAYBACK_NOTIFICATION_PLAY, audioapi::EmptyPayload{});
   return MPRemoteCommandHandlerStatusSuccess;
 }
 
 - (MPRemoteCommandHandlerStatus)onPause:(MPRemoteCommandEvent *)event
 {
-  _eventRegistry->broadcastEvent(
+  _eventSink->broadcastEvent(
       audioapi::AudioEvent::PLAYBACK_NOTIFICATION_PAUSE, audioapi::EmptyPayload{});
   return MPRemoteCommandHandlerStatusSuccess;
 }
 
 - (MPRemoteCommandHandlerStatus)onStop:(MPRemoteCommandEvent *)event
 {
-  _eventRegistry->broadcastEvent(
+  _eventSink->broadcastEvent(
       audioapi::AudioEvent::PLAYBACK_NOTIFICATION_STOP, audioapi::EmptyPayload{});
   return MPRemoteCommandHandlerStatusSuccess;
 }
 
 - (MPRemoteCommandHandlerStatus)onNextTrack:(MPRemoteCommandEvent *)event
 {
-  _eventRegistry->broadcastEvent(
+  _eventSink->broadcastEvent(
       audioapi::AudioEvent::PLAYBACK_NOTIFICATION_NEXT_TRACK, audioapi::EmptyPayload{});
   return MPRemoteCommandHandlerStatusSuccess;
 }
 
 - (MPRemoteCommandHandlerStatus)onPreviousTrack:(MPRemoteCommandEvent *)event
 {
-  _eventRegistry->broadcastEvent(
+  _eventSink->broadcastEvent(
       audioapi::AudioEvent::PLAYBACK_NOTIFICATION_PREVIOUS_TRACK, audioapi::EmptyPayload{});
   return MPRemoteCommandHandlerStatusSuccess;
 }
 
 - (MPRemoteCommandHandlerStatus)onSeekForward:(MPRemoteCommandEvent *)event
 {
-  _eventRegistry->broadcastEvent(
+  _eventSink->broadcastEvent(
       audioapi::AudioEvent::PLAYBACK_NOTIFICATION_SEEK_FORWARD, audioapi::EmptyPayload{});
   return MPRemoteCommandHandlerStatusSuccess;
 }
 
 - (MPRemoteCommandHandlerStatus)onSeekBackward:(MPRemoteCommandEvent *)event
 {
-  _eventRegistry->broadcastEvent(
+  _eventSink->broadcastEvent(
       audioapi::AudioEvent::PLAYBACK_NOTIFICATION_SEEK_BACKWARD, audioapi::EmptyPayload{});
   return MPRemoteCommandHandlerStatusSuccess;
 }
 
 - (MPRemoteCommandHandlerStatus)onSkipForward:(MPSkipIntervalCommandEvent *)event
 {
-  _eventRegistry->broadcastEvent(
+  _eventSink->broadcastEvent(
       audioapi::AudioEvent::PLAYBACK_NOTIFICATION_SKIP_FORWARD,
       audioapi::DoubleValuePayload{.value = event.interval});
   return MPRemoteCommandHandlerStatusSuccess;
@@ -545,7 +545,7 @@ static MPMediaItemArtwork *ArtworkForImage(UIImage *image)
 
 - (MPRemoteCommandHandlerStatus)onSkipBackward:(MPSkipIntervalCommandEvent *)event
 {
-  _eventRegistry->broadcastEvent(
+  _eventSink->broadcastEvent(
       audioapi::AudioEvent::PLAYBACK_NOTIFICATION_SKIP_BACKWARD,
       audioapi::DoubleValuePayload{.value = event.interval});
   return MPRemoteCommandHandlerStatusSuccess;
@@ -554,7 +554,7 @@ static MPMediaItemArtwork *ArtworkForImage(UIImage *image)
 - (MPRemoteCommandHandlerStatus)onChangePlaybackPosition:
     (MPChangePlaybackPositionCommandEvent *)event
 {
-  _eventRegistry->broadcastEvent(
+  _eventSink->broadcastEvent(
       audioapi::AudioEvent::PLAYBACK_NOTIFICATION_SEEK_TO,
       audioapi::DoubleValuePayload{.value = event.positionTime});
   return MPRemoteCommandHandlerStatusSuccess;
