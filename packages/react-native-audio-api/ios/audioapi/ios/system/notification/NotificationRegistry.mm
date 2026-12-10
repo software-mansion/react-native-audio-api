@@ -1,4 +1,3 @@
-#import <audioapi/ios/AudioAPIModule.h>
 #import <audioapi/ios/system/AudioAPIError.h>
 #import <audioapi/ios/system/notification/ArtworkLoader.h>
 #import <audioapi/ios/system/notification/NotificationQueueAssertions.h>
@@ -9,12 +8,13 @@
 @implementation NotificationRegistry {
   NSMutableDictionary<NSString *, id<BaseNotification>> *_notifications;
   ArtworkLoader *_artworkLoader;
+  std::shared_ptr<audioapi::IAudioEventHandlerRegistry> _events;
 }
 
-- (instancetype)initWithAudioAPIModule:(AudioAPIModule *)audioAPIModule
+- (instancetype)initWithEventRegistry:(std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)events
 {
   if (self = [super init]) {
-    self.audioAPIModule = audioAPIModule;
+    _events = std::move(events);
     _notifications = [[NSMutableDictionary alloc] init];
     _artworkLoader = [[ArtworkLoader alloc] init];
   }
@@ -119,12 +119,12 @@
 - (id<BaseNotification>)createNotificationForType:(NSString *)type
 {
   if ([type isEqualToString:@"playback"]) {
-    return [[PlaybackNotification alloc] initWithAudioAPIModule:self.audioAPIModule
-                                                  artworkLoader:_artworkLoader];
+    return [[PlaybackNotification alloc] initWithEventRegistry:_events
+                                                 artworkLoader:_artworkLoader];
   }
   // Future: Add more notification types here
   // else if ([type isEqualToString:@"recording"]) {
-  //   return [[RecordingNotification alloc] initWithAudioAPIModule:self.audioAPIModule];
+  //   return [[RecordingNotification alloc] initWithEventRegistry:_events];
   // }
 
   return nil;

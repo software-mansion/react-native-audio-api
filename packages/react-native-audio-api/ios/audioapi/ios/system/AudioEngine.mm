@@ -403,14 +403,14 @@ static dispatch_once_t _sharedInstanceOnce;
   return sourceNodeId;
 }
 
-- (void)detachSourceNodeWithId:(NSString *)sourceNodeId
+- (BOOL)detachSourceNodeWithId:(NSString *)sourceNodeId
 {
   std::scoped_lock lock(_engineLock);
   AVAudioSourceNode *sourceNode = self.sourceNodes[sourceNodeId];
 
   if (self.sourceRegistrations[sourceNodeId] == nil) {
     AUDIO_LOG_WARNING("No source node found with ID: %{public}@", sourceNodeId);
-    return;
+    return NO;
   }
 
   if (sourceNode != nil && self.audioEngine != nil) {
@@ -429,6 +429,7 @@ static dispatch_once_t _sharedInstanceOnce;
   if (![self hasTrackedGraph]) {
     self.graphNeedsRebuild = false;
   }
+  return YES;
 }
 
 - (void)attachInputNodeWithReceiverBlock:(AVAudioSinkNodeReceiverBlock)receiverBlock

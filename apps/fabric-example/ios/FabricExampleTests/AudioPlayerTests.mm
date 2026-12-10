@@ -181,14 +181,16 @@ class IOSAudioPlayer : public AudioPlayer {
   return self.returnedSourceNodeId;
 }
 
-- (void)detachSourceNodeWithId:(NSString *)sourceNodeId
+- (BOOL)detachSourceNodeWithId:(NSString *)sourceNodeId
 {
   self.detachSourceNodeCallCount += 1;
   self.lastDetachedSourceNodeId = sourceNodeId;
 
-  if (sourceNodeId != nil) {
-    [self.attachedSourceNodeIds removeObject:sourceNodeId];
+  if (sourceNodeId == nil || ![self.attachedSourceNodeIds containsObject:sourceNodeId]) {
+    return NO;
   }
+  [self.attachedSourceNodeIds removeObject:sourceNodeId];
+  return YES;
 }
 
 - (void)attachInputNodeWithReceiverBlock:(AVAudioSinkNodeReceiverBlock)receiverBlock

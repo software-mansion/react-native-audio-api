@@ -97,7 +97,8 @@ typedef void (^OnOutputRecoveryFailedBlock)(void);
                                  channelCount:(AVAudioChannelCount)channelCount
                        onOutputRecoveryFailed:
                            (nullable OnOutputRecoveryFailedBlock)onOutputRecoveryFailed;
-- (void)detachSourceNodeWithId:(NSString *)sourceNodeId;
+/// @return Whether the source was attached; NO once `cleanup` dropped it.
+- (BOOL)detachSourceNodeWithId:(NSString *)sourceNodeId;
 
 - (void)attachInputNodeWithReceiverBlock:(AVAudioSinkNodeReceiverBlock)receiverBlock
                   voiceProcessingEnabled:(BOOL)voiceProcessingEnabled

@@ -51,6 +51,7 @@ static __weak AudioAPIModule *liveModule = nil;
   std::shared_ptr<AudioEventHandlerRegistry> _eventHandler;
 }
 
+@synthesize bridge = _bridge;
 #if defined(RCT_NEW_ARCH_ENABLED)
 @synthesize callInvoker = _callInvoker;
 @synthesize moduleRegistry = _moduleRegistry;
@@ -69,8 +70,6 @@ RCT_EXPORT_MODULE(AudioAPIModule);
   }
 
   _eventHandler = nullptr;
-
-  [super invalidate];
 }
 
 - (dispatch_queue_t)methodQueue
@@ -80,12 +79,6 @@ RCT_EXPORT_MODULE(AudioAPIModule);
 
 RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(install)
 {
-  {
-    std::scoped_lock lock(liveModuleMutex);
-    [AudioSystem initializeWithModule:self];
-    liveModule = self;
-  }
-
   auto jsiRuntime = reinterpret_cast<facebook::jsi::Runtime *>(self.bridge.runtime);
 
 #if defined(RCT_NEW_ARCH_ENABLED)
@@ -96,10 +89,16 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(install)
 
   assert(jsiRuntime != nullptr);
 
-  auto jsInvoker = std::make_shared<audioapi::ReactJsThreadInvoker>(jsCallInvoker);
+  auto jsInvoker = std::make_shared<ReactJsThreadInvoker>(jsCallInvoker);
   _eventHandler = std::make_shared<AudioEventHandlerRegistry>(jsInvoker);
 
-  audioapi::AudioAPIModuleInstaller::injectJSIBindings(jsiRuntime, jsInvoker, _eventHandler);
+  {
+    std::scoped_lock lock(liveModuleMutex);
+    [AudioSystem initializeWithEventRegistry:_eventHandler];
+    liveModule = self;
+  }
+
+  AudioAPIModuleInstaller::injectJSIBindings(jsiRuntime, jsInvoker, _eventHandler);
 
   AUDIO_LOG_DEBUG("Installed JSI bindings");
   return @YES;
@@ -278,15 +277,5 @@ RCT_EXPORT_METHOD(
   return std::make_shared<facebook::react::NativeAudioAPIModuleSpecJSI>(params);
 }
 #endif // RCT_NEW_ARCH_ENABLED
-
-- (void)invokeHandlerWithEventName:(audioapi::AudioEvent)eventName
-                           payload:(audioapi::AudioEventPayload)payload
-{
-  if (_eventHandler == nullptr) {
-    return;
-  }
-
-  _eventHandler->dispatchEvent(eventName, audioapi::kBroadcastListenerId, std::move(payload));
-}
 
 @end
