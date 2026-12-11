@@ -3,13 +3,8 @@
 #include <audioapi/core/ContextPromiseResolver.hpp>
 #include <audioapi/jsi/JsiPromise.h>
 #include <audioapi/jsi/JsiUtils.h>
-#include <audioapi/utils/AudioBuffer.hpp>
-#include <audioapi/utils/Result.hpp>
-
-#include <jsi/jsi.h>
 
 #include <functional>
-#include <memory>
 #include <string>
 #include <utility>
 

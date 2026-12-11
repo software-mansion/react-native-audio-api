@@ -233,7 +233,7 @@ class AudioAPIModuleInstaller {
             return jsi::Value::null();
           }
 
-          return toJsiValue(runtime, *result);
+          return jsiutils::toJsiValue(runtime, *result);
         });
   }
 

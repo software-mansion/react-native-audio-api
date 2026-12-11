@@ -9,6 +9,7 @@
 #include <audioapi/events/EventCaller.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/CrossThreadEventScheduler.hpp>
+#include <audioapi/utils/Result.hpp>
 #include <audioapi/utils/ThreadPool.hpp>
 
 #include <audioapi/utils/Macros.h>
@@ -30,15 +31,20 @@ class PeriodicWave;
 class AudioDestinationNode;
 class BaseAudioContext;
 
-class ContextStateResolver;
-class ContextRenderResolver;
+template <typename ResolvedValue>
+class ContextPromiseResolver;
+
+/// Resolves with nothing (`undefined` in JS): resume / suspend / close.
+using ContextStateResolver = ContextPromiseResolver<NoneType>;
+/// Resolves with the rendered buffer: offline `startRendering`.
+using ContextRenderResolver = ContextPromiseResolver<std::shared_ptr<AudioBuffer>>;
 
 /// Settles a state-only lifecycle promise (resume / suspend / close).
 using LifecycleResolver = std::unique_ptr<ContextStateResolver>;
 /// Settles the offline `startRendering` promise with the rendered buffer.
 using RenderResolver = std::unique_ptr<ContextRenderResolver>;
 
-/// A `unique_ptr` to one of the `ContextPromiseResolver` subclasses.
+/// A `unique_ptr` to one of the two context resolvers.
 template <typename T>
 concept ContextPromiseResolverPtr =
     std::same_as<T, LifecycleResolver> || std::same_as<T, RenderResolver>;

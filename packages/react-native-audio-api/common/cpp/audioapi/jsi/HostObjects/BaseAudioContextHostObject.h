@@ -65,21 +65,18 @@ class BaseAudioContextHostObject : public HostObject {
  protected:
   /// @brief Queues a lifecycle operation (resume / suspend / close / startRendering) on the
   /// vendor's serial lane and returns its JS promise. A successful settle moves the context to
-  /// @p nextState; @p Resolver fixes what the promise resolves with, `undefined` by default.
+  /// @p nextState; @p Value is what the promise resolves with, `undefined` by default.
   /// Runs under the context's driver mutex, in the order JS issued the calls, and the captured
   /// context keeps itself alive until its queued operation has run.
   template <
-      typename Resolver = ContextStateResolver,
-      LifecycleOperation<std::unique_ptr<Resolver>> Operation>
-    requires ContextPromiseResolverPtr<std::unique_ptr<Resolver>>
+      typename Value = NoneType,
+      LifecycleOperation<std::unique_ptr<ContextPromiseResolver<Value>>> Operation>
   jsi::Value createLifecyclePromise(ContextState nextState, Operation &&operation) {
     return promiseVendor_->createAsyncPromise(
         [context = context_, nextState, operation = std::forward<Operation>(operation)](
             Promise &&promise) {
-          auto resolver = std::make_unique<Resolver>(
-              std::make_unique<JsContextPromise<typename Resolver::Value>>(std::move(promise)),
-              context,
-              nextState);
+          auto resolver = std::make_unique<ContextPromiseResolver<Value>>(
+              std::make_unique<JsContextPromise<Value>>(std::move(promise)), context, nextState);
           context->runLifecycleOperation(operation, std::move(resolver));
         });
   }
