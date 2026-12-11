@@ -1,5 +1,6 @@
 #include <audioapi/HostObjects/sources/AudioBufferHostObject.h>
 #include <audioapi/HostObjects/utils/AudioEncoderHostObject.h>
+#include <audioapi/HostObjects/utils/AudioFileJsi.h>
 #include <audioapi/encoding/AudioEncoding.h>
 #include <audioapi/jsi/JsiPromise.h>
 #include <audioapi/utils/AudioFileProperties.h>
@@ -37,7 +38,7 @@ JSI_HOST_FUNCTION_IMPL(AudioEncoderHostObject, encode) {
                           ->sharedBuffer_->acquireContent());
   }
 
-  auto properties = AudioFileProperties::CreateFromJSIValue(runtime, args[1]);
+  auto properties = option_parser::parseAudioFileProperties(runtime, args[1]);
 
   auto promise = promiseVendor_->createAsyncPromise(
       [buffers = std::move(buffers), properties = std::move(properties)]() -> PromiseResolver {
@@ -49,7 +50,7 @@ JSI_HOST_FUNCTION_IMPL(AudioEncoderHostObject, encode) {
 
         return [info = std::move(result).unwrap()](
                    jsi::Runtime &runtime) -> std::variant<jsi::Value, std::string> {
-          return info.toJSIValue(runtime);
+          return toJsiObject(runtime, info);
         };
       });
 
