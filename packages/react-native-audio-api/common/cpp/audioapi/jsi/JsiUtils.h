@@ -14,6 +14,11 @@
 #include <type_traits>
 #include <utility>
 
+namespace audioapi {
+struct FileInfo;
+struct EncodedFileInfo;
+} // namespace audioapi
+
 namespace audioapi::jsiutils {
 
 using namespace facebook;
@@ -57,6 +62,12 @@ jsi::Value toJsiValue(jsi::Runtime & /*runtime*/, Primitive value) {
 
 /// A JS `AudioBuffer` sharing @p buffer's channels, or `null` for no buffer.
 jsi::Value toJsiValue(jsi::Runtime &runtime, const std::shared_ptr<AudioBuffer> &buffer);
+
+/// The JS `FileInfo` that `AudioRecorder.stop()` and `consumeLastRecordingResult()` return.
+jsi::Object toJsiValue(jsi::Runtime &runtime, const FileInfo &info);
+
+/// The JS `EncodedFileInfo` that `encodeAudioData` returns.
+jsi::Object toJsiValue(jsi::Runtime &runtime, const EncodedFileInfo &info);
 
 /// A JS value built later, on the JS thread, from what it captures.
 using JsValueFactory = std::function<jsi::Value(jsi::Runtime &)>;
