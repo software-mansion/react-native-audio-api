@@ -17,9 +17,9 @@
 namespace audioapi {
 AudioDecoderHostObject::AudioDecoderHostObject(
     jsi::Runtime *runtime,
-    const std::shared_ptr<react::CallInvoker> &callInvoker)
-    : callInvoker_(callInvoker) {
-  promiseVendor_ = std::make_shared<PromiseVendor>(runtime, callInvoker);
+    const std::shared_ptr<JsThreadInvoker> &jsInvoker)
+    : jsInvoker_(jsInvoker) {
+  promiseVendor_ = std::make_shared<PromiseVendor>(runtime, jsInvoker);
   addFunctions(
       JSI_EXPORT_FUNCTION(AudioDecoderHostObject, decodeWithPCMInBase64),
       JSI_EXPORT_FUNCTION(AudioDecoderHostObject, decodeWithFilePath),
@@ -40,15 +40,15 @@ PromiseResolver resolveWithAudioBuffer(std::shared_ptr<AudioBuffer> buffer) {
 // that thread only.
 PromiseResolver resolveWithDecodeStream(
     audiodecoding::AudioDecodeStream::OpenResult &&openResult,
-    const std::shared_ptr<react::CallInvoker> &callInvoker) {
+    const std::shared_ptr<JsThreadInvoker> &jsInvoker) {
   if (openResult.is_err()) {
     return rejectWith(openResult.unwrap_err());
   }
 
   std::shared_ptr<audiodecoding::AudioDecodeStream> stream = std::move(openResult).unwrap();
-  return [stream = std::move(stream), callInvoker](jsi::Runtime &runtime) {
+  return [stream = std::move(stream), jsInvoker](jsi::Runtime &runtime) {
     return AudioDecodeStreamHostObject::createJsObject(
-        runtime, std::make_shared<AudioDecodeStreamHostObject>(&runtime, callInvoker, stream));
+        runtime, std::make_shared<AudioDecodeStreamHostObject>(&runtime, jsInvoker, stream));
   };
 }
 
@@ -102,10 +102,10 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, openStreamWithMemoryBlock) {
   return promiseVendor_->createAsyncPromise(
       [bytes = decoding::EncodedBytes(data, data + size),
        sampleRate,
-       callInvoker = callInvoker_]() mutable -> PromiseResolver {
+       jsInvoker = jsInvoker_]() mutable -> PromiseResolver {
         return resolveWithDecodeStream(
             audiodecoding::AudioDecodeStream::openWithMemoryBlock(std::move(bytes), sampleRate),
-            callInvoker);
+            jsInvoker);
       });
 }
 
@@ -114,10 +114,9 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, openStreamWithFilePath) {
   auto sampleRate = static_cast<float>(args[1].getNumber());
 
   return promiseVendor_->createAsyncPromise(
-      [sourcePath, sampleRate, callInvoker = callInvoker_]() -> PromiseResolver {
+      [sourcePath, sampleRate, jsInvoker = jsInvoker_]() -> PromiseResolver {
         return resolveWithDecodeStream(
-            audiodecoding::AudioDecodeStream::openWithFilePath(sourcePath, sampleRate),
-            callInvoker);
+            audiodecoding::AudioDecodeStream::openWithFilePath(sourcePath, sampleRate), jsInvoker);
       });
 }
 
