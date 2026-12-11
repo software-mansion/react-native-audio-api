@@ -1,11 +1,11 @@
 #include <audioapi/core/AudioNode.h>
 #include <audioapi/core/BaseAudioContext.h>
+#include <audioapi/core/types/EnumParser.h>
 #include <audioapi/core/utils/graph/HostGraph.h>
 #include <audioapi/jsi/HostObjects/AudioNodeHostObject.h>
 #include <audioapi/jsi/HostObjects/AudioParamHostObject.h>
 #include <audioapi/jsi/HostObjects/TypedAudioNodePtr.hpp>
 #include <audioapi/jsi/HostObjects/destinations/AudioDestinationNodeHostObject.h>
-#include <audioapi/jsi/HostObjects/utils/JsEnumParser.h>
 #include <audioapi/jsi/JsiUtils.h>
 
 #include <memory>
@@ -97,12 +97,12 @@ JSI_PROPERTY_GETTER_IMPL(AudioNodeHostObject, channelCount) {
 
 JSI_PROPERTY_GETTER_IMPL(AudioNodeHostObject, channelCountMode) {
   return jsi::String::createFromUtf8(
-      runtime, js_enum_parser::channelCountModeToString(channelCountMode_));
+      runtime, enum_parser::channelCountModeToString(channelCountMode_));
 }
 
 JSI_PROPERTY_GETTER_IMPL(AudioNodeHostObject, channelInterpretation) {
   return jsi::String::createFromUtf8(
-      runtime, js_enum_parser::channelInterpretationToString(channelInterpretation_));
+      runtime, enum_parser::channelInterpretationToString(channelInterpretation_));
 }
 
 std::shared_ptr<utils::graph::HostNode> AudioNodeHostObject::getOutput(int /*outputIndex*/) {
@@ -139,7 +139,7 @@ void AudioNodeHostObject::updateChannelCount(size_t newChannelCount) {
 JSI_PROPERTY_SETTER_IMPL(AudioNodeHostObject, channelCountMode) {
   ChannelCountMode parsedMode;
   try {
-    parsedMode = js_enum_parser::channelCountModeFromString(value.toString(runtime).utf8(runtime));
+    parsedMode = enum_parser::channelCountModeFromString(value.toString(runtime).utf8(runtime));
   } catch (const std::invalid_argument &) {
     // WebIDL coerces non-strings; unknown enum values are ignored.
     return;
@@ -159,7 +159,7 @@ JSI_PROPERTY_SETTER_IMPL(AudioNodeHostObject, channelInterpretation) {
   ChannelInterpretation parsedInterpretation;
   try {
     parsedInterpretation =
-        js_enum_parser::channelInterpretationFromString(value.toString(runtime).utf8(runtime));
+        enum_parser::channelInterpretationFromString(value.toString(runtime).utf8(runtime));
   } catch (const std::invalid_argument &) {
     // WebIDL coerces non-strings; unknown enum values are ignored.
     return;

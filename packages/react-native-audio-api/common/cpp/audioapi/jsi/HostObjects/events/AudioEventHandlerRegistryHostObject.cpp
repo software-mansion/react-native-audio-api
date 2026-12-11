@@ -1,6 +1,6 @@
 #include <audioapi/jsi/HostObjects/events/AudioEventHandlerRegistryHostObject.h>
 
-#include <audioapi/jsi/HostObjects/utils/JsEnumParser.h>
+#include <audioapi/core/types/EnumParser.h>
 #include <audioapi/jsi/JsAudioEventHandlerRegistry.h>
 #include <memory>
 
@@ -22,7 +22,7 @@ AudioEventHandlerRegistryHostObject::~AudioEventHandlerRegistryHostObject() = de
 JSI_HOST_FUNCTION_IMPL(AudioEventHandlerRegistryHostObject, addAudioEventListener) {
   auto eventName = args[0].getString(runtime).utf8(runtime);
   auto listenerId = eventHandlerRegistry_->registerHandler(
-      js_enum_parser::audioEventFromString(eventName),
+      enum_parser::audioEventFromString(eventName),
       RuntimeBound<jsi::Function>(runtime, args[1].getObject(runtime).getFunction(runtime)));
 
   return jsi::String::createFromUtf8(runtime, std::to_string(listenerId));
@@ -33,7 +33,7 @@ JSI_HOST_FUNCTION_IMPL(AudioEventHandlerRegistryHostObject, removeAudioEventList
   uint64_t listenerId = std::stoull(args[1].getString(runtime).utf8(runtime));
 
   eventHandlerRegistry_->unregisterHandler(
-      js_enum_parser::audioEventFromString(eventName), listenerId);
+      enum_parser::audioEventFromString(eventName), listenerId);
 
   return jsi::Value::undefined();
 }

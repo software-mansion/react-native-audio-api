@@ -1,7 +1,7 @@
-#include <audioapi/jsi/HostObjects/utils/JsEnumParser.h>
+#include <audioapi/core/types/EnumParser.h>
 #include <string>
 
-namespace audioapi::js_enum_parser {
+namespace audioapi::enum_parser {
 
 // NOLINTBEGIN(readability-braces-around-statements)
 
@@ -277,6 +277,6 @@ std::string contextStateToString(ContextState state) {
       throw std::invalid_argument("Unknown context state");
   }
 }
-} // namespace audioapi::js_enum_parser
+} // namespace audioapi::enum_parser
 
 // NOLINTEND(readability-braces-around-statements)

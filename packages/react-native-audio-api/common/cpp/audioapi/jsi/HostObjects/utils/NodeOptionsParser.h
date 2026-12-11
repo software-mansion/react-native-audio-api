@@ -12,11 +12,11 @@
 #include <utility>
 #include <vector>
 
+#include <audioapi/core/types/EnumParser.h>
 #include <audioapi/decoding/AudioDecoding.h>
 #include <audioapi/jsi/AudioArrayView.h>
 #include <audioapi/jsi/HostObjects/effects/PeriodicWaveHostObject.h>
 #include <audioapi/jsi/HostObjects/sources/AudioBufferHostObject.h>
-#include <audioapi/jsi/HostObjects/utils/JsEnumParser.h>
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/Path.h>
@@ -123,15 +123,15 @@ inline PannerOptions parsePannerOptions(jsi::Runtime &runtime, const jsi::Object
   if (panningModelValue.isString()) {
     try {
       options.panningModel =
-          js_enum_parser::panningModelFromString(panningModelValue.asString(runtime).utf8(runtime));
+          enum_parser::panningModelFromString(panningModelValue.asString(runtime).utf8(runtime));
     } catch (const std::invalid_argument &) {}
   }
 
   auto distanceModelValue = optionsObject.getProperty(runtime, "distanceModel");
   if (distanceModelValue.isString()) {
     try {
-      options.distanceModel = js_enum_parser::distanceModelFromString(
-          distanceModelValue.asString(runtime).utf8(runtime));
+      options.distanceModel =
+          enum_parser::distanceModelFromString(distanceModelValue.asString(runtime).utf8(runtime));
     } catch (const std::invalid_argument &) {}
   }
 

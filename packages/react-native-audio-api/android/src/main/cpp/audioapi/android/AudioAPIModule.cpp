@@ -1,7 +1,7 @@
 #include <audioapi/android/AudioAPIModule.h>
 #include <audioapi/android/JniEventPayloadParser.h>
 #include <audioapi/android/system/NativeFileInfo.hpp>
-#include <audioapi/react/ReactJsThreadInvoker.h>
+#include <audioapi/jsi/react/ReactJsThreadInvoker.h>
 #include <memory>
 
 namespace audioapi {

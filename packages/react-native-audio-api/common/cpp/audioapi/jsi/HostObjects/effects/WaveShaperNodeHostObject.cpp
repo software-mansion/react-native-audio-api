@@ -1,8 +1,8 @@
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/effects/WaveShaperNode.h>
+#include <audioapi/core/types/EnumParser.h>
 #include <audioapi/jsi/HostObjects/TypedAudioNodePtr.hpp>
 #include <audioapi/jsi/HostObjects/effects/WaveShaperNodeHostObject.h>
-#include <audioapi/jsi/HostObjects/utils/JsEnumParser.h>
 #include <audioapi/jsi/HostObjects/utils/NodeOptionsParser.h>
 
 #include <memory>
@@ -55,12 +55,12 @@ JSI_HOST_FUNCTION_IMPL(WaveShaperNodeHostObject, setCurve) {
 }
 
 JSI_PROPERTY_GETTER_IMPL(WaveShaperNodeHostObject, oversample) {
-  return jsi::String::createFromUtf8(runtime, js_enum_parser::overSampleTypeToString(oversample_));
+  return jsi::String::createFromUtf8(runtime, enum_parser::overSampleTypeToString(oversample_));
 }
 
 JSI_PROPERTY_SETTER_IMPL(WaveShaperNodeHostObject, oversample) {
   auto handle = node_->handle;
-  auto oversample = js_enum_parser::overSampleTypeFromString(value.asString(runtime).utf8(runtime));
+  auto oversample = enum_parser::overSampleTypeFromString(value.asString(runtime).utf8(runtime));
 
   // Build all resamplers on the JS thread so the audio thread only does
   // pointer swaps.

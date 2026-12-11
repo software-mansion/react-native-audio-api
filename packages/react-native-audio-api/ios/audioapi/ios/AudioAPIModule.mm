@@ -11,7 +11,7 @@
 #import <audioapi/ios/utils/Log.h>
 
 #import <audioapi/jsi/JsAudioEventHandlerRegistry.h>
-#import <audioapi/react/ReactJsThreadInvoker.h>
+#import <audioapi/jsi/react/ReactJsThreadInvoker.h>
 
 #include <mutex>
 

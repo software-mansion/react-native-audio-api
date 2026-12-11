@@ -10,13 +10,13 @@
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/inputs/AudioRecorder.h>
 #include <audioapi/core/inputs/RecordingSessionManager.h>
+#include <audioapi/core/types/EnumParser.h>
 #include <audioapi/core/utils/AudioRecorderCallback.h>
 #include <audioapi/jsi/HostObjects/sources/AudioBufferHostObject.h>
 #include <audioapi/jsi/HostObjects/utils/AudioDecoderHostObject.h>
 #include <audioapi/jsi/HostObjects/utils/AudioEncoderHostObject.h>
 #include <audioapi/jsi/HostObjects/utils/AudioFileJsi.h>
 #include <audioapi/jsi/HostObjects/utils/AudioFileUtilsHostObject.h>
-#include <audioapi/jsi/HostObjects/utils/JsEnumParser.h>
 #include <audioapi/jsi/JsiPromise.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/AudioRecorderOptions.h>
@@ -95,12 +95,12 @@ class AudioAPIModuleInstaller {
           auto latencyHint = AudioContextLatencyHint::INTERACTIVE;
           if (count > 1 && args[1].isString()) {
             latencyHint =
-                js_enum_parser::latencyHintFromString(args[1].getString(runtime).utf8(runtime));
+                enum_parser::latencyHintFromString(args[1].getString(runtime).utf8(runtime));
           }
 
           auto androidOutputProfile = AndroidOutputProfile::Media;
           if (count > 2 && args[2].isString()) {
-            androidOutputProfile = js_enum_parser::androidOutputProfileFromString(
+            androidOutputProfile = enum_parser::androidOutputProfileFromString(
                 args[2].getString(runtime).utf8(runtime));
           }
 

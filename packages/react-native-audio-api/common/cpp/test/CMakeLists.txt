@@ -45,7 +45,6 @@ file(GLOB_RECURSE RNAUDIOAPI_SRC
 list(FILTER RNAUDIOAPI_SRC EXCLUDE REGEX ".*/audioapi/jsi/HostObjects/.*\\.cpp$")
 
 list(APPEND RNAUDIOAPI_SRC
-  "${REACT_NATIVE_AUDIO_API_DIR}/common/cpp/audioapi/jsi/HostObjects/utils/JsEnumParser.cpp"
   "${REACT_NATIVE_AUDIO_API_DIR}/common/cpp/audioapi/jsi/HostObjects/sources/AudioBufferHostObject.cpp"
 )
 

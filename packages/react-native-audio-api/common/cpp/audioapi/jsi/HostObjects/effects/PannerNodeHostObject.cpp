@@ -1,10 +1,10 @@
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/effects/PannerNode.h>
+#include <audioapi/core/types/EnumParser.h>
 #include <audioapi/jsi/HostObjects/AudioListenerHostObject.h>
 #include <audioapi/jsi/HostObjects/AudioParamHostObject.h>
 #include <audioapi/jsi/HostObjects/TypedAudioNodePtr.hpp>
 #include <audioapi/jsi/HostObjects/effects/PannerNodeHostObject.h>
-#include <audioapi/jsi/HostObjects/utils/JsEnumParser.h>
 #include <audioapi/types/NodeOptions.h>
 
 #include <memory>
@@ -97,12 +97,11 @@ JSI_PROPERTY_GETTER_IMPL(PannerNodeHostObject, orientationZ) {
 }
 
 JSI_PROPERTY_GETTER_IMPL(PannerNodeHostObject, panningModel) {
-  return jsi::String::createFromUtf8(runtime, js_enum_parser::panningModelToString(panningModel_));
+  return jsi::String::createFromUtf8(runtime, enum_parser::panningModelToString(panningModel_));
 }
 
 JSI_PROPERTY_GETTER_IMPL(PannerNodeHostObject, distanceModel) {
-  return jsi::String::createFromUtf8(
-      runtime, js_enum_parser::distanceModelToString(distanceModel_));
+  return jsi::String::createFromUtf8(runtime, enum_parser::distanceModelToString(distanceModel_));
 }
 
 JSI_PROPERTY_GETTER_IMPL(PannerNodeHostObject, refDistance) {
@@ -132,7 +131,7 @@ JSI_PROPERTY_GETTER_IMPL(PannerNodeHostObject, coneOuterGain) {
 JSI_PROPERTY_SETTER_IMPL(PannerNodeHostObject, panningModel) {
   PanningModelType parsedModel;
   try {
-    parsedModel = js_enum_parser::panningModelFromString(value.toString(runtime).utf8(runtime));
+    parsedModel = enum_parser::panningModelFromString(value.toString(runtime).utf8(runtime));
   } catch (const std::invalid_argument &) {
     return;
   }
@@ -146,7 +145,7 @@ JSI_PROPERTY_SETTER_IMPL(PannerNodeHostObject, panningModel) {
 JSI_PROPERTY_SETTER_IMPL(PannerNodeHostObject, distanceModel) {
   DistanceModelType parsedModel;
   try {
-    parsedModel = js_enum_parser::distanceModelFromString(value.asString(runtime).utf8(runtime));
+    parsedModel = enum_parser::distanceModelFromString(value.asString(runtime).utf8(runtime));
   } catch (const std::invalid_argument &) {
     return;
   }
