@@ -2,7 +2,6 @@
 
 #import <AVFoundation/AVFoundation.h>
 #import <Foundation/Foundation.h>
-#import <React/RCTBridgeModule.h>
 
 @interface AudioSessionManager : NSObject
 
@@ -19,9 +18,13 @@
 @property (nonatomic, assign) bool allowHapticsAndSounds;
 @property (nonatomic, assign) bool notifyOthersOnDeactivation;
 
-- (instancetype)init;
+/// The process has one; use `sharedInstance`.
+- (instancetype)init NS_UNAVAILABLE;
++ (instancetype)new NS_UNAVAILABLE;
+/// The process's manager, created on first use; reloads keep it.
 + (instancetype)sharedInstance;
 
+/// Restores the options a new manager has, keeping the object.
 - (void)cleanup;
 
 - (void)setAudioSessionOptions:(NSString *)category
@@ -50,24 +53,14 @@
 - (NSNumber *)getSystemVolume;
 - (NSString *)inputDiagnosticsSnapshot;
 
-- (void)requestRecordingPermissions:(RCTPromiseResolveBlock)resolve
-                             reject:(RCTPromiseRejectBlock)reject;
-#ifndef RN_AUDIO_API_AUDIO_RECORDER_DISABLED
-- (NSString *)requestRecordingPermissions;
-#endif
-
-- (void)checkRecordingPermissions:(RCTPromiseResolveBlock)resolve
-                           reject:(RCTPromiseRejectBlock)reject;
-#ifndef RN_AUDIO_API_AUDIO_RECORDER_DISABLED
-- (NSString *)checkRecordingPermissions;
-#endif
-
-- (void)getDevicesInfo:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject;
+/// The session's inputs and outputs, each an array of `{name, category, id}`, under
+/// `availableInputs`, `currentInputs`, `availableOutputs` and `currentOutputs`.
+- (NSDictionary<NSString *, NSArray<NSDictionary *> *> *)devicesInfo;
 - (NSArray<NSDictionary *> *)parseDeviceList:(NSArray<AVAudioSessionPortDescription *> *)devices;
 /// A nil @p deviceId clears the preferred input, so the system chooses again.
-- (void)setInputDevice:(NSString *)deviceId
-               resolve:(RCTPromiseResolveBlock)resolve
-                reject:(RCTPromiseRejectBlock)reject;
+/// @param error Receives an `AudioAPIErrorDomain` error when no input has @p deviceId or the
+/// session rejects it; may be nil.
+- (BOOL)setInputDevice:(NSString *)deviceId error:(NSError **)error;
 
 - (double)outputLatencySeconds;
 - (double)inputLatencySeconds;

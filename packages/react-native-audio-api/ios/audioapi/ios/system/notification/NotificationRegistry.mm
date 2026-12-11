@@ -1,20 +1,20 @@
-#import <audioapi/ios/AudioAPIModule.h>
+#import <audioapi/ios/system/AudioAPIError.h>
 #import <audioapi/ios/system/notification/ArtworkLoader.h>
 #import <audioapi/ios/system/notification/NotificationQueueAssertions.h>
 #import <audioapi/ios/system/notification/NotificationRegistry.h>
 #import <audioapi/ios/system/notification/PlaybackNotification.h>
-#define LOG_MODULE NotificationRegistry
-#import <audioapi/ios/utils/Log.h>
+#import <audioapi/ios/utils/Dispatch.h>
 
 @implementation NotificationRegistry {
   NSMutableDictionary<NSString *, id<BaseNotification>> *_notifications;
   ArtworkLoader *_artworkLoader;
+  std::shared_ptr<audioapi::IAudioEventHandlerRegistry> _events;
 }
 
-- (instancetype)initWithAudioAPIModule:(AudioAPIModule *)audioAPIModule
+- (instancetype)initWithEventRegistry:(std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)events
 {
   if (self = [super init]) {
-    self.audioAPIModule = audioAPIModule;
+    _events = std::move(events);
     _notifications = [[NSMutableDictionary alloc] init];
     _artworkLoader = [[ArtworkLoader alloc] init];
   }
@@ -25,14 +25,15 @@
 - (void)showNotificationWithType:(NSString *)type
                              key:(NSString *)key
                          options:(NSDictionary *)options
-                      completion:(void (^)(BOOL success))completion
+                      completion:(void (^)(NSError *_Nullable error))completion
 {
   dispatch_async(dispatch_get_main_queue(), ^{
     completion([self showNotificationOnMainQueueWithType:type key:key options:options]);
   });
 }
 
-- (void)hideNotificationWithKey:(NSString *)key completion:(void (^)(BOOL success))completion
+- (void)hideNotificationWithKey:(NSString *)key
+                     completion:(void (^)(NSError *_Nullable error))completion
 {
   dispatch_async(
       dispatch_get_main_queue(), ^{ completion([self hideNotificationOnMainQueueWithKey:key]); });
@@ -49,64 +50,47 @@
 - (void)cleanup
 {
   // Synchronous, so teardown cannot race work already queued.
-  if ([NSThread isMainThread]) {
-    [self cleanupOnMainQueue];
-  } else {
-    dispatch_sync(dispatch_get_main_queue(), ^{ [self cleanupOnMainQueue]; });
-  }
-
-  [_artworkLoader cleanup];
+  RunOnMainQueueSync(^{ [self cleanupOnMainQueue]; });
 }
 
 #pragma mark - Private Methods
 
-- (BOOL)showNotificationOnMainQueueWithType:(NSString *)type
-                                        key:(NSString *)key
-                                    options:(NSDictionary *)options
+- (NSError *)showNotificationOnMainQueueWithType:(NSString *)type
+                                             key:(NSString *)key
+                                         options:(NSDictionary *)options
 {
   AUDIOAPI_ASSERT_ON_QUEUE(dispatch_get_main_queue());
 
   if (!key) {
-    AUDIO_LOG_ERROR("Invalid key");
-    return false;
+    return [AudioAPIError notificationKeyMissing];
   }
 
   id<BaseNotification> notification = _notifications[key];
 
-  bool created = false;
   if (!notification) {
     // iOS needs no recording notification: the `audio` background mode keeps a recording alive
     // and the system shows its own indicator, so cross-platform callers get a no-op.
     if ([type isEqualToString:@"recording"]) {
-      return true;
+      return nil;
     }
 
     if (!type) {
-      AUDIO_LOG_ERROR("Type required for new notification: %{public}@", key);
-      return false;
+      return [AudioAPIError notificationTypeMissing:key];
     }
 
     notification = [self createNotificationForType:type];
 
     if (!notification) {
-      AUDIO_LOG_ERROR("Unknown notification type: %{public}@", type);
-      return false;
+      return [AudioAPIError notificationTypeUnknown:type];
     }
 
     _notifications[key] = notification;
-    created = true;
   }
 
-  BOOL success = [notification showWithOptions:options];
-
-  if (created && !success) {
-    AUDIO_LOG_ERROR("Failed to show notification: %{public}@", key);
-  }
-
-  return success;
+  return [notification showWithOptions:options] ? nil : [AudioAPIError notificationShowFailed:key];
 }
 
-- (BOOL)hideNotificationOnMainQueueWithKey:(NSString *)key
+- (NSError *)hideNotificationOnMainQueueWithKey:(NSString *)key
 {
   AUDIOAPI_ASSERT_ON_QUEUE(dispatch_get_main_queue());
 
@@ -114,16 +98,10 @@
 
   // Nothing to hide: never shown, already hidden, or a recording notification (a no-op on iOS).
   if (!notification) {
-    return true;
+    return nil;
   }
 
-  BOOL success = [notification hide];
-
-  if (!success) {
-    AUDIO_LOG_ERROR("Failed to hide notification: %{public}@", key);
-  }
-
-  return success;
+  return [notification hide] ? nil : [AudioAPIError notificationHideFailed:key];
 }
 
 - (void)cleanupOnMainQueue
@@ -135,17 +113,18 @@
   }
 
   [_notifications removeAllObjects];
+  [_artworkLoader cleanup];
 }
 
 - (id<BaseNotification>)createNotificationForType:(NSString *)type
 {
   if ([type isEqualToString:@"playback"]) {
-    return [[PlaybackNotification alloc] initWithAudioAPIModule:self.audioAPIModule
-                                                  artworkLoader:_artworkLoader];
+    return [[PlaybackNotification alloc] initWithEventRegistry:_events
+                                                 artworkLoader:_artworkLoader];
   }
   // Future: Add more notification types here
   // else if ([type isEqualToString:@"recording"]) {
-  //   return [[RecordingNotification alloc] initWithAudioAPIModule:self.audioAPIModule];
+  //   return [[RecordingNotification alloc] initWithEventRegistry:_events];
   // }
 
   return nil;

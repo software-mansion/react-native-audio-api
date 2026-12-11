@@ -1,4 +1,5 @@
 #import <audioapi/ios/system/AudioAPIError.h>
+#import <audioapi/ios/system/AudioEngine+Testing.h>
 #import <audioapi/ios/system/AudioEngine.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
 #define LOG_MODULE AudioEngine
@@ -44,7 +45,9 @@
     NSMutableDictionary<NSString *, AudioEngineSourceRegistration *> *sourceRegistrations;
 @property (nonatomic, strong) AudioEngineInputRegistration *inputRegistration;
 
+- (instancetype)initShared;
 - (void)createAudioEngineIfNeeded;
+- (void)resetTrackedGraph;
 - (void)destroyAudioEnginePreservingSessionDeactivationState:(BOOL)preserveSessionDeactivationState;
 - (BOOL)hasInput;
 - (BOOL)hasActiveInput;
@@ -78,6 +81,7 @@
 @implementation AudioEngine
 
 static AudioEngine *_sharedInstance = nil;
+static dispatch_once_t _sharedInstanceOnce;
 
 - (void)createAudioEngineIfNeeded
 {
@@ -139,27 +143,29 @@ static AudioEngine *_sharedInstance = nil;
 
 + (instancetype)sharedInstance
 {
+  dispatch_once(&_sharedInstanceOnce, ^{ _sharedInstance = [[AudioEngine alloc] initShared]; });
   return _sharedInstance;
 }
 
-- (instancetype)init
+- (instancetype)initForTesting
+{
+  return [self initShared];
+}
+
++ (void)setSharedInstanceForTesting:(AudioEngine *)instance
+{
+  // Spends the token, so a later `sharedInstance` never replaces `instance`.
+  dispatch_once(&_sharedInstanceOnce, ^{});
+  _sharedInstance = instance;
+}
+
+- (instancetype)initShared
 {
   if (self = [super init]) {
-    self.state = AudioEngineState::AudioEngineStateIdle;
-    self.audioEngine = nil;
-    self.inputNode = nil;
-    self.graphNeedsRebuild = false;
-    self.sessionDeactivationInvalidatedGraph = false;
-
-    self.sourceRegistrations = [[NSMutableDictionary alloc] init];
-    self.sourceNodes = [[NSMutableDictionary alloc] init];
-    self.sourceFormats = [[NSMutableDictionary alloc] init];
-    self.inputRegistration = nil;
-
+    [self resetTrackedGraph];
     self.sessionManager = [AudioSessionManager sharedInstance];
   }
 
-  _sharedInstance = self;
   return self;
 }
 
@@ -170,21 +176,22 @@ static AudioEngine *_sharedInstance = nil;
 
   std::scoped_lock lock(_engineLock);
   [self destroyAudioEngine];
+  [self resetTrackedGraph];
+
+  [self.sessionManager setActive:false error:nil];
+}
+
+/// Forgets every source and the input, as in a newly created engine.
+- (void)resetTrackedGraph
+{
   self.state = AudioEngineState::AudioEngineStateIdle;
-  self.sourceRegistrations = nil;
-  self.sourceNodes = nil;
-  self.sourceFormats = nil;
+  self.sourceRegistrations = [[NSMutableDictionary alloc] init];
+  self.sourceNodes = [[NSMutableDictionary alloc] init];
+  self.sourceFormats = [[NSMutableDictionary alloc] init];
   self.inputRegistration = nil;
   self.inputNode = nil;
   self.graphNeedsRebuild = false;
   self.sessionDeactivationInvalidatedGraph = false;
-
-  [self.sessionManager setActive:false error:nil];
-  self.sessionManager = nil;
-
-  if (_sharedInstance == self) {
-    _sharedInstance = nil;
-  }
 }
 
 - (void)notifyOutputRecoveryFailed
@@ -286,9 +293,7 @@ static AudioEngine *_sharedInstance = nil;
   [self applyVoiceProcessing];
   NSError *sessionError = nil;
   if (![self.sessionManager ensureActive:true error:&sessionError]) {
-    AUDIO_LOG_ERROR(
-        "Error while activating audio session before input materialization: %{public}@",
-        [sessionError debugDescription]);
+    [AudioAPIError fail:nil with:[AudioAPIError sessionActivationFailed:sessionError]];
     return NO;
   }
 
@@ -356,10 +361,7 @@ static AudioEngine *_sharedInstance = nil;
   NSError *error = nil;
 
   if (![systemInputNode setVoiceProcessingEnabled:wantsVoiceProcessing error:&error]) {
-    AUDIO_LOG_ERROR(
-        "Error while setting voice processing to %{public}s: %{public}@",
-        wantsVoiceProcessing ? "true" : "false",
-        [error debugDescription]);
+    [AudioAPIError fail:nil with:[AudioAPIError voiceProcessingChangeFailed:error]];
     return;
   }
 
@@ -401,14 +403,14 @@ static AudioEngine *_sharedInstance = nil;
   return sourceNodeId;
 }
 
-- (void)detachSourceNodeWithId:(NSString *)sourceNodeId
+- (BOOL)detachSourceNodeWithId:(NSString *)sourceNodeId
 {
   std::scoped_lock lock(_engineLock);
   AVAudioSourceNode *sourceNode = self.sourceNodes[sourceNodeId];
 
   if (self.sourceRegistrations[sourceNodeId] == nil) {
     AUDIO_LOG_WARNING("No source node found with ID: %{public}@", sourceNodeId);
-    return;
+    return NO;
   }
 
   if (sourceNode != nil && self.audioEngine != nil) {
@@ -427,6 +429,7 @@ static AudioEngine *_sharedInstance = nil;
   if (![self hasTrackedGraph]) {
     self.graphNeedsRebuild = false;
   }
+  return YES;
 }
 
 - (void)attachInputNodeWithReceiverBlock:(AVAudioSinkNodeReceiverBlock)receiverBlock

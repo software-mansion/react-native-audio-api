@@ -254,17 +254,16 @@ bool IOSAudioPlayer::start()
 void IOSAudioPlayer::stop()
 {
   renderGate_->disarm();
-  [[AudioSessionManager sharedInstance] resetPreferredIOBufferFrames];
 
   AudioEngine *audioEngine = [AudioEngine sharedInstance];
   if (audioEngine == nil) {
     return;
   }
 
-  if (sourceNodeId_ != nil) {
-    [audioEngine detachSourceNodeWithId:sourceNodeId_];
-    sourceNodeId_ = nil;
+  if (sourceNodeId_ != nil && [audioEngine detachSourceNodeWithId:sourceNodeId_]) {
+    [[AudioSessionManager sharedInstance] resetPreferredIOBufferFrames];
   }
+  sourceNodeId_ = nil;
   [audioEngine stopIfPossible];
 }
 

@@ -34,7 +34,7 @@ using ArtworkLoadCompletion = void (^)(UIImage *_Nullable image);
                      maximumSizeInPixels:(NSInteger)maximumSizeInPixels
                               completion:(ArtworkLoadCompletion)completion;
 
-/** Cancels every load in flight and empties the decoded-image cache. */
+/** Cancels every load in flight and empties the decoded-image cache. Call it on the main queue. */
 - (void)cleanup;
 
 @end

@@ -1,8 +1,8 @@
 #import <XCTest/XCTest.h>
 
 #import <audioapi/ios/system/AudioAPIError.h>
-#import <audioapi/ios/system/AudioEngine.h>
-#import <audioapi/ios/system/AudioSessionManager.h>
+#import <audioapi/ios/system/AudioEngine+Testing.h>
+#import <audioapi/ios/system/AudioSessionManager+Testing.h>
 
 @interface AudioEngine (TestingPrivate)
 
@@ -167,9 +167,9 @@
 
 @implementation FakeAudioSessionManager
 
-- (instancetype)init
+- (instancetype)initForTesting
 {
-  if (self = [super init]) {
+  if (self = [super initForTesting]) {
     self.ensureActiveResult = YES;
   }
 
@@ -223,9 +223,9 @@
 
 @implementation TestableAudioEngine
 
-- (instancetype)init
+- (instancetype)initForTesting
 {
-  if (self = [super init]) {
+  if (self = [super initForTesting]) {
     if (self.createdFakeEngines == nil) {
       self.createdFakeEngines = [[NSMutableArray alloc] init];
     }
@@ -282,16 +282,20 @@
 {
   [super setUp];
 
-  self.audioEngine = [[TestableAudioEngine alloc] init];
+  self.audioEngine = [[TestableAudioEngine alloc] initForTesting];
   AVAudioFormat *inputFormat = [self testInputFormat];
   self.audioEngine.defaultCreatedEngineInputFormat = inputFormat;
-  self.sessionManager = [[FakeAudioSessionManager alloc] init];
+  self.sessionManager = [[FakeAudioSessionManager alloc] initForTesting];
   self.audioEngine.sessionManager = self.sessionManager;
+  [AudioSessionManager setSharedInstanceForTesting:self.sessionManager];
+  [AudioEngine setSharedInstanceForTesting:self.audioEngine];
 }
 
 - (void)tearDown
 {
   [self.audioEngine cleanup];
+  [AudioEngine setSharedInstanceForTesting:nil];
+  [AudioSessionManager setSharedInstanceForTesting:nil];
   self.audioEngine = nil;
   self.sessionManager = nil;
 
@@ -375,8 +379,8 @@
 
   XCTAssertNil(self.audioEngine.audioEngine);
   XCTAssertEqual(self.audioEngine.state, AudioEngineStateIdle);
-  XCTAssertNil(self.audioEngine.sourceNodes);
-  XCTAssertNil(self.audioEngine.sourceFormats);
+  XCTAssertEqual(self.audioEngine.sourceNodes.count, 0u);
+  XCTAssertEqual(self.audioEngine.sourceFormats.count, 0u);
   XCTAssertNil(self.audioEngine.inputNode);
   XCTAssertFalse(self.audioEngine.graphNeedsRebuild);
   XCTAssertFalse(self.audioEngine.sessionDeactivationInvalidatedGraph);
@@ -1380,7 +1384,9 @@
   XCTAssertEqual(notifications.count, 0UL);
 }
 
-- (void)testResumeInputRebuildsWithTheInputAndNotifiesItBeforeStarting
+/// The recorder resumes the input while it holds its control mutex, which the notification handler
+/// takes, so the rebuild is not announced: the input reads the new format once this returns.
+- (void)testResumeInputRebuildsWithTheInputWithoutNotifyingIt
 {
   NSMutableArray<NSArray *> *notifications = [self startRecordingWithPlayback:NO];
   [self.audioEngine suspendInput];
@@ -1394,9 +1400,7 @@
   XCTAssertEqual(self.audioEngine.state, AudioEngineStateRunning);
   XCTAssertNotNil(self.audioEngine.inputNode);
   XCTAssertTrue([self isSinkAttachedTo:recordingEngine]);
-  XCTAssertEqual(notifications.count, 1UL);
-  XCTAssertEqualObjects(
-      notifications.firstObject[0], @(AudioEngineInputNotificationHardwareChanged));
+  XCTAssertEqual(notifications.count, 0UL);
 }
 
 - (void)testResumeInputFailureTellsPlayingSources

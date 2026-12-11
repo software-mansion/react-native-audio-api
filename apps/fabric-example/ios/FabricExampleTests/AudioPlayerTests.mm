@@ -8,8 +8,8 @@
 #import <audioapi/core/inputs/AudioRecorder.h>
 #import <audioapi/core/utils/Constants.h>
 #import <audioapi/ios/core/IOSRecorderInput.h>
-#import <audioapi/ios/system/AudioEngine.h>
-#import <audioapi/ios/system/AudioSessionManager.h>
+#import <audioapi/ios/system/AudioEngine+Testing.h>
+#import <audioapi/ios/system/AudioSessionManager+Testing.h>
 #import <audioapi/utils/AudioBuffer.hpp>
 #import <audioapi/utils/AudioRecorderOptions.h>
 
@@ -73,14 +73,9 @@ class IOSAudioPlayer : public AudioPlayer {
 
 @implementation FakePlayerAudioSessionManager
 
-- (NSString *)checkRecordingPermissions
+- (instancetype)initForTesting
 {
-  return @"Granted";
-}
-
-- (instancetype)init
-{
-  if (self = [super init]) {
+  if (self = [super initForTesting]) {
     self.ensureActiveResult = YES;
   }
 
@@ -129,9 +124,9 @@ class IOSAudioPlayer : public AudioPlayer {
 
 @implementation FakePlayerAudioEngine
 
-- (instancetype)init
+- (instancetype)initForTesting
 {
-  if (self = [super init]) {
+  if (self = [super initForTesting]) {
     self.startIfNecessaryResult = YES;
     self.returnedSourceNodeId = @"fake-source-node-id";
     self.attachedSourceNodeIds = [NSMutableSet set];
@@ -162,6 +157,12 @@ class IOSAudioPlayer : public AudioPlayer {
   return self.startIfNecessaryResult;
 }
 
+// The real one starts through a private method the fake cannot override.
+- (bool)startInputIfNecessary:(NSError **)error
+{
+  return [self startIfNecessary:error];
+}
+
 - (void)stopIfPossible
 {
   self.stopIfPossibleCallCount += 1;
@@ -180,14 +181,16 @@ class IOSAudioPlayer : public AudioPlayer {
   return self.returnedSourceNodeId;
 }
 
-- (void)detachSourceNodeWithId:(NSString *)sourceNodeId
+- (BOOL)detachSourceNodeWithId:(NSString *)sourceNodeId
 {
   self.detachSourceNodeCallCount += 1;
   self.lastDetachedSourceNodeId = sourceNodeId;
 
-  if (sourceNodeId != nil) {
-    [self.attachedSourceNodeIds removeObject:sourceNodeId];
+  if (sourceNodeId == nil || ![self.attachedSourceNodeIds containsObject:sourceNodeId]) {
+    return NO;
   }
+  [self.attachedSourceNodeIds removeObject:sourceNodeId];
+  return YES;
 }
 
 - (void)attachInputNodeWithReceiverBlock:(AVAudioSinkNodeReceiverBlock)receiverBlock
@@ -294,15 +297,19 @@ static std::unique_ptr<TestableIOSAudioPlayer> makePlayer()
 {
   [super setUp];
 
-  self.audioEngine = [[FakePlayerAudioEngine alloc] init];
-  self.sessionManager = [[FakePlayerAudioSessionManager alloc] init];
+  self.audioEngine = [[FakePlayerAudioEngine alloc] initForTesting];
+  self.sessionManager = [[FakePlayerAudioSessionManager alloc] initForTesting];
   self.audioEngine.sessionManager = self.sessionManager;
+  [AudioSessionManager setSharedInstanceForTesting:self.sessionManager];
+  [AudioEngine setSharedInstanceForTesting:self.audioEngine];
 }
 
 - (void)tearDown
 {
   [self.audioEngine cleanup];
   [self.sessionManager cleanup];
+  [AudioEngine setSharedInstanceForTesting:nil];
+  [AudioSessionManager setSharedInstanceForTesting:nil];
   self.audioEngine = nil;
   self.sessionManager = nil;
 
@@ -418,7 +425,7 @@ static std::unique_ptr<TestableIOSAudioPlayer> makePlayer()
   auto recorder = std::make_shared<audioapi::AudioRecorder>(
       nullptr,
       std::make_shared<audioapi::IOSRecorderInput>(audioapi::AudioRecorderOptions{}),
-      std::make_shared<audioapi::ActiveRecorderHandle>());
+      std::make_shared<audioapi::RecordingSessionManager>());
 
   XCTAssertTrue(recorder->start().is_ok());
   XCTAssertEqual(self.audioEngine.attachInputNodeCallCount, 1);

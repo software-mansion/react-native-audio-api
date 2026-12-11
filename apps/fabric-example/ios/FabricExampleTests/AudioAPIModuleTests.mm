@@ -1,8 +1,21 @@
 #import <XCTest/XCTest.h>
 
+#import "FakeAudioEventRegistry.h"
+
 #import <audioapi/ios/AudioAPIModule.h>
-#import <audioapi/ios/system/AudioEngine.h>
-#import <audioapi/ios/system/AudioSessionManager.h>
+#import <audioapi/ios/system/AudioEngine+Testing.h>
+#import <audioapi/ios/system/AudioSessionManager+Testing.h>
+#import <audioapi/ios/system/AudioSystem.h>
+
+@class NotificationRegistry;
+@class SystemNotificationManager;
+
+@interface AudioSystem (TestingPrivate)
+
+@property (class, nonatomic, readonly, nullable) SystemNotificationManager *systemNotifications;
+@property (class, nonatomic, readonly, nullable) NotificationRegistry *notifications;
+
+@end
 
 @interface AudioAPIModule (TestingPrivate)
 
@@ -110,18 +123,20 @@ static NSArray<NSString *> *CopyAudioModuleEvents(NSMutableArray<NSString *> *ev
 
   self.eventLog = [[NSMutableArray alloc] init];
   self.module = [[AudioAPIModule alloc] init];
-  self.fakeAudioEngine = [[FakeAudioAPIModuleEngine alloc] init];
+  self.fakeAudioEngine = [[FakeAudioAPIModuleEngine alloc] initForTesting];
   self.fakeAudioEngine.eventLog = self.eventLog;
-  self.fakeSessionManager = [[FakeAudioAPIModuleSessionManager alloc] init];
+  self.fakeSessionManager = [[FakeAudioAPIModuleSessionManager alloc] initForTesting];
   self.fakeSessionManager.eventLog = self.eventLog;
-  self.module.audioEngine = self.fakeAudioEngine;
-  self.module.audioSessionManager = self.fakeSessionManager;
+  [AudioSessionManager setSharedInstanceForTesting:self.fakeSessionManager];
+  [AudioEngine setSharedInstanceForTesting:self.fakeAudioEngine];
 }
 
 - (void)tearDown
 {
   [self.fakeAudioEngine cleanup];
   [self.fakeSessionManager cleanup];
+  [AudioEngine setSharedInstanceForTesting:nil];
+  [AudioSessionManager setSharedInstanceForTesting:nil];
 
   self.module = nil;
   self.fakeAudioEngine = nil;
@@ -217,6 +232,25 @@ static NSArray<NSString *> *CopyAudioModuleEvents(NSMutableArray<NSString *> *ev
   XCTAssertEqual(self.fakeAudioEngine.state, AudioEngineStateInterrupted);
   XCTAssertTrue(self.fakeSessionManager.isActive);
   XCTAssertEqualObjects(eventsAtResolve, (@[ @"setActive", @"resolve" ]));
+}
+
+- (void)testAudioSystemCleansUpAnInstallThatWasNeverCleanedUp
+{
+  [AudioSystem initializeWithEventRegistry:std::make_shared<FakeAudioEventRegistry>()];
+  SystemNotificationManager *firstSystemNotifications = AudioSystem.systemNotifications;
+  NotificationRegistry *firstNotifications = AudioSystem.notifications;
+  XCTAssertNotNil(firstSystemNotifications);
+  XCTAssertNotNil(firstNotifications);
+  self.fakeSessionManager.shouldManageSession = NO;
+
+  [AudioSystem initializeWithEventRegistry:std::make_shared<FakeAudioEventRegistry>()];
+  XCTAssertTrue(self.fakeSessionManager.shouldManageSession);
+  XCTAssertNotEqual(AudioSystem.systemNotifications, firstSystemNotifications);
+  XCTAssertNotEqual(AudioSystem.notifications, firstNotifications);
+
+  [AudioSystem cleanup];
+  XCTAssertNil(AudioSystem.systemNotifications);
+  XCTAssertNil(AudioSystem.notifications);
 }
 
 @end
