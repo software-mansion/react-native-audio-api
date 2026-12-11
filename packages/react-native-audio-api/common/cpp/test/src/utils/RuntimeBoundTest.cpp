@@ -83,6 +83,7 @@ TEST(RuntimeBoundTest, HandlesDroppedDuringTeardownDestroyEachValueOnce) {
 
   std::atomic<bool> go{false};
   std::vector<std::thread> threads;
+  threads.reserve(handlesPerThread.size());
   for (auto &handles : handlesPerThread) {
     threads.emplace_back([&go, owned = std::move(handles)]() mutable {
       while (!go.load()) {}
