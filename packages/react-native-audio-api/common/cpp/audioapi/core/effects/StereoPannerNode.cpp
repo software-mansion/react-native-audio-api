@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <memory>
+#include <numbers>
 
 // https://webaudio.github.io/web-audio-api/#stereopanner-algorithm
 
@@ -50,12 +51,12 @@ void StereoPannerNode::processNode(const RenderQuantum &quantum) {
 
     for (int i = 0; i < quantum.frames; i++) {
       const auto pan = std::clamp(panParamValues[i], -1.0f, 1.0f);
-      const auto x = (pan + 1) / 2;
-      const auto angle = x * (PI / 2);
-      const float input = inputLeft[i];
+      const double x = (pan + 1.0) / 2;
+      const double angle = x * std::numbers::pi / 2;
+      const double input = inputLeft[i];
 
-      outputLeft[i] = input * std::cos(angle);
-      outputRight[i] = input * std::sin(angle);
+      outputLeft[i] = static_cast<float>(input * std::cos(angle));
+      outputRight[i] = static_cast<float>(input * std::sin(angle));
     }
   } else { // Input is stereo
     auto inputLeft = audioBuffer_->getChannelByType(ChannelType::LEFT)->span();
@@ -63,9 +64,9 @@ void StereoPannerNode::processNode(const RenderQuantum &quantum) {
 
     for (int i = 0; i < quantum.frames; i++) {
       const auto pan = std::clamp(panParamValues[i], -1.0f, 1.0f);
-      const auto x = (pan <= 0 ? pan + 1 : pan);
+      const double x = (pan <= 0 ? pan + 1.0 : pan);
 
-      const double angle = x * PI / 2;
+      const double angle = x * std::numbers::pi / 2;
       const double gainL = std::cos(angle);
       const double gainR = std::sin(angle);
       const double inputL = inputLeft[i];

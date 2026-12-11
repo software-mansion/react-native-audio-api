@@ -177,9 +177,10 @@ standalone_headers = {os.path.realpath(os.path.join(top, name)) for name in stan
 tracked = {
     os.path.realpath(os.path.join(top, name))
     for name in subprocess.run(
-        ["git", "ls-files", "--full-name", "--", *(f"*{ext}" for ext in extensions)],
+        ["git", "ls-files", "-z", "--full-name", "--", *(f"*{ext}" for ext in extensions)],
         cwd=package_dir, capture_output=True, text=True, check=True,
-    ).stdout.split()
+    ).stdout.split("\0")
+    if name
 }
 
 seen = set()
