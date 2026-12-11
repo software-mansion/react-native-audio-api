@@ -25,6 +25,7 @@
     "validate:full": "bash scripts/validate.sh --full",
     "setup:clangd": "bash packages/react-native-audio-api/common/cpp/clangd/generate-and-copy.sh && bash packages/react-native-audio-worklets/common/cpp/clangd/generate-and-copy.sh",
     "setup:clangd:clean": "bash packages/react-native-audio-api/common/cpp/clangd/generate-and-copy.sh --clean && bash packages/react-native-audio-worklets/common/cpp/clangd/generate-and-copy.sh",
+    "setup:clangd:android": "cd apps/fabric-example/android && ./gradlew ':app:configureCMakeDebug[arm64-v8a]' ':react-native-audio-api:configureCMakeDebug[arm64-v8a]'",
     "docs:internal": "pnpm --filter internaldocs start",
     "docs:internal:build": "pnpm --filter internaldocs build"
   },

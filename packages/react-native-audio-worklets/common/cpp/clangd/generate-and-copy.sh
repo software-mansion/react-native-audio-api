@@ -13,6 +13,10 @@ node "$PACKAGE_ROOT/node_modules/react-native/scripts/generate-codegen-artifacts
   --outputPath "$SCRIPT_DIR/build/codegen" >/dev/null
 
 cmake -B build .
+# See audio-api's generate-and-copy.sh.
+if [[ "${1:-}" == "--package-only" ]]; then
+  exit 0
+fi
 cp build/compile_commands.json "$PACKAGE_ROOT/compile_commands.json"
 
 # Workspace clangd uses --compile-commands-dir=<repo root>, so also merge into the

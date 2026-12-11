@@ -129,7 +129,7 @@ set(PODS_ROOT "${FABRIC_EXAMPLE_IOS_DIR}/Pods")
 set(PODS_XCCONFIG "${PODS_ROOT}/Target Support Files/Pods-FabricExample/Pods-FabricExample.debug.xcconfig")
 
 if(APPLE AND NOT EXISTS "${PODS_XCCONFIG}")
-  message(WARNING "iOS files left out of the compile database: the example app's Pods are not installed. Run `pod install` in apps/fabric-example/ios, then `pnpm setup:clangd`.")
+  message(WARNING "iOS files left out of the compile database: the example app's Pods are not installed. Run `pod install` in apps/fabric-example/ios, then `pnpm setup:clangd` for the editor.")
 elseif(APPLE)
   enable_language(OBJCXX)
 

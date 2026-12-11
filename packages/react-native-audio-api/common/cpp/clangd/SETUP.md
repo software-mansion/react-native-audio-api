@@ -1,4 +1,4 @@
-`CMakeLists.txt` in this directory generates `compile_commands.json` for clangd (any editor with a clangd integration) and for `pnpm lint:cpp` (clang-tidy). Nothing is built from it.
+`CMakeLists.txt` in this directory generates `compile_commands.json` for clangd (any editor with a clangd integration) and for `pnpm lint:cpp` (clang-tidy). Nothing is built from it. `lint:cpp` regenerates its own copy (`build/`) on every run; the command below is for the editor, which reads the copy at the repo root.
 
 **Generate compile_commands.json**
 
