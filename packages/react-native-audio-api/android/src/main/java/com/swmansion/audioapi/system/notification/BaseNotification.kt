@@ -3,37 +3,14 @@ package com.swmansion.audioapi.system.notification
 import android.app.Notification
 import com.facebook.react.bridge.ReadableMap
 
-/**
- * Base interface for all notification types.
- * Implementations should handle their own notification channel creation,
- * notification building, and lifecycle management.
- */
+/** A notification the registry posts, cancels, and keeps the foreground service up for. */
 interface BaseNotification {
-  /**
-   * Show or update the notification with the provided options.
-   * This method should create/update the notification and prepare it for display.
-   * It handles both initial display and updates.
-   *
-   * @param options Configuration options from JavaScript side
-   * @return The built Notification ready to be shown
-   */
+  /** The ID it is posted under. */
+  val notificationId: Int
+
+  /** Builds it from [options] (null keeps the previous ones), creating what it needs on the first call. */
   fun show(options: ReadableMap?): Notification
 
-  /**
-   * Hide the notification and cleanup resources.
-   * This should clear any stored data and stop any ongoing processes.
-   */
+  /** Releases what [show] created; the registry has already cancelled the notification. */
   fun hide()
-
-  /**
-   * Get the unique ID for this notification.
-   * Used by the NotificationManager to track and manage notifications.
-   */
-  fun getNotificationId(): Int
-
-  /**
-   * Get the channel ID for this notification.
-   * Required for Android O+ notification channels.
-   */
-  fun getChannelId(): String
 }

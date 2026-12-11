@@ -15,19 +15,22 @@ class PermissionRequestListener(
 
   fun onRequestUnavailable(reason: String) = promise.reject(PERMISSION_REQUEST_ERROR, reason)
 
+  /** For an answer known without asking, such as a permission granted at install time. */
+  fun resolve(status: PermissionStatus) = promise.resolve(status.jsName)
+
   override fun onRequestPermissionsResult(
     requestCode: Int,
     permissions: Array<String>,
     grantResults: IntArray,
   ): Boolean {
     if (requestCode == RECORDING_REQUEST_CODE || requestCode == NOTIFICATION_REQUEST_CODE) {
-      val status =
-        when {
-          grantResults.isEmpty() -> PermissionStatus.UNDETERMINED
-          grantResults[0] == PackageManager.PERMISSION_GRANTED -> PermissionStatus.GRANTED
+      resolve(
+        when (grantResults.firstOrNull()) {
+          null -> PermissionStatus.UNDETERMINED
+          PackageManager.PERMISSION_GRANTED -> PermissionStatus.GRANTED
           else -> PermissionStatus.DENIED
-        }
-      promise.resolve(status.jsName)
+        },
+      )
     }
     return true
   }

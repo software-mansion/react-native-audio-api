@@ -1,12 +1,10 @@
 package com.swmansion.audioapi.system.notification
 
 import android.app.Notification
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Build
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
@@ -39,20 +37,46 @@ import java.io.File
 class PlaybackNotification(
   private val context: Context,
   private val emitter: AudioEventEmitter,
-  private val notificationId: Int,
-  private val channelId: String,
   private val artworkLoader: ArtworkLoader,
   private val notificationRedisplay: NotificationRedisplay,
 ) : BaseNotification {
+  override val notificationId = ID
+
   companion object {
     const val MEDIA_BUTTON = "playback_notification_media_button"
-    const val ACTION_SKIP_FORWARD = "com.swmansion.audioapi.ACTION_SKIP_FORWARD"
-    const val ACTION_SKIP_BACKWARD = "com.swmansion.audioapi.ACTION_SKIP_BACKWARD"
     const val ID = 100
+    private const val CHANNEL_ID = "audio_playback"
+
+    /** The skip buttons the session publishes as custom actions, with the interval drawn in. */
+    private const val CUSTOM_ACTION_SKIP_FORWARD = "SkipForward"
+    private const val CUSTOM_ACTION_SKIP_BACKWARD = "SkipBackward"
 
     // Must match kDefaultSkipIntervalSeconds on iOS.
     const val DEFAULT_SKIP_INTERVAL_SECONDS = 15
     private const val ARTWORK_TARGET_SIZE_PX = 512
+  }
+
+  /**
+   * Every control JS can enable, by its JS name. [icon] is drawn on the notification's own button,
+   * which only Android 12 and below show; from Android 13 the system draws its own glyphs for these
+   * actions, so the mapping is dead once minSdk reaches 33.
+   */
+  private enum class PlaybackControl(
+    val jsName: String,
+    val label: String,
+    val action: Long,
+    val icon: Int,
+  ) {
+    PLAY("play", "Play", PlaybackStateCompat.ACTION_PLAY, android.R.drawable.ic_media_play),
+    PAUSE("pause", "Pause", PlaybackStateCompat.ACTION_PAUSE, android.R.drawable.ic_media_pause),
+    STOP("stop", "Stop", PlaybackStateCompat.ACTION_STOP, R.drawable.stop),
+    NEXT_TRACK("nextTrack", "Next track", PlaybackStateCompat.ACTION_SKIP_TO_NEXT, android.R.drawable.ic_media_next),
+    PREVIOUS_TRACK("previousTrack", "Previous track", PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS, android.R.drawable.ic_media_previous),
+    SKIP_FORWARD("skipForward", "Skip Forward", PlaybackStateCompat.ACTION_FAST_FORWARD, android.R.drawable.ic_media_ff),
+    SKIP_BACKWARD("skipBackward", "Skip Backward", PlaybackStateCompat.ACTION_REWIND, android.R.drawable.ic_media_rew),
+
+    /** A session capability (the lock screen's seek bar), never a button. */
+    SEEK_TO("seekTo", "Seek", PlaybackStateCompat.ACTION_SEEK_TO, 0),
   }
 
   private var skipIntervalSeconds: Int = DEFAULT_SKIP_INTERVAL_SECONDS
@@ -60,11 +84,9 @@ class PlaybackNotification(
   private var mediaSession: MediaSessionCompat? = null
   private var notificationBuilder: NotificationCompat.Builder? = null
   private var pb: PlaybackStateCompat.Builder = PlaybackStateCompat.Builder()
-  private var state: PlaybackStateCompat = pb.build()
   private var controls: Long = 0
 
   private var isPlaying: Boolean = false
-  private var isInitialized = false
 
   // Metadata
   private var title: String? = null
@@ -89,97 +111,79 @@ class PlaybackNotification(
   private var artworkGeneration: Long = 0
 
   private fun initializeIfNeeded() {
-    if (isInitialized) return
+    if (mediaSession != null) return
 
-    createNotificationChannel()
-
-    mediaSession = MediaSessionCompat(context, "PlaybackNotification")
-
-    mediaSession?.setCallback(
-      object : MediaSessionCompat.Callback() {
-        override fun onPlay() {
-          emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_PLAY)
-        }
-
-        override fun onPause() {
-          emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_PAUSE)
-        }
-
-        override fun onStop() {
-          emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_STOP)
-        }
-
-        override fun onSkipToNext() {
-          emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_NEXT_TRACK)
-        }
-
-        override fun onSkipToPrevious() {
-          emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_PREVIOUS_TRACK)
-        }
-
-        override fun onFastForward() {
-          val body = HashMap<String, Any>().apply { put("value", skipIntervalSeconds) }
-          emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_FORWARD, body)
-        }
-
-        override fun onRewind() {
-          val body = HashMap<String, Any>().apply { put("value", skipIntervalSeconds) }
-          emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_BACKWARD, body)
-        }
-
-        override fun onSeekTo(pos: Long) {
-          val body = HashMap<String, Any>().apply { put("value", pos / 1000.0) }
-          emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_SEEK_TO, body)
-        }
-
-        override fun onCustomAction(
-          action: String?,
-          extras: android.os.Bundle?,
-        ) {
-          if (action == "SkipForward") {
-            onFastForward()
-          } else if (action == "SkipBackward") {
-            onRewind()
-          }
-        }
-      },
+    NotificationChannels.create(
+      context,
+      CHANNEL_ID,
+      name = "Media Playback",
+      description = "Media playback controls",
+      showBadge = false,
     )
+
+    mediaSession =
+      MediaSessionCompat(context, "PlaybackNotification").apply {
+        setCallback(
+          object : MediaSessionCompat.Callback() {
+            override fun onPlay() {
+              emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_PLAY)
+            }
+
+            override fun onPause() {
+              emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_PAUSE)
+            }
+
+            override fun onStop() {
+              emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_STOP)
+            }
+
+            override fun onSkipToNext() {
+              emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_NEXT_TRACK)
+            }
+
+            override fun onSkipToPrevious() {
+              emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_PREVIOUS_TRACK)
+            }
+
+            override fun onFastForward() {
+              emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_FORWARD, mapOf("value" to skipIntervalSeconds))
+            }
+
+            override fun onRewind() {
+              emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_BACKWARD, mapOf("value" to skipIntervalSeconds))
+            }
+
+            override fun onSeekTo(pos: Long) {
+              emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_SEEK_TO, mapOf("value" to pos / 1000.0))
+            }
+
+            override fun onCustomAction(
+              action: String?,
+              extras: android.os.Bundle?,
+            ) {
+              when (action) {
+                CUSTOM_ACTION_SKIP_FORWARD -> onFastForward()
+                CUSTOM_ACTION_SKIP_BACKWARD -> onRewind()
+              }
+            }
+          },
+        )
+        isActive = true
+      }
 
     notificationBuilder =
       NotificationCompat
-        .Builder(context, channelId)
+        .Builder(context, CHANNEL_ID)
         .setSmallIcon(android.R.drawable.ic_media_play)
         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         .setPriority(NotificationCompat.PRIORITY_HIGH)
 
-    val packageName = context.packageName
-    val openAppIntent = context.packageManager.getLaunchIntentForPackage(packageName)
-    if (openAppIntent != null) {
-      val pendingIntent =
-        PendingIntent.getActivity(
-          context,
-          0,
-          openAppIntent,
-          PendingIntent.FLAG_IMMUTABLE,
-        )
-      notificationBuilder?.setContentIntent(pendingIntent)
-    }
-
-    val deleteIntent = Intent(PlaybackNotificationReceiver.ACTION_NOTIFICATION_DISMISSED)
-    deleteIntent.setPackage(context.packageName)
-    val deletePendingIntent =
-      PendingIntent.getBroadcast(
-        context,
-        notificationId,
-        deleteIntent,
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-      )
-    notificationBuilder?.setDeleteIntent(deletePendingIntent)
+    NotificationIntents.launchApp(context, requestCode = 0)?.let { notificationBuilder?.setContentIntent(it) }
+    notificationBuilder?.setDeleteIntent(
+      NotificationIntents.broadcast(context, Intent(PlaybackNotificationReceiver.ACTION_NOTIFICATION_DISMISSED), notificationId),
+    )
 
     pb.setActions(controls)
-    mediaSession?.isActive = true
-
-    isInitialized = true
   }
 
   override fun show(options: ReadableMap?): Notification {
@@ -187,11 +191,11 @@ class PlaybackNotification(
     if (options != null) {
       updateInternal(options)
     }
-    return buildNotification()
+    return checkNotNull(notificationBuilder).build()
   }
 
   override fun hide() {
-    if (!isInitialized) return
+    if (mediaSession == null) return
 
     // Invalidates any load already on its way back to this queue; see artworkGeneration.
     artworkGeneration++
@@ -203,16 +207,12 @@ class PlaybackNotification(
     mediaSession?.release()
     mediaSession = null
     notificationBuilder = null
-    isInitialized = false
 
     controls = 0
+    pb = PlaybackStateCompat.Builder()
     isPlaying = false
     artwork = null
   }
-
-  override fun getNotificationId(): Int = notificationId
-
-  override fun getChannelId(): String = channelId
 
   /** @return whether the interval changed. JS sends it with every update. */
   private fun applySkipInterval(info: ReadableMap): Boolean {
@@ -222,20 +222,6 @@ class PlaybackNotification(
     skipIntervalSeconds = interval
     return true
   }
-
-  private fun skipForwardIcon(): Int =
-    if (skipIntervalSeconds == DEFAULT_SKIP_INTERVAL_SECONDS) {
-      R.drawable.skip_forward_15
-    } else {
-      R.drawable.skip_forward
-    }
-
-  private fun skipBackwardIcon(): Int =
-    if (skipIntervalSeconds == DEFAULT_SKIP_INTERVAL_SECONDS) {
-      R.drawable.skip_backward_15
-    } else {
-      R.drawable.skip_backward
-    }
 
   private fun updateInternal(info: ReadableMap) {
     if (applySkipInterval(info)) {
@@ -285,10 +271,6 @@ class PlaybackNotification(
 
     if (info.hasKey("elapsedTime")) {
       elapsedTime = (info.getDouble("elapsedTime") * 1000).toLong()
-    } else {
-      if (state.position != PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN) {
-        elapsedTime = state.position
-      }
     }
 
     if (info.hasKey("state")) {
@@ -347,65 +329,34 @@ class PlaybackNotification(
     name: String?,
     enabled: Boolean,
   ) {
-    if (name == null) return
-    var controlValue = 0L
-    when (name) {
-      "play" -> controlValue = PlaybackStateCompat.ACTION_PLAY
-      "pause" -> controlValue = PlaybackStateCompat.ACTION_PAUSE
-      "stop" -> controlValue = PlaybackStateCompat.ACTION_STOP
-      "nextTrack" -> controlValue = PlaybackStateCompat.ACTION_SKIP_TO_NEXT
-      "previousTrack" -> controlValue = PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
-      "skipForward" -> controlValue = PlaybackStateCompat.ACTION_FAST_FORWARD
-      "skipBackward" -> controlValue = PlaybackStateCompat.ACTION_REWIND
-      "seekTo" -> controlValue = PlaybackStateCompat.ACTION_SEEK_TO
-    }
-
-    controls =
-      if (enabled) {
-        controls or controlValue
-      } else {
-        controls and controlValue.inv()
-      }
+    val control = PlaybackControl.entries.firstOrNull { it.jsName == name } ?: return
+    controls = if (enabled) controls or control.action else controls and control.action.inv()
 
     updatePlaybackActionState()
     updateNotificationsActions()
   }
 
   private fun updatePlaybackActionState() {
-    val builder = PlaybackStateCompat.Builder()
-    builder.setActions(controls)
-
-    if (hasControl(PlaybackStateCompat.ACTION_REWIND)) {
-      builder.addCustomAction(
-        PlaybackStateCompat.CustomAction
-          .Builder(
-            "SkipBackward",
-            "Skip Backward",
-            skipBackwardIcon(),
-          ).build(),
-      )
-    }
-
-    if (hasControl(PlaybackStateCompat.ACTION_FAST_FORWARD)) {
-      builder.addCustomAction(
-        PlaybackStateCompat.CustomAction
-          .Builder(
-            "SkipForward",
-            "Skip Forward",
-            skipForwardIcon(),
-          ).build(),
-      )
-    }
-
-    pb = builder
+    // The bundled icons show the number 15, so they fit only the default interval.
+    val isDefaultInterval = skipIntervalSeconds == DEFAULT_SKIP_INTERVAL_SECONDS
+    pb =
+      PlaybackStateCompat.Builder().setActions(controls).apply {
+        if (hasControl(PlaybackStateCompat.ACTION_REWIND)) {
+          val icon = if (isDefaultInterval) R.drawable.skip_backward_15 else R.drawable.skip_backward
+          addCustomAction(CUSTOM_ACTION_SKIP_BACKWARD, "Skip Backward", icon)
+        }
+        if (hasControl(PlaybackStateCompat.ACTION_FAST_FORWARD)) {
+          val icon = if (isDefaultInterval) R.drawable.skip_forward_15 else R.drawable.skip_forward
+          addCustomAction(CUSTOM_ACTION_SKIP_FORWARD, "Skip Forward", icon)
+        }
+      }
   }
 
   private fun updatePlaybackState(playbackStateCode: Int) {
     isPlaying = playbackStateCode == PlaybackStateCompat.STATE_PLAYING
 
     pb.setState(playbackStateCode, elapsedTime, speed)
-    state = pb.build()
-    mediaSession?.setPlaybackState(state)
+    mediaSession?.setPlaybackState(pb.build())
 
     notificationBuilder?.setOngoing(isPlaying)
   }
@@ -418,27 +369,22 @@ class PlaybackNotification(
 
     var actionCount = 0
 
-    fun addActionIfEnabled(
-      name: String,
-      label: String,
-      control: Long,
-    ): Int? {
-      if (!hasControl(control)) return null
-      notificationBuilder?.addAction(createAction(name, label, control))
+    fun addActionIfEnabled(control: PlaybackControl): Int? {
+      if (!hasControl(control.action)) return null
+      notificationBuilder?.addAction(createAction(control))
       return actionCount++
     }
 
-    val previousTrack = addActionIfEnabled("previousTrack", "Previous track", PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS)
-    val skipBackward = addActionIfEnabled("skip_backward", "Skip Backward", PlaybackStateCompat.ACTION_REWIND)
+    val previousTrack = addActionIfEnabled(PlaybackControl.PREVIOUS_TRACK)
+    val skipBackward = addActionIfEnabled(PlaybackControl.SKIP_BACKWARD)
     val playbackToggle =
       if (isPlaying) {
-        addActionIfEnabled("pause", "Pause", PlaybackStateCompat.ACTION_PAUSE)
-          ?: addActionIfEnabled("stop", "Stop", PlaybackStateCompat.ACTION_STOP)
+        addActionIfEnabled(PlaybackControl.PAUSE) ?: addActionIfEnabled(PlaybackControl.STOP)
       } else {
-        addActionIfEnabled("play", "Play", PlaybackStateCompat.ACTION_PLAY)
+        addActionIfEnabled(PlaybackControl.PLAY)
       }
-    val skipForward = addActionIfEnabled("skip_forward", "Skip Forward", PlaybackStateCompat.ACTION_FAST_FORWARD)
-    val nextTrack = addActionIfEnabled("nextTrack", "Next track", PlaybackStateCompat.ACTION_SKIP_TO_NEXT)
+    val skipForward = addActionIfEnabled(PlaybackControl.SKIP_FORWARD)
+    val nextTrack = addActionIfEnabled(PlaybackControl.NEXT_TRACK)
 
     // The collapsed notification fits three actions; track changes take precedence over skips.
     style.setShowActionsInCompactView(
@@ -448,70 +394,30 @@ class PlaybackNotification(
     notificationBuilder?.setStyle(style)
   }
 
-  private fun createAction(
-    name: String,
-    title: String,
-    mediaAction: Long,
-  ): NotificationCompat.Action {
-    val pendingIntent: PendingIntent
-
-    if (name == "skip_forward" || name == "skip_backward") {
-      val customActionName = if (name == "skip_forward") ACTION_SKIP_FORWARD else ACTION_SKIP_BACKWARD
-      val intent = Intent(customActionName)
-      intent.setPackage(context.packageName)
-      intent.putExtra(PlaybackNotificationReceiver.EXTRA_SKIP_INTERVAL_SECONDS, skipIntervalSeconds)
-      pendingIntent =
-        PendingIntent.getBroadcast(
-          context,
-          if (name == "skip_forward") 1001 else 1002,
-          intent,
-          PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-    } else {
-      val keyCode = PlaybackStateCompat.toKeyCode(mediaAction)
-      val intent = Intent(MEDIA_BUTTON)
-      intent.setPackage(context.packageName)
-      intent.putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
-      pendingIntent =
-        PendingIntent.getBroadcast(
-          context,
-          keyCode,
-          intent,
-          PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-    }
-    return NotificationCompat.Action(actionIcon(name), title, pendingIntent)
+  private fun createAction(control: PlaybackControl): NotificationCompat.Action {
+    val pendingIntent =
+      if (control == PlaybackControl.SKIP_FORWARD || control == PlaybackControl.SKIP_BACKWARD) {
+        val isForward = control == PlaybackControl.SKIP_FORWARD
+        val intent =
+          Intent(if (isForward) PlaybackNotificationReceiver.ACTION_SKIP_FORWARD else PlaybackNotificationReceiver.ACTION_SKIP_BACKWARD)
+            .putExtra(PlaybackNotificationReceiver.EXTRA_SKIP_INTERVAL_SECONDS, skipIntervalSeconds)
+        NotificationIntents.broadcast(context, intent, if (isForward) 1001 else 1002)
+      } else {
+        val keyCode = PlaybackStateCompat.toKeyCode(control.action)
+        val intent = Intent(MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        NotificationIntents.broadcast(context, intent, keyCode)
+      }
+    return NotificationCompat.Action(control.icon, control.label, pendingIntent)
   }
-
-  /**
-   * Icon drawn on the notification's own action button.
-   *
-   * Only Android 12 and below show these. From Android 13 the system builds media controls from the
-   * PlaybackState and draws its own glyphs for the standard transport actions; the only app-supplied
-   * icons that survive there are the ones attached to the custom actions in
-   * [updatePlaybackActionState]. This mapping becomes dead once minSdk reaches 33.
-   */
-  private fun actionIcon(name: String): Int =
-    when (name) {
-      "play" -> android.R.drawable.ic_media_play
-      "pause" -> android.R.drawable.ic_media_pause
-      "stop" -> R.drawable.stop
-      "nextTrack" -> android.R.drawable.ic_media_next
-      "previousTrack" -> android.R.drawable.ic_media_previous
-      "skip_forward" -> android.R.drawable.ic_media_ff
-      "skip_backward" -> android.R.drawable.ic_media_rew
-      else -> 0
-    }
 
   private fun hasControl(control: Long): Boolean = (controls and control) == control
 
+  /** The string under [key], or the `uri` of the map there, which is how JS passes a bundled asset. */
+  private fun ReadableMap.uriOrString(key: String): String? =
+    if (getType(key) == ReadableType.Map) getMap(key)?.getString("uri") else getString(key)
+
   private fun resolveSmallIconResource(info: ReadableMap): Int {
-    val name =
-      if (info.getType("androidSmallIcon") == ReadableType.Map) {
-        info.getMap("androidSmallIcon")?.getString("uri")
-      } else {
-        info.getString("androidSmallIcon")
-      }
+    val name = info.uriOrString("androidSmallIcon")
     if (name.isNullOrEmpty()) return 0
 
     return ResourceDrawableIdHelper
@@ -520,12 +426,7 @@ class PlaybackNotification(
 
   private fun resolveArtworkUri(info: ReadableMap): Uri? {
     val isBundledAsset = info.getType("artwork") == ReadableType.Map
-    val source =
-      if (isBundledAsset) {
-        info.getMap("artwork")?.getString("uri")
-      } else {
-        info.getString("artwork")
-      }
+    val source = info.uriOrString("artwork")
     if (source.isNullOrEmpty()) return null
 
     if (isBundledAsset && !source.startsWith("http")) {
@@ -538,23 +439,4 @@ class PlaybackNotification(
 
     return if (source.startsWith("/")) Uri.fromFile(File(source)) else source.toUri()
   }
-
-  private fun createNotificationChannel() {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-      val channel =
-        android.app.NotificationChannel(
-          channelId,
-          "Media Playback",
-          android.app.NotificationManager.IMPORTANCE_LOW,
-        )
-      channel.description = "Media playback controls"
-      channel.setShowBadge(false)
-      channel.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-      manager.createNotificationChannel(channel)
-    }
-  }
-
-  private fun buildNotification(): Notification =
-    notificationBuilder?.build() ?: throw IllegalStateException("Notification not initialized")
 }

@@ -31,15 +31,18 @@ object NativeInputRouting {
    * [SYSTEM_DEFAULT_DEVICE_ID] to let the platform pick, or [ROUTING_FAILED].
    */
   @JvmStatic
-  fun acquireInputRoute(): Int =
-    try {
-      val route = AudioSystem.routing.acquireInputRoute()
+  fun acquireInputRoute(): Int {
+    // Not initialized, or torn down: fail, so no release is owed to a later routing.
+    val routing = AudioSystem.routing ?: return ROUTING_FAILED
+    return try {
+      val route = routing.acquireInputRoute()
 
       if (route.routed) route.deviceId ?: SYSTEM_DEFAULT_DEVICE_ID else ROUTING_FAILED
     } catch (exception: RuntimeException) {
       Log.w(TAG, "Could not prepare the input route", exception)
       ROUTING_FAILED
     }
+  }
 
   /**
    * Called by the recorder once its capture stream is open.
@@ -48,7 +51,7 @@ object NativeInputRouting {
   @JvmStatic
   fun captureStreamOpened(deviceId: Int) {
     try {
-      AudioSystem.routing.captureStreamOpened(deviceId.takeIf { it != SYSTEM_DEFAULT_DEVICE_ID })
+      AudioSystem.routing?.captureStreamOpened(deviceId.takeIf { it != SYSTEM_DEFAULT_DEVICE_ID })
     } catch (exception: RuntimeException) {
       Log.w(TAG, "Could not report the capture device", exception)
     }
@@ -57,7 +60,7 @@ object NativeInputRouting {
   @JvmStatic
   fun releaseInputRoute() {
     try {
-      AudioSystem.routing.releaseInputRoute()
+      AudioSystem.routing?.releaseInputRoute()
     } catch (exception: RuntimeException) {
       Log.w(TAG, "Could not release the input route", exception)
     }

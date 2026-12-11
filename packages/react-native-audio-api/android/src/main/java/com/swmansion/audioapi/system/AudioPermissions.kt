@@ -24,11 +24,7 @@ class AudioPermissions(
       request(Manifest.permission.POST_NOTIFICATIONS, PermissionRequestListener.NOTIFICATION_REQUEST_CODE, listener)
     } else {
       // Granted at install time before Android 13.
-      listener.onRequestPermissionsResult(
-        PermissionRequestListener.NOTIFICATION_REQUEST_CODE,
-        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-        intArrayOf(PackageManager.PERMISSION_GRANTED),
-      )
+      listener.resolve(PermissionStatus.GRANTED)
     }
   }
 

@@ -43,14 +43,9 @@ class NotificationRegistry(
   private val activeNotifications = mutableSetOf<String>()
 
   /**
-   * Show or update a notification.
-   * Automatically creates the notification instance on first call.
-   * If notification is not visible, it will be shown and subscribed to foreground service.
-   * If already visible, it will be updated.
-   *
-   * @param key The unique identifier of the notification
-   * @param type The type of notification (only used for first creation)
-   * @param options Configuration options from JavaScript
+   * Shows the notification, creating it on the first call ([type] matters only then), or updates it
+   * when already shown. A notification that starts showing also keeps the foreground service up.
+   * Throws when the notification cannot be built, so the caller can report it to JS.
    */
   @Synchronized
   @RequiresPermission(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -60,24 +55,10 @@ class NotificationRegistry(
     options: ReadableMap?,
   ) {
     val notification = notifications.getOrPut(key) { createNotification(type, key) }
+    displayNotification(notification.notificationId, notification.show(options))
 
-    try {
-      val wasActive = isNotificationActive(key)
-
-      // Build/update the notification
-      val builtNotification = notification.show(options)
-      displayNotification(notification.getNotificationId(), builtNotification)
-
-      // Subscribe to foreground service if not already active
-      if (!wasActive) {
-        ForegroundServiceManager.subscribe(notification)
-        activeNotifications += key
-        Log.d(TAG, "Showing notification: $key (subscribed to foreground service)")
-      } else {
-        Log.d(TAG, "Updating notification: $key")
-      }
-    } catch (e: Exception) {
-      Log.e(TAG, "Error showing notification $key: ${e.message}", e)
+    if (activeNotifications.add(key)) {
+      ForegroundServiceManager.subscribe(notification)
     }
   }
 
@@ -89,7 +70,7 @@ class NotificationRegistry(
     }
 
     try {
-      cancelNotification(notification.getNotificationId())
+      cancelNotification(notification.notificationId)
       notification.hide()
     } catch (e: Exception) {
       Log.e(TAG, "Error hiding notification $key: ${e.message}", e)
@@ -101,92 +82,32 @@ class NotificationRegistry(
 
   @Synchronized
   fun hideNotification(id: Int) {
-    notifications.entries
-      .firstOrNull { it.value.getNotificationId() == id }
-      ?.let { hideNotification(it.key) }
+    keyOf(id)?.let(::hideNotification)
   }
 
-  /**
-   * Rebuild and re-post the recording notification with a new paused state.
-   */
+  /** Re-posts the shown recording notification with a new paused state, keeping its other options. */
   @Synchronized
   @SuppressLint("MissingPermission")
   fun updateRecordingNotificationPausedState(paused: Boolean) {
-    val entry =
-      notifications.entries.firstOrNull {
-        it.value.getNotificationId() == RecordingNotification.ID
-      } ?: return
-    if (entry.key !in activeNotifications) {
-      return
-    }
-    val recordingNotification = entry.value as? RecordingNotification ?: return
+    val key = keyOf(RecordingNotification.ID)?.takeIf { it in activeNotifications } ?: return
+    val recordingNotification = notifications[key] as? RecordingNotification ?: return
     displayNotification(RecordingNotification.ID, recordingNotification.rebuildWithPausedState(paused))
   }
 
-  /**
-   * Create a notification instance.
-   *
-   * @param type The type of notification to create
-   * @param key Unique identifier for this notification
-   */
+  private fun keyOf(notificationId: Int): String? = notifications.entries.firstOrNull { it.value.notificationId == notificationId }?.key
+
   private fun createNotification(
     type: String,
     key: String,
-  ): BaseNotification {
-    val notification =
-      when (type) {
-        "playback" -> {
-          PlaybackNotification(
-            context,
-            emitter,
-            PlaybackNotification.ID,
-            "audio_playback",
-            artworkLoader,
-          ) { redisplayIfActive(key, it) }
-        }
+  ): BaseNotification =
+    when (type) {
+      "playback" -> PlaybackNotification(context, emitter, artworkLoader) { redisplayIfActive(key, it) }
+      "recording" -> RecordingNotification(context, emitter)
+      else -> throw IllegalArgumentException("Unknown notification type: $type")
+    }
 
-        "recording" -> {
-          RecordingNotification(
-            context,
-            emitter,
-            RecordingNotification.ID,
-            "audio_recording4",
-          )
-        }
-
-        else -> {
-          throw IllegalArgumentException("Unknown notification type: $type")
-        }
-      }
-
-    Log.d(TAG, "Created notification: $key (type: $type)")
-    return notification
-  }
-
-  /**
-   * Destroy and cleanup a notification.
-   *
-   * @param key The unique identifier of the notification
-   */
-  @Synchronized
-  fun destroyNotification(key: String) {
-    hideNotification(key)
-    notifications.remove(key)
-    activeNotifications.remove(key)
-    Log.d(TAG, "Destroyed notification: $key")
-  }
-
-  /**
-   * Check if a notification is currently active.
-   */
   @Synchronized
   fun isNotificationActive(key: String): Boolean = key in activeNotifications
-
-  /**
-   * Get all registered notification keys.
-   */
-  @Synchronized
-  fun getRegisteredKeys(): Set<String> = notifications.keys.toSet()
 
   /**
    * Cleanup all notifications.
@@ -213,22 +134,20 @@ class NotificationRegistry(
     notification: Notification,
   ) {
     if (!isNotificationActive(key)) return
-    val notificationId = notifications[key]?.getNotificationId() ?: return
+    val notificationId = notifications[key]?.notificationId ?: return
     displayNotification(notificationId, notification)
   }
 
+  /** Also reached from the artwork redisplay on the native-modules thread, so a failure is only logged. */
   @RequiresPermission(android.Manifest.permission.POST_NOTIFICATIONS)
   private fun displayNotification(
     id: Int,
     notification: Notification,
   ) {
-    Log.d(TAG, "Displaying notification with ID: $id")
     try {
-      // Store notification for foreground service access
+      // Kept for the foreground service, which starts with the last one posted.
       builtNotifications[id] = notification
-
       NotificationManagerCompat.from(context).notify(id, notification)
-      Log.d(TAG, "Notification posted successfully with ID: $id")
     } catch (e: Exception) {
       Log.e(TAG, "Error posting notification: ${e.message}", e)
     }

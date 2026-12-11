@@ -23,6 +23,8 @@ import com.swmansion.audioapi.system.session.CommunicationDevice
 import java.lang.ref.WeakReference
 import kotlin.concurrent.thread
 
+// BuildConfig flags are constants of this build, but each app build sets them its own way.
+@Suppress("SimplifyBooleanWithConstants")
 @OptIn(FrameworkAPI::class)
 @ReactModule(name = AudioAPIModule.NAME)
 class AudioAPIModule(
@@ -30,11 +32,43 @@ class AudioAPIModule(
 ) : NativeAudioAPIModuleSpec(reactContext) {
   companion object {
     const val NAME = NativeAudioAPIModuleSpec.NAME
-    private const val TAG = LogTag.PREFIX + "AudioAPIModule"
     private const val INPUT_DEVICE_ERROR = "E_INPUT_DEVICE"
     private const val RECORDING_DISABLED_ERROR = "E_RECORDER_DISABLED"
     private const val RECORDING_DISABLED_MESSAGE =
       "Recording is unavailable: react-native-audio-api was built with \"disableAudioRecorder\": true."
+    private const val NOT_INITIALIZED_ERROR = "E_NOT_INITIALIZED"
+    private const val NOT_INITIALIZED_MESSAGE = "The audio system is not initialized: the module is not installed or was invalidated."
+
+    /** For synchronous calls, where the error reaches JS as an exception. */
+    private fun <T : Any> ready(component: T?): T = checkNotNull(component) { NOT_INITIALIZED_MESSAGE }
+
+    private fun Promise?.rejectNotInitialized() {
+      this?.reject(NOT_INITIALIZED_ERROR, NOT_INITIALIZED_MESSAGE)
+    }
+
+    /** The callback a session call reports to: null resolves, an error message rejects with [errorCode]. */
+    private fun Promise?.settle(errorCode: String): (String?) -> Unit =
+      { error -> if (error == null) this?.resolve(null) else this?.reject(errorCode, error) }
+
+    /** Resolves the `{ success, error }` shape the notification managers in JS expect, whatever [operation] throws. */
+    private fun Promise?.resolveNotificationResult(operation: () -> Unit) {
+      val error =
+        try {
+          operation()
+          null
+        } catch (e: Exception) {
+          e.message ?: "Unknown error"
+        }
+      this?.resolve(
+        Arguments.createMap().apply {
+          putBoolean("success", error == null)
+          error?.let { putString("error", it) }
+        },
+      )
+    }
+
+    private inline fun Promise.unlessRecordingDisabled(block: () -> Unit) =
+      if (BuildConfig.RN_AUDIO_API_AUDIO_RECORDER_DISABLED) reject(RECORDING_DISABLED_ERROR, RECORDING_DISABLED_MESSAGE) else block()
   }
 
   val reactContext: WeakReference<ReactApplicationContext> = WeakReference(reactContext)
@@ -43,13 +77,11 @@ class AudioAPIModule(
 
   private lateinit var mHybridData: HybridData
 
-  @OptIn(markerClass = [FrameworkAPI::class])
   private external fun initHybrid(
     jsContext: Long,
     callInvoker: CallInvokerHolderImpl,
   ): HybridData
 
-  @OptIn(markerClass = [FrameworkAPI::class])
   private external fun injectJSIBindings()
 
   external fun invokeHandlerWithEventNameAndEventBody(
@@ -65,7 +97,6 @@ class AudioAPIModule(
     }
   }
 
-  @OptIn(markerClass = [FrameworkAPI::class])
   override fun install(): Boolean {
     val context = reactContext.get() ?: return false
     context.assertOnJSQueueThread()
@@ -86,7 +117,7 @@ class AudioAPIModule(
     AudioSystem.cleanup()
   }
 
-  override fun getDevicePreferredSampleRate(): Double = AudioSystem.session.preferredSampleRate()
+  override fun getDevicePreferredSampleRate(): Double = ready(AudioSystem.session).preferredSampleRate()
 
   override fun isFfmpegEnabled(): Boolean = BuildConfig.RN_AUDIO_API_FFMPEG_ENABLED
 
@@ -94,9 +125,8 @@ class AudioAPIModule(
     enabled: Boolean,
     promise: Promise?,
   ) {
-    AudioSystem.session.setActivity(enabled) { error ->
-      if (error == null) promise?.resolve(null) else promise?.reject("E_AUDIO_SESSION_ACTIVITY", error)
-    }
+    val session = AudioSystem.session ?: return promise.rejectNotInitialized()
+    session.setActivity(enabled, promise.settle("E_AUDIO_SESSION_ACTIVITY"))
   }
 
   /** The iOS options are AVAudioSession settings and have no Android counterpart. */
@@ -109,47 +139,35 @@ class AudioAPIModule(
         CommunicationDevice.fromJs(name)?.let { Result.success(it) }
           ?: Result.failure(IllegalArgumentException(CommunicationDevice.unsupportedMessage(name)))
       }
-    AudioSystem.session.setSystemOptions(AndroidAudioMode.fromJs(android?.optionalString("mode")), communicationDevice)
+    AudioSystem.session?.setSystemOptions(AndroidAudioMode.fromJs(android?.optionalString("mode")), communicationDevice)
   }
 
   private fun ReadableMap.optionalString(key: String): String? = if (hasKey(key)) getString(key) else null
 
-  override fun disableSessionManagement() {
-    // nothing to do here
-  }
+  /** Android has no session to hand over to the app. */
+  override fun disableSessionManagement() = Unit
 
   override fun observeAudioInterruptions(
     focusType: String?,
     enabled: Boolean,
   ) {
-    AudioSystem.session.observeInterruptions(AudioFocusType.fromJs(focusType), enabled)
+    AudioSystem.session?.observeInterruptions(AudioFocusType.fromJs(focusType), enabled)
   }
 
-  override fun activelyReclaimSession(enabled: Boolean) {
-    // nothing to do on Android
-  }
+  /** iOS only: Android gives focus back to the app by itself. */
+  override fun activelyReclaimSession(enabled: Boolean) = Unit
 
   override fun observeVolumeChanges(enabled: Boolean) {
-    AudioSystem.session.observeVolumeChanges(enabled)
+    AudioSystem.session?.observeVolumeChanges(enabled)
   }
 
-  override fun getSystemVolume(): Double = AudioSystem.session.systemVolume()
+  override fun getSystemVolume(): Double = ready(AudioSystem.session).systemVolume()
 
-  override fun requestRecordingPermissions(promise: Promise) {
-    if (BuildConfig.RN_AUDIO_API_AUDIO_RECORDER_DISABLED) {
-      promise.reject(RECORDING_DISABLED_ERROR, RECORDING_DISABLED_MESSAGE)
-      return
-    }
-    permissions.requestRecording(PermissionRequestListener(promise))
-  }
+  override fun requestRecordingPermissions(promise: Promise) =
+    promise.unlessRecordingDisabled { permissions.requestRecording(PermissionRequestListener(promise)) }
 
-  override fun checkRecordingPermissions(promise: Promise) {
-    if (BuildConfig.RN_AUDIO_API_AUDIO_RECORDER_DISABLED) {
-      promise.reject(RECORDING_DISABLED_ERROR, RECORDING_DISABLED_MESSAGE)
-      return
-    }
-    promise.resolve(permissions.checkRecording().jsName)
-  }
+  override fun checkRecordingPermissions(promise: Promise) =
+    promise.unlessRecordingDisabled { promise.resolve(permissions.checkRecording().jsName) }
 
   override fun requestNotificationPermissions(promise: Promise) {
     permissions.requestNotifications(PermissionRequestListener(promise))
@@ -161,7 +179,8 @@ class AudioAPIModule(
 
   @RequiresApi(Build.VERSION_CODES.O)
   override fun getDevicesInfo(promise: Promise) {
-    val devices = AudioSystem.routing.devicesInfo()
+    val routing = AudioSystem.routing ?: return promise.rejectNotInitialized()
+    val devices = routing.devicesInfo()
     promise.resolve(
       Arguments.createMap().apply {
         putArray("currentInputs", AudioDeviceDescriptions.describeAll(devices.currentInputs))
@@ -176,55 +195,36 @@ class AudioAPIModule(
     deviceId: String?,
     promise: Promise?,
   ) {
-    val device = deviceId?.let { AudioSystem.routing.findInputDevice(it) }
-
-    if (deviceId != null && device == null) {
-      promise?.reject(INPUT_DEVICE_ERROR, "Input device with id $deviceId not found", null)
-      return
+    val routing = AudioSystem.routing ?: return promise.rejectNotInitialized()
+    val device = deviceId?.let(routing::findInputDevice)
+    when {
+      deviceId != null && device == null -> promise?.reject(INPUT_DEVICE_ERROR, "Input device with id $deviceId not found")
+      !routing.setPreferredInputDevice(device) ->
+        promise?.reject(INPUT_DEVICE_ERROR, "The running recording could not continue on the selected input device.")
+      else -> promise?.resolve(null)
     }
-
-    if (!AudioSystem.routing.setPreferredInputDevice(device)) {
-      promise?.reject(
-        INPUT_DEVICE_ERROR,
-        "The running recording could not continue on the selected input device.",
-        null,
-      )
-      return
-    }
-
-    promise?.resolve(null)
   }
 
   override fun setCommunicationDevice(
     device: String?,
     promise: Promise?,
   ) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-      promise?.reject("E_UNSUPPORTED", "Communication-device routing requires Android 12 (API 31) or later")
-      return
-    }
-    if (device == null) {
-      promise?.reject("E_INVALID_COMMUNICATION_DEVICE", "A communication device is required")
-      return
-    }
-    val communicationDevice = CommunicationDevice.fromJs(device)
-    if (communicationDevice == null) {
-      promise?.reject("E_COMMUNICATION_DEVICE", CommunicationDevice.unsupportedMessage(device))
-      return
-    }
-
-    AudioSystem.session.setCommunicationDevice(communicationDevice) { error ->
-      if (error == null) {
-        promise?.resolve(null)
-      } else {
-        promise?.reject("E_COMMUNICATION_DEVICE", error)
-      }
+    val communicationDevice = device?.let(CommunicationDevice::fromJs)
+    val session = AudioSystem.session
+    when {
+      Build.VERSION.SDK_INT < Build.VERSION_CODES.S ->
+        promise?.reject("E_UNSUPPORTED", "Communication-device routing requires Android 12 (API 31) or later")
+      device == null -> promise?.reject("E_INVALID_COMMUNICATION_DEVICE", "A communication device is required")
+      communicationDevice == null -> promise?.reject("E_COMMUNICATION_DEVICE", CommunicationDevice.unsupportedMessage(device))
+      session == null -> promise.rejectNotInitialized()
+      else -> session.setCommunicationDevice(communicationDevice, promise.settle("E_COMMUNICATION_DEVICE"))
     }
   }
 
   @RequiresApi(Build.VERSION_CODES.O)
   override fun getCommunicationDevice(promise: Promise?) {
-    AudioSystem.session.getCommunicationDevice { device -> promise?.resolve(device?.let(AudioDeviceDescriptions::describe)) }
+    val session = AudioSystem.session ?: return promise.rejectNotInitialized()
+    session.getCommunicationDevice { device -> promise?.resolve(device?.let(AudioDeviceDescriptions::describe)) }
   }
 
   // Notification system methods
@@ -234,75 +234,30 @@ class AudioAPIModule(
     key: String?,
     options: ReadableMap?,
     promise: Promise?,
-  ) {
-    val result = Arguments.createMap()
-    try {
-      if (type == null || key == null) {
-        result.putBoolean("success", false)
-        result.putString("error", "Type and key are required")
-        promise?.resolve(result)
-        return
-      }
-
-      if (type == "recording" && BuildConfig.RN_AUDIO_API_AUDIO_RECORDER_DISABLED) {
-        result.putBoolean("success", false)
-        result.putString("error", RECORDING_DISABLED_MESSAGE)
-        promise?.resolve(result)
-        return
-      }
-
-      AudioSystem.notifications.show(type, key, options)
-
-      result.putBoolean("success", true)
-      promise?.resolve(result)
-    } catch (e: Exception) {
-      result.putBoolean("success", false)
-      result.putString("error", e.message ?: "Unknown error")
-      promise?.resolve(result)
-    }
+  ) = promise.resolveNotificationResult {
+    require(type != null && key != null) { "Type and key are required" }
+    require(type != "recording" || !BuildConfig.RN_AUDIO_API_AUDIO_RECORDER_DISABLED) { RECORDING_DISABLED_MESSAGE }
+    ready(AudioSystem.notifications).show(type, key, options)
   }
 
   override fun hideNotification(
     key: String?,
     promise: Promise?,
-  ) {
-    try {
-      if (key == null) {
-        val result = Arguments.createMap()
-        result.putBoolean("success", false)
-        result.putString("error", "Key is required")
-        promise?.resolve(result)
-        return
-      }
-
-      AudioSystem.notifications.hide(key)
-
-      val result = Arguments.createMap()
-      result.putBoolean("success", true)
-      promise?.resolve(result)
-    } catch (e: Exception) {
-      val result = Arguments.createMap()
-      result.putBoolean("success", false)
-      result.putString("error", e.message ?: "Unknown error")
-      promise?.resolve(result)
-    }
+  ) = promise.resolveNotificationResult {
+    ready(AudioSystem.notifications).hide(requireNotNull(key) { "Key is required" })
   }
 
   override fun isNotificationActive(
     key: String?,
     promise: Promise?,
   ) {
-    try {
-      if (key == null) {
-        promise?.resolve(false)
-        return
+    val isActive =
+      try {
+        key != null && ready(AudioSystem.notifications).isActive(key)
+      } catch (_: Exception) {
+        false
       }
-
-      val isActive = AudioSystem.notifications.isActive(key)
-      promise?.resolve(isActive)
-    } catch (_: Exception) {
-      promise?.resolve(false)
-    }
+    promise?.resolve(isActive)
   }
 
   override fun readAndroidReleaseAssetBytesAsBase64(
@@ -310,19 +265,19 @@ class AudioAPIModule(
     promise: Promise?,
   ) {
     if (assetPath.isNullOrBlank()) {
-      promise?.reject("E_INVALID_ASSET", "Asset path is empty", null)
+      promise?.reject("E_INVALID_ASSET", "Asset path is empty")
       return
     }
     val appContext = reactContext.get()?.applicationContext
     if (appContext == null) {
-      promise?.reject("E_NO_CONTEXT", "React context unavailable", null)
+      promise?.reject("E_NO_CONTEXT", "React context unavailable")
       return
     }
     thread(name = "rnaa-read-release-asset") {
       try {
         val bytes = readAndroidBundledAssetBytes(appContext, assetPath)
         if (bytes == null || bytes.isEmpty()) {
-          promise?.reject("E_READ_ASSET", "Could not read asset bytes", null)
+          promise?.reject("E_READ_ASSET", "Could not read asset bytes")
           return@thread
         }
         promise?.resolve(Base64.encodeToString(bytes, Base64.NO_WRAP))
@@ -336,16 +291,12 @@ class AudioAPIModule(
     context: android.content.Context,
     assetPath: String,
   ): ByteArray? {
-    val packageName = context.packageName
-
-    var resId = context.resources.getIdentifier(assetPath, "raw", packageName)
-    if (resId == 0 && assetPath.contains('.')) {
-      val nameWithoutExt = assetPath.substringBeforeLast('.')
-      resId = context.resources.getIdentifier(nameWithoutExt, "raw", packageName)
-    }
-    if (resId != 0) {
-      context.resources.openRawResource(resId).use { return it.readBytes() }
-    }
-    return null
+    // As given, then without the extension, which a raw resource's name drops.
+    val resId =
+      sequenceOf(assetPath, assetPath.substringBeforeLast('.'))
+        .distinct()
+        .map { context.resources.getIdentifier(it, "raw", context.packageName) }
+        .firstOrNull { it != 0 } ?: return null
+    return context.resources.openRawResource(resId).use { it.readBytes() }
   }
 }

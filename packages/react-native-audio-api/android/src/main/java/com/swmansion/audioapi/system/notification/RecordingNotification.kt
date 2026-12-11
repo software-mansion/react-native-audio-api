@@ -1,32 +1,26 @@
 package com.swmansion.audioapi.system.notification
 
 import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.drawable.Icon
 import android.net.Uri
-import android.os.Build
-import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.facebook.react.bridge.ReadableMap
-import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.AudioEventEmitter
 import com.swmansion.audioapi.system.notification.state.RecordingNotificationState
 
 class RecordingNotification(
   private val context: Context,
   private val emitter: AudioEventEmitter,
-  private val notificationId: Int,
-  private val channelId: String,
 ) : BaseNotification {
+  override val notificationId = ID
+
   companion object {
-    private const val TAG = LogTag.PREFIX + "RecordingNotification"
     const val ID = 200
+    private const val CHANNEL_ID = "audio_recording4"
 
     private const val REQUEST_CODE_CONTENT = 2000
     private const val REQUEST_CODE_PAUSE = 2001
@@ -35,14 +29,22 @@ class RecordingNotification(
     private const val REQUEST_CODE_DISMISSED = 2004
   }
 
-  private val state = RecordingNotificationState()
+  /** Replaced whole by [hide]; the receiver reads it through `this`, so it always sees the current one. */
+  @Volatile
+  private var state = RecordingNotificationState()
 
   private fun initializeNotification() {
-    if (state.initialized) {
+    if (state.receiver != null) {
       return
     }
 
-    createNotificationChannel(context)
+    NotificationChannels.create(
+      context,
+      CHANNEL_ID,
+      name = "Recording Audio",
+      description = "Notifications for ongoing audio recordings",
+      showBadge = true,
+    )
     state.receiver = RecordingNotificationReceiver(emitter) { state.nativePauseControl }
     val filter =
       IntentFilter().apply {
@@ -57,16 +59,12 @@ class RecordingNotification(
       filter,
       ContextCompat.RECEIVER_NOT_EXPORTED,
     )
-    state.initialized = true
   }
 
   override fun show(options: ReadableMap?): Notification {
     initializeNotification()
-    if (options !== state.cachedRNOptions) {
-      state.cachedRNOptions = options
-      parseMapFromRN(options)
-    }
-    return buildNotification(context)
+    parseMapFromRN(options)
+    return buildNotification()
   }
 
   /**
@@ -74,119 +72,72 @@ class RecordingNotification(
    */
   fun rebuildWithPausedState(paused: Boolean): Notification {
     state.paused = paused
-    return buildNotification(context)
+    return buildNotification()
   }
 
-  private fun buildNotification(context: Context): Notification {
+  private fun buildNotification(): Notification {
     val builder =
       NotificationCompat
-        .Builder(context, channelId)
+        .Builder(context, CHANNEL_ID)
         .setOngoing(!state.dismissible)
         .setOnlyAlertOnce(true)
         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         .setContentTitle(state.title)
         .setContentText(state.contentText)
         .setSmallIcon(
-          resolveDrawable(context, state.smallIconResourceName) ?: android.R.drawable.ic_btn_speak_now,
+          resolveDrawable(state.smallIconResourceName) ?: android.R.drawable.ic_btn_speak_now,
         )
 
-    resolveDrawable(context, state.largeIconResourceName)?.let {
+    resolveDrawable(state.largeIconResourceName)?.let {
       builder.setLargeIcon(Icon.createWithResource(context, it))
     }
     state.backgroundColor?.let { builder.setColor(it) }
 
-    setupContentIntent(context, builder)
-    setupActions(context, builder)
-    setupDeleteIntent(context, builder)
+    setupContentIntent(builder)
+    setupActions(builder)
+    setupDeleteIntent(builder)
     setupChronometer(builder)
 
     return builder.build()
   }
 
-  private fun setupContentIntent(
-    context: Context,
-    builder: NotificationCompat.Builder,
-  ) {
-    val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
-    state.deepLinkUri?.let {
-      launchIntent.action = Intent.ACTION_VIEW
-      launchIntent.removeCategory(Intent.CATEGORY_LAUNCHER)
-      launchIntent.data = Uri.parse(it)
-    }
-    builder.setContentIntent(
-      PendingIntent.getActivity(
-        context,
-        REQUEST_CODE_CONTENT,
-        launchIntent,
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-      ),
+  private fun setupContentIntent(builder: NotificationCompat.Builder) {
+    val deepLinkUri = state.deepLinkUri
+    NotificationIntents
+      .launchApp(context, REQUEST_CODE_CONTENT) {
+        if (deepLinkUri != null) {
+          action = Intent.ACTION_VIEW
+          removeCategory(Intent.CATEGORY_LAUNCHER)
+          data = Uri.parse(deepLinkUri)
+        }
+      }?.let(builder::setContentIntent)
+  }
+
+  private fun setupActions(builder: NotificationCompat.Builder) {
+    builder.addAction(
+      if (state.paused) {
+        createAction(RecordingNotificationReceiver.ACTION_RESUME, REQUEST_CODE_RESUME, state.resumeActionTitle ?: "Resume")
+      } else {
+        createAction(RecordingNotificationReceiver.ACTION_PAUSE, REQUEST_CODE_PAUSE, state.pauseActionTitle ?: "Pause")
+      },
     )
-  }
-
-  private fun setupActions(
-    context: Context,
-    builder: NotificationCompat.Builder,
-  ) {
-    if (state.paused) {
-      builder.addAction(
-        createAction(
-          context,
-          RecordingNotificationReceiver.ACTION_RESUME,
-          REQUEST_CODE_RESUME,
-          state.resumeActionTitle ?: "Resume",
-        ),
-      )
-    } else {
-      builder.addAction(
-        createAction(
-          context,
-          RecordingNotificationReceiver.ACTION_PAUSE,
-          REQUEST_CODE_PAUSE,
-          state.pauseActionTitle ?: "Pause",
-        ),
-      )
-    }
-
     if (state.showStopAction) {
-      builder.addAction(
-        createAction(
-          context,
-          RecordingNotificationReceiver.ACTION_STOP,
-          REQUEST_CODE_STOP,
-          state.stopActionTitle ?: "Stop",
-        ),
-      )
+      builder.addAction(createAction(RecordingNotificationReceiver.ACTION_STOP, REQUEST_CODE_STOP, state.stopActionTitle ?: "Stop"))
     }
   }
 
-  private fun setupDeleteIntent(
-    context: Context,
-    builder: NotificationCompat.Builder,
-  ) {
+  private fun setupDeleteIntent(builder: NotificationCompat.Builder) {
     val dismissed =
       Intent(RecordingNotificationReceiver.ACTION_DISMISSED)
         .putExtra(RecordingNotificationReceiver.EXTRA_DISMISS_STOPS_RECORDING, state.dismissible)
-    builder.setDeleteIntent(createBroadcast(context, dismissed, REQUEST_CODE_DISMISSED))
+    builder.setDeleteIntent(NotificationIntents.broadcast(context, dismissed, REQUEST_CODE_DISMISSED))
   }
 
   private fun createAction(
-    context: Context,
     action: String,
     requestCode: Int,
     title: String,
-  ): NotificationCompat.Action = NotificationCompat.Action(null, title, createBroadcast(context, Intent(action), requestCode))
-
-  private fun createBroadcast(
-    context: Context,
-    intent: Intent,
-    requestCode: Int,
-  ): PendingIntent =
-    PendingIntent.getBroadcast(
-      context,
-      requestCode,
-      intent.apply { `package` = context.packageName },
-      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-    )
+  ): NotificationCompat.Action = NotificationCompat.Action(null, title, NotificationIntents.broadcast(context, Intent(action), requestCode))
 
   // The system chronometer always ticks against wall time, so the recording's paused
   // spans are carved out by shifting the base (`startedAtMs`) forward on each resume.
@@ -215,10 +166,7 @@ class RecordingNotification(
     }
   }
 
-  private fun resolveDrawable(
-    context: Context,
-    resourceName: String?,
-  ): Int? {
+  private fun resolveDrawable(resourceName: String?): Int? {
     if (resourceName == null) {
       return null
     }
@@ -258,55 +206,12 @@ class RecordingNotification(
     fallback: Int?,
   ): Int? = if (this?.hasKey(key) == true) getInt(key) else fallback
 
-  private fun createNotificationChannel(context: Context) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      val channel =
-        NotificationChannel(
-          channelId,
-          "Recording Audio",
-          NotificationManager.IMPORTANCE_LOW,
-        ).apply {
-          description = "Notifications for ongoing audio recordings"
-          lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-        }
-      val notificationManager =
-        context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-      notificationManager.createNotificationChannel(channel)
-    }
-    Log.d(TAG, "Notification channel created: $channelId")
-  }
-
+  /** The registry has already cancelled the notification. */
   override fun hide() {
     try {
-      state.receiver?.let {
-        context.unregisterReceiver(it)
-        state.receiver = null
-      }
-      val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-      notificationManager.cancel(notificationId)
+      state.receiver?.let(context::unregisterReceiver)
     } finally {
-      state.initialized = false
-      state.cachedRNOptions = null
-      state.title = null
-      state.contentText = null
-      state.smallIconResourceName = null
-      state.largeIconResourceName = null
-      state.backgroundColor = null
-      state.showStopAction = false
-      state.dismissible = false
-      state.pauseActionTitle = null
-      state.resumeActionTitle = null
-      state.stopActionTitle = null
-      state.deepLinkUri = null
-      state.usesChronometer = false
-      state.nativePauseControl = true
-      state.startedAtMs = null
-      state.pausedAtMs = null
-      state.paused = false
+      state = RecordingNotificationState()
     }
   }
-
-  override fun getNotificationId(): Int = notificationId
-
-  override fun getChannelId(): String = channelId
 }

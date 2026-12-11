@@ -1,30 +1,21 @@
 package com.swmansion.audioapi.system.notification
 
 import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.content.Context
 import android.content.IntentFilter
-import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.annotation.RequiresPermission
-import androidx.core.app.NotificationCompat
 import com.facebook.react.bridge.ReadableMap
 import com.swmansion.audioapi.system.AudioEventEmitter
 import com.swmansion.audioapi.system.BroadcastSubscription
 import com.swmansion.audioapi.system.ForegroundServiceManager
 import com.swmansion.audioapi.system.SystemSubscription
 
-/** The playback and recording notifications, their channel, and the foreground service they keep up. */
+/** The playback and recording notifications and the foreground service they keep up. */
 class AudioNotifications(
   context: Context,
   emitter: AudioEventEmitter,
   artworkLoader: ArtworkLoader,
 ) {
-  companion object {
-    const val CHANNEL_ID = "react-native-audio-api"
-  }
-
   private val registry: NotificationRegistry
 
   /** Registered for the module's lifetime by the owner. */
@@ -32,9 +23,6 @@ class AudioNotifications(
 
   init {
     ForegroundServiceManager.initialize(context)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      createChannel(context)
-    }
     registry = NotificationRegistry(context, emitter, artworkLoader)
 
     val playbackFilter =
@@ -65,15 +53,4 @@ class AudioNotifications(
 
   /** Also stops the foreground service. */
   fun release() = registry.cleanup()
-
-  @RequiresApi(Build.VERSION_CODES.O)
-  private fun createChannel(context: Context) {
-    val channel =
-      NotificationChannel(CHANNEL_ID, "Audio manager", NotificationManager.IMPORTANCE_LOW).apply {
-        description = "Audio manager"
-        setShowBadge(false)
-        lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
-      }
-    (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
-  }
 }
