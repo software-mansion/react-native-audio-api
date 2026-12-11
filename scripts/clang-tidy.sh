@@ -26,6 +26,11 @@ linted through the files that include them; a short list in the script names the
 few that nothing includes. Skipped: vendored code, C files, ios/spm.
 Config: the root .clang-tidy, plus common/cpp/test/.clang-tidy and ios/.clang-tidy.
 
+With CHECK_SCOPE=staged (the pre-commit hook) and no files, lints what the staged
+changes can affect: only the staged .cpp/.mm/.m files, or the whole package when a
+header, a .clang-tidy, this script or the clangd CMakeLists.txt is staged (they are
+part of every file's input). Nothing C++ staged: nothing to do.
+
 Errors fail the run. Warnings are counted per check; --warnings lists them.
 Files that were not linted are counted per platform; --verbose lists them.
 
@@ -33,6 +38,7 @@ On CI the clangd database is regenerated each run.
 
 Environment:
   CLANG_TIDY   clang-tidy binary (default: PATH, then Homebrew's llvm)
+  CHECK_SCOPE  staged: lint what the staged changes can affect (see above)
   NO_COLOR     no colours; otherwise they are on for a terminal, FORCE_COLOR and
                GitHub Actions
 EOF
@@ -73,6 +79,48 @@ report() {
   if $COLOR_STDERR; then label=$'\e['"${color}m${label}"$'\e[0m'; fi
   echo "${label} $2" >&2
 }
+
+# clang-tidy analyses each .cpp/.mm/.m with what it includes and its flags, and nothing
+# else, so a staged source file can change only its own results. A header, a config,
+# this script or the CMake project that writes the flags is input to every file.
+select_staged_files() {
+  local prefix path relative full_run=false
+  prefix="$(git rev-parse --show-prefix)"
+  staged_units=()
+  while IFS= read -r -d '' path; do
+    case "$path" in
+      .clang-tidy | scripts/clang-tidy.sh) full_run=true ;;
+      "$prefix"*)
+        relative="${path#"$prefix"}"
+        case "$relative" in
+          *.clang-tidy | common/cpp/clangd/CMakeLists.txt) full_run=true ;;
+          common/cpp/* | ios/* | android/src/main/cpp/*)
+            case "$relative" in
+              *.h | *.hpp) full_run=true ;;
+              *.cpp | *.mm | *.m) if [[ -f "$relative" ]]; then staged_units+=("$relative"); fi ;;
+            esac
+            ;;
+        esac
+        ;;
+    esac
+  done < <(git diff --cached --name-only -z)
+  if $full_run; then
+    echo "staged: a header or the clang-tidy setup changed; linting the whole package" >&2
+    staged_units=()
+    return 0
+  fi
+  [[ ${#staged_units[@]} -gt 0 ]]
+}
+
+if [[ "${CHECK_SCOPE:-}" == "staged" && $# -eq 0 ]]; then
+  if ! select_staged_files; then
+    exit 0
+  fi
+  if [[ ${#staged_units[@]} -gt 0 ]]; then
+    set -- "${staged_units[@]}"
+  fi
+fi
+FILE_ARGUMENTS=$#
 
 PACKAGE_DIR="$(pwd)"
 CLANGD_DIR="${PACKAGE_DIR}/common/cpp/clangd"
@@ -142,10 +190,12 @@ CLANG_TIDY_BIN="$(find_clang_tidy)"
 # Prints "<database dir><TAB><file>" per lintable file, each from the first database
 # that compiles it, then names on stderr the tracked sources no database covers.
 lintable_files() {
-  python3 - "$VERBOSE" "$PACKAGE_DIR" "$DB" "$PACKAGE_GRADLE_DB" "$APP_GRADLE_DB" <<'PY'
+  python3 - "$VERBOSE" "$FILE_ARGUMENTS" "$PACKAGE_DIR" "$DB" "$PACKAGE_GRADLE_DB" "$APP_GRADLE_DB" <<'PY'
 import json, os, subprocess, sys
 
 verbose = sys.argv.pop(1) == "true"
+# With files named, the caller reports the ones it could not lint.
+whole_package = sys.argv.pop(1) == "0"
 color = os.environ.get("COLOR_STDERR") == "true"
 def paint(code, text):
     return f"\033[{code}m{text}\033[0m" if color else text
@@ -228,7 +278,7 @@ for path in sorted(tracked):
     if prefix and path not in seen and not any(part in path for part in excluded):
         missing[prefix].append(relative)
 for prefix, files in missing.items():
-    if not files:
+    if not files or not whole_package:
         continue
     platform, hint = hints[prefix]
     listing = "" if verbose else paint("2", " (--verbose lists them)")
@@ -251,13 +301,19 @@ add_file() {
 # database) stops the run instead of linting nothing and passing.
 lintable="$(lintable_files)"
 if [[ $# -gt 0 ]]; then
+  not_linted=()
   for file in "$@"; do
     path="$(cd "$(dirname "$file")" && pwd)/$(basename "$file")"
     database="$(awk -F '\t' -v path="$path" '$2 == path { print $1; exit }' <<<"$lintable")"
     if [[ -n "$database" ]]; then
       add_file "$database" "$path"
+    else
+      not_linted+=("$file")
     fi
   done
+  if [[ ${#not_linted[@]} -gt 0 ]]; then
+    report warning "not linted, no compile commands (a missing or stale Android build, or no Pods): ${not_linted[*]}"
+  fi
 elif [[ -n "$lintable" ]]; then
   while IFS=$'\t' read -r database path; do
     add_file "$database" "$path"

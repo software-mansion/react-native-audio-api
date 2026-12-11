@@ -66,3 +66,5 @@ those exclusions. The extension ABI is described in
 
 - Fix "files that do not compile" first: clang-tidy keeps analysing the half-built AST, so such a
   file also reports check errors that a complete compile database does not.
+- Never `#include` a `.cpp`/`.mm` from another: the pre-commit hook lints a staged source file
+  alone, on the assumption that nothing else depends on it.
