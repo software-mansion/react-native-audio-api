@@ -1,7 +1,7 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/dsp/FFT.h>
-#include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/Macros.h>
 
 #include <complex>

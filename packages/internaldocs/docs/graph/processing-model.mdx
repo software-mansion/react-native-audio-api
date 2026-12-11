@@ -100,7 +100,7 @@ position or `currentTime`, cannot be shadowed; for those we use atomics (see [Th
 ### The queue
 
 The queue is a single-producer, single-consumer (SPSC) ring buffer.
-[Detailed implementation](https://github.com/software-mansion/react-native-audio-api/blob/1966b4ac91efb990f1bc626fdb8899b034b770f4/packages/react-native-audio-api/common/cpp/audioapi/utils/SpscChannel.hpp).
+[Detailed implementation](https://github.com/software-mansion/react-native-audio-api/blob/1966b4ac91efb990f1bc626fdb8899b034b770f4/packages/react-native-audio-api/common/cpp/audioapi/utils/concurrency/SpscChannel.hpp).
 Knowing that there is exactly one thread on each end is what makes it cheap. The ring has a write position and a read position. The JS thread
 is the only one that moves the first, the audio thread is the only one that moves the second, and each of them only reads the other's position
 to tell whether the ring is full or empty. There is no retry loop on either side, so both operations finish in a bounded number of steps.

@@ -4,9 +4,9 @@
 #include <audioapi/android/core/utils/AndroidMediaFormat.h>
 #include <audioapi/android/system/NativeFileInfo.hpp>
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/dsp/r8brain/Resampler.hpp>
 #include <audioapi/encoding/utils/VorbisChannelOrder.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 
 #include <android/api-level.h>
 #include <media/NdkMediaCodec.h>

@@ -1,13 +1,12 @@
+#include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/core/AudioParam.h>
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/sources/AudioBufferQueueSourceNode.h>
+#include <audioapi/core/sources/buffer/QueueBufferProcessor.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/core/utils/Locker.h>
-#include <audioapi/core/utils/buffer/QueueBufferProcessor.h>
 #include <audioapi/dsp/AudioUtils.h>
 #include <audioapi/events/AudioEventDispatcher.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioArray.hpp>
 
 #include <algorithm>
 #include <memory>

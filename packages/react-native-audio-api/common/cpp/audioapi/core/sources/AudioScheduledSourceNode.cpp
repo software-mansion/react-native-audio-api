@@ -1,9 +1,9 @@
+#include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
 #include <audioapi/dsp/AudioUtils.h>
 #include <audioapi/events/AudioEvent.h>
 #include <audioapi/events/AudioEventDispatcher.h>
-#include <audioapi/utils/AudioArray.hpp>
 #if !RN_AUDIO_API_TEST
 #include <audioapi/core/AudioContext.h>
 #endif // RN_AUDIO_API_TEST

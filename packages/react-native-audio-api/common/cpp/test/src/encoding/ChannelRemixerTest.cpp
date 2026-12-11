@@ -1,5 +1,5 @@
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/encoding/utils/ChannelRemixer.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
 
 #include <algorithm>

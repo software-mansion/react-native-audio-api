@@ -5,10 +5,10 @@
 #import <audioapi/ios/system/AudioPermissions.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
 
+#include <audioapi/core/inputs/AudioRecorderOptions.h>
 #include <audioapi/core/inputs/RecorderInputGate.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/ios/core/IOSRecorderInput.h>
-#include <audioapi/utils/AudioRecorderOptions.h>
 
 #include <algorithm>
 #include <array>

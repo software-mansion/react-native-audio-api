@@ -1,6 +1,6 @@
+#include <audioapi/audiodata/AudioBuffer.hpp>
+#include <audioapi/audiodata/AudioBufferOffloader.hpp>
 #include <audioapi/encoding/StreamFormat.h>
-#include <audioapi/utils/AudioBuffer.hpp>
-#include <audioapi/utils/AudioBufferOffloader.hpp>
 #include <gtest/gtest.h>
 
 #include <cstddef>

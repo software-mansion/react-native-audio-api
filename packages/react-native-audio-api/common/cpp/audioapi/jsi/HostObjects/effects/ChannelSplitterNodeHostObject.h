@@ -1,6 +1,6 @@
 #pragma once
 
-#include <audioapi/core/utils/graph/HostNode.h>
+#include <audioapi/core/graph/HostNode.h>
 #include <audioapi/jsi/HostObjects/AudioNodeHostObject.h>
 
 #include <memory>

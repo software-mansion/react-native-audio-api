@@ -1,10 +1,10 @@
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/AudioListener.h>
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
 #include <audioapi/core/effects/PannerNode.h>
 #include <audioapi/core/effects/PannerSpatialization.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioBuffer.hpp>
+#include <audioapi/core/types/NodeOptions.h>
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventDispatcher.h>
 #include <test/src/RenderQuantumTestUtils.h>

@@ -1,10 +1,10 @@
+#include <audioapi/audiodata/AudioArray.hpp>
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/effects/WaveShaperNode.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/core/types/OverSampleType.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioArray.hpp>
-#include <audioapi/utils/AudioBuffer.hpp>
-#include <audioapi/utils/AudioThreadGuard.h>
+#include <audioapi/utils/AudioThreadAllocationGuard.h>
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventDispatcher.h>
 #include <test/src/RenderQuantumTestUtils.h>
@@ -62,7 +62,7 @@ TEST_F(WaveShaperNodeTest, NullCanBeAsignedToCurve) {
 // JS may release a curve before the audio thread replaces it, leaving the swap with the curve's
 // last reference: the disposer must free it, not the audio thread.
 TEST_F(WaveShaperNodeTest, ReplacingTheCurveFreesNothingOnTheAudioThread) {
-  if (!test::AudioThreadGuard::isEnabled()) {
+  if (!test::AudioThreadAllocationGuard::isEnabled()) {
     GTEST_SKIP() << "allocation tracking is off under sanitizers";
   }
   WaveShaperOptions options;
@@ -73,7 +73,7 @@ TEST_F(WaveShaperNodeTest, ReplacingTheCurveFreesNothingOnTheAudioThread) {
 
   size_t violations = 0;
   {
-    test::AudioThreadGuard::Scope guard;
+    test::AudioThreadAllocationGuard::Scope guard;
     waveShaper->setCurve(std::move(replacement), *context->getDisposer());
     violations = guard.allocationViolations();
   }

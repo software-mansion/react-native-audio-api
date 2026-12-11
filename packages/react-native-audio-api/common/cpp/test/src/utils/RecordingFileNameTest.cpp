@@ -1,5 +1,5 @@
-#include <audioapi/core/utils/RecordingFileName.h>
-#include <audioapi/utils/AudioFileProperties.h>
+#include <audioapi/core/inputs/RecordingFileName.h>
+#include <audioapi/encoding/AudioFileProperties.h>
 #include <gtest/gtest.h>
 #include <memory>
 #include <string>

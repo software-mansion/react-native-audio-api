@@ -1,5 +1,5 @@
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/encoding/AudioEncoder.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
 
 #include <string>

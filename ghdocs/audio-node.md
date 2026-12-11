@@ -105,7 +105,7 @@ There are a few rules that should be followed when implementing C++ AudioNode co
 
 - **Heap allocations**: Heap allocations are not allowed on the Audio Thread, so all necessary data should be allocated in constructor, or pre-allocated on other thread and passed to AudioNode.
 
-- **Destructions** No destructions are allowed to happen on the Audio Thread. AudioNode destruction are handled by already active AudioDestructor. If you need to perform some cleanup, you have to delegate it to AudioDestructor.
+- **Destructions** No destructions are allowed to happen on the Audio Thread. AudioNode destruction is handled by the graph's `Disposer` (`core/utils/Disposer.hpp`). If you need to perform some cleanup, you have to delegate it to the disposer (`RenderQuantum::disposer`).
 
 - **No locks on Audio Thread**: Locks are not allowed on the Audio Thread. Audio procssing have to be highly performant and efficient.
 

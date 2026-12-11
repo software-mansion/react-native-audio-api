@@ -13,8 +13,8 @@
 #import <audioapi/ios/system/AudioEngine+Testing.h>
 #import <audioapi/ios/system/AudioPermissions.h>
 #import <audioapi/ios/system/AudioSessionManager+Testing.h>
-#import <audioapi/utils/AudioFileProperties.h>
-#import <audioapi/utils/AudioRecorderOptions.h>
+#import <audioapi/encoding/AudioFileProperties.h>
+#import <audioapi/core/inputs/AudioRecorderOptions.h>
 
 #include <memory>
 #include <string>

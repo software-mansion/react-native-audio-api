@@ -1,12 +1,12 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
+#include <audioapi/core/graph/GraphObject.h>
 #include <audioapi/core/types/ChannelCountMode.h>
 #include <audioapi/core/types/ChannelInterpretation.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/core/utils/RenderQuantum.h>
-#include <audioapi/core/utils/graph/GraphObject.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/Macros.h>
 
 #include <atomic>

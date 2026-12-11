@@ -3,9 +3,9 @@
 #import <AVFoundation/AVFoundation.h>
 #import <audioapi/ios/system/AudioEngine.h>
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/AudioPlayer.h>
 #include <audioapi/core/types/AudioContextLatencyHint.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/Macros.h>
 
 #include <atomic>

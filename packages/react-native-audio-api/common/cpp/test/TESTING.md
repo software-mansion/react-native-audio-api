@@ -34,7 +34,7 @@ Filters: [`filters.sh`](filters.sh). Override: `GTEST_FILTER=...`.
 | -------- | ---------------------------------------------------------------- | ------------------------------------------- |
 | `graph`  | Slow graph (`AudioGraph*`, `Graph*`, `HostGraph*`, `Seeds/*`, …) | `affected`, when graph code or tests change |
 
-**`GraphNodeGrowthTest` is smoke**, not `graph`: it is short (~100–200 ms) and needs unsanitized `AudioThreadGuard` (asserts `GTEST_SKIP` under ASan/TSan).
+**`GraphNodeGrowthTest` is smoke**, not `graph`: it is short (~100–200 ms) and needs unsanitized `AudioThreadAllocationGuard` (asserts `GTEST_SKIP` under ASan/TSan).
 
 **Add a category:** in `filters.sh`, (1) add its gtest filter to `cpp_test_extended_filter_for_category` and its paths to `cpp_test_paths_for_suite`, (2) append the name to `CPP_TEST_EXTENDED_CATEGORIES`. `affected` then runs it in CI when those paths change; no workflow edit is needed.
 

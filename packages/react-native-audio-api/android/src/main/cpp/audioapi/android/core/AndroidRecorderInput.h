@@ -1,9 +1,9 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
+#include <audioapi/core/inputs/AudioRecorderOptions.h>
 #include <audioapi/core/inputs/IRecorderInput.h>
 #include <audioapi/utils/AndroidLogTag.h>
-#include <audioapi/utils/AudioBuffer.hpp>
-#include <audioapi/utils/AudioRecorderOptions.h>
 #include <audioapi/utils/Macros.h>
 #include <oboe/Oboe.h>
 

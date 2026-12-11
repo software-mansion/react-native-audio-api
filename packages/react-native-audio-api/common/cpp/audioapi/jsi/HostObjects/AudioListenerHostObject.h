@@ -1,7 +1,7 @@
 #pragma once
 
-#include <audioapi/core/utils/graph/Graph.h>
-#include <audioapi/core/utils/graph/HostNode.h>
+#include <audioapi/core/graph/Graph.h>
+#include <audioapi/core/graph/HostNode.h>
 #include <audioapi/jsi/HostObject.h>
 
 #include <jsi/jsi.h>

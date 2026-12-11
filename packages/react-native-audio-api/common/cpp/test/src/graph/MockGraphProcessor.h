@@ -1,8 +1,8 @@
 #pragma once
 
+#include <audioapi/core/graph/Graph.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/core/utils/graph/Graph.h>
-#include <audioapi/utils/AudioThreadGuard.h>
+#include <audioapi/utils/AudioThreadAllocationGuard.h>
 #include <test/src/RenderQuantumTestUtils.h>
 #include <test/src/graph/TestGraphUtils.h>
 
@@ -29,7 +29,7 @@ namespace audioapi::test {
 ///      `GraphObject::process()` (including end-of-quantum processable
 ///      demotion); ProcessableMockNode values are updated just before that.
 ///
-/// The thread is instrumented with AudioThreadGuard to detect heap
+/// The thread is instrumented with AudioThreadAllocationGuard to detect heap
 /// allocations / deallocations and sample context-switch counters.
 ///
 /// ## Usage
@@ -105,15 +105,15 @@ class MockGraphProcessor {
 #endif
 
     // Warm up TLS slots so the very first guard check doesn't allocate
-    AudioThreadGuard::arm();
-    AudioThreadGuard::disarm();
+    AudioThreadAllocationGuard::arm();
+    AudioThreadAllocationGuard::disarm();
 
     while (running_.load(std::memory_order_acquire)) {
       graph_.processEvents();
 
       // Allocation-free zone: toposort, settle, forward process.
       {
-        AudioThreadGuard::Scope guard;
+        AudioThreadAllocationGuard::Scope guard;
         graph_.process();
         processNodes();
 
@@ -126,7 +126,7 @@ class MockGraphProcessor {
 
     graph_.processEvents();
     {
-      AudioThreadGuard::Scope guard;
+      AudioThreadAllocationGuard::Scope guard;
       graph_.process();
       processNodes();
 

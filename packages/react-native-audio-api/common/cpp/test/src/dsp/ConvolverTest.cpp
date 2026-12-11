@@ -1,6 +1,6 @@
+#include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/dsp/Convolver.h>
-#include <audioapi/utils/AudioArray.hpp>
-#include <audioapi/utils/ThreadPool.hpp>
+#include <audioapi/utils/concurrency/ThreadPool.hpp>
 #include <gtest/gtest.h>
 
 #include <algorithm>

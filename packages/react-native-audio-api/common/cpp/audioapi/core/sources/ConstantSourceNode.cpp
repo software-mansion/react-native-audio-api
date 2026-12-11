@@ -1,8 +1,8 @@
+#include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/sources/ConstantSourceNode.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/dsp/AudioUtils.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioArray.hpp>
 
 #include <memory>
 

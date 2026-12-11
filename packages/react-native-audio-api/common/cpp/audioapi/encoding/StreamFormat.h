@@ -1,6 +1,6 @@
 #pragma once
 
-#include <audioapi/utils/AudioLayout.h>
+#include <audioapi/audiodata/AudioLayout.h>
 
 #include <cstddef>
 

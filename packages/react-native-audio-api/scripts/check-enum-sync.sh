@@ -17,7 +17,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PACKAGE_DIR="$(dirname "$SCRIPT_DIR")"
 
-AUDIO_FILE_PROPERTIES="common/cpp/audioapi/utils/AudioFileProperties.h"
+AUDIO_FILE_PROPERTIES="common/cpp/audioapi/encoding/AudioFileProperties.h"
 TYPES="src/types.ts"
 
 # One entry per mirrored enum: <C++ header>|<C++ enum>|<mirror file>|<mirror enum>

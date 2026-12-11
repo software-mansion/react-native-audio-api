@@ -1,9 +1,9 @@
+#include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/core/AudioListener.h>
 #include <audioapi/core/effects/PannerNode.h>
 #include <audioapi/core/effects/PannerSpatialization.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioArray.hpp>
 
 #include <cmath>
 #include <memory>

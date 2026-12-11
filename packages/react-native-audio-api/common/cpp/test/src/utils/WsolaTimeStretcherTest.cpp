@@ -1,6 +1,6 @@
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/WsolaTimeStretcher.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
 
 #include <cmath>

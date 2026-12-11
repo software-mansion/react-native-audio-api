@@ -2,8 +2,8 @@
 
 #include <audioapi/ios/core/utils/IOSFilePath.h>
 #define LOG_MODULE IOSFilePath
+#include <audioapi/encoding/AudioFileProperties.h>
 #import <audioapi/ios/utils/Log.h>
-#include <audioapi/utils/AudioFileProperties.h>
 
 #include <memory>
 #include <string>

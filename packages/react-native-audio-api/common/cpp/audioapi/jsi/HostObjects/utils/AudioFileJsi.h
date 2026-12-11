@@ -1,7 +1,7 @@
 #pragma once
 
-#include <audioapi/utils/AudioFileProperties.h>
-#include <audioapi/utils/AudioRecorderOptions.h>
+#include <audioapi/core/inputs/AudioRecorderOptions.h>
+#include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/utils/Result.hpp>
 
 #include <jsi/jsi.h>

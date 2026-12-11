@@ -1,8 +1,8 @@
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
 #include <audioapi/events/AudioEvent.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventDispatcher.h>

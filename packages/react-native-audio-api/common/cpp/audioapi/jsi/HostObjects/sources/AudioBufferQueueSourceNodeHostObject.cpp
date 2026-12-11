@@ -2,9 +2,9 @@
 
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/sources/AudioBufferQueueSourceNode.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/jsi/HostObjects/TypedAudioNodePtr.hpp>
 #include <audioapi/jsi/HostObjects/sources/AudioBufferHostObject.h>
-#include <audioapi/types/NodeOptions.h>
 #include <memory>
 #include <string>
 #include <utility>

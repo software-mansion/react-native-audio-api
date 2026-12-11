@@ -1,5 +1,5 @@
+#include <audioapi/core/sources/BufferingStateDispatcher.h>
 #include <audioapi/events/AudioEventPayload.h>
-#include <audioapi/utils/events/BufferingStateDispatcher.h>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventDispatcher.h>

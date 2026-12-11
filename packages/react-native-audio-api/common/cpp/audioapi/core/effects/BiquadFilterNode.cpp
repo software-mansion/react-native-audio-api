@@ -27,9 +27,9 @@
  */
 
 #include <audioapi/core/effects/BiquadFilterNode.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/AudioUtils.h>
-#include <audioapi/types/NodeOptions.h>
 
 #include <algorithm>
 #include <cmath>

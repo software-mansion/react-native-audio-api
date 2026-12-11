@@ -1,7 +1,7 @@
 #pragma once
 
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/jsi/HostObjects/AudioNodeHostObject.h>
-#include <audioapi/types/NodeOptions.h>
 
 #include <audioapi/utils/Macros.h>
 #include <memory>

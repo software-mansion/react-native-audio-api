@@ -28,11 +28,11 @@
 
 #pragma once
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/AudioNode.h>
 #include <audioapi/core/AudioParam.h>
 #include <audioapi/core/CompositeAudioParam.hpp>
 #include <audioapi/core/types/BiquadFilterType.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 #if RN_AUDIO_API_TEST
 #include <gtest/gtest_prod.h>
 #endif // RN_AUDIO_API_TEST

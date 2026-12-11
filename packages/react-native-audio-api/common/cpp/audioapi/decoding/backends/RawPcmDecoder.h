@@ -1,8 +1,8 @@
 #pragma once
 
+#include <audioapi/audiodata/AlignedAllocator.hpp>
 #include <audioapi/decoding/DecoderSource.h>
 #include <audioapi/decoding/backends/AudioDecoderBackend.h>
-#include <audioapi/utils/AlignedAllocator.hpp>
 #include <audioapi/utils/Macros.h>
 
 #include <cstddef>

@@ -12,7 +12,7 @@
 #include <audioapi/jsi/HostObjects/events/AudioEventHandlerRegistryHostObject.h>
 #include <audioapi/jsi/HostObjects/sources/AudioBufferHostObject.h>
 #include <audioapi/jsi/JsAudioEventHandlerRegistry.h>
-#include <audioapi/utils/AudioBuffer.hpp>
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <jsi/jsi.h>
 
 #include <memory>

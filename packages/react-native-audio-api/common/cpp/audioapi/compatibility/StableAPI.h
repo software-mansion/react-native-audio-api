@@ -8,14 +8,14 @@
  * through these files are internal and may change without notice.
  */
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
+#include <audioapi/audiodata/CircularArray.hpp>
 #include <audioapi/core/AudioConsumer.h>
 #include <audioapi/core/AudioNode.h>
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/core/utils/RenderQuantum.h>
 #include <audioapi/dsp/SpectrumAnalyser.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioBuffer.hpp>
-#include <audioapi/utils/CircularArray.hpp>
 #include <audioapi/utils/Macros.h>

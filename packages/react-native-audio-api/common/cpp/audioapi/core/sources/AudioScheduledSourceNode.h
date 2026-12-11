@@ -1,8 +1,8 @@
 #pragma once
 
 #include <audioapi/core/AudioNode.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/events/EventCaller.hpp>
-#include <audioapi/types/NodeOptions.h>
 
 #include <atomic>
 #include <cassert>

@@ -2,8 +2,8 @@
 
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/jsi/HostObjects/AudioNodeHostObject.h>
-#include <audioapi/types/NodeOptions.h>
 
 #include <memory>
 

@@ -1,11 +1,11 @@
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/effects/PannerNode.h>
 #include <audioapi/core/types/EnumParser.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/jsi/HostObjects/AudioListenerHostObject.h>
 #include <audioapi/jsi/HostObjects/AudioParamHostObject.h>
 #include <audioapi/jsi/HostObjects/TypedAudioNodePtr.hpp>
 #include <audioapi/jsi/HostObjects/effects/PannerNodeHostObject.h>
-#include <audioapi/types/NodeOptions.h>
 
 #include <memory>
 #include <utility>

@@ -12,14 +12,14 @@
 #include <utility>
 #include <vector>
 
+#include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/core/types/EnumParser.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/decoding/AudioDecoding.h>
 #include <audioapi/jsi/AudioArrayView.h>
 #include <audioapi/jsi/HostObjects/effects/PeriodicWaveHostObject.h>
 #include <audioapi/jsi/HostObjects/sources/AudioBufferHostObject.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioArray.hpp>
-#include <audioapi/utils/Path.h>
+#include <audioapi/utils/files/Path.h>
 
 namespace audioapi::option_parser {
 

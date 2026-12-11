@@ -1,9 +1,9 @@
 #pragma once
 
 #include <audioapi/encoding/AudioEncoder.h>
+#include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/encoding/EncoderOutputSpec.h>
 #include <audioapi/encoding/StreamFormat.h>
-#include <audioapi/utils/AudioFileProperties.h>
 #include <audioapi/utils/Result.hpp>
 
 #include <functional>

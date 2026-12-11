@@ -1,12 +1,12 @@
 #pragma once
 
+#include <audioapi/core/inputs/AudioRecorderOptions.h>
 #include <audioapi/jsi/HostObject.h>
 #include <audioapi/jsi/JsThreadInvoker.h>
 #include <audioapi/jsi/JsiPromise.h>
-#include <audioapi/utils/AudioRecorderOptions.h>
 #include <audioapi/utils/Macros.h>
 #include <audioapi/utils/Result.hpp>
-#include <audioapi/utils/SerialTaskExecutor.hpp>
+#include <audioapi/utils/concurrency/SerialTaskExecutor.hpp>
 
 #include <memory>
 

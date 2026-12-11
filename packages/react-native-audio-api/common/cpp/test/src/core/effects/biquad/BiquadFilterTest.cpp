@@ -1,4 +1,4 @@
-#include <audioapi/types/NodeOptions.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <test/src/core/effects/biquad/BiquadFilterChromium.h>
 #include <test/src/core/effects/biquad/BiquadFilterTest.h>
 #include <memory>

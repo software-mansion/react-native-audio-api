@@ -1,4 +1,4 @@
-#include <audioapi/core/utils/graph/Graph.h>
+#include <audioapi/core/graph/Graph.h>
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <iostream>
