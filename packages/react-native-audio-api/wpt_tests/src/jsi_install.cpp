@@ -255,7 +255,7 @@ napi_value installUsingJsiBindings(napi_env env) {
     installUnsupportedGlobal(*state->runtime, "__createAudioRecorder");
     installUnsupportedGlobal(*state->runtime, "__createAudioDecoder");
     installUnsupportedGlobal(*state->runtime, "__createAudioFileUtils");
-    installUnsupportedGlobal(*state->runtime, "createAudioStretcher");
+    installUnsupportedGlobal(*state->runtime, "__createAudioStretcher");
     installAudioEventEmitter(*state->runtime, state->eventRegistry);
 
     napi_add_env_cleanup_hook(env, cleanupInstallState, env);
