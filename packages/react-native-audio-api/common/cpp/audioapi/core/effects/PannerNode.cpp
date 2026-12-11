@@ -1,5 +1,4 @@
 #include <audioapi/core/AudioListener.h>
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/effects/PannerNode.h>
 #include <audioapi/core/effects/PannerSpatialization.h>
 #include <audioapi/core/utils/Constants.h>
@@ -8,6 +7,7 @@
 
 #include <cmath>
 #include <memory>
+#include <utility>
 
 namespace audioapi {
 
@@ -17,27 +17,25 @@ using panner::DEG_180;
 using panner::DEG_90;
 using panner::Vec3;
 
-std::shared_ptr<AudioParam> createPannerParam(
-    float defaultValue,
-    const std::shared_ptr<BaseAudioContext> &context) {
+std::shared_ptr<AudioParam> createPannerParam(float defaultValue, float sampleRate) {
   return std::make_shared<AudioParam>(
-      defaultValue, MOST_NEGATIVE_SINGLE_FLOAT, MOST_POSITIVE_SINGLE_FLOAT, context);
+      defaultValue, MOST_NEGATIVE_SINGLE_FLOAT, MOST_POSITIVE_SINGLE_FLOAT, sampleRate);
 }
 
 } // namespace
 
 PannerNode::PannerNode(
-    const std::shared_ptr<BaseAudioContext> &context,
-    AudioListener *listener,
+    float sampleRate,
+    std::shared_ptr<AudioListener> listener,
     const PannerOptions &options)
-    : AudioNode(context, options),
-      listener_(listener),
-      positionXParam_(createPannerParam(options.positionX, context)),
-      positionYParam_(createPannerParam(options.positionY, context)),
-      positionZParam_(createPannerParam(options.positionZ, context)),
-      orientationXParam_(createPannerParam(options.orientationX, context)),
-      orientationYParam_(createPannerParam(options.orientationY, context)),
-      orientationZParam_(createPannerParam(options.orientationZ, context)),
+    : AudioNode(sampleRate, options),
+      listener_(std::move(listener)),
+      positionXParam_(createPannerParam(options.positionX, sampleRate)),
+      positionYParam_(createPannerParam(options.positionY, sampleRate)),
+      positionZParam_(createPannerParam(options.positionZ, sampleRate)),
+      orientationXParam_(createPannerParam(options.orientationX, sampleRate)),
+      orientationYParam_(createPannerParam(options.orientationY, sampleRate)),
+      orientationZParam_(createPannerParam(options.orientationZ, sampleRate)),
       panningModel_(options.panningModel),
       distanceModel_(options.distanceModel),
       refDistance_(options.refDistance),
@@ -47,35 +45,25 @@ PannerNode::PannerNode(
       coneOuterAngle_(options.coneOuterAngle),
       coneOuterGain_(options.coneOuterGain),
       outputBuffer_(
-          std::make_shared<DSPAudioBuffer>(
-              RENDER_QUANTUM_SIZE,
-              kOutputChannelNumber,
-              context->getSampleRate())) {}
+          std::make_shared<DSPAudioBuffer>(RENDER_QUANTUM_SIZE, kOutputChannelNumber, sampleRate)) {
+}
 
-void PannerNode::processNode(int framesToProcess) {
-  std::shared_ptr<BaseAudioContext> context = context_.lock();
-  if (context == nullptr || audioBuffer_ == nullptr || listener_ == nullptr) {
+void PannerNode::processNode(const RenderQuantum &quantum) {
+  if (audioBuffer_ == nullptr || listener_ == nullptr) {
     outputBuffer_->zero();
     return;
   }
 
-  const double time = context->getCurrentTime();
   const bool monoInput = audioBuffer_->getNumberOfChannels() == 1;
 
-  listener_->processForQuantum(framesToProcess, time, context->getCurrentSampleFrame());
+  listener_->processForQuantum(quantum);
 
-  const auto posX =
-      positionXParam_->processARateParam(framesToProcess, time)->getChannel(0)->span();
-  const auto posY =
-      positionYParam_->processARateParam(framesToProcess, time)->getChannel(0)->span();
-  const auto posZ =
-      positionZParam_->processARateParam(framesToProcess, time)->getChannel(0)->span();
-  const auto orientX =
-      orientationXParam_->processARateParam(framesToProcess, time)->getChannel(0)->span();
-  const auto orientY =
-      orientationYParam_->processARateParam(framesToProcess, time)->getChannel(0)->span();
-  const auto orientZ =
-      orientationZParam_->processARateParam(framesToProcess, time)->getChannel(0)->span();
+  const auto posX = positionXParam_->processARateParam(quantum)->getChannel(0)->span();
+  const auto posY = positionYParam_->processARateParam(quantum)->getChannel(0)->span();
+  const auto posZ = positionZParam_->processARateParam(quantum)->getChannel(0)->span();
+  const auto orientX = orientationXParam_->processARateParam(quantum)->getChannel(0)->span();
+  const auto orientY = orientationYParam_->processARateParam(quantum)->getChannel(0)->span();
+  const auto orientZ = orientationZParam_->processARateParam(quantum)->getChannel(0)->span();
 
   const auto listenerPosX = listener_->positionXValues();
   const auto listenerPosY = listener_->positionYValues();
@@ -87,18 +75,18 @@ void PannerNode::processNode(int framesToProcess) {
   const auto listenerUpY = listener_->upYValues();
   const auto listenerUpZ = listener_->upZValues();
 
-  auto outputLeft = outputBuffer_->getChannelByType(AudioBuffer::ChannelLeft)->span();
-  auto outputRight = outputBuffer_->getChannelByType(AudioBuffer::ChannelRight)->span();
+  auto outputLeft = outputBuffer_->getChannelByType(ChannelType::LEFT)->span();
+  auto outputRight = outputBuffer_->getChannelByType(ChannelType::RIGHT)->span();
 
-  auto inputLeftSpan = monoInput ? audioBuffer_->getChannelByType(AudioBuffer::ChannelMono)->span()
-                                 : audioBuffer_->getChannelByType(AudioBuffer::ChannelLeft)->span();
+  auto inputLeftSpan = monoInput ? audioBuffer_->getChannelByType(ChannelType::MONO)->span()
+                                 : audioBuffer_->getChannelByType(ChannelType::LEFT)->span();
   auto inputRightSpan =
-      monoInput ? inputLeftSpan : audioBuffer_->getChannelByType(AudioBuffer::ChannelRight)->span();
+      monoInput ? inputLeftSpan : audioBuffer_->getChannelByType(ChannelType::RIGHT)->span();
 
   // Equal-power is the only supported panning model.
   (void)panningModel_;
 
-  for (int i = 0; i < framesToProcess; ++i) {
+  for (int i = 0; i < quantum.frames; ++i) {
     const auto idx = static_cast<size_t>(i);
     const Vec3 sourcePosition{.x = posX[idx], .y = posY[idx], .z = posZ[idx]};
     const Vec3 sourceOrientation{.x = orientX[idx], .y = orientY[idx], .z = orientZ[idx]};

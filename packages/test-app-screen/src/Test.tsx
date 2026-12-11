@@ -56,6 +56,7 @@ import {
   audioTagLoopTest,
   audioTagFormatsTest,
 } from './AudioTagTest';
+import { encoderTest as runEncoderTest } from './EncoderTest';
 import {
   startTestRun,
   interruptTestRun,
@@ -216,6 +217,11 @@ const Test: FC = () => {
       setTestingInfo('AudioBufferQueueSourceNode test completed.');
     });
 
+  const encoderTest = () =>
+    runTest(async (ctx) => {
+      await runEncoderTest(ctx, setTestingInfo);
+    });
+
   const audioTagTest = () =>
     runTest(async (ctx) => {
       const source = await loadAudioTagSource();
@@ -236,9 +242,12 @@ const Test: FC = () => {
         paddingTop: 200,
         backgroundColor: 'black',
         height: '100%',
-      }}>
+      }}
+    >
       <View style={{ alignItems: 'center', justifyContent: 'center', gap: 5 }}>
-        <Text style={{ color: 'white' }}>{testingInfo}</Text>
+        <Text testID="test-info" style={{ color: 'white' }}>
+          {testingInfo}
+        </Text>
       </View>
       <View style={{ alignItems: 'center', justifyContent: 'center', gap: 5 }}>
         <Button
@@ -263,6 +272,12 @@ const Test: FC = () => {
           disabled={isTesting}
         />
         <Button title="audio tag" onPress={audioTagTest} disabled={isTesting} />
+        <Button
+          title="encoder"
+          testID="encoder"
+          onPress={encoderTest}
+          disabled={isTesting}
+        />
         <Button
           title="interrupt"
           color="red"

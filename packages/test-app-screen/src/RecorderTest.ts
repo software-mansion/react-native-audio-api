@@ -25,7 +25,7 @@ export const recorderTest = (
       buffers.push(buffer);
     }
   );
-  void recorder.start();
+  recorder.start();
   return recorder;
 };
 
@@ -44,7 +44,7 @@ export const recorderPlaybackTest = (
 };
 
 // Formats the current platform can encode, per the audio recorder docs matrix.
-const ENCODABLE_FORMATS: FileFormat[] =
+export const ENCODABLE_FORMATS: FileFormat[] =
   Platform.OS === 'ios'
     ? [
         FileFormat.Wav,
@@ -79,10 +79,7 @@ const recordToFile = async (format: FileFormat): Promise<string> => {
     fileName: `format_test_${FileFormat[format]}`,
   });
 
-  const started = await recorder.start();
-  if (started.status === 'error') {
-    throw new Error(`start failed: ${started.message}`);
-  }
+  await recorder.start();
   try {
     await sleep(RECORD_DURATION_MS);
   } catch (error) {
@@ -91,9 +88,6 @@ const recordToFile = async (format: FileFormat): Promise<string> => {
   }
 
   const stopped = await recorder.stop();
-  if (stopped.status === 'error') {
-    throw new Error(`stop failed: ${stopped.message}`);
-  }
   if (stopped.paths.length === 0) {
     throw new Error('stop returned no file');
   }

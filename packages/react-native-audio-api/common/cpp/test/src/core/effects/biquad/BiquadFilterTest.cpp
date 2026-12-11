@@ -205,7 +205,7 @@ TEST_P(BiquadFilterGainTest, TestHighshelfCoefficients) {
 }
 
 TEST_F(BiquadFilterTest, GetFrequencyResponse) {
-  auto node = BiquadFilterNode(context, BiquadFilterOptions());
+  auto node = BiquadFilterNode(context->getSampleRate(), BiquadFilterOptions());
 
   float frequency = 1000.0f;
   float Q = 1.0f;

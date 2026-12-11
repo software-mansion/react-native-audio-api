@@ -7,6 +7,8 @@
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/RenderQuantumTestUtils.h>
+#include <utility>
 
 #include <memory>
 
@@ -26,16 +28,17 @@ class PannerTest : public ::testing::Test {
   void SetUp() override {
     eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
     context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventRegistry);
-    destination = std::make_shared<AudioDestinationNode>(context);
-    context->initialize(destination.get());
-    listener = std::make_shared<AudioListener>(context);
+    destination = std::make_shared<AudioDestinationNode>(context->getSampleRate());
+    listener = std::make_shared<AudioListener>(context->getSampleRate());
   }
 };
 
 class TestablePannerNode : public PannerNode {
  public:
-  TestablePannerNode(const std::shared_ptr<BaseAudioContext> &context, AudioListener *listener)
-      : PannerNode(context, listener, PannerOptions()) {}
+  TestablePannerNode(
+      const std::shared_ptr<BaseAudioContext> &context,
+      std::shared_ptr<AudioListener> listener)
+      : PannerNode(context->getSampleRate(), std::move(listener), PannerOptions()) {}
 
   void setInputBuffer(const std::shared_ptr<DSPAudioBuffer> &input) {
     audioBuffer_ = input;
@@ -45,8 +48,23 @@ class TestablePannerNode : public PannerNode {
 };
 
 TEST_F(PannerTest, PannerCanBeCreated) {
-  auto panner = std::make_shared<PannerNode>(context, listener.get(), PannerOptions());
+  auto panner = std::make_shared<PannerNode>(context->getSampleRate(), listener, PannerOptions());
   ASSERT_NE(panner, nullptr);
+}
+
+// The listener's HostObject belongs to the context's HostObject, and JS can release both (a reload)
+// while a panner still renders. The panner must keep the listener alive for those renders; under
+// --ubasan a panner that did not shows as a use-after-free.
+TEST_F(PannerTest, PannerKeepsItsListenerAliveAfterItsOtherOwnersAreGone) {
+  static constexpr int FRAMES_TO_PROCESS = 4;
+  TestablePannerNode panNode(context, listener);
+  panNode.setInputBuffer(std::make_shared<DSPAudioBuffer>(FRAMES_TO_PROCESS, 1, sampleRate));
+  const std::weak_ptr<AudioListener> listenerStillAlive = listener;
+
+  listener.reset();
+  panNode.processNode(test::nextQuantumOf(*context, FRAMES_TO_PROCESS));
+
+  EXPECT_FALSE(listenerStillAlive.expired());
 }
 
 struct PannerTestParams {
@@ -66,7 +84,7 @@ TEST_P(PannerMonoParametrizedTest, PanModulatesInputMonoCorrectly) {
   const PannerTestParams &params = GetParam();
 
   static constexpr int FRAMES_TO_PROCESS = 4;
-  TestablePannerNode panNode(context, listener.get());
+  TestablePannerNode panNode(context, listener);
 
   listener->getPositionXParam()->setValue(params.listenerPosition.x);
   listener->getPositionYParam()->setValue(params.listenerPosition.y);
@@ -91,11 +109,11 @@ TEST_P(PannerMonoParametrizedTest, PanModulatesInputMonoCorrectly) {
   auto monoInputBuffer = std::make_shared<DSPAudioBuffer>(FRAMES_TO_PROCESS, 1, sampleRate);
 
   for (size_t i = 0; i < monoInputBuffer->getSize(); ++i) {
-    (*monoInputBuffer->getChannelByType(AudioBuffer::ChannelMono))[i] = i + 1;
+    (*monoInputBuffer->getChannelByType(ChannelType::MONO))[i] = i + 1;
   }
 
   panNode.setInputBuffer(monoInputBuffer);
-  panNode.processNode(FRAMES_TO_PROCESS);
+  panNode.processNode(test::nextQuantumOf(*context, FRAMES_TO_PROCESS));
 
   auto resultBuffer = panNode.getOutputBuffer();
 
@@ -119,11 +137,11 @@ TEST_P(PannerMonoParametrizedTest, PanModulatesInputMonoCorrectly) {
 
   for (size_t i = 0; i < FRAMES_TO_PROCESS; ++i) {
     EXPECT_NEAR(
-        (*resultBuffer->getChannelByType(AudioBuffer::ChannelLeft))[i],
+        (*resultBuffer->getChannelByType(ChannelType::LEFT))[i],
         (i + 1) * params.expectedGainL * totalGain,
         TOLERANCE);
     EXPECT_NEAR(
-        (*resultBuffer->getChannelByType(AudioBuffer::ChannelRight))[i],
+        (*resultBuffer->getChannelByType(ChannelType::RIGHT))[i],
         (i + 1) * params.expectedGainR * totalGain,
         TOLERANCE);
   }
@@ -167,7 +185,7 @@ TEST_P(PannerStereoParametrizedTest, PanModulatesInputStereoCorrectly) {
   const PannerTestParams &params = GetParam();
 
   static constexpr int FRAMES_TO_PROCESS = 4;
-  TestablePannerNode panNode(context, listener.get());
+  TestablePannerNode panNode(context, listener);
 
   listener->getPositionXParam()->setValue(params.listenerPosition.x);
   listener->getPositionYParam()->setValue(params.listenerPosition.y);
@@ -191,14 +209,14 @@ TEST_P(PannerStereoParametrizedTest, PanModulatesInputStereoCorrectly) {
 
   auto inputBuffer = std::make_shared<DSPAudioBuffer>(FRAMES_TO_PROCESS, 2, sampleRate);
   for (size_t i = 0; i < inputBuffer->getSize(); ++i) {
-    (*inputBuffer->getChannelByType(AudioBuffer::ChannelLeft))[i] = i + 1;
-    (*inputBuffer->getChannelByType(AudioBuffer::ChannelRight))[i] = i + 1;
+    (*inputBuffer->getChannelByType(ChannelType::LEFT))[i] = i + 1;
+    (*inputBuffer->getChannelByType(ChannelType::RIGHT))[i] = i + 1;
   }
-  const auto inputLeftSpan = inputBuffer->getChannelByType(AudioBuffer::ChannelLeft)->span();
-  const auto inputRightSpan = inputBuffer->getChannelByType(AudioBuffer::ChannelRight)->span();
+  const auto inputLeftSpan = inputBuffer->getChannelByType(ChannelType::LEFT)->span();
+  const auto inputRightSpan = inputBuffer->getChannelByType(ChannelType::RIGHT)->span();
 
   panNode.setInputBuffer(inputBuffer);
-  panNode.processNode(FRAMES_TO_PROCESS);
+  panNode.processNode(test::nextQuantumOf(*context, FRAMES_TO_PROCESS));
 
   auto resultBuffer = panNode.getOutputBuffer();
 
@@ -231,20 +249,18 @@ TEST_P(PannerStereoParametrizedTest, PanModulatesInputStereoCorrectly) {
     const float rightGain = params.expectedGainR * step;
     if (azimuth <= 0) {
       EXPECT_NEAR(
-          (*resultBuffer->getChannelByType(AudioBuffer::ChannelLeft))[i],
+          (*resultBuffer->getChannelByType(ChannelType::LEFT))[i],
           (step + leftGain) * totalGain,
           TOLERANCE);
       EXPECT_NEAR(
-          (*resultBuffer->getChannelByType(AudioBuffer::ChannelRight))[i],
+          (*resultBuffer->getChannelByType(ChannelType::RIGHT))[i],
           rightGain * totalGain,
           TOLERANCE);
     } else {
       EXPECT_NEAR(
-          (*resultBuffer->getChannelByType(AudioBuffer::ChannelLeft))[i],
-          leftGain * totalGain,
-          TOLERANCE);
+          (*resultBuffer->getChannelByType(ChannelType::LEFT))[i], leftGain * totalGain, TOLERANCE);
       EXPECT_NEAR(
-          (*resultBuffer->getChannelByType(AudioBuffer::ChannelRight))[i],
+          (*resultBuffer->getChannelByType(ChannelType::RIGHT))[i],
           (step + rightGain) * totalGain,
           TOLERANCE);
     }
@@ -282,11 +298,11 @@ INSTANTIATE_TEST_SUITE_P(
 
 TEST_F(PannerTest, PositionXAudioRateProcessing) {
   static constexpr int FRAMES_TO_PROCESS = 4;
-  TestablePannerNode panNode(context, listener.get());
+  TestablePannerNode panNode(context, listener);
 
   auto monoInputBuffer = std::make_shared<DSPAudioBuffer>(FRAMES_TO_PROCESS, 1, sampleRate);
   for (size_t i = 0; i < monoInputBuffer->getSize(); ++i) {
-    (*monoInputBuffer->getChannelByType(AudioBuffer::ChannelMono))[i] = 1.0f;
+    (*monoInputBuffer->getChannelByType(ChannelType::MONO))[i] = 1.0f;
   }
 
   // Test only the change in positionX parameter
@@ -302,11 +318,11 @@ TEST_F(PannerTest, PositionXAudioRateProcessing) {
   posXparam->setValueAtTime(-1.0f, startTime);
   posXparam->linearRampToValueAtTime(1.0f, endTime);
 
-  panNode.processNode(FRAMES_TO_PROCESS);
+  panNode.processNode(test::nextQuantumOf(*context, FRAMES_TO_PROCESS));
 
   auto resultBuffer = panNode.getOutputBuffer();
-  const auto outLeft = resultBuffer->getChannelByType(AudioBuffer::ChannelLeft)->span();
-  const auto outRight = resultBuffer->getChannelByType(AudioBuffer::ChannelRight)->span();
+  const auto outLeft = resultBuffer->getChannelByType(ChannelType::LEFT)->span();
+  const auto outRight = resultBuffer->getChannelByType(ChannelType::RIGHT)->span();
 
   EXPECT_GT(outLeft[0], outLeft[1]);
   EXPECT_GT(outLeft[1], outLeft[2]);
@@ -319,14 +335,14 @@ TEST_F(PannerTest, PositionXAudioRateProcessing) {
 
 TEST_F(PannerTest, ConeAngles) {
   static constexpr int FRAMES_TO_PROCESS = 4;
-  TestablePannerNode panNode(context, listener.get());
+  TestablePannerNode panNode(context, listener);
   panNode.setConeInnerAngle(60);
   panNode.setConeOuterAngle(90);
   panNode.setConeOuterGain(0.0f);
 
   auto monoInputBuffer = std::make_shared<DSPAudioBuffer>(FRAMES_TO_PROCESS, 1, sampleRate);
   for (size_t i = 0; i < monoInputBuffer->getSize(); ++i) {
-    (*monoInputBuffer->getChannelByType(AudioBuffer::ChannelMono))[i] = 1.0f;
+    (*monoInputBuffer->getChannelByType(ChannelType::MONO))[i] = 1.0f;
   }
 
   panNode.setInputBuffer(monoInputBuffer);
@@ -339,7 +355,7 @@ TEST_F(PannerTest, ConeAngles) {
   panNode.getOrientationYParam()->setValue(0.0f);
   panNode.getOrientationZParam()->setValue(ORIENTATION_Z_BEHIND);
 
-  panNode.processNode(FRAMES_TO_PROCESS);
+  panNode.processNode(test::nextQuantumOf(*context, FRAMES_TO_PROCESS));
 
   auto resultBuffer = panNode.getOutputBuffer();
 
@@ -348,13 +364,9 @@ TEST_F(PannerTest, ConeAngles) {
 
   for (size_t i = 0; i < FRAMES_TO_PROCESS; ++i) {
     EXPECT_NEAR(
-        (*resultBuffer->getChannelByType(AudioBuffer::ChannelLeft))[i],
-        EXPECTED_SILENCE,
-        TOLERANCE);
+        (*resultBuffer->getChannelByType(ChannelType::LEFT))[i], EXPECTED_SILENCE, TOLERANCE);
     EXPECT_NEAR(
-        (*resultBuffer->getChannelByType(AudioBuffer::ChannelRight))[i],
-        EXPECTED_SILENCE,
-        TOLERANCE);
+        (*resultBuffer->getChannelByType(ChannelType::RIGHT))[i], EXPECTED_SILENCE, TOLERANCE);
   }
 }
 

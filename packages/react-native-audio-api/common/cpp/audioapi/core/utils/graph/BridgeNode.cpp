@@ -1,9 +1,11 @@
 #include <audioapi/core/utils/graph/BridgeNode.h>
+#include <memory>
+#include <utility>
 #include <vector>
 
 namespace audioapi::utils::graph {
 
-BridgeNode::BridgeNode(AudioParam *param) : param_(param) {}
+BridgeNode::BridgeNode(std::shared_ptr<AudioParam> param) : param_(std::move(param)) {}
 
 bool BridgeNode::canBeDestructed() const {
   return true;
@@ -14,10 +16,12 @@ const DSPAudioBuffer *BridgeNode::getOutput() const {
 }
 
 AudioParam *BridgeNode::param() const {
-  return param_;
+  return param_.get();
 }
 
-void BridgeNode::processInputs(const std::vector<const DSPAudioBuffer *> &inputs, int numFrames) {
+void BridgeNode::processInputs(
+    const RenderQuantum & /*quantum*/,
+    const std::vector<const DSPAudioBuffer *> &inputs) {
   // Skip processing if param is null (e.g., in tests)
   if (param_ == nullptr) {
     return;
@@ -26,11 +30,13 @@ void BridgeNode::processInputs(const std::vector<const DSPAudioBuffer *> &inputs
   // Get AudioParam's input buffer and fill it with mixed inputs
   auto inputBuffer = param_->getInputBuffer();
   inputBuffer->zero();
+  if (!inputs.empty()) {
+    param_->markModulated();
+  }
 
   for (const DSPAudioBuffer *input : inputs) {
     inputBuffer->sum(*input, ChannelInterpretation::SPEAKERS);
   }
-  (void)numFrames;
 }
 
 } // namespace audioapi::utils::graph

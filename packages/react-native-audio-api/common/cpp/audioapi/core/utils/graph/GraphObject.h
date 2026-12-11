@@ -12,6 +12,7 @@
 
 namespace audioapi {
 class AudioNode;
+struct RenderQuantum;
 } // namespace audioapi
 
 namespace audioapi::utils::graph {
@@ -55,14 +56,13 @@ class GraphObject {
   [[nodiscard]] virtual bool isProcessable() const;
 
   /// @brief Called once per render quantum, instead of `process()`, for every node that
-  /// is not processable in that quantum. `currentSampleFrame` is the first frame of the
-  /// quantum being rendered. A node that is not pulled by any consumer never runs its
+  /// is not processable in that quantum. A node that is not pulled by any consumer never runs its
   /// render step, so this is its only chance to observe the context clock. Scheduled
   /// sources use it to reach their finished state (and fire `ended`) once their stop time
   /// has passed while disconnected; otherwise they would never become destructible.
   /// Default: no-op. Must stay allocation-free.
   /// @note Audio thread only
-  virtual void advanceWithoutRender(std::size_t currentSampleFrame);
+  virtual void advanceWithoutRender(const RenderQuantum &quantum);
 
   void setProcessableState(PROCESSABLE_STATE state);
 
@@ -71,6 +71,15 @@ class GraphObject {
   ///         contribute to input mixing for other nodes.
   [[nodiscard]] virtual const DSPAudioBuffer *getOutput() const;
 
+  /// @brief Whether a cycle of audio edges may run through this node.
+  ///
+  /// The graph accepts a cycle only when it contains such a node.
+  /// While the node breaks a cycle it is rendered in two steps:
+  /// `process()` runs `processReader()` at a position that ignores its
+  /// inputs, and `processAfterGraph()` hands it those inputs once every node
+  /// has rendered. Its output is therefore built from inputs of earlier quanta.
+  [[nodiscard]] virtual bool canBreakCycle() const;
+
   /// @brief Processes this node with the given inputs.
   /// Filters inputs to only those with valid output buffers.
   /// @tparam R Range of GraphObject references (inputs from the graph)
@@ -78,21 +87,24 @@ class GraphObject {
   /// @param numFrames Number of audio frames to process
   template <std::ranges::input_range R>
     requires std::same_as<std::ranges::range_reference_t<R>, const GraphObject &>
-  void process(R &&inputs, int numFrames) {
-    // Collect valid input buffers (those with non-null getOutput)
-    inputBuffers_.clear();
-    for (const GraphObject &input : inputs) {
-      if (const DSPAudioBuffer *output = input.getOutput()) {
-        inputBuffers_.push_back(output);
-      }
+  void process(const RenderQuantum &quantum, R &&inputs) {
+    if (breaksCycle_) {
+      processReader(quantum);
+      return;
     }
-    processInputs(inputBuffers_, numFrames);
-    // Conditional nodes are pulled for one quantum only; flip back to idle so
-    // the next settle pass re-derives the active cone from seeds (replaces a
-    // global reset at the start of settleProcessableState()).
-    if (processableState_ == PROCESSABLE_STATE::CONDITIONAL_PROCESSABLE) {
-      processableState_ = PROCESSABLE_STATE::NOT_PROCESSABLE;
-    }
+    collectInputBuffers(inputs);
+    processInputs(quantum, inputBuffers_);
+    returnToIdleAfterPull();
+  }
+
+  /// @brief Runs `processWriter()` with `inputs` (see `canBreakCycle()`).
+  /// Call after every node of the graph has rendered this quantum.
+  template <std::ranges::input_range R>
+    requires std::same_as<std::ranges::range_reference_t<R>, const GraphObject &>
+  void processAfterGraph(const RenderQuantum &quantum, R &&inputs) {
+    collectInputBuffers(inputs);
+    processWriter(quantum, inputBuffers_);
+    returnToIdleAfterPull();
   }
 
   /// @brief Swaps in a pre-reserved input-scratch vector and returns the
@@ -116,13 +128,35 @@ class GraphObject {
   /// @brief Downcast helper for JS thread communication with AudioNode.
   [[nodiscard]] virtual const AudioNode *asAudioNode() const;
 
+  /// @brief `processGraph` sums this node's output into the context's render buffer, mixed to its
+  /// channel count.
+  [[nodiscard]] virtual bool isContextOutput() const;
+
  protected:
   friend class HostGraph;
   friend class AudioGraph;
   /// @brief Implementation of processing logic with filtered input buffers.
   /// @param inputs Vector of pointers to valid input buffers
   /// @param numFrames Number of audio frames to process
-  virtual void processInputs(const std::vector<const DSPAudioBuffer *> &inputs, int numFrames);
+  virtual void processInputs(
+      const RenderQuantum &quantum,
+      const std::vector<const DSPAudioBuffer *> &inputs);
+
+  /// @brief The reader half of a node that breaks a cycle (the spec's DelayReader):
+  /// renders this quantum's output before the node's inputs have rendered.
+  virtual void processReader(const RenderQuantum &quantum);
+
+  /// @brief The writer half (the spec's DelayWriter): takes the inputs of the
+  /// quantum whose output `processReader()` already rendered. Must not write to
+  /// the output buffer: another node on the cycle may still read it.
+  virtual void processWriter(
+      const RenderQuantum &quantum,
+      const std::vector<const DSPAudioBuffer *> &inputs);
+
+  /// @brief Whether this node breaks a cycle right now: it lies on one and
+  /// `canBreakCycle()` is true. The other nodes of that cycle never have it set.
+  /// @note Audio Thread only
+  bool breaksCycle_ = false;
 
   PROCESSABLE_STATE processableState_ = PROCESSABLE_STATE::NOT_PROCESSABLE;
 
@@ -137,8 +171,38 @@ class GraphObject {
   bool excludeFromProcessablePull_ = false;
 
  private:
+  /// @brief Fills `inputBuffers_` with the outputs of the inputs that render
+  /// this quantum and have an output buffer.
+  template <std::ranges::input_range R>
+  void collectInputBuffers(R &&inputs) {
+    inputBuffers_.clear();
+    for (const GraphObject &input : inputs) {
+      if (!input.rendersThisQuantum_) {
+        continue;
+      }
+      if (const DSPAudioBuffer *output = input.getOutput()) {
+        inputBuffers_.push_back(output);
+      }
+    }
+  }
+
+  void returnToIdleAfterPull() {
+    // Conditional nodes are pulled for one quantum only
+    if (processableState_ == PROCESSABLE_STATE::CONDITIONAL_PROCESSABLE) {
+      processableState_ = PROCESSABLE_STATE::NOT_PROCESSABLE;
+    }
+  }
+
   // Reusable buffer for collecting inputs (avoids allocation per frame)
   std::vector<const DSPAudioBuffer *> inputBuffers_;
+
+  /// @brief Whether this node is processable in the quantum being rendered, set by
+  /// AudioGraph::advanceUnpulledNodes(). A node left out keeps its last output in
+  /// its buffer, so consumers must skip it. Otherwise a node that keeps rendering
+  /// its tail after a disconnect would mix that stale output forever and its tail
+  /// would never end.
+  /// @note Audio Thread only
+  bool rendersThisQuantum_ = true;
 };
 
 } // namespace audioapi::utils::graph

@@ -42,9 +42,7 @@ struct IIRFilterOptions;
 class IIRFilterNode : public AudioNode {
 
  public:
-  explicit IIRFilterNode(
-      const std::shared_ptr<BaseAudioContext> &context,
-      const IIRFilterOptions &options);
+  explicit IIRFilterNode(float sampleRate, const IIRFilterOptions &options);
 
   /// @note Audio Thread only
   void getFrequencyResponse(
@@ -54,7 +52,7 @@ class IIRFilterNode : public AudioNode {
       size_t length) const;
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 
   /// @brief IIR tail length, derived from the dominant pole magnitude of the
   /// (normalized) feedback polynomial. `r` is clamped to
@@ -76,6 +74,8 @@ class IIRFilterNode : public AudioNode {
   /// Keeps `log(r)` bounded away from zero when the pole sits on or outside
   /// the unit circle.
   static constexpr double kPoleRadiusEpsilon = 1e-5;
+
+  const float nyquistFrequency_;
 
   const AudioArray feedforward_;
   const AudioArray feedback_;

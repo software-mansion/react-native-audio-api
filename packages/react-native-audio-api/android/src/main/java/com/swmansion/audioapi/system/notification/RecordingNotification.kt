@@ -13,20 +13,19 @@ import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
-import com.swmansion.audioapi.AudioAPIModule
+import com.swmansion.audioapi.LogTag
+import com.swmansion.audioapi.system.AudioEventEmitter
 import com.swmansion.audioapi.system.notification.state.RecordingNotificationState
-import java.lang.ref.WeakReference
 
 class RecordingNotification(
-  private val reactContext: WeakReference<ReactApplicationContext>,
-  private val audioAPIModule: WeakReference<AudioAPIModule>,
+  private val context: Context,
+  private val emitter: AudioEventEmitter,
   private val notificationId: Int,
   private val channelId: String,
 ) : BaseNotification {
   companion object {
-    private const val TAG = "RecordingNotification"
+    private const val TAG = LogTag.PREFIX + "RecordingNotification"
     const val ID = 200
 
     private const val REQUEST_CODE_CONTENT = 2000
@@ -39,13 +38,12 @@ class RecordingNotification(
   private val state = RecordingNotificationState()
 
   private fun initializeNotification() {
-    val context = reactContext.get() ?: throw IllegalStateException("React context is null")
     if (state.initialized) {
       return
     }
 
     createNotificationChannel(context)
-    state.receiver = RecordingNotificationReceiver(audioAPIModule.get()!!)
+    state.receiver = RecordingNotificationReceiver(emitter) { state.nativePauseControl }
     val filter =
       IntentFilter().apply {
         addAction(RecordingNotificationReceiver.ACTION_PAUSE)
@@ -64,7 +62,6 @@ class RecordingNotification(
 
   override fun show(options: ReadableMap?): Notification {
     initializeNotification()
-    val context = reactContext.get() ?: throw IllegalStateException("React context is null")
     if (options !== state.cachedRNOptions) {
       state.cachedRNOptions = options
       parseMapFromRN(options)
@@ -76,12 +73,11 @@ class RecordingNotification(
    * Rebuilds with an updated paused flag, leaving the sticky RN options untouched.
    */
   fun rebuildWithPausedState(paused: Boolean): Notification {
-    val context = reactContext.get() ?: throw IllegalStateException("React context is null")
     state.paused = paused
     return buildNotification(context)
   }
 
-  private fun buildNotification(context: ReactApplicationContext): Notification {
+  private fun buildNotification(context: Context): Notification {
     val builder =
       NotificationCompat
         .Builder(context, channelId)
@@ -243,6 +239,7 @@ class RecordingNotification(
     state.stopActionTitle = options.stringOr("stopActionTitle", state.stopActionTitle)
     state.deepLinkUri = options.stringOr("deepLinkUri", state.deepLinkUri)
     state.usesChronometer = options.boolOr("usesChronometer", state.usesChronometer)
+    state.nativePauseControl = options.boolOr("nativePauseControl", state.nativePauseControl)
     state.paused = options.boolOr("paused", state.paused)
   }
 
@@ -261,7 +258,7 @@ class RecordingNotification(
     fallback: Int?,
   ): Int? = if (this?.hasKey(key) == true) getInt(key) else fallback
 
-  private fun createNotificationChannel(context: ReactApplicationContext) {
+  private fun createNotificationChannel(context: Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val channel =
         NotificationChannel(
@@ -281,7 +278,6 @@ class RecordingNotification(
 
   override fun hide() {
     try {
-      val context = reactContext.get() ?: throw IllegalStateException("React context is null")
       state.receiver?.let {
         context.unregisterReceiver(it)
         state.receiver = null
@@ -303,6 +299,7 @@ class RecordingNotification(
       state.stopActionTitle = null
       state.deepLinkUri = null
       state.usesChronometer = false
+      state.nativePauseControl = true
       state.startedAtMs = null
       state.pausedAtMs = null
       state.paused = false

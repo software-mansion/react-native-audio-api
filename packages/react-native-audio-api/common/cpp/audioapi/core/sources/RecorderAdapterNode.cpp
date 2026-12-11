@@ -1,97 +1,81 @@
-
 #include <audioapi/core/sources/RecorderAdapterNode.h>
 #include <audioapi/core/types/ChannelInterpretation.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/core/utils/CurrentRenderScope.h>
 #include <audioapi/utils/AudioArray.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <memory>
-#include <thread>
+#include <optional>
+#include <string>
 #include <vector>
 
 namespace audioapi {
 
-RecorderAdapterNode::RecorderAdapterNode(const std::shared_ptr<BaseAudioContext> &context)
-    : AudioNode(context, AudioScheduledSourceNodeOptions()) {
-  // It should be marked as initialized only after it is connected to the
-  // recorder. Internal buffer size is based on the recorder's buffer length.
-  isInitialized_.store(false, std::memory_order_release);
-}
+RecorderAdapterConsumer::RecorderAdapterConsumer(float contextSampleRate)
+    : contextSampleRate_(contextSampleRate) {}
 
-std::optional<size_t> RecorderAdapterNode::getOutputChannelNumber() const {
-  return outputChannelNumber_.load(std::memory_order_acquire);
-}
-
-void RecorderAdapterNode::init(const StreamFormat &streamFormat) {
-  std::shared_ptr<BaseAudioContext> context = context_.lock();
-  if (isInitialized_.load(std::memory_order_acquire) || context == nullptr) {
-    return;
-  }
-
+Result<NoneType, std::string> RecorderAdapterConsumer::prepare(const StreamFormat &streamFormat) {
   const float sampleRate = streamFormat.layout.sampleRate;
-  outputChannelNumber_ = streamFormat.layout.channelCount;
+  const int channelCount = streamFormat.layout.channelCount;
+  outputChannelNumber_.store(channelCount, std::memory_order_release);
 
-  buff_.resize(outputChannelNumber_);
+  buff_.resize(channelCount);
 
-  for (int i = 0; i < outputChannelNumber_; ++i) {
+  for (int i = 0; i < channelCount; ++i) {
     buff_[i] = std::make_shared<CircularOverflowableAudioArray>(streamFormat.maxFramesPerBuffer);
   }
 
-  float contextSampleRate = context->getSampleRate();
-  needsResampling_ = static_cast<int>(sampleRate) != static_cast<int>(contextSampleRate);
+  needsResampling_ = static_cast<int>(sampleRate) != static_cast<int>(contextSampleRate_);
 
   adapterOutputBuffer_ =
-      std::make_shared<AudioBuffer>(RENDER_QUANTUM_SIZE, outputChannelNumber_, contextSampleRate);
+      std::make_shared<AudioBuffer>(RENDER_QUANTUM_SIZE, channelCount, contextSampleRate_);
 
   if (needsResampling_) {
     inputChunkSize_ =
-        static_cast<size_t>(std::ceil(RENDER_QUANTUM_SIZE * sampleRate / contextSampleRate)) + 4;
+        static_cast<size_t>(std::ceil(RENDER_QUANTUM_SIZE * sampleRate / contextSampleRate_)) + 4;
 
     resampler_ = std::make_unique<r8b::MultiChannelResampler>(
-        sampleRate, contextSampleRate, outputChannelNumber_, static_cast<int>(inputChunkSize_));
+        sampleRate, contextSampleRate_, channelCount, static_cast<int>(inputChunkSize_));
 
     const int maxOutLen = resampler_->getMaxOutLen();
 
-    resamplerInputBuffer_ = AudioBuffer(inputChunkSize_, outputChannelNumber_, sampleRate);
+    resamplerInputBuffer_ = AudioBuffer(inputChunkSize_, channelCount, sampleRate);
     resamplerOutputBuffer_ =
-        AudioBuffer(static_cast<size_t>(maxOutLen), outputChannelNumber_, contextSampleRate);
-    overflowBuffer_ = AudioBuffer(2 * maxOutLen, outputChannelNumber_, contextSampleRate);
+        AudioBuffer(static_cast<size_t>(maxOutLen), channelCount, contextSampleRate_);
+    overflowBuffer_ = AudioBuffer(2 * maxOutLen, channelCount, contextSampleRate_);
     overflowSize_ = 0;
   }
 
-  isInitialized_.store(true, std::memory_order_release);
+  renderGate_.arm();
+  return Ok(None);
 }
 
-void RecorderAdapterNode::adapterCleanup() {
-  isInitialized_.store(false, std::memory_order_release);
-  waitForProcessQuiescence();
+Result<NoneType, std::string> RecorderAdapterConsumer::close() {
+  renderGate_.disarmAndWait();
 
   needsResampling_ = false;
   buff_.clear();
   resampler_.reset();
   overflowSize_ = 0;
+  return Ok(None);
 }
 
-void RecorderAdapterNode::writeFrames(const float *const *channels, size_t numFrames) {
+Result<NoneType, std::string> RecorderAdapterConsumer::consume(
+    const AudioBuffer &frames,
+    size_t numFrames) {
   for (size_t channel = 0; channel < buff_.size(); ++channel) {
-    buff_[channel]->write(channels[channel], numFrames);
+    buff_[channel]->write(frames.getChannel(channel)->begin(), numFrames);
   }
+  return Ok(None);
 }
 
-void RecorderAdapterNode::waitForProcessQuiescence() const {
-  while (currentProcesses_.load(std::memory_order_acquire) != 0) {
-    std::this_thread::yield();
-  }
-}
+void RecorderAdapterConsumer::render(DSPAudioBuffer &output, int framesToProcess) {
+  const auto pass = renderGate_.enter();
 
-void RecorderAdapterNode::processNode(int framesToProcess) {
-  const CurrentRenderScope processScope(currentProcesses_);
-
-  if (!isInitialized_.load(std::memory_order_acquire)) {
-    audioBuffer_->zero();
+  if (!pass.isAdmitted()) {
+    output.zero();
     return;
   }
 
@@ -101,10 +85,10 @@ void RecorderAdapterNode::processNode(int framesToProcess) {
     readFrames(*adapterOutputBuffer_, framesToProcess);
   }
 
-  audioBuffer_->sum(*adapterOutputBuffer_, ChannelInterpretation::SPEAKERS);
+  output.sum(*adapterOutputBuffer_, ChannelInterpretation::SPEAKERS);
 }
 
-void RecorderAdapterNode::processResampled(int framesToProcess) {
+void RecorderAdapterConsumer::processResampled(int framesToProcess) {
   adapterOutputBuffer_->zero();
 
   size_t outputWritten = 0;
@@ -119,7 +103,7 @@ void RecorderAdapterNode::processResampled(int framesToProcess) {
 
     if (toCopy < overflowSize_) {
       const size_t remaining = overflowSize_ - toCopy;
-      for (int ch = 0; ch < outputChannelNumber_; ++ch) {
+      for (size_t ch = 0; ch < buff_.size(); ++ch) {
         overflowBuffer_[ch].copyWithin(toCopy, 0, remaining);
       }
     }
@@ -140,7 +124,7 @@ void RecorderAdapterNode::processResampled(int framesToProcess) {
     adapterOutputBuffer_->copy(resamplerOutputBuffer_, 0, outputWritten, toCopy);
     outputWritten += toCopy;
 
-    // Stash excess for the next processNode call
+    // Stash excess for the next render call
     const int excess = outLen - static_cast<int>(toCopy);
     if (excess > 0) {
       overflowBuffer_.copy(
@@ -150,12 +134,24 @@ void RecorderAdapterNode::processResampled(int framesToProcess) {
   }
 }
 
-void RecorderAdapterNode::readFrames(AudioBuffer &target, const size_t framesToRead) {
+void RecorderAdapterConsumer::readFrames(AudioBuffer &target, const size_t framesToRead) {
   target.zero();
 
-  for (size_t channel = 0; channel < outputChannelNumber_; ++channel) {
+  for (size_t channel = 0; channel < buff_.size(); ++channel) {
     buff_[channel]->read(*target.getChannel(channel), framesToRead);
   }
+}
+
+RecorderAdapterNode::RecorderAdapterNode(float sampleRate)
+    : AudioNode(sampleRate, AudioScheduledSourceNodeOptions()),
+      consumer_(std::make_shared<RecorderAdapterConsumer>(sampleRate)) {}
+
+std::optional<size_t> RecorderAdapterNode::getOutputChannelNumber() const {
+  return consumer_->outputChannelCount();
+}
+
+void RecorderAdapterNode::processNode(const RenderQuantum &quantum) {
+  consumer_->render(*audioBuffer_, quantum.frames);
 }
 
 } // namespace audioapi

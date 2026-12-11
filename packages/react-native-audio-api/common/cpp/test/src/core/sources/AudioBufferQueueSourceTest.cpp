@@ -9,6 +9,7 @@
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
 #include <span>
 #include <vector>
@@ -72,8 +73,8 @@ GraphQueueSource makeGraphQueueSource(
       std::make_shared<OfflineAudioContext>(1, 5 * SAMPLE_RATE, SAMPLE_RATE, eventRegistry);
   auto graph = context->getGraph();
 
-  auto *destinationHostNode = graph->addNode(std::make_unique<AudioDestinationNode>(context));
-  context->initialize(nodeOf<AudioDestinationNode>(destinationHostNode));
+  auto *destinationHostNode =
+      graph->addNode(std::make_unique<AudioDestinationNode>(context->getSampleRate()));
 
   auto *sourceHostNode = graph->addNode(
       std::make_unique<AudioBufferQueueSourceNode>(context, BaseAudioBufferSourceOptions()));
@@ -98,8 +99,7 @@ class AudioBufferQueueSourceTest : public ::testing::Test {
   void SetUp() override {
     eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
     context = std::make_shared<OfflineAudioContext>(1, 5 * SAMPLE_RATE, SAMPLE_RATE, eventRegistry);
-    destination = std::make_shared<AudioDestinationNode>(context);
-    context->initialize(destination.get());
+    destination = std::make_shared<AudioDestinationNode>(context->getSampleRate());
   }
 
   /// Renders one quantum from `node` directly into its own output buffer and
@@ -107,7 +107,7 @@ class AudioBufferQueueSourceTest : public ::testing::Test {
   /// (process first, then advance currentSampleFrame). The node is exercised
   /// in isolation here, so processGraph only serves to tick the clock.
   std::shared_ptr<DSPAudioBuffer> renderQuantum(TestableQueueSourceNode &node) {
-    node.processNode(QUANTUM);
+    node.processNode(test::nextQuantumOf(*context, QUANTUM));
     auto clockBuffer = std::make_shared<DSPAudioBuffer>(QUANTUM, 1, (float)SAMPLE_RATE);
     context->processGraph(clockBuffer.get(), QUANTUM);
     return node.getOutputBuffer();
@@ -203,9 +203,8 @@ TEST_F(AudioBufferQueueSourceTest, FullGraphRenderPreservesPaceAndSilence) {
 
   // The destination must live in the graph so processGraph() renders through
   // it and copies its output buffer back.
-  auto *destinationHostNode = graph->addNode(std::make_unique<AudioDestinationNode>(stereoContext));
-  auto *destinationNode = nodeOf<AudioDestinationNode>(destinationHostNode);
-  stereoContext->initialize(destinationNode);
+  auto *destinationHostNode =
+      graph->addNode(std::make_unique<AudioDestinationNode>(stereoContext->getSampleRate()));
 
   // Mono queue source -> stereo destination, exactly like the production graph.
   auto *sourceHostNode = graph->addNode(
@@ -290,7 +289,7 @@ TEST_F(AudioBufferQueueSourceTest, PauseThenResumeContinuesFromPausedFrame) {
     }
   }
 
-  source.node->resume(0.0);
+  source.node->resume(0.0, source.context->getCurrentTime());
   auto channel = source.render();
   ASSERT_NEAR(channel[0], lastPlayed + 1e-6f, 1e-9f)
       << "Resumed node did not continue from the frame it was paused at";
@@ -313,7 +312,7 @@ TEST_F(AudioBufferQueueSourceTest, PauseBeforeFirstQuantumThenResumePlaysFromSta
     }
   }
 
-  source.node->resume(0.0);
+  source.node->resume(0.0, source.context->getCurrentTime());
   auto channel = source.render();
   ASSERT_NEAR(channel[0], 1e-6f, 1e-9f) << "Resumed node did not start at the first frame";
 }
@@ -442,7 +441,7 @@ TEST_F(AudioBufferQueueSourceTest, ResumeBeforeQueuedStopPlaysUntilStopTime) {
     }
     EXPECT_FALSE(source.node->hasEnded()) << "a paused node reported itself ended";
 
-    source.node->resume(0.0);
+    source.node->resume(0.0, source.context->getCurrentTime());
     for (int q = RESUME_QUANTUM; q < STOP_QUANTUM; ++q) {
       auto channel = source.render();
       ASSERT_NEAR(channel[0], lastPlayed + 1e-6f, 1e-9f)
@@ -500,7 +499,7 @@ TEST_F(AudioBufferQueueSourceTest, PausedNodeEndsAtQueuedStopTime) {
     source.node->pause();
     source.node->stop(quantaToTime(STOP_QUANTUM));
     if (testCase.isResumedAfterStopTime) {
-      source.node->resume(quantaToTime(STOP_QUANTUM + 4));
+      source.node->resume(quantaToTime(STOP_QUANTUM + 4), source.context->getCurrentTime());
     }
 
     for (int q = PAUSE_QUANTUM; q < STOP_QUANTUM; ++q) {
@@ -516,7 +515,7 @@ TEST_F(AudioBufferQueueSourceTest, PausedNodeEndsAtQueuedStopTime) {
     EXPECT_TRUE(hasEndedAtDispatch) << "JS handling ended must already read hasEnded";
 
     // The node has ended: a late resume() must not bring it back.
-    source.node->resume(0.0);
+    source.node->resume(0.0, source.context->getCurrentTime());
     expectSilent(source.render());
     EXPECT_EQ(endedCount, 1);
   }

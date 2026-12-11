@@ -29,11 +29,9 @@ export {
   decodeAudioData,
   decodePCMInBase64,
   getAudioDuration,
+  openAudioDecodeStream,
 } from './web-core/AudioDecoder.web';
-
-export function isFfmpegEnabled(): boolean {
-  return true;
-}
+export { default as AudioDecodeStream } from './web-core/AudioDecodeStream.web';
 
 export * from './web-core/custom';
 
@@ -49,11 +47,19 @@ export function concatAudioFiles(
   return Promise.reject(new Error('concatAudioFiles is not supported on web.'));
 }
 
+export function encodeAudioData(
+  _input: unknown,
+  _options?: unknown
+): Promise<never> {
+  return Promise.reject(new Error('encodeAudioData is not supported on web.'));
+}
+
 export type {
   OscillatorType,
   ChannelCountMode,
   ChannelInterpretation,
   ContextState,
+  AudioTimestamp,
 } from './types';
 
 export type {

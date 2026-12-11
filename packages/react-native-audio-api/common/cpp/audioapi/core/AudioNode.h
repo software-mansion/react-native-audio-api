@@ -1,9 +1,9 @@
 #pragma once
 
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/types/ChannelCountMode.h>
 #include <audioapi/core/types/ChannelInterpretation.h>
 #include <audioapi/core/utils/Constants.h>
+#include <audioapi/core/utils/RenderQuantum.h>
 #include <audioapi/core/utils/graph/GraphObject.h>
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioBuffer.hpp>
@@ -15,7 +15,6 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
-#include <utility>
 #include <vector>
 
 namespace audioapi {
@@ -24,9 +23,7 @@ class AudioParam;
 
 class AudioNode : public utils::graph::GraphObject, public std::enable_shared_from_this<AudioNode> {
  public:
-  explicit AudioNode(
-      const std::shared_ptr<BaseAudioContext> &context,
-      const AudioNodeOptions &options = AudioNodeOptions());
+  explicit AudioNode(float sampleRate, const AudioNodeOptions &options = AudioNodeOptions());
   ~AudioNode() override = default;
   DELETE_COPY_AND_MOVE(AudioNode);
 
@@ -80,17 +77,9 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
     channelInterpretation_ = channelInterpretation;
   }
 
-  [[nodiscard]] float getContextSampleRate() const {
-    if (std::shared_ptr<BaseAudioContext> context = context_.lock()) {
-      return context->getSampleRate();
-    }
-
-    return DEFAULT_SAMPLE_RATE;
-  }
-
-  [[nodiscard]] float getNyquistFrequency() const {
-    constexpr float kNyquistDivisor = 2.0f;
-    return getContextSampleRate() / kNyquistDivisor;
+  /// @brief The sample rate of the context this node was created in, which never changes.
+  [[nodiscard]] float getSampleRate() const {
+    return sampleRate_;
   }
 
   /// @brief Returns the output buffer for this node.
@@ -130,6 +119,23 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
 
   virtual void setNegotiatedBuffer(const std::shared_ptr<DSPAudioBuffer> &buffer) {
     setOutputBuffer(buffer);
+  }
+
+  /// @brief Storage besides the negotiated buffer that must be as wide as it (f.e. DelayNode's
+  /// delay ring), resized for `numberOfChannels`. The graph builds it next to the negotiated
+  /// buffer and installs both in the same event. Default: the node keeps no such storage.
+  /// @note JS Thread only
+  [[nodiscard]] virtual std::shared_ptr<AudioBuffer> buildNegotiatedStorage(
+      size_t /*numberOfChannels*/) {
+    return nullptr;
+  }
+
+  /// @brief Installs storage from buildNegotiatedStorage().
+  /// @return the replaced storage, to be disposed off the audio thread.
+  /// @note Audio Thread only
+  virtual std::shared_ptr<AudioBuffer> exchangeNegotiatedStorage(
+      std::shared_ptr<AudioBuffer> storage) {
+    return storage;
   }
 
   /// @brief Number of channels this node emits toward AudioDestinationNode.
@@ -175,28 +181,6 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
   /// @note Audio Thread only.
   [[nodiscard]] bool isProcessable() const override;
 
-  template <typename F>
-  bool scheduleAudioEvent(F &&event) noexcept {
-    if (std::shared_ptr<BaseAudioContext> context = context_.lock()) {
-      return context->scheduleAudioEvent(std::forward<F>(event));
-    }
-
-    return false;
-  }
-
-  /// @brief Schedule an audio event from the JS runtime's finalizer (GC)
-  /// thread. Use this from `~HostObject` code paths — `scheduleAudioEvent`
-  /// would race because its SPSC channel's single producer is the JS
-  /// thread.
-  template <typename F>
-  bool scheduleGCEvent(F &&event) noexcept {
-    if (std::shared_ptr<BaseAudioContext> context = context_.lock()) {
-      return context->scheduleGCEvent(std::forward<F>(event));
-    }
-
-    return false;
-  }
-
   bool canBeDestructed() const override;
 
   [[nodiscard]] AudioNode *asAudioNode() override {
@@ -209,15 +193,14 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
 
  protected:
   friend class DelayNodeHostObject;
-  friend class utils::graph::HostGraph;
 
-  std::weak_ptr<BaseAudioContext> context_;
   std::shared_ptr<DSPAudioBuffer> audioBuffer_;
 
+  const float sampleRate_;
   const int numberOfInputs_ = 1;
   const int numberOfOutputs_ = 1;
   /// @brief The `channelCount` attribute (input mixing width). Host thread only.
-  int channelCount_ = 2;
+  int channelCount_ = DEFAULT_CHANNEL_COUNT;
   /// @brief Number of channels this node emits; the width of `audioBuffer_`
   ///
   /// Atomic because it is read on the JS thread during channel negotiation
@@ -225,7 +208,7 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
   /// RecorderAdapter write it from other threads once they learn their
   /// channel count. Every other writer is the host thread, which must
   /// renegotiate after a change.
-  std::atomic<int> outputChannelNumber_ = 2;
+  std::atomic<int> outputChannelNumber_ = DEFAULT_CHANNEL_COUNT;
   ChannelCountMode channelCountMode_ = ChannelCountMode::MAX;
   ChannelInterpretation channelInterpretation_ = ChannelInterpretation::SPEAKERS;
   const bool requiresTailProcessing_;
@@ -245,7 +228,9 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
   /// @brief Implementation of processing logic for AudioNode.
   /// Mixes input buffers, runs the tail-state transition (when this node
   /// requires tail processing), and calls processNode.
-  void processInputs(const std::vector<const DSPAudioBuffer *> &inputs, int numFrames) override {
+  void processInputs(
+      const RenderQuantum &quantum,
+      const std::vector<const DSPAudioBuffer *> &inputs) override {
     // Deferred disable: a source that finished during the PREVIOUS quantum
     // requested a disable but stayed processable so its final output could be
     // mixed by downstream consumers that same quantum. Commit the flip now, at
@@ -261,7 +246,7 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
     }
 
     if (requiresTailProcessing_) {
-      updateTailStateForQuantum(inputs, numFrames);
+      updateTailStateForQuantum(quantum.frames, inputs);
     }
 
     getInputBuffer()->zero();
@@ -270,7 +255,7 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
       getInputBuffer()->sum(*input, channelInterpretation_);
     }
 
-    processNode(numFrames);
+    processNode(quantum);
   }
 
   /// @brief Returns the tail length in audio frames for the current node
@@ -278,7 +263,7 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
   /// frame counter starts from a fresh, up-to-date value.
   ///
   /// Default 0 — overriders are tail-bearing nodes (Biquad, Convolver,
-  /// DelayWriter). The implementation may read audio-thread-owned state
+  /// Delay). The implementation may read audio-thread-owned state
   /// (filter coefficients, IR length, max delay).
   ///
   /// @note Audio Thread only.
@@ -295,18 +280,19 @@ class AudioNode : public utils::graph::GraphObject, public std::enable_shared_fr
   [[nodiscard]] virtual bool isInputSilent(const std::vector<const DSPAudioBuffer *> &inputs) const;
 
   /// @brief Requests that this node stop participating in graph processing.
-  /// Sets `alwaysNotProcessable_` so settle will not re-activate it;
-  /// the current quantum's output remains available for downstream mixing,
-  /// and the next settle zeros the idle buffer.
+  /// The current quantum's output is still mixed downstream; the next
+  /// `processInputs` zeroes it and excludes the node from the processable pull.
   /// @note Audio Thread only. Source nodes call this when playback finishes.
   virtual void disable();
 
-  virtual void processNode(int) = 0;
+  virtual void processNode(const RenderQuantum &quantum) = 0;
 
- private:
-  /// @brief Drives `tailState_` for one render quantum. Called from
-  /// `processInputs` only when `requiresTailProcessing_` is true.
-  void updateTailStateForQuantum(const std::vector<const DSPAudioBuffer *> &inputs, int numFrames);
+  /// @brief Drives `tailState_` for one render quantum. Call once per quantum
+  /// with the inputs of that quantum, and only when `requiresTailProcessing_`
+  /// is true. `processInputs` does it for a node that renders in one step.
+  void updateTailStateForQuantum(
+      int framesToProcess,
+      const std::vector<const DSPAudioBuffer *> &inputs);
 };
 
 } // namespace audioapi

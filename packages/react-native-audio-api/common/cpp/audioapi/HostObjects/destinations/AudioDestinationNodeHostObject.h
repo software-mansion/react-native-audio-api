@@ -1,7 +1,7 @@
 #pragma once
 
 #include <audioapi/HostObjects/AudioNodeHostObject.h>
-#include <audioapi/HostObjects/TypedAudioNodePtr.hpp>
+#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
 #include <audioapi/types/NodeOptions.h>
 
@@ -16,15 +16,9 @@ class AudioDestinationNodeHostObject : public AudioNodeHostObject {
       const std::shared_ptr<BaseAudioContext> &context,
       const AudioDestinationOptions &options = AudioDestinationOptions())
       : AudioNodeHostObject(
-            context->getGraph(),
-            std::make_unique<AudioDestinationNode>(context, options),
-            options),
-        destinationNode_(typedAudioNode<AudioDestinationNode>(node_)) {
-    context->initialize(destinationNode_);
-  }
-
- private:
-  AudioDestinationNode *const destinationNode_;
+            context,
+            std::make_unique<AudioDestinationNode>(context->getSampleRate(), options),
+            options) {}
 };
 
 } // namespace audioapi

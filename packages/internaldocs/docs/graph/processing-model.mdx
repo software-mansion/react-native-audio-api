@@ -11,7 +11,9 @@ This page describes how the engine keeps the render path [alloc-free](#alloc-fre
 [dealloc-free](#dealloc-free).
 
 ## Threads
+
 Mainly there are three threads involved in the whole pipeline:
+
 - JS thread (creates objects and sets up audio graph connections)
 - Audio thread (renders audio)
 - JS garbage collector thread (deallocates unused object)
@@ -132,7 +134,7 @@ A few properties follow from this:
 - **Nodes never change in the middle of a quantum.** Every change lands between two quanta, which is why rendering code does not have to be
   defensive about its own fields.
 - **Order is preserved.** The queue is first-in, first-out, so the audio thread sees changes in the order JS made them. `source.buffer = buffer`
-  followed by `source.start()` works because the buffer is always applied first. This only holds if *every* change to a node goes through
+  followed by `source.start()` works because the buffer is always applied first. This only holds if _every_ change to a node goes through
   the queue. A setter that wrote directly to the node "because it is safe in this case" would overtake the messages sent before it.
 - **Getters do not ask the audio thread.** They return the [shadow state](#shadow-state), which may be ahead of the audio thread by one quantum.
 
@@ -167,7 +169,7 @@ is replaced, a node finishes playing, a connection is removed.
 ### The disposer
 
 The rule is the mirror image of the alloc-free one: **the audio thread hands objects over, and someone else destroys them.**
-The context owns a small worker thread whose only job is to run destructors,
+The graph owns a small worker thread whose only job is to run destructors,
 [detailed implementation](https://github.com/software-mansion/react-native-audio-api/blob/1966b4ac91efb990f1bc626fdb8899b034b770f4/packages/react-native-audio-api/common/cpp/audioapi/core/utils/Disposer.hpp).
 When the audio thread is done with an object, it moves the object into a fixed-size message and pushes it on an SPSC queue to that worker. The
 queue is the same kind as the one in the [lock-free section](#the-queue), with the roles reversed: the audio thread is the producer. The
@@ -178,7 +180,8 @@ If the queue is ever full, the object is destroyed
 on the calling thread instead. That is a violation, but a silent leak would be worse.
 
 Every place where the audio thread replaces or drops an object goes through this path: a source node swapping buffers or finishing, a convolver
-replacing its impulse response, the graph adopting a bigger storage and letting go of the old one.
+replacing its impulse response, an oscillator replacing its periodic wave, a wave shaper replacing its curve, the graph adopting a bigger
+storage and letting go of the old one.
 
 ### Nodes
 
@@ -189,8 +192,49 @@ A node is the largest thing the audio thread ever stops needing, and it is not d
 - On the **JS side**, whenever another node is released, the host side of the graph looks for handles that only it still holds. Those are the
   nodes the audio thread has let go, and this is where they are deleted.
 
-So the audio thread decides *when* a node dies, and the JS thread does the deleting. This is why a node can be garbage-collected by JS while it is
+So the audio thread decides _when_ a node dies, and the JS thread does the deleting. This is why a node can be garbage-collected by JS while it is
 still playing: the C++ node stays alive until the audio thread is done with it.
+
+The graph never outlives its context. The context is the graph's only owner, and the graph pointer a node or param HostObject holds
+(`BaseAudioContext::getGraph()`) owns the whole context instead of the graph alone. So a context lives until the last HostObject that can
+reach one of its nodes is released, the same guarantee the TS layer gives through `node.context`.
+
+### Params
+
+A connection into an `AudioParam` goes through a `BridgeNode`, an ordinary graph node that sums its inputs into the param's input buffer. The
+bridge is created on the first `connect()` to the param, with one edge, `bridge → owner`, to the node the param belongs to.
+
+The param has three owners: its node, its HostObject, and the bridge. The bridge owns it because the bridge writes into it on every quantum it
+renders, and that must not depend on the graph's removal order.
+
+JS can keep a param after releasing its node, so the param HostObject cannot keep a pointer to the owner's host vertex: that vertex belongs
+to the owner's HostObject, is deleted once the owner is released, and its address can be reused by a new node. It keeps the owner's node
+handle as a `weak_ptr` instead, and on the first `connect()` locks it and looks the vertex up (`Graph::vertexOf`). While the handle is held the
+vertex cannot be collected; a released owner leaves the bridge without a consumer, so it never renders. The same rule holds anywhere: only a
+vertex's owner keeps its `HostVertex *`.
+
+A `PannerNode` co-owns the context's `AudioListener` for the same reason: the listener's HostObject belongs to the context's HostObject,
+which JS can release while the panner still renders.
+
+### The context
+
+The context is the one object the audio thread must never own, not even for a moment. Its destructor waits for every render in flight to return
+(an `AudioContext` waits for its driver to stop calling in, an `OfflineAudioContext` joins its render thread). If the audio thread held the
+last reference, the destructor would run inside the render it waits for, and never return.
+
+So ownership of the context stays with what JS holds: the context's HostObject, every node and param HostObject, and a lifecycle promise
+while it is pending. A JS runtime releases these in no particular order, but each of them owns the context, so the context is always destroyed
+last, by whichever goes last, and in one fixed sequence: stop the driver and wait for renders to return, apply the remaining events, destroy
+the graph and its nodes, then the rest of the context. A node HostObject removes its own vertex before it gives up the context
+(`~HostNode` runs before its graph pointer is released), so a node is never destroyed after its context.
+
+Nothing inside the engine owns the context. A node and a param hold a plain reference to it, valid because the context owns the graph that owns
+them, and no queued event captures the graph pointer. Their destructors must not use that reference: they run while the context is being
+destroyed.
+
+Render code is still handed the context instead of reaching for it. `BaseAudioContext::processGraph` passes itself by reference, with the
+number of frames to render, to every node and param it renders, and they read the clock from it: the frame counter advances only after the
+whole quantum, so every node sees the same time. Audio events receive the context as an argument too.
 
 ### Objects destroyed by the garbage collector
 

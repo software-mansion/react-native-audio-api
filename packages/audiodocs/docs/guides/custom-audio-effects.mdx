@@ -30,6 +30,7 @@ npx rn-audioapi-custom-node-generator create -o # path where you want files to b
 ## Analyzing generated files
 
 You should see two directories:
+
 - `shared/` — contains C++ files (source code for the custom effect and the JSI layer — Host Objects used to communicate with JavaScript)
 - `specs/` — defines the TypeScript interface that invokes C++ code from JavaScript
 
@@ -56,7 +57,7 @@ public:
   explicit MyProcessorNode(const std::shared_ptr<BaseAudioContext> &context);
 
 protected:
-  void processNode(int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 
 // highlight-start
 private:
@@ -75,6 +76,7 @@ public:
 
 } // namespace audioapi
 ```
+
 </details>
 
 <br />
@@ -88,13 +90,13 @@ public:
 namespace audioapi {
     MyProcessorNode::MyProcessorNode(const std::shared_ptr<BaseAudioContext> &context)
         // highlight-next-line
-        : AudioNode(context) {}
+        : AudioNode(context->getSampleRate()) {}
 
-    void MyProcessorNode::processNode(int framesToProcess) {
+    void MyProcessorNode::processNode(const RenderQuantum &quantum) {
       // highlight-start
       for (int channel = 0; channel < audioBuffer_->getNumberOfChannels(); ++channel) {
         auto *samples = audioBuffer_->getChannel(channel);
-        for (size_t i = 0; i < framesToProcess; ++i) {
+        for (int i = 0; i < quantum.frames; ++i) {
           (*samples)[i] *= gain_;
         }
       }
@@ -102,6 +104,7 @@ namespace audioapi {
     }
 } // namespace audioapi
 ```
+
 </details>
 
 <br />
@@ -123,9 +126,7 @@ using namespace facebook;
 class MyProcessorNodeHostObject : public AudioNodeHostObject {
 public:
   explicit MyProcessorNodeHostObject(const std::shared_ptr<BaseAudioContext> &context)
-      : AudioNodeHostObject(
-            context->getGraph(),
-            std::make_unique<MyProcessorNode>(context)) {
+      : AudioNodeHostObject(context, std::make_unique<MyProcessorNode>(context)) {
     // highlight-start
     addGetters(JSI_EXPORT_PROPERTY_GETTER(MyProcessorNodeHostObject, gain));
     addSetters(JSI_EXPORT_PROPERTY_SETTER(MyProcessorNodeHostObject, gain));
@@ -148,6 +149,7 @@ public:
 };
 } // namespace audioapi
 ```
+
 </details>
 
 ## Codegen
@@ -201,46 +203,51 @@ Finally, onboard your custom module by adding a `types.ts` file with a TypeScrip
 
 ```typescript
 // types.ts
-import { AudioNode, BaseAudioContext } from "react-native-audio-api";
-import { IAudioNode, IBaseAudioContext } from "react-native-audio-api/lib/typescript/interfaces";
+import { AudioNode, BaseAudioContext } from 'react-native-audio-api';
+import {
+  IAudioNode,
+  IBaseAudioContext,
+} from 'react-native-audio-api/lib/typescript/interfaces';
 
 export interface IMyProcessorNode extends IAudioNode {
-    gain: number;
+  gain: number;
 }
 
 export class MyProcessorNode extends AudioNode {
-    constructor(context: BaseAudioContext, node: IMyProcessorNode) {
-        super(context, node);
-    }
+  constructor(context: BaseAudioContext, node: IMyProcessorNode) {
+    super(context, node);
+  }
 
-    public set gain(value: number) {
-        (this.node as IMyProcessorNode).gain = value;
-    }
+  public set gain(value: number) {
+    (this.node as IMyProcessorNode).gain = value;
+  }
 
-    public get gain(): number {
-        return (this.node as IMyProcessorNode).gain;
-    }
+  public get gain(): number {
+    return (this.node as IMyProcessorNode).gain;
+  }
 }
 
 declare global {
-    var createCustomProcessorNode: (context: IBaseAudioContext) => IMyProcessorNode;
+  var createCustomProcessorNode: (
+    context: IBaseAudioContext
+  ) => IMyProcessorNode;
 }
 ```
 
 ## Example
 
 ```tsx
-import {
-  AudioContext,
-  OscillatorNode,
-} from 'react-native-audio-api';
+import { AudioContext, OscillatorNode } from 'react-native-audio-api';
 import { MyProcessorNode } from './types';
 
 function App() {
   const audioContext = new AudioContext();
   const oscillator = audioContext.createOscillator();
   // constructor is put in global scope
-  const processor = new MyProcessorNode(audioContext, global.createCustomProcessorNode(audioContext.context));
+  const processor = new MyProcessorNode(
+    audioContext,
+    global.createCustomProcessorNode(audioContext.context)
+  );
   oscillator.connect(processor);
   processor.connect(audioContext.destination);
   oscillator.start(audioContext.currentTime);

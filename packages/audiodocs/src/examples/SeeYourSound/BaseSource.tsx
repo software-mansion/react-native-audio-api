@@ -2,17 +2,21 @@ import React, {
   useState,
   useEffect,
   useRef,
-  useContext,
   useMemo,
   createContext,
-  PropsWithChildren
+  PropsWithChildren,
 } from 'react';
 import {
   AudioContext,
   AudioBuffer,
   AudioBufferSourceNode,
 } from 'react-native-audio-api';
-import { ActivityIndicator, View, Button, LayoutChangeEvent } from 'react-native';
+import {
+  ActivityIndicator,
+  View,
+  Button,
+  LayoutChangeEvent,
+} from 'react-native';
 import { Canvas as SKCanvas } from '@shopify/react-native-skia';
 
 interface Size {
@@ -48,7 +52,7 @@ const Canvas: React.FC<PropsWithChildren> = ({ children }) => {
   );
 
   return (
-    <SKCanvas style={{flex: 1}} onLayout={onCanvasLayout}>
+    <SKCanvas style={{ flex: 1 }} onLayout={onCanvasLayout}>
       <CanvasContext.Provider value={context}>
         {children}
       </CanvasContext.Provider>
@@ -62,18 +66,18 @@ const AudioVisualizer: React.FC = () => {
 
   const audioContextRef = useRef<AudioContext | null>(null);
   const bufferSourceRef = useRef<AudioBufferSourceNode | null>(null);
-  const audioBufferRef = useRef<AudioBuffer | null>(null);
+  const [audioBuffer, setAudioBuffer] = useState<AudioBuffer | null>(null);
 
   const handlePlayPause = () => {
     if (isPlaying) {
       bufferSourceRef.current?.stop();
     } else {
       if (!audioContextRef.current) {
-        return
+        return;
       }
 
       bufferSourceRef.current = audioContextRef.current.createBufferSource();
-      bufferSourceRef.current.buffer = audioBufferRef.current;
+      bufferSourceRef.current.buffer = audioBuffer;
       bufferSourceRef.current.connect(audioContextRef.current.destination);
 
       bufferSourceRef.current.start();
@@ -89,12 +93,15 @@ const AudioVisualizer: React.FC = () => {
 
     const fetchBuffer = async () => {
       setIsLoading(true);
-      audioBufferRef.current = await fetch('https://docs.swmansion.com/react-native-audio-api/audio/music/example-music-02.mp3')
+      const buffer = await fetch(
+        'https://docs.swmansion.com/react-native-audio-api/audio/music/example-music-02.mp3'
+      )
         .then((response) => response.arrayBuffer())
         .then((arrayBuffer) =>
           audioContextRef.current!.decodeAudioData(arrayBuffer)
-        )
+        );
 
+      setAudioBuffer(buffer);
       setIsLoading(false);
     };
 
@@ -108,20 +115,22 @@ const AudioVisualizer: React.FC = () => {
   return (
     <View>
       <View style={{ flex: 0.2 }} />
-      <Canvas>
-      </Canvas>
+      <Canvas></Canvas>
       <View
-        style={{ flex: 0.5, justifyContent: 'center', alignItems: 'center' }}>
+        style={{ flex: 0.5, justifyContent: 'center', alignItems: 'center' }}
+      >
         {isLoading && <ActivityIndicator color="#FFFFFF" />}
-        <View style={{
+        <View
+          style={{
             justifyContent: 'center',
             flexDirection: 'row',
             marginTop: 16,
-          }}>
-        <Button
+          }}
+        >
+          <Button
             onPress={handlePlayPause}
             title={isPlaying ? 'Pause' : 'Play'}
-            disabled={!audioBufferRef.current}
+            disabled={!audioBuffer}
           />
         </View>
       </View>
@@ -130,4 +139,3 @@ const AudioVisualizer: React.FC = () => {
 };
 
 export default AudioVisualizer;
-

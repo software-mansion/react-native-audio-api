@@ -1,8 +1,10 @@
 #include <audioapi/HostObjects/AudioParamHostObject.h>
 #include <audioapi/core/AudioParam.h>
+#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/utils/graph/BridgeNode.h>
 #include <audioapi/core/utils/param/ParamEvent.h>
 #include <audioapi/jsi/HostObject.h>
+#include <audioapi/jsi/JsiUtils.h>
 #include <audioapi/utils/AudioArray.hpp>
 #include <memory>
 #include <string>
@@ -11,11 +13,12 @@
 namespace audioapi {
 
 AudioParamHostObject::AudioParamHostObject(
-    std::shared_ptr<utils::graph::Graph> graph,
+    const std::shared_ptr<BaseAudioContext> &context,
     HostVertex *ownerNode,
     const std::shared_ptr<AudioParam> &param)
-    : graph_(std::move(graph)),
-      ownerNode_(ownerNode),
+    : graph_(context->getGraph()),
+      context_(context),
+      owner_(ownerNode->handle),
       param_(param),
       defaultValue_(param->getDefaultValue()),
       minValue_(param->getMinValue()),
@@ -44,7 +47,6 @@ AudioParamHostObject::~AudioParamHostObject() {
     // Remove the bridge node itself
     (void)graph_->removeNode(bridgeNode_);
     bridgeNode_ = nullptr;
-    ownerNode_ = nullptr;
   }
 }
 
@@ -69,12 +71,12 @@ JSI_PROPERTY_SETTER_IMPL(AudioParamHostObject, value) {
     param->setValue(value);
   };
 
-  param_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, setValueAtTime) {
   auto startTime = args[1].getNumber();
-  controlQueue_.purge(param_->getCurrentTime());
+  controlQueue_.purge(context_->getCurrentTime());
   controlQueue_.push(ParamEvent(ParamEventType::SET_VALUE, startTime));
 
   auto event = [param = param_, value = static_cast<float>(args[0].getNumber()), startTime](
@@ -82,13 +84,13 @@ JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, setValueAtTime) {
     param->setValueAtTime(value, startTime);
   };
 
-  param_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
   return jsi::Value::undefined();
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, linearRampToValueAtTime) {
   auto endTime = args[1].getNumber();
-  controlQueue_.purge(param_->getCurrentTime());
+  controlQueue_.purge(context_->getCurrentTime());
   controlQueue_.push(ParamEvent(ParamEventType::LINEAR_RAMP, endTime));
 
   auto event = [param = param_, value = static_cast<float>(args[0].getNumber()), endTime](
@@ -96,13 +98,13 @@ JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, linearRampToValueAtTime) {
     param->linearRampToValueAtTime(value, endTime);
   };
 
-  param_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
   return jsi::Value::undefined();
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, exponentialRampToValueAtTime) {
   auto endTime = args[1].getNumber();
-  controlQueue_.purge(param_->getCurrentTime());
+  controlQueue_.purge(context_->getCurrentTime());
   controlQueue_.push(ParamEvent(ParamEventType::EXPONENTIAL_RAMP, endTime));
 
   auto event = [param = param_, value = static_cast<float>(args[0].getNumber()), endTime](
@@ -110,13 +112,13 @@ JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, exponentialRampToValueAtTime) {
     param->exponentialRampToValueAtTime(value, endTime);
   };
 
-  param_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
   return jsi::Value::undefined();
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, setTargetAtTime) {
   auto startTime = args[1].getNumber();
-  controlQueue_.purge(param_->getCurrentTime());
+  controlQueue_.purge(context_->getCurrentTime());
   controlQueue_.push(ParamEvent(ParamEventType::SET_TARGET, startTime));
 
   auto event = [param = param_,
@@ -126,27 +128,25 @@ JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, setTargetAtTime) {
     param->setTargetAtTime(target, startTime, timeConstant);
   };
 
-  param_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
   return jsi::Value::undefined();
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, setValueCurveAtTime) {
   auto startTime = args[1].getNumber();
   auto duration = args[2].getNumber();
-  controlQueue_.purge(param_->getCurrentTime());
+  controlQueue_.purge(context_->getCurrentTime());
   controlQueue_.push(ParamEvent(ParamEventType::SET_VALUE_CURVE, startTime, startTime + duration));
 
-  auto arrayBuffer =
-      args[0].getObject(runtime).getPropertyAsObject(runtime, "buffer").getArrayBuffer(runtime);
-  auto *rawValues = reinterpret_cast<float *>(arrayBuffer.data(runtime));
-  auto length = static_cast<int>(arrayBuffer.size(runtime) / sizeof(float));
-  auto values = std::make_shared<AudioArray>(rawValues, length);
+  auto rawValues = jsiutils::typedArrayElements<float>(runtime, args[0]);
+  auto length = static_cast<int>(rawValues.size());
+  auto values = std::make_shared<AudioArray>(rawValues.data(), length);
 
   auto event = [param = param_, values, length, startTime, duration](BaseAudioContext &) {
     param->setValueCurveAtTime(values, length, startTime, duration);
   };
 
-  param_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
   return jsi::Value::undefined();
 }
 
@@ -158,7 +158,7 @@ JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, cancelScheduledValues) {
     param->cancelScheduledValues(cancelTime);
   };
 
-  param_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
   return jsi::Value::undefined();
 }
 
@@ -170,7 +170,7 @@ JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, cancelAndHoldAtTime) {
     param->cancelAndHoldAtTime(cancelTime);
   };
 
-  param_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
   return jsi::Value::undefined();
 }
 
@@ -179,28 +179,18 @@ void AudioParamHostObject::connectToGraph() {
     return;
   }
 
-  auto bridgeGraphObject = std::make_unique<utils::graph::BridgeNode>(param_.get());
+  auto bridgeGraphObject = std::make_unique<utils::graph::BridgeNode>(param_);
   bridgeNode_ = graph_->addNode(std::move(bridgeGraphObject));
-  // Connect bridge → owner so topological sort orders correctly
-  (void)graph_->addEdge(bridgeNode_, ownerNode_);
+  // Connect bridge → owner so topological sort orders correctly. A released owner leaves the bridge
+  // without a consumer, so it never renders: its param belongs to a node that is gone.
+  if (const auto owner = owner_.lock()) {
+    (void)graph_->addEdge(bridgeNode_, graph_->vertexOf(*owner));
+  }
   isConnectedToGraph_ = true;
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioParamHostObject, checkCurveExclusion) {
-  auto checkExclusionResult = checkCurveExclusionFromJSI(runtime, args);
-
-  auto jsResult = jsi::Object(runtime);
-  jsResult.setProperty(
-      runtime,
-      "status",
-      jsi::String::createFromUtf8(runtime, checkExclusionResult.is_ok() ? "success" : "error"));
-  if (checkExclusionResult.is_err()) {
-    jsResult.setProperty(
-        runtime,
-        "message",
-        jsi::String::createFromUtf8(runtime, checkExclusionResult.unwrap_err()));
-  }
-  return jsResult;
+  return jsiutils::toJsResult(runtime, checkCurveExclusionFromJSI(runtime, args));
 }
 
 Result<NoneType, std::string> AudioParamHostObject::checkCurveExclusionFromJSI(
