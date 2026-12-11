@@ -68,7 +68,6 @@ class GeneralizedAudioParam {
 
   void finalizeARate(const RenderQuantum &quantum);
 
- protected:
   float minValue_;
   float maxValue_;
   float cachedKRateValue_ = 0.0f;

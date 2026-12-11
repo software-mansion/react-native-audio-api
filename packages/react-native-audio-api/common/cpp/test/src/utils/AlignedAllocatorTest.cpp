@@ -95,6 +95,7 @@ TEST(AlignedAllocatorTest, VectorGrowingPastTheLargeBlockSizeKeepsItsContents) {
   std::vector<std::uint32_t, AlignedAllocator<std::uint32_t>> values;
   const std::size_t count = 2 * LARGE_BLOCK_BYTES / sizeof(std::uint32_t);
   for (std::uint32_t i = 0; i < count; ++i) {
+    // NOLINTNEXTLINE(performance-inefficient-vector-operation): growing is what this test checks
     values.push_back(i);
   }
   ASSERT_EQ(values.size(), count);

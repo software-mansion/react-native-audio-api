@@ -23,7 +23,7 @@ class RecorderWorklet final : public audioapi::AudioConsumer {
       UIWorkletsRunner runner,
       WorkletNodeDomain domain,
       const WorkletNodeOptions &options);
-  ~RecorderWorklet() = default;
+  ~RecorderWorklet() override = default;
   DELETE_COPY_AND_MOVE(RecorderWorklet);
 
   audioapi::Result<audioapi::NoneType, std::string> prepare(
