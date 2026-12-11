@@ -1,6 +1,7 @@
 #include <android/log.h>
 #include <audioapi/android/core/AndroidRecorderInput.h>
 #include <audioapi/android/system/NativeInputRouting.h>
+#include <audioapi/android/system/NativeRecorderControl.h>
 
 #include <audioapi/core/inputs/RecorderInputGate.h>
 #include <audioapi/core/utils/Constants.h>
@@ -106,6 +107,8 @@ Result<NoneType, std::string> AndroidRecorderInput::open(
         stream->getDeviceId());
   }
   NativeInputRouting::reportCaptureDevice(stream->getDeviceId());
+  // Before start(), so a stream that starts already silenced is matched.
+  captureSessionId_ = NativeRecorderControl::publishCaptureSession(stream->getSessionId());
 
   const auto sampleRate = static_cast<float>(stream->getSampleRate());
   channelCount_ = stream->getChannelCount();
@@ -136,6 +139,7 @@ Result<std::shared_ptr<oboe::AudioStream>, std::string> AndroidRecorderInput::op
       ->setFormat(oboe::AudioFormat::Float)
       ->setFormatConversionAllowed(true)
       ->setPerformanceMode(oboe::PerformanceMode::None)
+      ->setSessionId(oboe::SessionId::Allocate)
       ->setSampleRateConversionQuality(oboe::SampleRateConversionQuality::Medium)
       ->setDataCallback(shared_from_this())
       ->setErrorCallback(shared_from_this());
@@ -210,6 +214,11 @@ void AndroidRecorderInput::close() {
   route_ = nullptr;
 }
 
+void AndroidRecorderInput::onSessionEnded() {
+  NativeRecorderControl::clearCaptureSession(captureSessionId_);
+  captureSessionId_ = 0;
+}
+
 Result<StreamFormat, std::string> AndroidRecorderInput::getCurrentFormat() const {
   if (stream_ == nullptr) {
     return Err("audio stream is not open");
@@ -256,6 +265,10 @@ oboe::DataCallbackResult AndroidRecorderInput::onAudioReady(
   const auto frames = static_cast<size_t>(numFrames);
   if (!pass.isAdmitted() || audioData == nullptr || numFrames <= 0 ||
       frames > planarInput_.getSize()) {
+    return oboe::DataCallbackResult::Continue;
+  }
+  // Another app holds the microphone: skip the silence, as iOS does by stopping I/O.
+  if (NativeRecorderControl::isCaptureSilenced()) {
     return oboe::DataCallbackResult::Continue;
   }
 

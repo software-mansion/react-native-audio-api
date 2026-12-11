@@ -5,6 +5,7 @@ import {
   OnRecorderErrorEventType,
 } from '../../events/types';
 import { IAudioRecorder, IRecorderAdapterNode } from '../../jsi-interfaces';
+import { NativeAudioAPIModule } from '../../specs';
 import {
   AudioRecorderCallbackOptions,
   AudioRecorderFileOptions,
@@ -66,6 +67,15 @@ export default class AudioRecorder {
 
   static isRecordingOngoing(): boolean {
     return globalThis.isRecordingOngoing?.() ?? false;
+  }
+
+  /**
+   * Whether the system has taken the microphone from the active recording right
+   * now (a call, the assistant, another app recording, the mic privacy toggle).
+   * The recording writes nothing until it gets the microphone back.
+   */
+  static isRecordingInterrupted(): boolean {
+    return NativeAudioAPIModule.isRecordingInterrupted();
   }
 
   static consumeLastRecordingResult(): FileInfo | null {

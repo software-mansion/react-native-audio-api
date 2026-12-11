@@ -179,6 +179,16 @@ RCT_EXPORT_METHOD(observeAudioInterruptions : (NSString *)focusType enabled : (B
   [self.notificationManager observeAudioInterruptions:enabled];
 }
 
+RCT_EXPORT_METHOD(observeRecordingInterruptions : (BOOL)enabled)
+{
+  [self.notificationManager observeRecordingInterruptions:enabled];
+}
+
+RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(isRecordingInterrupted)
+{
+  return @([self.audioEngine isInputInterrupted]);
+}
+
 RCT_EXPORT_METHOD(activelyReclaimSession : (BOOL)enabled)
 {
   [self.notificationManager activelyReclaimSession:enabled];

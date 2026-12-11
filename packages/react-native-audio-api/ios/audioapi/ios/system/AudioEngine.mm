@@ -774,6 +774,18 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
   return [self hasTrackedGraph] || self.audioEngine != nil;
 }
 
+- (bool)isInputActive
+{
+  std::scoped_lock lock(_engineLock);
+  return [self hasActiveInput];
+}
+
+- (bool)isInputInterrupted
+{
+  std::scoped_lock lock(_engineLock);
+  return self.state == AudioEngineState::AudioEngineStateInterrupted && [self hasActiveInput];
+}
+
 - (bool)isCurrentEngine:(AVAudioEngine *)engine
 {
   std::scoped_lock lock(_engineLock);

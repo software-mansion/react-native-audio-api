@@ -16,6 +16,7 @@ class AudioManager implements IAudioManager {
   setSystemOptions = mockSync({});
   disableSessionManagement = mockSync({});
   observeAudioInterruptions = mockSync(true);
+  observeRecordingInterruptions = mockSync({});
   activelyReclaimSession = mockSync({});
   observeVolumeChanges = mockSync({});
   addSystemEventListener = mockSync(undefined);

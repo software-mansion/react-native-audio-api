@@ -463,6 +463,33 @@ TEST_F(AudioRecorderTest, ARecorderDestroyedMidSessionHoldsTheClaimUntilItsConsu
   EXPECT_TRUE(other->stop().is_ok());
 }
 
+TEST_F(AudioRecorderTest, ARerouteClosesTheInputWithoutEndingItsSession) {
+  ASSERT_TRUE(recorder_->start().is_ok());
+
+  ASSERT_TRUE(recorder_->rerouteInput().is_ok());
+  EXPECT_EQ(input_->closeCount.load(), 1);
+  EXPECT_EQ(input_->sessionsEnded.load(), 0);
+
+  ASSERT_TRUE(recorder_->stop().is_ok());
+  EXPECT_EQ(input_->sessionsEnded.load(), 1);
+  EXPECT_TRUE(input_->wasOpenWhenSessionEnded);
+}
+
+TEST_F(AudioRecorderTest, ARerouteThatCannotReopenTheInputEndsItsSession) {
+  ASSERT_TRUE(recorder_->start().is_ok());
+  input_->openError = "no device";
+
+  EXPECT_TRUE(recorder_->rerouteInput().is_err());
+  EXPECT_EQ(input_->sessionsEnded.load(), 1);
+}
+
+TEST_F(AudioRecorderTest, ADestroyedRecorderEndsItsInputsSession) {
+  ASSERT_TRUE(recorder_->start().is_ok());
+
+  recorder_.reset();
+  EXPECT_EQ(input_->sessionsEnded.load(), 1);
+}
+
 TEST_F(AudioRecorderTest, AnInputThatFailsToOpenLeavesTheRecorderIdle) {
   input_->openError = "no microphone";
 

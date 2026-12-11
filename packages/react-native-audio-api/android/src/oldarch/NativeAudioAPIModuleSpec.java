@@ -65,6 +65,14 @@ public abstract class NativeAudioAPIModuleSpec extends ReactContextBaseJavaModul
 
   @ReactMethod
   @DoNotStrip
+  public abstract void observeRecordingInterruptions(boolean enabled);
+
+  @ReactMethod(isBlockingSynchronousMethod = true)
+  @DoNotStrip
+  public abstract boolean isRecordingInterrupted();
+
+  @ReactMethod
+  @DoNotStrip
   public abstract void activelyReclaimSession(boolean enabled);
 
   @ReactMethod

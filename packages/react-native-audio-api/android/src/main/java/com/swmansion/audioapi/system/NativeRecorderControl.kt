@@ -25,6 +25,17 @@ object NativeRecorderControl {
   /** Non-blocking read of the recorder state; [RecorderState.IDLE] when there is none. */
   fun currentState(): RecorderState = RecorderState.fromOrdinal(currentRecorderState())
 
+  /** Audio session id of the open capture stream; 0 when there is none. Non-blocking. */
+  fun captureSessionId(): Int = activeCaptureSessionId()
+
+  /** While true, the capture callback drops its audio, so the recording skips the time the system silences it. */
+  fun setCaptureSilenced(
+    sessionId: Int,
+    silenced: Boolean,
+  ) = publishCaptureSilenced(sessionId, silenced)
+
+  fun isCaptureSilenced(sessionId: Int): Boolean = isSessionSilenced(sessionId)
+
   @JvmStatic
   private external fun stopActiveRecording(): Int
 
@@ -36,4 +47,16 @@ object NativeRecorderControl {
 
   @JvmStatic
   private external fun currentRecorderState(): Int
+
+  @JvmStatic
+  private external fun activeCaptureSessionId(): Int
+
+  @JvmStatic
+  private external fun isSessionSilenced(sessionId: Int): Boolean
+
+  @JvmStatic
+  private external fun publishCaptureSilenced(
+    sessionId: Int,
+    silenced: Boolean,
+  )
 }

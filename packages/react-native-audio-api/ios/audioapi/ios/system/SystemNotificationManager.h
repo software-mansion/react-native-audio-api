@@ -14,6 +14,9 @@
 @property (nonatomic, strong) NSTimer *hintPollingTimer;
 @property (nonatomic, assign) bool hadConfigurationChange;
 @property (nonatomic, assign) bool audioInterruptionsObserved;
+/// `observeRecordingInterruptions`: the same session interruptions, emitted only while a recorder
+/// captures and always with `shouldResume`, since recording resumes on its own.
+@property (nonatomic, assign) bool recordingInterruptionsObserved;
 /// Main queue. Set when AVAudioSession posts InterruptionEnded (or the secondary-audio
 /// equivalent), cleared by the next begin. A foreground retry runs only while it is set.
 @property (nonatomic, assign) bool interruptionEndedDelivered;
@@ -28,6 +31,7 @@
 - (void)cleanup;
 
 - (void)observeAudioInterruptions:(BOOL)enabled;
+- (void)observeRecordingInterruptions:(BOOL)enabled;
 - (void)activelyReclaimSession:(BOOL)enabled;
 - (void)observeVolumeChanges:(BOOL)enabled;
 - (void)observeValueForKeyPath:(NSString *)keyPath

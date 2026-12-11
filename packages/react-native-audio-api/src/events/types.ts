@@ -14,9 +14,17 @@ export interface EventTypeWithBool {
 
 export type InterruptionType = 'began' | 'ended';
 
+/**
+ * Which observer reported the interruption: `audio` for
+ * `AudioManager.observeAudioInterruptions`, `recording` for
+ * `AudioManager.observeRecordingInterruptions`.
+ */
+export type InterruptionSource = 'audio' | 'recording';
+
 export interface OnInterruptionEventType {
   type: InterruptionType;
   shouldResume: boolean;
+  source: InterruptionSource;
 }
 
 export type RouteChangeReason =

@@ -128,6 +128,30 @@ On iOS, passing `true` or `false` only enables or disables interruption event em
 
 #### Returns `undefined`.
 
+### `observeRecordingInterruptions` {#observerecordinginterruptions}
+
+| Parameter |   Type    | Description                                                                                                |
+| :-------: | :-------: | :--------------------------------------------------------------------------------------------------------- |
+| `enabled` | `boolean` | Enables or disables observing interruptions of the active [`AudioRecorder`](../inputs/audio-recorder.mdx). |
+
+Emits the `interruption` event while an [`AudioRecorder`](../inputs/audio-recorder.mdx) is capturing, when the system takes the microphone from it (a phone or VoIP call, the assistant, another app recording, the microphone privacy toggle) and when it gives it back:
+
+- `began` (`shouldResume: false`) once per interruption, including a recording that starts already interrupted.
+- `ended` (`shouldResume: true`) as soon as the system gives the microphone back, even while another app's call is still in progress.
+
+While the recording is interrupted, the recorder keeps running but writes nothing, whether or not you observe these events. The recording continues on its own once the interruption ends. Don't pause the recorder on `began`: a paused recorder is not resumed when the interruption ends.
+
+
+:::tip Android
+Unlike [`observeAudioInterruptions`](#observeaudiointerruptions), it requests no audio focus, so other apps' playback neither stops nor interrupts the recording. Android below 10 (API 29) reports no recording interruptions.
+
+On iOS both observers listen for the same audio session interruption.
+:::
+
+Events report only changes. To learn whether a recording is interrupted right now, for example one that started while another app already held the microphone, read [`AudioRecorder.isRecordingInterrupted()`](../inputs/audio-recorder.mdx#isrecordinginterrupted) after [`start()`](../inputs/audio-recorder.mdx#start).
+
+#### Returns `undefined`.
+
 ### `activelyReclaimSession` <IOS /> <Experimental />
 
 | Parameter |   Type    | Description                                    |
@@ -361,6 +385,7 @@ interface EventTypeWithValue {
 interface OnInterruptionEventType {
   type: 'ended' | 'began'; // if the interruption event has started or ended
   shouldResume: boolean; // if the interruption was temporary and we can resume the playback/recording
+  source: 'audio' | 'recording'; // the observer that reported it: observeAudioInterruptions or observeRecordingInterruptions
 }
 
 interface OnRouteChangeEventType {

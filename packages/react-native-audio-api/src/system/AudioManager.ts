@@ -62,6 +62,16 @@ class AudioManager implements IAudioManager {
   }
 
   /**
+   * Emits the `interruption` event while an `AudioRecorder` is capturing, when
+   * the system takes the microphone from it (a call, the assistant, another app
+   * recording, the mic privacy toggle) and when it gives it back. Requests no
+   * audio focus, so other apps' playback is left alone.
+   */
+  observeRecordingInterruptions(enabled: boolean) {
+    NativeAudioAPIModule.observeRecordingInterruptions(enabled);
+  }
+
+  /**
    * @param enabled - Whether to actively reclaim the session or not
    * @experimental more aggressively try to reactivate the audio session during interruptions.
    * It is subject to change in the future and might be removed.
