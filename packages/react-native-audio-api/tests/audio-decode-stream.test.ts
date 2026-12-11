@@ -61,6 +61,7 @@ const installDecoder = (stream: IAudioDecodeStream) => {
 };
 
 const loadAudioDecoder = (): AudioDecoderExports => {
+  require('../src/registerModule');
   return require('../src/core/AudioDecoder') as AudioDecoderExports;
 };
 

@@ -1,6 +1,44 @@
+#import <AVFoundation/AVFoundation.h>
 #import <audioapi/ios/system/AudioAPIError.h>
 
 NSErrorDomain const AudioAPIErrorDomain = @"AudioAPIErrorDomain";
+
+/// The name of an AVAudioSession error code, or nil for a code it does not define.
+static NSString *nameOfSessionErrorCode(NSInteger code)
+{
+  switch (code) {
+    case AVAudioSessionErrorCodeMediaServicesFailed:
+      return @"MediaServicesFailed";
+    case AVAudioSessionErrorCodeIsBusy:
+      return @"IsBusy";
+    case AVAudioSessionErrorCodeIncompatibleCategory:
+      return @"IncompatibleCategory";
+    case AVAudioSessionErrorCodeCannotInterruptOthers:
+      return @"CannotInterruptOthers";
+    case AVAudioSessionErrorCodeMissingEntitlement:
+      return @"MissingEntitlement";
+    case AVAudioSessionErrorCodeSiriIsRecording:
+      return @"SiriIsRecording";
+    case AVAudioSessionErrorCodeCannotStartPlaying:
+      return @"CannotStartPlaying";
+    case AVAudioSessionErrorCodeCannotStartRecording:
+      return @"CannotStartRecording";
+    case AVAudioSessionErrorCodeBadParam:
+      return @"BadParam";
+    case AVAudioSessionErrorCodeInsufficientPriority:
+      return @"InsufficientPriority";
+    case AVAudioSessionErrorCodeResourceNotAvailable:
+      return @"ResourceNotAvailable";
+    case AVAudioSessionErrorCodeUnspecified:
+      return @"Unspecified";
+    case AVAudioSessionErrorCodeExpiredSession:
+      return @"ExpiredSession";
+    case AVAudioSessionErrorCodeSessionNotActive:
+      return @"SessionNotActive";
+    default:
+      return nil;
+  }
+}
 
 @implementation AudioAPIError
 
@@ -38,6 +76,19 @@ NSErrorDomain const AudioAPIErrorDomain = @"AudioAPIErrorDomain";
   if (outError != nil) {
     *outError = failure;
   }
+}
+
++ (NSString *)messageOf:(NSError *)failure
+{
+  NSError *systemError = failure.userInfo[NSUnderlyingErrorKey];
+  NSString *name = systemError != nil ? nameOfSessionErrorCode(systemError.code) : nil;
+  if (name == nil) {
+    return failure.localizedDescription;
+  }
+  return [NSString stringWithFormat:@"[%@] %@, code: %ld",
+                                    name,
+                                    failure.localizedDescription,
+                                    (long)systemError.code];
 }
 
 + (NSString *)describe:(NSError *)error
@@ -82,7 +133,7 @@ NSErrorDomain const AudioAPIErrorDomain = @"AudioAPIErrorDomain";
   }
 }
 
-// parseNativeError in src/system/errors.ts reads these keys.
+// A rejected `setAudioSessionActivity` carries these keys to JS as `userInfo.meta`.
 + (NSDictionary<NSString *, id> *)getNativeMetadataOf:(NSError *)error
 {
   return @{

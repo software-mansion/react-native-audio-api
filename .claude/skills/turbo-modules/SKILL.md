@@ -13,11 +13,12 @@ description: >
 
 | Need | Goes through |
 | --- | --- |
-| Platform, session, permission, notification API | a method in `src/specs/NativeAudioAPIModule.ts`, implemented in `AudioAPIModule.mm` and `AudioAPIModule.kt` |
-| Engine object (context, recorder, buffer, decoder) | a factory global in `AudioAPIModuleInstaller.h`, declared in `src/AudioAPIModule/globals.d.ts` |
+| Platform, session, permission, notification API | a method in `src/specs/NativeAudioAPIModule.ts` and in `AudioAPINativeModule` (`src/module/AudioAPIModule.ts`), implemented in `AudioAPIModule.mm`, `AudioAPIModule.kt` and the web mock in `src/registerModule.web.ts` |
+| Engine object (context, recorder, buffer, decoder) | a factory global in `AudioAPIModuleInstaller.h`, declared in `src/module/globals.d.ts` |
 
-- A new spec method needs a hand-written mirror in `src/specs/NativeAudioAPIModule.web.ts` (its
-  own `Spec` copy plus the mock object); no check catches a missing one.
+- Shared TS (`system/`, `core/`, `utils/`) never imports the TurboModule: it calls
+  `audioAPIModule().native`, so the web build and other hosts (e.g. nitro) register their own
+  module.
 - Keep an installer global's factory tolerant of missing arguments, so an old JS bundle runs on a
   new binary.
 - iOS: `AudioEngine` creates its AVAudioEngine lazily, on first node attach: nil-guard reads or

@@ -1,3 +1,5 @@
+import './registerModule';
+
 export { default as AudioBuffer } from './web-core/AudioBuffer.web';
 export { default as AudioBufferSourceNode } from './web-core/AudioBufferSourceNode.web';
 export { default as AudioContext } from './web-core/AudioContext.web';
@@ -74,10 +76,10 @@ export * from './system/notification/types';
 export type { default as AudioEventSubscription } from './events/AudioEventSubscription';
 
 export {
+  default as AudioManager,
   PlaybackNotificationManager,
   RecordingNotificationManager,
-  AudioManager,
-} from './web-system';
+} from './system';
 
 export {
   IndexSizeError,

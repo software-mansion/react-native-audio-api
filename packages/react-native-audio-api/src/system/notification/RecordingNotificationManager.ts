@@ -1,25 +1,18 @@
-import { AudioEventEmitter, AudioEventSubscription } from '../../events';
-import { NativeAudioAPIModule } from '../../specs';
+import type { AudioEventSubscription } from '../../events';
+import systemEvents from '../systemEvents';
+import { audioAPIModule } from '../../module';
 import type {
   NotificationCallback,
   NotificationManager,
   RecordingNotificationEventName,
   RecordingNotificationInfo,
 } from './types';
-import { AudioApiError } from '../../errors';
 
 class RecordingNotificationManager implements NotificationManager<
   RecordingNotificationInfo,
   RecordingNotificationEventName
 > {
   private notificationKey = 'react-native-audio-api-recording';
-  private audioEventEmitter: AudioEventEmitter;
-
-  constructor() {
-    this.audioEventEmitter = new AudioEventEmitter(
-      globalThis.__AudioEventEmitter
-    );
-  }
 
   /**
    * Show the notification with metadata or update if already visible.
@@ -28,19 +21,11 @@ class RecordingNotificationManager implements NotificationManager<
    * @returns Promise that resolves after creating notification.
    */
   async show(info: RecordingNotificationInfo): Promise<void> {
-    if (!NativeAudioAPIModule) {
-      throw new AudioApiError('NativeAudioAPIModule is not available');
-    }
-
-    const result = await NativeAudioAPIModule.showNotification(
+    await audioAPIModule().native.showNotification(
       'recording',
       this.notificationKey,
       info as Record<string, string | number | boolean | undefined>
     );
-
-    if (result.error) {
-      throw new AudioApiError(result.error);
-    }
   }
 
   /**
@@ -49,17 +34,7 @@ class RecordingNotificationManager implements NotificationManager<
    * @returns Promise that resolves after hiding notification.
    */
   async hide(): Promise<void> {
-    if (!NativeAudioAPIModule) {
-      throw new AudioApiError('NativeAudioAPIModule is not available');
-    }
-
-    const result = await NativeAudioAPIModule.hideNotification(
-      this.notificationKey
-    );
-
-    if (result.error) {
-      throw new AudioApiError(result.error);
-    }
+    await audioAPIModule().native.hideNotification(this.notificationKey);
   }
 
   /**
@@ -68,11 +43,7 @@ class RecordingNotificationManager implements NotificationManager<
    * @returns Promise that resolves to whether notification is active.
    */
   async isActive(): Promise<boolean> {
-    if (!NativeAudioAPIModule) {
-      return false;
-    }
-
-    return await NativeAudioAPIModule.isNotificationActive(
+    return await audioAPIModule().native.isNotificationActive(
       this.notificationKey
     );
   }
@@ -88,7 +59,7 @@ class RecordingNotificationManager implements NotificationManager<
     eventName: T,
     callback: NotificationCallback<T>
   ): AudioEventSubscription {
-    return this.audioEventEmitter.addAudioEventListener(eventName, callback);
+    return systemEvents.addAudioEventListener(eventName, callback);
   }
 }
 

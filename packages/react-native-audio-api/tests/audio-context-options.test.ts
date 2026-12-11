@@ -3,6 +3,7 @@ import type { IAudioContext } from '../src/jsi-interfaces';
 jest.mock('react-native', () => ({
   TurboModuleRegistry: {
     get: jest.fn(() => ({
+      install: jest.fn(),
       getDevicePreferredSampleRate: jest.fn(() => 44100),
     })),
   },
@@ -33,6 +34,7 @@ describe('AudioContext options', () => {
     (profile) => {
       const nativeContext = {} as IAudioContext;
       globalThis.__createAudioContext = jest.fn(() => nativeContext);
+      require('../src/registerModule');
       const AudioContext = require('../src/core/AudioContext')
         .default as typeof import('../src/core/AudioContext').default;
 
@@ -57,6 +59,7 @@ describe('AudioContext options', () => {
       getOutputTimestamp: jest.fn(() => timestamp),
     } as unknown as IAudioContext;
     globalThis.__createAudioContext = jest.fn(() => nativeContext);
+    require('../src/registerModule');
     const AudioContext = require('../src/core/AudioContext')
       .default as typeof import('../src/core/AudioContext').default;
 

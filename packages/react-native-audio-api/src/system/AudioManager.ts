@@ -1,63 +1,52 @@
-import { AudioEventEmitter, AudioEventSubscription } from '../events';
+import type { AudioEventSubscription } from '../events';
+import systemEvents from './systemEvents';
 import { SystemEventCallback, SystemEventName } from '../events/types';
-import { NativeAudioAPIModule } from '../specs';
-import { parseNativeError } from './errors';
+import { audioAPIModule } from '../module';
 import {
   AudioDevicesInfo,
   AudioFocusType,
   AudioDeviceInfo,
   CommunicationDevice,
-  IAudioManager,
   InputDeviceSelection,
   PermissionStatus,
   SystemOptions,
 } from './types';
 
-class AudioManager implements IAudioManager {
-  private readonly audioEventEmitter: AudioEventEmitter;
-  constructor() {
-    this.audioEventEmitter = new AudioEventEmitter(
-      globalThis.__AudioEventEmitter
-    );
-  }
-
+class AudioManager {
   getDevicePreferredSampleRate(): number {
-    return NativeAudioAPIModule.getDevicePreferredSampleRate();
+    return audioAPIModule().native.getDevicePreferredSampleRate();
   }
 
   /**
    * Activates or deactivates the audio session.
    *
    * Resolves when the session activity was set successfully. On failure it
-   * rejects with a {@link SessionActivationError} carrying the native error
-   * details (`nativeErrorInfo`) when available.
+   * rejects with an error whose `code` is `SessionActivationError`; on iOS its
+   * `userInfo.meta` carries the OS error (`nativeCode`, `nativeDomain`,
+   * `nativeDesc`).
    */
   async setAudioSessionActivity(enabled: boolean): Promise<void> {
-    try {
-      await NativeAudioAPIModule.setAudioSessionActivity(enabled);
-    } catch (error) {
-      throw parseNativeError(error);
-    }
+    return audioAPIModule().native.setAudioSessionActivity(enabled);
   }
 
   /** Each platform fills in the defaults for the keys its group leaves out. */
   setSystemOptions(options: SystemOptions) {
-    NativeAudioAPIModule.setSystemOptions(
+    audioAPIModule().native.setSystemOptions(
       options.ios ?? {},
       options.android ?? {}
     );
   }
 
   disableSessionManagement() {
-    NativeAudioAPIModule.disableSessionManagement();
+    audioAPIModule().native.disableSessionManagement();
   }
 
   observeAudioInterruptions(param: AudioFocusType | boolean | null) {
     if (typeof param === 'string') {
-      NativeAudioAPIModule.observeAudioInterruptions(param, true);
+      audioAPIModule().native.observeAudioInterruptions(param, true);
     } else {
       // audiofocusgain as default value if not provided
-      NativeAudioAPIModule.observeAudioInterruptions('gain', param === true);
+      audioAPIModule().native.observeAudioInterruptions('gain', param === true);
     }
   }
 
@@ -75,11 +64,11 @@ class AudioManager implements IAudioManager {
    * interval polling to check if other audio is playing.
    */
   activelyReclaimSession(enabled: boolean) {
-    NativeAudioAPIModule.activelyReclaimSession(enabled);
+    audioAPIModule().native.activelyReclaimSession(enabled);
   }
 
   observeVolumeChanges(enabled: boolean) {
-    NativeAudioAPIModule.observeVolumeChanges(enabled);
+    audioAPIModule().native.observeVolumeChanges(enabled);
   }
 
   /**
@@ -91,34 +80,34 @@ class AudioManager implements IAudioManager {
    * speaks.
    */
   getSystemVolume(): number {
-    return NativeAudioAPIModule.getSystemVolume();
+    return audioAPIModule().native.getSystemVolume();
   }
 
   addSystemEventListener<Name extends SystemEventName>(
     name: Name,
     callback: SystemEventCallback<Name>
   ): AudioEventSubscription {
-    return this.audioEventEmitter.addAudioEventListener(name, callback);
+    return systemEvents.addAudioEventListener(name, callback);
   }
 
   async requestRecordingPermissions(): Promise<PermissionStatus> {
-    return NativeAudioAPIModule.requestRecordingPermissions();
+    return audioAPIModule().native.requestRecordingPermissions();
   }
 
   async checkRecordingPermissions(): Promise<PermissionStatus> {
-    return NativeAudioAPIModule.checkRecordingPermissions();
+    return audioAPIModule().native.checkRecordingPermissions();
   }
 
   async requestNotificationPermissions(): Promise<PermissionStatus> {
-    return NativeAudioAPIModule.requestNotificationPermissions();
+    return audioAPIModule().native.requestNotificationPermissions();
   }
 
   async checkNotificationPermissions(): Promise<PermissionStatus> {
-    return NativeAudioAPIModule.checkNotificationPermissions();
+    return audioAPIModule().native.checkNotificationPermissions();
   }
 
   async getDevicesInfo(): Promise<AudioDevicesInfo> {
-    return NativeAudioAPIModule.getDevicesInfo();
+    return audioAPIModule().native.getDevicesInfo();
   }
 
   /**
@@ -133,7 +122,7 @@ class AudioManager implements IAudioManager {
    * the same file, whatever the new input's format.
    */
   async setInputDevice(deviceId: InputDeviceSelection): Promise<void> {
-    await NativeAudioAPIModule.setInputDevice(
+    await audioAPIModule().native.setInputDevice(
       deviceId === 'default' ? null : deviceId
     );
   }
@@ -144,7 +133,7 @@ class AudioManager implements IAudioManager {
    * `setAudioSessionActivity(false)`.
    */
   async setCommunicationDevice(device: CommunicationDevice): Promise<void> {
-    await NativeAudioAPIModule.setCommunicationDevice(device);
+    await audioAPIModule().native.setCommunicationDevice(device);
   }
 
   /**
@@ -152,7 +141,7 @@ class AudioManager implements IAudioManager {
    * route selected by the system after an accessory change.
    */
   async getCommunicationDevice(): Promise<AudioDeviceInfo | null> {
-    return NativeAudioAPIModule.getCommunicationDevice();
+    return audioAPIModule().native.getCommunicationDevice();
   }
 }
 
