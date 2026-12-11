@@ -1,7 +1,6 @@
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/events/AudioEventHandlerRegistry.h>
 #include <audioapi/events/AudioEventProducer.h>
-#include <audioapi/jsi/JsThreadInvoker.h>
 #include <gtest/gtest.h>
 #include <latch>
 #include <memory>
@@ -12,10 +11,13 @@ using namespace audioapi;
 
 namespace {
 
-/// Drops every hop to the JS thread: these tests only care whether the queue accepts events.
-class DiscardingJsInvoker : public JsThreadInvoker {
- public:
-  void invokeAsync(JsThreadWork && /*work*/) noexcept override {}
+/// Invokes nothing: these tests only care whether the queue accepts events.
+struct DiscardingInvoker {
+  using Handler = int;
+  using Context = int;
+  void post(std::function<void(Context &)> && /*work*/) const {}
+  static void
+  call(Context & /*context*/, const Handler & /*handler*/, const AudioEventPayload & /*unused*/) {}
 };
 
 // More than the queue's preallocated block count, so a leak of one block per producer or
@@ -29,8 +31,8 @@ constexpr int kMoreProducersThanPreallocatedBlocks = 64;
 
 class AudioEventHandlerRegistryTest : public ::testing::Test {
  protected:
-  std::shared_ptr<AudioEventHandlerRegistry> registry_ =
-      std::make_shared<AudioEventHandlerRegistry>(std::make_shared<DiscardingJsInvoker>());
+  std::shared_ptr<AudioEventHandlerRegistry<DiscardingInvoker>> registry_ =
+      std::make_shared<AudioEventHandlerRegistry<DiscardingInvoker>>();
 
   bool dispatchFromAudioThread(AudioEventProducer &producer) {
     return registry_->dispatchEventFromAudioThread(

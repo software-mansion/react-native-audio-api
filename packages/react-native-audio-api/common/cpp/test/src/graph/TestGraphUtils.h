@@ -14,7 +14,7 @@
 #include <audioapi/core/utils/graph/BridgeNode.h>
 #include <audioapi/core/utils/graph/HostGraph.h>
 #include <audioapi/core/utils/graph/HostNode.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockAudioEventDispatcher.h>
 #include <atomic>
 #include <functional>
 #include <memory>
@@ -30,7 +30,7 @@ namespace audioapi::utils::graph {
 
 inline std::shared_ptr<BaseAudioContext> getGraphTestContext() {
   static std::shared_ptr<BaseAudioContext> context = [] {
-    auto eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
+    auto eventRegistry = std::make_shared<MockAudioEventDispatcher>();
     auto ctx = std::make_shared<OfflineAudioContext>(2, 1024, 44100.0f, eventRegistry);
     return ctx;
   }();

@@ -6,7 +6,7 @@
 #include <memory>
 
 namespace audioapi {
-class IAudioEventHandlerRegistry;
+class AudioEventDispatcher;
 } // namespace audioapi
 
 NS_ASSUME_NONNULL_BEGIN
@@ -17,13 +17,13 @@ typedef void (^AudioSystemCompletion)(NSError *_Nullable error);
 
 /// The library's iOS system integration, the one entry point a host module calls. Process-wide:
 /// the session and the engine outlive a JS reload; the observers live from
-/// `initializeWithEventRegistry:` to `cleanup`. Safe to call from any thread, except that the host
-/// runs `initializeWithEventRegistry:` and `cleanup` one at a time.
+/// `initializeWithEventDispatcher:` to `cleanup`. Safe to call from any thread, except that the host
+/// runs `initializeWithEventDispatcher:` and `cleanup` one at a time.
 @interface AudioSystem : NSObject
 
 /// Starts observing the system; its events go to @p events. Runs `cleanup` first when the previous
 /// start never did, so a host without a teardown hook (NitroUI) can skip it.
-+ (void)initializeWithEventRegistry:(std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)events;
++ (void)initializeWithEventDispatcher:(std::shared_ptr<audioapi::AudioEventDispatcher>)events;
 /// Stops the recording, the engine and every observer, and restores the session's defaults.
 + (void)cleanup;
 

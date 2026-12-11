@@ -3,7 +3,7 @@
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/effects/BiquadFilterNode.h>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockAudioEventDispatcher.h>
 #include <memory>
 
 static constexpr int sampleRate = 44100;
@@ -13,11 +13,11 @@ static constexpr float tolerance = 0.0001f;
 namespace audioapi {
 class BiquadFilterTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockAudioEventHandlerRegistry> eventRegistry;
+  std::shared_ptr<MockAudioEventDispatcher> eventRegistry;
   std::shared_ptr<OfflineAudioContext> context;
 
   void SetUp() override {
-    eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
+    eventRegistry = std::make_shared<MockAudioEventDispatcher>();
     context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventRegistry);
   }
 

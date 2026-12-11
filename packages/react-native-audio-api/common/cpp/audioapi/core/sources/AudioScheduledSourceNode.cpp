@@ -2,7 +2,7 @@
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
 #include <audioapi/dsp/AudioUtils.h>
 #include <audioapi/events/AudioEvent.h>
-#include <audioapi/events/IAudioEventHandlerRegistry.h>
+#include <audioapi/events/AudioEventDispatcher.h>
 #include <audioapi/utils/AudioArray.hpp>
 #if !RN_AUDIO_API_TEST
 #include <audioapi/core/AudioContext.h>

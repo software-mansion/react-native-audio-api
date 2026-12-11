@@ -6,7 +6,7 @@
 namespace audioapi {
 
 BufferingStateDispatcher::BufferingStateDispatcher(
-    const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
+    const std::shared_ptr<AudioEventDispatcher> &audioEventHandlerRegistry,
     std::shared_ptr<AudioEventProducer> audioEventProducer,
     int startThresholdFrames)
     : bufferingStateChangeEvent_(audioEventHandlerRegistry, std::move(audioEventProducer)),

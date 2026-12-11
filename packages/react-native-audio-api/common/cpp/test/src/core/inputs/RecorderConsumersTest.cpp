@@ -4,7 +4,7 @@
 #include <audioapi/events/EventCaller.hpp>
 #include <audioapi/utils/AudioFileProperties.h>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockAudioEventDispatcher.h>
 #include <test/src/core/inputs/FakeAudioConsumer.h>
 #include <test/src/utils/FakeFileBackend.h>
 
@@ -129,8 +129,8 @@ class RecorderConsumersTest : public ::testing::Test {
       .maxFramesPerBuffer = 256,
   };
 
-  std::shared_ptr<testing::NiceMock<MockAudioEventHandlerRegistry>> registry_ =
-      std::make_shared<testing::NiceMock<MockAudioEventHandlerRegistry>>();
+  std::shared_ptr<testing::NiceMock<MockAudioEventDispatcher>> registry_ =
+      std::make_shared<testing::NiceMock<MockAudioEventDispatcher>>();
   FakeEncoderLog log_;
   std::shared_ptr<const PlatformFileBackend> backend_ =
       std::make_shared<const PlatformFileBackend>(makeFakeBackend(log_));

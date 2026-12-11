@@ -3,7 +3,7 @@
 #include <audioapi/HostObjects/BaseAudioContextHostObject.h>
 #include <audioapi/core/types/AudioContextLatencyHint.h>
 #include <audioapi/core/types/AudioContextOptions.h>
-#include <audioapi/events/IAudioEventHandlerRegistry.h>
+#include <audioapi/events/AudioEventDispatcher.h>
 
 #include <jsi/jsi.h>
 
@@ -19,7 +19,7 @@ class AudioContextHostObject : public BaseAudioContextHostObject {
   explicit AudioContextHostObject(
       float sampleRate,
       AndroidOutputProfile androidOutputProfile,
-      const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
+      const std::shared_ptr<AudioEventDispatcher> &audioEventHandlerRegistry,
       jsi::Runtime *runtime,
       const std::shared_ptr<JsThreadInvoker> &jsInvoker,
       AudioContextLatencyHint latencyHint);

@@ -23,10 +23,7 @@ class AudioBufferHostObject : public HostObject {
 
   ~AudioBufferHostObject() override = default;
 
-  /// The JS object for @p hostObject, reporting the samples as external memory pressure.
-  static jsi::Object createJsObject(
-      jsi::Runtime &runtime,
-      const std::shared_ptr<AudioBufferHostObject> &hostObject);
+  /// The JS object for @p audioBuffer, reporting the samples as external memory pressure.
   static jsi::Object createJsObject(
       jsi::Runtime &runtime,
       const std::shared_ptr<AudioBuffer> &audioBuffer);

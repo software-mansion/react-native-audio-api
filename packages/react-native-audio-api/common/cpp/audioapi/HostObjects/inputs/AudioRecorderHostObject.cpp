@@ -6,7 +6,7 @@
 #include <audioapi/core/inputs/AudioRecorder.h>
 #include <audioapi/core/inputs/IRecorderInput.h>
 #include <audioapi/core/inputs/RecordingSessionManager.h>
-#include <audioapi/events/IAudioEventHandlerRegistry.h>
+#include <audioapi/events/AudioEventDispatcher.h>
 #include <audioapi/jsi/JsiPromise.h>
 #include <audioapi/jsi/JsiUtils.h>
 #include <audioapi/utils/AudioBuffer.hpp>
@@ -22,7 +22,7 @@
 namespace audioapi {
 
 AudioRecorderHostObject::AudioRecorderHostObject(
-    const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
+    const std::shared_ptr<AudioEventDispatcher> &audioEventHandlerRegistry,
     jsi::Runtime *runtime,
     const std::shared_ptr<JsThreadInvoker> &jsInvoker,
     AudioRecorderOptions options) {

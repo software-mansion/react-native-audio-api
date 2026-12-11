@@ -1,7 +1,7 @@
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/sources/RecorderAdapterNode.h>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockAudioEventDispatcher.h>
 
 #include <memory>
 
@@ -16,7 +16,7 @@ const StreamFormat MONO_44K{
 
 std::shared_ptr<OfflineAudioContext> makeContext() {
   return std::make_shared<OfflineAudioContext>(
-      2, 128, 44100.0f, std::make_shared<MockAudioEventHandlerRegistry>());
+      2, 128, 44100.0f, std::make_shared<MockAudioEventDispatcher>());
 }
 
 } // namespace

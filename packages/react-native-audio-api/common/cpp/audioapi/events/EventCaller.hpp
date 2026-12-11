@@ -1,9 +1,9 @@
 #pragma once
 
 #include <audioapi/events/AudioEvent.h>
+#include <audioapi/events/AudioEventDispatcher.h>
 #include <audioapi/events/AudioEventPayload.h>
 #include <audioapi/events/AudioEventPayloadMapping.hpp>
-#include <audioapi/events/IAudioEventHandlerRegistry.h>
 #include <audioapi/utils/Macros.h>
 
 #include <atomic>
@@ -16,14 +16,14 @@ namespace audioapi {
 template <AudioEvent Event>
 class EventCaller {
  public:
-  explicit EventCaller(const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry)
+  explicit EventCaller(const std::shared_ptr<AudioEventDispatcher> &audioEventHandlerRegistry)
       : eventHandlerRegistry_(audioEventHandlerRegistry) {}
 
   /// @param audioEventProducer The owning context's dispatch lane. Required to dispatch from
   /// the audio thread; without it `dispatchFromAudioThread` reports failure instead of
   /// enqueueing through a lane that belongs to another thread.
   EventCaller(
-      const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
+      const std::shared_ptr<AudioEventDispatcher> &audioEventHandlerRegistry,
       std::shared_ptr<AudioEventProducer> audioEventProducer)
       : eventHandlerRegistry_(audioEventHandlerRegistry),
         audioEventProducer_(std::move(audioEventProducer)) {}
@@ -97,7 +97,7 @@ class EventCaller {
   }
 
  private:
-  std::shared_ptr<IAudioEventHandlerRegistry> eventHandlerRegistry_;
+  std::shared_ptr<AudioEventDispatcher> eventHandlerRegistry_;
   /// Null for events only ever dispatched NOT on the audio thread
   std::shared_ptr<AudioEventProducer> audioEventProducer_;
   std::atomic<uint64_t> callbackId_{0};

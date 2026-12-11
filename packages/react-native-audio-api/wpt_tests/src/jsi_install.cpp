@@ -10,8 +10,8 @@
 #include <audioapi/HostObjects/sources/AudioBufferHostObject.h>
 #include <audioapi/HostObjects/utils/JsEnumParser.h>
 #include <audioapi/core/types/AudioContextLatencyHint.h>
-#include <audioapi/events/AudioEventHandlerRegistry.h>
-#include <audioapi/events/IAudioEventHandlerRegistry.h>
+#include <audioapi/events/AudioEventDispatcher.h>
+#include <audioapi/jsi/JsAudioEventHandlerRegistry.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <jsi/jsi.h>
 
@@ -27,9 +27,9 @@ using audioapi::AudioBuffer;
 using audioapi::AudioBufferHostObject;
 using audioapi::AudioContextHostObject;
 using audioapi::AudioContextLatencyHint;
-using audioapi::AudioEventHandlerRegistry;
+using audioapi::AudioEventDispatcher;
 using audioapi::AudioEventHandlerRegistryHostObject;
-using audioapi::IAudioEventHandlerRegistry;
+using audioapi::JsAudioEventHandlerRegistry;
 using audioapi::OfflineAudioContextHostObject;
 using facebook::jsi::Function;
 using facebook::jsi::JSError;
@@ -46,7 +46,7 @@ struct JsiInstallState {
   std::unique_ptr<NodeJSRuntimeApi> jsRuntimeApi;
   std::unique_ptr<Runtime> runtime;
   std::shared_ptr<SyncCallInvoker> callInvoker;
-  std::shared_ptr<AudioEventHandlerRegistry> eventRegistry;
+  std::shared_ptr<JsAudioEventHandlerRegistry> eventRegistry;
 };
 
 std::mutex gInstallMutex;
@@ -139,7 +139,7 @@ void parseOfflineContextArgs(
 
 void installOfflineBindings(
     Runtime &runtime,
-    const std::shared_ptr<IAudioEventHandlerRegistry> &eventRegistry,
+    const std::shared_ptr<AudioEventDispatcher> &eventRegistry,
     const std::shared_ptr<SyncCallInvoker> &callInvoker) {
   auto createOfflineAudioContext = Function::createFromHostFunction(
       runtime,
@@ -183,7 +183,7 @@ void installOfflineBindings(
 
 void installAudioContextBinding(
     Runtime &runtime,
-    const std::shared_ptr<IAudioEventHandlerRegistry> &eventRegistry,
+    const std::shared_ptr<AudioEventDispatcher> &eventRegistry,
     const std::shared_ptr<SyncCallInvoker> &callInvoker) {
   auto createAudioContext = Function::createFromHostFunction(
       runtime,
@@ -225,7 +225,7 @@ void installUnsupportedGlobal(Runtime &runtime, const char *name) {
 
 void installAudioEventEmitter(
     Runtime &runtime,
-    const std::shared_ptr<IAudioEventHandlerRegistry> &eventRegistry) {
+    const std::shared_ptr<JsAudioEventHandlerRegistry> &eventRegistry) {
   auto eventEmitter = std::make_shared<AudioEventHandlerRegistryHostObject>(eventRegistry);
   runtime.global().setProperty(
       runtime, "__AudioEventEmitter", Object::createFromHostObject(runtime, eventEmitter));
@@ -248,7 +248,7 @@ napi_value installUsingJsiBindings(napi_env env) {
     state->callInvoker = std::make_shared<SyncCallInvoker>();
     state->callInvoker->initialize(env);
     state->callInvoker->setRuntime(state->runtime.get());
-    state->eventRegistry = std::make_shared<AudioEventHandlerRegistry>(state->callInvoker);
+    state->eventRegistry = std::make_shared<JsAudioEventHandlerRegistry>(state->callInvoker);
 
     installOfflineBindings(*state->runtime, state->eventRegistry, state->callInvoker);
     installAudioContextBinding(*state->runtime, state->eventRegistry, state->callInvoker);

@@ -14,12 +14,12 @@ namespace audioapi {
 using namespace facebook;
 
 class AudioRecorder;
-class IAudioEventHandlerRegistry;
+class AudioEventDispatcher;
 
 class AudioRecorderHostObject : public HostObject {
  public:
   AudioRecorderHostObject(
-      const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
+      const std::shared_ptr<AudioEventDispatcher> &audioEventHandlerRegistry,
       jsi::Runtime *runtime,
       const std::shared_ptr<JsThreadInvoker> &jsInvoker,
       AudioRecorderOptions options);

@@ -3,6 +3,7 @@
 #include <audioapi/HostObjects/sources/MediaElementAudioSourceNodeHostObject.h>
 #include <audioapi/core/AudioContext.h>
 #include <audioapi/core/types/ContextState.h>
+#include <audioapi/jsi/JsiUtils.h>
 #include <memory>
 #include <utility>
 
@@ -11,7 +12,7 @@ namespace audioapi {
 AudioContextHostObject::AudioContextHostObject(
     float sampleRate,
     AndroidOutputProfile androidOutputProfile,
-    const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
+    const std::shared_ptr<AudioEventDispatcher> &audioEventHandlerRegistry,
     jsi::Runtime *runtime,
     const std::shared_ptr<JsThreadInvoker> &jsInvoker,
     AudioContextLatencyHint latencyHint)
@@ -82,9 +83,8 @@ JSI_PROPERTY_GETTER_IMPL(AudioContextHostObject, baseLatency) {
 JSI_HOST_FUNCTION_IMPL(AudioContextHostObject, createMediaElementSource) {
   auto mediaElementHostObject = std::make_shared<MediaElementAudioSourceNodeHostObject>(
       std::static_pointer_cast<AudioContext>(context_));
-  auto object = jsi::Object::createFromHostObject(runtime, mediaElementHostObject);
-  object.setExternalMemoryPressure(runtime, mediaElementHostObject->getMemoryPressure());
-  return object;
+  return jsiutils::createHostObject(
+      runtime, mediaElementHostObject, mediaElementHostObject->getMemoryPressure());
 }
 
 JSI_PROPERTY_SETTER_IMPL(AudioContextHostObject, onerror) {

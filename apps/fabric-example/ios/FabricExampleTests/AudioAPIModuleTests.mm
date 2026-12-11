@@ -1,6 +1,6 @@
 #import <XCTest/XCTest.h>
 
-#import "FakeAudioEventRegistry.h"
+#import "FakeAudioEventDispatcher.h"
 
 #import <audioapi/ios/AudioAPIModule.h>
 #import <audioapi/ios/system/AudioEngine+Testing.h>
@@ -236,14 +236,14 @@ static NSArray<NSString *> *CopyAudioModuleEvents(NSMutableArray<NSString *> *ev
 
 - (void)testAudioSystemCleansUpAnInstallThatWasNeverCleanedUp
 {
-  [AudioSystem initializeWithEventRegistry:std::make_shared<FakeAudioEventRegistry>()];
+  [AudioSystem initializeWithEventDispatcher:std::make_shared<FakeAudioEventDispatcher>()];
   SystemNotificationManager *firstSystemNotifications = AudioSystem.systemNotifications;
   NotificationRegistry *firstNotifications = AudioSystem.notifications;
   XCTAssertNotNil(firstSystemNotifications);
   XCTAssertNotNil(firstNotifications);
   self.fakeSessionManager.shouldManageSession = NO;
 
-  [AudioSystem initializeWithEventRegistry:std::make_shared<FakeAudioEventRegistry>()];
+  [AudioSystem initializeWithEventDispatcher:std::make_shared<FakeAudioEventDispatcher>()];
   XCTAssertTrue(self.fakeSessionManager.shouldManageSession);
   XCTAssertNotEqual(AudioSystem.systemNotifications, firstSystemNotifications);
   XCTAssertNotEqual(AudioSystem.notifications, firstNotifications);
