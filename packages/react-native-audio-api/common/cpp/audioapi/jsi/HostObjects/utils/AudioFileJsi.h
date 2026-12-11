@@ -1,6 +1,5 @@
 #pragma once
 
-#include <audioapi/core/inputs/FileInfo.h>
 #include <audioapi/utils/AudioFileProperties.h>
 #include <audioapi/utils/AudioRecorderOptions.h>
 #include <audioapi/utils/Result.hpp>
@@ -29,13 +28,3 @@ std::shared_ptr<AudioFileProperties> parseAudioFileProperties(
     const facebook::jsi::Value &value);
 
 } // namespace audioapi::option_parser
-
-namespace audioapi {
-
-/// The JS `FileInfo` that `AudioRecorder.stop()` and `consumeLastRecordingResult()` return.
-facebook::jsi::Object toJsiValue(facebook::jsi::Runtime &runtime, const FileInfo &info);
-
-/// The JS `EncodedFileInfo` that `encodeAudioData` returns.
-facebook::jsi::Object toJsiValue(facebook::jsi::Runtime &runtime, const EncodedFileInfo &info);
-
-} // namespace audioapi

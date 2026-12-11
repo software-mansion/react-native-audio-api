@@ -69,8 +69,8 @@ class PromiseVendor {
       : runtime_(runtime), jsInvoker_(jsInvoker), executor_(std::move(executor)) {}
 
   /// @brief Runs @p body on the executor and settles the promise with what it returns.
-  /// An Err rejects with its message; an Ok resolves with its value as `toJsiValue` converts it on
-  /// the JS thread (found by ADL too, so a type's conversion may live next to its HostObject);
+  /// An Err rejects with its message; an Ok resolves with its value as `jsiutils::toJsiValue`
+  /// converts it on the JS thread, so every Ok type needs an overload in `JsiUtils.h`;
   /// `void` resolves with `undefined`.
   template <SettlingBody Body>
   jsi::Value createAsyncPromise(Body &&body) {
@@ -85,8 +85,7 @@ class PromiseVendor {
           return;
         }
         promise.resolve([value = std::move(result).unwrap()](jsi::Runtime &runtime) {
-          using jsiutils::toJsiValue;
-          return toJsiValue(runtime, value);
+          return jsiutils::toJsiValue(runtime, value);
         });
       }
     });
