@@ -1,6 +1,6 @@
 #include <audioworklets/HostObjects/WorkletNodeHostObject.h>
 
-#include <audioapi/compatibility/StableAPI.h>
+#include <audioapi/jsi/StableAPI.h>
 
 #include <memory>
 

@@ -20,7 +20,7 @@ FetchContent_MakeAvailable(googletest)
 
 file(GLOB_RECURSE COMMON_CPP_SOURCES CONFIGURE_DEPENDS "${COMMON_CPP_DIR}/audioapi/*.cpp" "${COMMON_CPP_DIR}/audioapi/*.c")
 list(REMOVE_ITEM COMMON_CPP_SOURCES
-  "${COMMON_CPP_DIR}/audioapi/HostObjects/inputs/AudioRecorderHostObject.cpp"
+  "${COMMON_CPP_DIR}/audioapi/jsi/HostObjects/inputs/AudioRecorderHostObject.cpp"
 )
 file(GLOB_RECURSE TEST_CPP_SOURCES CONFIGURE_DEPENDS "${COMMON_CPP_DIR}/test/*.cpp")
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "MyProcessorNode.h"
+#include <audioapi/jsi/StableAPI.h>
 
 #include <memory>
 

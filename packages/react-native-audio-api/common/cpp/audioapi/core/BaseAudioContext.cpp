@@ -1,6 +1,6 @@
-#include <audioapi/HostObjects/utils/JsEnumParser.h>
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
+#include <audioapi/core/types/EnumParser.h>
 #include <audioapi/core/utils/RenderQuantum.h>
 #include <audioapi/decoding/AudioDecoding.h>
 #include <audioapi/events/AudioEventDispatcher.h>
@@ -58,7 +58,7 @@ void BaseAudioContext::dispatchStateChange(ContextState state) {
   }
 
   stateChangeEvent_.dispatch(
-      StringPayload{.name = "state", .reason = js_enum_parser::contextStateToString(state)});
+      StringPayload{.name = "state", .reason = enum_parser::contextStateToString(state)});
 }
 
 void BaseAudioContext::setState(ContextState state) {

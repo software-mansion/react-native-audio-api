@@ -26,7 +26,7 @@ A getter never reads plain (non-atomic) node state.
 ## Rules
 
 - A HostObject that wraps a non-thread-safe engine object owns a `SerialTaskExecutor` lane, built
-  on the JS thread (single producer). Engine logic stays outside `HostObjects/`.
+  on the JS thread (single producer). Engine logic stays outside `jsi/`.
 - The destructor runs inside GC and must not wait: use `ShutdownPolicy::Detach` and hand teardown
   to the lane. Detach skips only the join: scheduling teardown and the shutdown marker still wait
   while the lane's queue (`WAIT_ON_FULL`) is full, so never let a GC-owned lane fill.

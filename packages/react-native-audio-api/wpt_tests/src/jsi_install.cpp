@@ -4,13 +4,13 @@
 #include "SyncCallInvoker.h"
 
 #include <NodeApiJsiRuntime.h>
-#include <audioapi/HostObjects/AudioContextHostObject.h>
-#include <audioapi/HostObjects/OfflineAudioContextHostObject.h>
-#include <audioapi/HostObjects/events/AudioEventHandlerRegistryHostObject.h>
-#include <audioapi/HostObjects/sources/AudioBufferHostObject.h>
-#include <audioapi/HostObjects/utils/JsEnumParser.h>
 #include <audioapi/core/types/AudioContextLatencyHint.h>
+#include <audioapi/core/types/EnumParser.h>
 #include <audioapi/events/AudioEventDispatcher.h>
+#include <audioapi/jsi/HostObjects/AudioContextHostObject.h>
+#include <audioapi/jsi/HostObjects/OfflineAudioContextHostObject.h>
+#include <audioapi/jsi/HostObjects/events/AudioEventHandlerRegistryHostObject.h>
+#include <audioapi/jsi/HostObjects/sources/AudioBufferHostObject.h>
 #include <audioapi/jsi/JsAudioEventHandlerRegistry.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <jsi/jsi.h>
@@ -200,7 +200,7 @@ void installAudioContextBinding(
         auto latencyHint = AudioContextLatencyHint::INTERACTIVE;
         if (count > 1 && args[1].isString()) {
           latencyHint =
-              audioapi::js_enum_parser::latencyHintFromString(args[1].getString(rt).utf8(rt));
+              audioapi::enum_parser::latencyHintFromString(args[1].getString(rt).utf8(rt));
         }
 
         auto hostObject = std::make_shared<AudioContextHostObject>(

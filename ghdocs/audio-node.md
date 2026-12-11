@@ -203,12 +203,12 @@ class OscillatorNodeHostObject : public AudioScheduledSourceNodeHostObject {
 
 ```cpp
 JSI_PROPERTY_GETTER_IMPL(OscillatorNodeHostObject, type) {
-  return jsi::String::createFromUtf8(runtime, js_enum_parser::oscillatorTypeToString(type_));
+  return jsi::String::createFromUtf8(runtime, enum_parser::oscillatorTypeToString(type_));
 }
 
 JSI_PROPERTY_SETTER_IMPL(OscillatorNodeHostObject, type) {
   auto oscillatorNode = std::static_pointer_cast<OscillatorNode>(node_);
-  auto type = js_enum_parser::oscillatorTypeFromString(value.asString(runtime).utf8(runtime));
+  auto type = enum_parser::oscillatorTypeFromString(value.asString(runtime).utf8(runtime));
 
   auto event = [oscillatorNode, type](BaseAudioContext &) {
     oscillatorNode->setType(type);

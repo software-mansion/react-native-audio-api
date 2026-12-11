@@ -5,13 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <memory>
 #include <string>
-
-namespace facebook::jsi {
-class Runtime;
-class Value;
-} // namespace facebook::jsi
 
 namespace audioapi {
 
@@ -97,10 +91,6 @@ class AudioFileProperties {
   /// any value of its fields is usable. Whether this platform can write the format is a
   /// separate question; AudioRecorder::enableFileOutput asks both.
   [[nodiscard]] Result<NoneType, std::string> validate() const;
-
-  static std::shared_ptr<AudioFileProperties> CreateFromJSIValue(
-      facebook::jsi::Runtime &runtime,
-      const facebook::jsi::Value &value);
 
   PathConfig path;
   AudioLayout fileLayout;

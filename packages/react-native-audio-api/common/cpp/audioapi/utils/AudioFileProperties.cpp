@@ -3,8 +3,6 @@
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/core/utils/RecordingFileName.h>
 #include <audioapi/encoding/utils/AdtsHeader.h>
-#include <audioapi/jsi/HostObject.h>
-#include <jsi/jsi.h>
 #include <memory>
 #include <string>
 #include <utility>
@@ -110,72 +108,6 @@ Result<NoneType, std::string> AudioFileProperties::validate() const {
   return path.validate()
       .and_then([this](NoneType) { return encoding.validate(); })
       .and_then([this](NoneType) { return validateFileLayout(fileLayout, encoding.format); });
-}
-
-std::shared_ptr<AudioFileProperties> AudioFileProperties::CreateFromJSIValue(
-    facebook::jsi::Runtime &runtime,
-    const facebook::jsi::Value &value) {
-  auto options = value.asObject(runtime);
-
-  FileDirectory directory =
-      static_cast<FileDirectory>(options.getProperty(runtime, "directory").asNumber());
-
-  std::string subDirectory =
-      options.getProperty(runtime, "subDirectory").asString(runtime).utf8(runtime);
-
-  std::string fileName = options.getProperty(runtime, "fileName").asString(runtime).utf8(runtime);
-
-  int channelCount = static_cast<int>(options.getProperty(runtime, "channelCount").asNumber());
-
-  // Recording-only fields: encodeAudioData leaves them out.
-  auto rotateIntervalValue = options.getProperty(runtime, "rotateIntervalBytes");
-  size_t rotateIntervalBytes =
-      rotateIntervalValue.isNumber() ? static_cast<size_t>(rotateIntervalValue.getNumber()) : 0;
-
-  FileFormat format = static_cast<FileFormat>(options.getProperty(runtime, "format").asNumber());
-
-  auto androidFlushIntervalValue = options.getProperty(runtime, "androidFlushIntervalMs");
-  int androidFlushIntervalMs = androidFlushIntervalValue.isNumber()
-      ? static_cast<int>(androidFlushIntervalValue.getNumber())
-      : 0;
-
-  auto presetOptions = options.getProperty(runtime, "preset").asObject(runtime);
-
-  float sampleRate =
-      static_cast<float>(presetOptions.getProperty(runtime, "sampleRate").asNumber());
-
-  size_t bitRate = static_cast<size_t>(presetOptions.getProperty(runtime, "bitRate").asNumber());
-
-  BitDepth bitDepth =
-      static_cast<BitDepth>(presetOptions.getProperty(runtime, "bitDepth").asNumber());
-
-  int flacCompressionLevel =
-      static_cast<int>(presetOptions.getProperty(runtime, "flacCompressionLevel").asNumber());
-
-  IOSAudioQuality iosAudioQuality =
-      static_cast<IOSAudioQuality>(presetOptions.getProperty(runtime, "iosQuality").asNumber());
-
-  return std::make_shared<AudioFileProperties>(
-      PathConfig{
-          .directory = directory,
-          .subDirectory = std::move(subDirectory),
-          .fileName = std::move(fileName),
-      },
-      AudioLayout{
-          .sampleRate = sampleRate,
-          .channelCount = channelCount,
-      },
-      EncodingConfig{
-          .format = format,
-          .bitRate = bitRate,
-          .bitDepth = bitDepth,
-          .flacCompressionLevel = flacCompressionLevel,
-          .iosAudioQuality = iosAudioQuality,
-      },
-      WriterConfig{
-          .rotateIntervalBytes = rotateIntervalBytes,
-          .androidFlushIntervalMs = androidFlushIntervalMs,
-      });
 }
 
 } // namespace audioapi

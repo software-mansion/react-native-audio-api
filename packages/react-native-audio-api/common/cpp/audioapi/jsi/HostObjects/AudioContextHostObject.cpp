@@ -1,0 +1,95 @@
+#include <audioapi/jsi/HostObjects/AudioContextHostObject.h>
+
+#include <audioapi/core/AudioContext.h>
+#include <audioapi/core/types/ContextState.h>
+#include <audioapi/jsi/HostObjects/sources/MediaElementAudioSourceNodeHostObject.h>
+#include <audioapi/jsi/JsiUtils.h>
+#include <memory>
+#include <utility>
+
+namespace audioapi {
+
+AudioContextHostObject::AudioContextHostObject(
+    float sampleRate,
+    AndroidOutputProfile androidOutputProfile,
+    const std::shared_ptr<AudioEventDispatcher> &audioEventHandlerRegistry,
+    jsi::Runtime *runtime,
+    const std::shared_ptr<JsThreadInvoker> &jsInvoker,
+    AudioContextLatencyHint latencyHint)
+    : BaseAudioContextHostObject(
+          std::make_shared<AudioContext>(
+              sampleRate,
+              androidOutputProfile,
+              audioEventHandlerRegistry,
+              latencyHint),
+          runtime,
+          jsInvoker) {
+  addGetters(JSI_EXPORT_PROPERTY_GETTER(AudioContextHostObject, outputLatency));
+  addGetters(JSI_EXPORT_PROPERTY_GETTER(AudioContextHostObject, baseLatency));
+  addSetters(JSI_EXPORT_PROPERTY_SETTER(AudioContextHostObject, onerror));
+  addFunctions(
+      JSI_EXPORT_FUNCTION(AudioContextHostObject, close),
+      JSI_EXPORT_FUNCTION(AudioContextHostObject, resume),
+      JSI_EXPORT_FUNCTION(AudioContextHostObject, suspend),
+      JSI_EXPORT_FUNCTION(AudioContextHostObject, createMediaElementSource),
+      JSI_EXPORT_FUNCTION(AudioContextHostObject, getOutputTimestamp));
+}
+
+AudioContextHostObject::~AudioContextHostObject() {
+  std::static_pointer_cast<AudioContext>(context_)->assignOnErrorCallbackId(0);
+}
+
+JSI_HOST_FUNCTION_IMPL(AudioContextHostObject, close) {
+  return createLifecyclePromise(
+      ContextState::CLOSED, [](BaseAudioContext &context, LifecycleResolver resolver) {
+        dynamic_cast<AudioContext &>(context).close(std::move(resolver));
+      });
+}
+
+JSI_HOST_FUNCTION_IMPL(AudioContextHostObject, resume) {
+  return createLifecyclePromise(
+      ContextState::RUNNING, [](BaseAudioContext &context, LifecycleResolver resolver) {
+        dynamic_cast<AudioContext &>(context).resume(std::move(resolver));
+      });
+}
+
+JSI_HOST_FUNCTION_IMPL(AudioContextHostObject, suspend) {
+  return createLifecyclePromise(
+      ContextState::SUSPENDED, [](BaseAudioContext &context, LifecycleResolver resolver) {
+        dynamic_cast<AudioContext &>(context).suspend(std::move(resolver));
+      });
+}
+
+JSI_PROPERTY_GETTER_IMPL(AudioContextHostObject, outputLatency) {
+  auto audioContext = std::static_pointer_cast<AudioContext>(context_);
+  return {audioContext->getOutputLatency()};
+}
+
+JSI_HOST_FUNCTION_IMPL(AudioContextHostObject, getOutputTimestamp) {
+  auto audioContext = std::static_pointer_cast<AudioContext>(context_);
+  const auto timestamp = audioContext->getOutputTimestamp();
+
+  auto jsTimestamp = jsi::Object(runtime);
+  jsTimestamp.setProperty(runtime, "contextTime", timestamp.contextTime);
+  jsTimestamp.setProperty(runtime, "performanceTime", timestamp.performanceTime);
+  return jsTimestamp;
+}
+
+JSI_PROPERTY_GETTER_IMPL(AudioContextHostObject, baseLatency) {
+  auto audioContext = std::static_pointer_cast<AudioContext>(context_);
+  return {audioContext->getBaseLatency()};
+}
+
+JSI_HOST_FUNCTION_IMPL(AudioContextHostObject, createMediaElementSource) {
+  auto mediaElementHostObject = std::make_shared<MediaElementAudioSourceNodeHostObject>(
+      std::static_pointer_cast<AudioContext>(context_));
+  return jsiutils::createHostObject(
+      runtime, mediaElementHostObject, mediaElementHostObject->getMemoryPressure());
+}
+
+JSI_PROPERTY_SETTER_IMPL(AudioContextHostObject, onerror) {
+  auto audioContext = std::static_pointer_cast<AudioContext>(context_);
+  audioContext->assignOnErrorCallbackId(std::stoull(value.getString(runtime).utf8(runtime)));
+}
+
+} // namespace audioapi

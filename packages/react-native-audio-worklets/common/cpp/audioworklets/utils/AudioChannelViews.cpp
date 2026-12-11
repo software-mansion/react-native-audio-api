@@ -19,7 +19,7 @@ AudioChannelViews::AudioChannelViews(
   channelBuffers_.resize(channelCount);
 
   for (size_t ch = 0; ch < channelCount; ++ch) {
-    channelBuffers_[ch] = std::make_shared<audioapi::AudioArrayBuffer>(frameCount);
+    channelBuffers_[ch] = std::make_shared<audioapi::AudioArray>(frameCount);
   }
 
   runtime_->runSync([this](jsi::Runtime &rt) -> jsi::Value {
@@ -56,7 +56,8 @@ void AudioChannelViews::createFloat32ChannelViews(jsi::Runtime &rt) {
   float32ChannelValues_.resize(channelCount);
 
   for (size_t ch = 0; ch < channelCount; ++ch) {
-    auto arrayBuffer = jsi::ArrayBuffer(rt, channelBuffers_[ch]);
+    auto view = std::make_shared<audioapi::AudioArrayView>(channelBuffers_[ch]);
+    auto arrayBuffer = jsi::ArrayBuffer(rt, view);
     arrayBufferValues_[ch] = jsi::Value(std::move(arrayBuffer));
 
     auto float32Array = float32ArrayCtor
@@ -67,7 +68,7 @@ void AudioChannelViews::createFloat32ChannelViews(jsi::Runtime &rt) {
                                 jsi::Value(static_cast<int>(frameCount_)))
                             .getObject(rt);
 
-    float32Array.setExternalMemoryPressure(rt, channelBuffers_[ch]->size());
+    float32Array.setExternalMemoryPressure(rt, view->size());
     float32ChannelValues_[ch] = jsi::Value(std::move(float32Array));
   }
 }
@@ -102,7 +103,7 @@ const jsi::Value *AudioChannelViews::monoFloat32Channel() const {
   return float32ChannelValues_.data();
 }
 
-const std::shared_ptr<audioapi::AudioArrayBuffer> &AudioChannelViews::channelBuffer(
+const std::shared_ptr<audioapi::AudioArray> &AudioChannelViews::channelBuffer(
     size_t channelIndex) const {
   return channelBuffers_.at(channelIndex);
 }
