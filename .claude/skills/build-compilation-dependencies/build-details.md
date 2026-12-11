@@ -396,7 +396,8 @@ subprocess.run(toks[:toks.index('-o')]+toks[toks.index('-o')+2:]+['-fsyntax-only
 "
 ```
 
-If that reproduces the error, the database is wrong — not the editor's LSP setup.
+If that reproduces the error, the editor's LSP setup is not the cause: check the source
+file and the flags in that entry.
 
 ## What `clang-tidy.sh` lints and reports
 
