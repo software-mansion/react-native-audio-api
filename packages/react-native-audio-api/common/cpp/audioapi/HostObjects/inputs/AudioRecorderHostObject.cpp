@@ -2,6 +2,7 @@
 #include <audioapi/HostObjects/inputs/AudioRecorderHostObject.h>
 
 #include <audioapi/HostObjects/sources/AudioBufferHostObject.h>
+#include <audioapi/HostObjects/utils/AudioFileJsi.h>
 #include <audioapi/core/AudioConsumer.h>
 #include <audioapi/core/inputs/AudioRecorder.h>
 #include <audioapi/core/inputs/IRecorderInput.h>
@@ -126,7 +127,7 @@ JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, stop) {
 
     return
         [info = result.unwrap()](jsi::Runtime &runtime) -> std::variant<jsi::Value, std::string> {
-          return info.toJSIValue(runtime);
+          return toJsiObject(runtime, info);
         };
   });
 }
@@ -140,7 +141,7 @@ JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, isPaused) {
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, enableFileOutput) {
-  auto fileProperties = AudioFileProperties::CreateFromJSIValue(runtime, args[0]);
+  auto fileProperties = option_parser::parseAudioFileProperties(runtime, args[0]);
 
   return jsiutils::toJsResult(runtime, audioRecorder_->enableFileOutput(fileProperties));
 }

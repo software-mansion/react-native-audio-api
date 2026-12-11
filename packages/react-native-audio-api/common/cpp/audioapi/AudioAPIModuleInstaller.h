@@ -9,6 +9,7 @@
 #include <audioapi/HostObjects/sources/AudioBufferHostObject.h>
 #include <audioapi/HostObjects/utils/AudioDecoderHostObject.h>
 #include <audioapi/HostObjects/utils/AudioEncoderHostObject.h>
+#include <audioapi/HostObjects/utils/AudioFileJsi.h>
 #include <audioapi/HostObjects/utils/AudioFileUtilsHostObject.h>
 #include <audioapi/HostObjects/utils/JsEnumParser.h>
 #include <audioapi/core/AudioContext.h>
@@ -195,8 +196,8 @@ class AudioAPIModuleInstaller {
               "\"disableAudioRecorder\": true.");
 #else
           auto optionsResult = count > 0
-              ? AudioRecorderOptions::CreateFromJSIValue(runtime, args[0])
-              : AudioRecorderOptions::CreateFromJSIValue(runtime, jsi::Value::undefined());
+              ? option_parser::parseAudioRecorderOptions(runtime, args[0])
+              : option_parser::parseAudioRecorderOptions(runtime, jsi::Value::undefined());
           if (optionsResult.is_err()) {
             throw jsi::JSError(runtime, optionsResult.unwrap_err());
           }
@@ -232,7 +233,7 @@ class AudioAPIModuleInstaller {
             return jsi::Value::null();
           }
 
-          return result->toJSIValue(runtime);
+          return toJsiObject(runtime, *result);
         });
   }
 
