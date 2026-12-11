@@ -2,7 +2,7 @@
 
 print_help() {
   cat <<'EOF'
-Usage: clang-tidy.sh [--warnings] [file...]
+Usage: clang-tidy.sh [--warnings] [--verbose] [file...]
 
 Runs clang-tidy on the package's C++, Objective-C++ and Objective-C, from the
 package directory (`pnpm lint:cpp`). With files, checks only those in a compile
@@ -16,7 +16,10 @@ Compile databases, in order; each file is linted from the first that has it:
     as worklets' NativeAudioWorkletsModule.cpp (needs folly)
 The Gradle databases exist after an Android build of the example app. Files under
 common/cpp, ios and android/src/main/cpp that no database has are skipped, and the
-run names them.
+run names them. A database older than the installed dependencies (the last
+`pnpm install` that changed them) points at folders that may be gone: the clangd one
+stops the run, a Gradle one is skipped with a warning. Files that do not compile are
+listed apart from the check errors, with the database they came from.
 
 Only files tracked by git (never build output or generated code). Headers are
 linted through the files that include them; a short list in the script names the
@@ -24,26 +27,52 @@ few that nothing includes. Skipped: vendored code, C files, ios/spm.
 Config: the root .clang-tidy, plus common/cpp/test/.clang-tidy and ios/.clang-tidy.
 
 Errors fail the run. Warnings are counted per check; --warnings lists them.
+Files that were not linted are counted per platform; --verbose lists them.
 
 On CI the clangd database is regenerated each run.
 
 Environment:
-  CLANG_TIDY  clang-tidy binary (default: PATH, then Homebrew's llvm)
+  CLANG_TIDY   clang-tidy binary (default: PATH, then Homebrew's llvm)
+  NO_COLOR     no colours; otherwise they are on for a terminal, FORCE_COLOR and
+               GitHub Actions
 EOF
 }
 
 set -euo pipefail
 
-if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
-  print_help
-  exit 0
-fi
-
 LIST_WARNINGS=false
-if [[ "${1:-}" == "--warnings" ]]; then
-  LIST_WARNINGS=true
+VERBOSE=false
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -h | --help)
+      print_help
+      exit 0
+      ;;
+    --warnings) LIST_WARNINGS=true ;;
+    --verbose) VERBOSE=true ;;
+    *) break ;;
+  esac
   shift
-fi
+done
+
+# Colours on a terminal, and where logs render them (FORCE_COLOR, GitHub Actions).
+use_color() {
+  [[ -z "${NO_COLOR:-}" ]] &&
+    { [[ -t "$1" ]] || [[ -n "${FORCE_COLOR:-}" && "$FORCE_COLOR" != "0" ]] || [[ "${GITHUB_ACTIONS:-}" == "true" ]]; }
+}
+COLOR_STDOUT=false
+COLOR_STDERR=false
+if use_color 1; then COLOR_STDOUT=true; fi
+if use_color 2; then COLOR_STDERR=true; fi
+export COLOR_STDOUT COLOR_STDERR
+
+# report error|warning <message>, on stderr.
+report() {
+  local label="$1:" color='1;33'
+  if [[ "$1" == "error" ]]; then color='1;31'; fi
+  if $COLOR_STDERR; then label=$'\e['"${color}m${label}"$'\e[0m'; fi
+  echo "${label} $2" >&2
+}
 
 PACKAGE_DIR="$(pwd)"
 CLANGD_DIR="${PACKAGE_DIR}/common/cpp/clangd"
@@ -57,20 +86,33 @@ find_clang_tidy() {
   elif command -v brew >/dev/null && [[ -x "$(brew --prefix llvm 2>/dev/null)/bin/clang-tidy" ]]; then
     echo "$(brew --prefix llvm)/bin/clang-tidy"
   else
-    echo "error: clang-tidy not found (install LLVM, e.g. \`brew install llvm\`, or set CLANG_TIDY)" >&2
+    report error "clang-tidy not found (install LLVM, e.g. \`brew install llvm\`, or set CLANG_TIDY)"
     return 1
   fi
 }
 
 if [[ ! -d "$CLANGD_DIR" ]]; then
-  echo "error: ${CLANGD_DIR} not found; run this from a package with a clangd CMake project" >&2
+  report error "${CLANGD_DIR} not found; run this from a package with a clangd CMake project"
   exit 1
 fi
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+# pnpm rewrites it only when an install changes the resolved dependencies.
+INSTALLED_DEPENDENCIES="${REPO_ROOT}/node_modules/.pnpm/lock.yaml"
+
+# A database written before the last install can name include folders the install
+# replaced (node_modules/.pnpm/<name>@<version>_<hash>/...).
+older_than_dependencies() {
+  [[ -f "$INSTALLED_DEPENDENCIES" && "$INSTALLED_DEPENDENCIES" -nt "$1" ]]
+}
 
 if [[ "${CI:-}" == "true" ]]; then
   bash "${CLANGD_DIR}/generate-and-copy.sh" >&2
 elif [[ ! -f "$DB" ]]; then
-  echo "error: ${DB} not found; run \`pnpm setup:clangd\` once" >&2
+  report error "${DB} not found; run \`pnpm setup:clangd\` once"
+  exit 1
+elif older_than_dependencies "$DB"; then
+  report error "${DB} is older than the installed dependencies; run \`pnpm setup:clangd\`"
   exit 1
 fi
 
@@ -87,15 +129,26 @@ newest_gradle_db() {
 # The package's own native build, and the example app, which also compiles code
 # the package has no Android build for (worklets' C++).
 PACKAGE_GRADLE_DB="$(newest_gradle_db "${PACKAGE_DIR}/android")"
-APP_GRADLE_DB="$(newest_gradle_db "$(git rev-parse --show-toplevel)/apps/fabric-example/android/app")"
+APP_GRADLE_DB="$(newest_gradle_db "${REPO_ROOT}/apps/fabric-example/android/app")"
+for gradle_db in PACKAGE_GRADLE_DB APP_GRADLE_DB; do
+  if [[ -n "${!gradle_db}" ]] && older_than_dependencies "${!gradle_db}"; then
+    report warning "skipping ${!gradle_db}: the Android build is older than the installed dependencies; build the example app for Android again"
+    printf -v "$gradle_db" '%s' ""
+  fi
+done
 
 CLANG_TIDY_BIN="$(find_clang_tidy)"
 
 # Prints "<database dir><TAB><file>" per lintable file, each from the first database
 # that compiles it, then names on stderr the tracked sources no database covers.
 lintable_files() {
-  python3 - "$PACKAGE_DIR" "$DB" "$PACKAGE_GRADLE_DB" "$APP_GRADLE_DB" <<'PY'
+  python3 - "$VERBOSE" "$PACKAGE_DIR" "$DB" "$PACKAGE_GRADLE_DB" "$APP_GRADLE_DB" <<'PY'
 import json, os, subprocess, sys
+
+verbose = sys.argv.pop(1) == "true"
+color = os.environ.get("COLOR_STDERR") == "true"
+def paint(code, text):
+    return f"\033[{code}m{text}\033[0m" if color else text
 
 package_dir = os.path.realpath(sys.argv[1])
 clangd_db = sys.argv[2]
@@ -145,10 +198,25 @@ for db_path in databases:
         seen.add(path)
         print(f"{database_dir}\t{path}")
 
+pods_xcconfig = os.path.join(top, "apps/fabric-example/ios/Pods/Target Support Files/"
+                             "Pods-FabricExample/Pods-FabricExample.debug.xcconfig")
+clangd_cmake = os.path.join(package_dir, "common/cpp/clangd/CMakeLists.txt")
+if "OBJCXX" not in open(clangd_cmake).read():
+    ios_hint = "this package's clangd CMake project has no iOS target yet"
+elif sys.platform != "darwin":
+    ios_hint = "iOS is linted only on macOS"
+elif not os.path.exists(pods_xcconfig):
+    ios_hint = ("the example app's Pods are not installed; run `pod install` in "
+                "apps/fabric-example/ios, then `pnpm setup:clangd`")
+else:
+    ios_hint = "the clangd database predates the Pods; run `pnpm setup:clangd`"
+android_hint = ("no current Android build of the example app (none yet, or older than the "
+                "installed dependencies); build it to lint these")
 hints = {
-    "ios/": "iOS files are in the clangd database only with the example app's Pods installed",
-    "android/src/main/cpp/": "an Android build of the example app writes their compile commands",
-    "common/cpp/": "they need the compile commands of an Android build of the example app",
+    "ios/": ("iOS", ios_hint),
+    "android/src/main/cpp/": ("Android", android_hint),
+    # Compiled only for Android, e.g. code that needs folly.
+    "common/cpp/": ("common/cpp", android_hint),
 }
 missing = {prefix: [] for prefix in linted_dirs}
 for path in sorted(tracked):
@@ -159,9 +227,16 @@ for path in sorted(tracked):
     if prefix and path not in seen and not any(part in path for part in excluded):
         missing[prefix].append(relative)
 for prefix, files in missing.items():
-    if files:
-        print(f"not linted, no compile commands ({hints[prefix]}): {', '.join(sorted(files))}",
-              file=sys.stderr)
+    if not files:
+        continue
+    platform, hint = hints[prefix]
+    listing = "" if verbose else paint("2", " (--verbose lists them)")
+    files_word = "file" if len(files) == 1 else "files"
+    print(f"{paint('1;33', 'warning:')} {len(files)} {platform} {files_word} not linted: {hint}{listing}",
+          file=sys.stderr)
+    if verbose:
+        for name in sorted(files):
+            print(paint("2", f"  {name}"), file=sys.stderr)
 PY
 }
 
@@ -194,44 +269,61 @@ fi
 
 echo "clang-tidy ($("$CLANG_TIDY_BIN" --version | grep -o 'version [0-9.]*')): ${#files[@]} files" >&2
 
-OUTPUT="$(mktemp)"
-trap 'rm -f "$OUTPUT"' EXIT
+# One output file per database, numbered, so the summary can say which database a
+# file that does not compile came from.
+OUTPUT_DIR="$(mktemp -d)"
+trap 'rm -r "$OUTPUT_DIR"' EXIT
 
 # One parallel run per database, since `-p` names a single one.
 status=0
+run=0
 while IFS= read -r database; do
+  run=$((run + 1))
+  echo "$database" >"${OUTPUT_DIR}/${run}.database"
   for i in "${!files[@]}"; do
     if [[ "${databases[$i]}" == "$database" ]]; then
       printf '%s\0' "${files[$i]}"
     fi
   done |
     xargs -0 -n 4 -P "$(sysctl -n hw.ncpu 2>/dev/null || nproc)" \
-      "$CLANG_TIDY_BIN" -p "$database" --quiet >>"$OUTPUT" 2>&1 || status=$?
+      "$CLANG_TIDY_BIN" -p "$database" --quiet >>"${OUTPUT_DIR}/${run}.log" 2>&1 || status=$?
 done < <(printf '%s\n' "${databases[@]}" | sort -u)
 
-python3 - "$OUTPUT" "$LIST_WARNINGS" <<'PY'
-import collections, re, sys
+python3 - "$OUTPUT_DIR" "$LIST_WARNINGS" "${CLANGD_DIR}/build" <<'PY'
+import collections, glob, os, re, sys
 
-output, list_warnings = sys.argv[1], sys.argv[2] == "true"
+output_dir, list_warnings, clangd_database = sys.argv[1], sys.argv[2] == "true", sys.argv[3]
+def paint(stream, code, text):
+    return f"\033[{code}m{text}\033[0m" if os.environ.get(stream) == "true" else text
 header = re.compile(r"^(/[^:]+:\d+:\d+): (warning|error): .* \[([^\]]+)\]$")
+noise = ("Error while processing", "Suppressed", "Use -header-filter", "Found compiler error")
 
 # A diagnostic is its first line plus the excerpt and notes below it.
-blocks, current = [], None
-for line in open(output, errors="replace"):
-    match = header.match(line.rstrip("\n"))
-    if match:
-        current = [match.group(1), match.group(2), match.group(3), [line]]
-        blocks.append(current)
-    elif current is not None and not line.startswith(("Error while processing", "Suppressed", "Use -header-filter", "Found compiler error")):
-        current[3].append(line)
+blocks = []
+for log in sorted(glob.glob(os.path.join(output_dir, "*.log"))):
+    database = open(log.removesuffix(".log") + ".database").read().strip()
+    current = None
+    for line in open(log, errors="replace"):
+        match = header.match(line.rstrip("\n"))
+        if match:
+            current = [database, match.group(1), match.group(2), match.group(3), [line]]
+            blocks.append(current)
+        elif current is not None and not line.startswith(noise):
+            current[4].append(line)
 
 seen, errors, warnings = set(), [], []
-for location, severity, checks, lines in blocks:
+does_not_compile = collections.defaultdict(list)
+for database, location, severity, checks, lines in blocks:
     key = (location, checks)
     if key in seen:
         continue
     seen.add(key)
-    (errors if severity == "error" else warnings).append((checks, lines))
+    if checks == "clang-diagnostic-error":
+        does_not_compile[database].append(lines)
+    elif severity == "error":
+        errors.append((checks, lines))
+    else:
+        warnings.append((checks, lines))
 
 if list_warnings:
     for _, lines in warnings:
@@ -239,17 +331,28 @@ if list_warnings:
 for _, lines in errors:
     sys.stdout.write("".join(lines))
 
+# A file that does not compile almost always means the database is wrong, not the code.
+for database, diagnostics in does_not_compile.items():
+    fix = ("run `pnpm setup:clangd`" if database == clangd_database
+           else "build the example app for Android again")
+    print(f"\n{paint('COLOR_STDOUT', '1;31', 'error:')} {len(diagnostics)} compile errors with the "
+          f"compile commands in {database}; the database is likely out of date or incomplete ({fix}):")
+    for lines in diagnostics:
+        sys.stdout.write("".join(lines))
+
 if warnings:
     per_check = collections.Counter(
         check for checks, _ in warnings for check in checks.split(",") if check != "-warnings-as-errors"
     )
     summary = ", ".join(f"{check} {count}" for check, count in per_check.most_common())
     print(f"{len(warnings)} warnings (not failing; --warnings lists them): {summary}", file=sys.stderr)
-print(f"{len(errors)} errors", file=sys.stderr)
+compile_errors = sum(len(diagnostics) for diagnostics in does_not_compile.values())
+totals = f"{len(errors)} errors, {compile_errors} compile errors"
+print(paint("COLOR_STDERR", "1;31", totals) if errors or compile_errors else totals, file=sys.stderr)
 PY
 
-if [[ $status -ne 0 ]] && ! grep -qE ': error: ' "$OUTPUT"; then
+if [[ $status -ne 0 ]] && ! grep -qsE ': error: ' "$OUTPUT_DIR"/*.log; then
   # Failed without a diagnostic (crash, bad flags).
-  cat "$OUTPUT" >&2
+  cat "$OUTPUT_DIR"/*.log >&2
 fi
 exit $status

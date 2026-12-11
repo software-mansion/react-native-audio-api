@@ -397,3 +397,25 @@ subprocess.run(toks[:toks.index('-o')]+toks[toks.index('-o')+2:]+['-fsyntax-only
 ```
 
 If that reproduces the error, the database is wrong — not the editor's LSP setup.
+
+## What `clang-tidy.sh` lints and reports
+
+- **Translation units only.** A header is analysed inside every file that includes
+  it, and `HeaderFilterRegex` only decides whose warnings are shown, so a header's
+  own database entry analysed it once more for nothing. The script skips header
+  entries except a short list of headers no file of their package includes
+  (`standalone_headers`: `StableAPI.h`, `Benchmark.hpp`). Add a header there only
+  if no `.cpp`/`.mm` includes it; one included only by Android or iOS code is linted
+  with that platform's database.
+- **A file that does not compile also yields bogus check errors.** clang-tidy keeps
+  analysing the half-built AST, so a `.mm` without its Pods headers reported e.g.
+  `modernize-use-equals-default` in `NodeOptions.h`, which a complete database does
+  not. Fix the database before acting on check errors from such a run.
+- **Stale databases.** A database older than `node_modules/.pnpm/lock.yaml`
+  (rewritten only by an install that changes dependencies) can name
+  `node_modules/.pnpm/<name>@<version>_<hash>/` include folders that are gone: the
+  clangd one stops the run (`pnpm setup:clangd`), a Gradle one is skipped with a
+  warning to rebuild the example app for Android.
+- **Files that do not compile** (`clang-diagnostic-error`) are listed apart from
+  check errors, grouped by the database they came from: a missing header almost
+  always means the database, not the code, is wrong.

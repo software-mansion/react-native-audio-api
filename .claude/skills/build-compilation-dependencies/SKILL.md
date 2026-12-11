@@ -481,20 +481,19 @@ Resolution pitfalls learned the hard way (both handled inside `package-root.js`)
 
 `packages/react-native-audio-api/common/cpp/clangd/` and
 `packages/react-native-audio-worklets/common/cpp/clangd/` generate the repo-root
-`compile_commands.json` that clangd reads (`pnpm setup:clangd` runs both, or
-`pnpm setup:clangd:clean` after a native dependency bump). It never participates
-in a real build, but it is more than editor tooling: `pnpm lint:cpp`
-(`scripts/clang-tidy.sh`) lints each package's `common/cpp` and iOS platform code (`ios/audioapi/ios`) from its
-`common/cpp/clangd/build` database (iOS entries exist only with the example app's
-Pods installed) and the Android platform code (`android/src/main/cpp`) from Gradle's `android/.cxx` database,
-falling back to the example app's Gradle database for code only the app compiles
-(written by an Android build). A platform without compile commands is skipped with a
-message naming its files; CI's package job has neither, so it lints `common/cpp`
-only. `ios/.clang-tidy` turns off checks that suggest C++-only syntax in
+`compile_commands.json` that clangd reads (`pnpm setup:clangd`, or
+`pnpm setup:clangd:clean` after a native dependency bump). `pnpm lint:cpp`
+(`scripts/clang-tidy.sh`) reads three databases: the package's
+`common/cpp/clangd/build` (`common/cpp`; iOS only with the example app's Pods
+installed), Gradle's `android/.cxx` (`android/src/main/cpp`) and the example app's
+Gradle database (code only the app compiles). A platform without one is skipped
+with a warning naming the fix; CI has neither Pods nor Gradle, so it lints
+`common/cpp` only. `ios/.clang-tidy` turns off C++-only suggestions for
 Objective-C and C-compatible headers. See the `SETUP.md` files.
 
-Fresh-clone requirements (macOS SDK, FFmpeg headers, worklets codegen), the iOS
-Pods search paths and how to replay a database entry: [build-details.md](build-details.md#clangd-compile-database-setup-details).
+Fresh-clone requirements, the Pods search paths, replaying an entry, and what
+`clang-tidy.sh` lints and reports (translation units only, stale databases, files
+that do not compile): [build-details.md](build-details.md#clangd-compile-database-setup-details).
 
 ---
 

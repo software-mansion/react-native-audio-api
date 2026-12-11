@@ -120,8 +120,17 @@ endif()
 # generate-and-copy.sh merges in Gradle's real android/.cxx/ commands instead.
 
 # iOS Objective-C++ glue (ios/audioapi/ios) — OBJECT libs purely for compile
-# commands; never actually linked.
-if(APPLE)
+# commands; never actually linked. They reuse whatever `pod install` resolved for
+# the example app, so without its Pods they are left out: every .mm imports React
+# from the Pods, and entries that cannot compile would only fail clangd and
+# clang-tidy.
+set(FABRIC_EXAMPLE_IOS_DIR ${COMMON_CPP_DIR}/../../../../apps/fabric-example/ios)
+set(PODS_ROOT "${FABRIC_EXAMPLE_IOS_DIR}/Pods")
+set(PODS_XCCONFIG "${PODS_ROOT}/Target Support Files/Pods-FabricExample/Pods-FabricExample.debug.xcconfig")
+
+if(APPLE AND NOT EXISTS "${PODS_XCCONFIG}")
+  message(WARNING "iOS files left out of the compile database: the example app's Pods are not installed. Run `pod install` in apps/fabric-example/ios, then `pnpm setup:clangd`.")
+elseif(APPLE)
   enable_language(OBJCXX)
 
   set(IOS_DIR ${COMMON_CPP_DIR}/../../ios)
@@ -154,12 +163,8 @@ if(APPLE)
     target_compile_options(audioapi_compile_db_ios PRIVATE -isysroot "${IOS_SDK_PATH}")
   endif()
 
-  # Reuse whatever `pod install` already resolved for the example app rather
-  # than re-deriving every pod's header path by hand. Requires having run it.
-  set(FABRIC_EXAMPLE_IOS_DIR ${COMMON_CPP_DIR}/../../../../apps/fabric-example/ios)
-  set(PODS_ROOT "${FABRIC_EXAMPLE_IOS_DIR}/Pods")
-  set(PODS_XCCONFIG "${FABRIC_EXAMPLE_IOS_DIR}/Pods/Target Support Files/Pods-FabricExample/Pods-FabricExample.debug.xcconfig")
-
+  # Reuse what `pod install` resolved for the example app rather than
+  # re-deriving every pod's header path by hand.
   # Xcode writes each search path setting as one long line of quoted,
   # space-separated entries referencing its own build variables; expand the two
   # PODS_ROOT spellings CocoaPods emits and hand back a plain CMake list.
@@ -174,14 +179,8 @@ if(APPLE)
     set(${OUT_VAR} "${SETTING_PATHS}" PARENT_SCOPE)
   endfunction()
 
-  set(IOS_POD_INCLUDE_DIRS "")
-  set(IOS_POD_FRAMEWORK_DIRS "")
-  if(EXISTS "${PODS_XCCONFIG}")
-    read_pods_xcconfig_paths(IOS_POD_INCLUDE_DIRS HEADER_SEARCH_PATHS)
-    read_pods_xcconfig_paths(IOS_POD_FRAMEWORK_DIRS FRAMEWORK_SEARCH_PATHS)
-  else()
-    message(WARNING "clangd/CMakeLists.txt: ${PODS_XCCONFIG} not found — run `pod install` in apps/fabric-example/ios to resolve React/Pod headers for iOS files.")
-  endif()
+  read_pods_xcconfig_paths(IOS_POD_INCLUDE_DIRS HEADER_SEARCH_PATHS)
+  read_pods_xcconfig_paths(IOS_POD_FRAMEWORK_DIRS FRAMEWORK_SEARCH_PATHS)
 
   # React-Core ships prebuilt as React.xcframework since RN 0.87, so
   # `#import <React/RCTBridgeModule.h>` resolves through a framework search

@@ -159,7 +159,7 @@ pnpm --filter react-native-audio-api format:js
 
 # Shared C++
 pnpm --filter react-native-audio-api format:common
-pnpm --filter react-native-audio-api lint:cpp   # clang-tidy; needs `pnpm setup:clangd` once
+pnpm --filter react-native-audio-api lint:cpp   # clang-tidy; needs `pnpm setup:clangd` again after an install that changes dependencies
 
 # Android
 pnpm --filter react-native-audio-api format:android:cpp
