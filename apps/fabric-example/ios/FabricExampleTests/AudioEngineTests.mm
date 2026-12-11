@@ -6,6 +6,7 @@
 @interface AudioEngine (TestingPrivate)
 
 - (void)createAudioEngineIfNeeded;
+- (void)destroyAudioEngine;
 
 @end
 
@@ -377,6 +378,28 @@
 
   XCTAssertNotNil(self.audioEngine.audioEngine);
   XCTAssertEqual(self.audioEngine.createdFakeEngines.count, 1UL);
+}
+
+- (void)testEngineTokenIdentifiesOnlyTheCurrentEngine {
+  AudioEngine *audioEngine = [[AudioEngine alloc] init];
+  [audioEngine createAudioEngineIfNeeded];
+  id firstToken = [AudioEngine tokenForEngine:audioEngine.audioEngine];
+
+  XCTAssertNotNil(firstToken);
+  XCTAssertTrue([audioEngine isCurrentEngineToken:firstToken]);
+  XCTAssertNil([AudioEngine tokenForEngine:nil]);
+  XCTAssertNil([AudioEngine tokenForEngine:[[AVAudioEngine alloc] init]]);
+  XCTAssertFalse([audioEngine isCurrentEngineToken:nil]);
+
+  [audioEngine destroyAudioEngine];
+  XCTAssertFalse([audioEngine isCurrentEngineToken:firstToken]);
+
+  [audioEngine createAudioEngineIfNeeded];
+  id secondToken = [AudioEngine tokenForEngine:audioEngine.audioEngine];
+  XCTAssertFalse([audioEngine isCurrentEngineToken:firstToken]);
+  XCTAssertTrue([audioEngine isCurrentEngineToken:secondToken]);
+
+  [audioEngine cleanup];
 }
 
 - (void)testAttachSourceNodeStoresAndConnectsSource {

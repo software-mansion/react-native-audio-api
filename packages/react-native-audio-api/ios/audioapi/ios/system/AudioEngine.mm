@@ -1,8 +1,12 @@
 #import <audioapi/ios/system/AudioEngine.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
 
+#import <objc/runtime.h>
+
 #include <audioapi/core/inputs/ActiveRecorderHandle.h>
 #include <mutex>
+
+static const void *const kAudioEngineTokenKey = &kAudioEngineTokenKey;
 
 @interface AudioEngineSourceRegistration : NSObject
 
@@ -40,6 +44,8 @@
 @property (nonatomic, strong)
     NSMutableDictionary<NSString *, AudioEngineSourceRegistration *> *sourceRegistrations;
 @property (nonatomic, strong) AudioEngineInputRegistration *inputRegistration;
+/// Identity of the live engine, attached to it. Set and cleared together with `audioEngine`.
+@property (nonatomic, strong) id engineToken;
 
 - (void)createAudioEngineIfNeeded;
 - (void)destroyAudioEnginePreservingSessionDeactivationState:(BOOL)preserveSessionDeactivationState;
@@ -79,6 +85,10 @@ static AudioEngine *_sharedInstance = nil;
   }
 
   self.audioEngine = [[AVAudioEngine alloc] init];
+  // Not its address: a new engine often reuses the one of the engine just released.
+  self.engineToken = [[NSObject alloc] init];
+  objc_setAssociatedObject(
+      self.audioEngine, kAudioEngineTokenKey, self.engineToken, OBJC_ASSOCIATION_RETAIN);
 }
 
 - (void)destroyAudioEngine
@@ -118,6 +128,7 @@ static AudioEngine *_sharedInstance = nil;
     [self.audioEngine reset];
   }
 
+  self.engineToken = nil;
   self.audioEngine = nil;
   self.sourceNodes = [[NSMutableDictionary alloc] init];
   self.sourceFormats = [[NSMutableDictionary alloc] init];
@@ -684,10 +695,15 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
   return [self hasTrackedGraph] || self.audioEngine != nil;
 }
 
-- (bool)isCurrentEngine:(AVAudioEngine *)engine
++ (id)tokenForEngine:(__unsafe_unretained AVAudioEngine *)engine
+{
+  return engine == nil ? nil : objc_getAssociatedObject(engine, kAudioEngineTokenKey);
+}
+
+- (bool)isCurrentEngineToken:(id)token
 {
   std::scoped_lock lock(_engineLock);
-  return engine != nil && engine == self.audioEngine;
+  return token != nil && token == self.engineToken;
 }
 
 /// @brief Starts the rebuilt engine, unless it was paused, stopped or started meanwhile. Lock held.
