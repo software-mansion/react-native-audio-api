@@ -120,7 +120,7 @@ obvious in the podspec:
 | `audioapi::DSPAudioBuffer` / `audioapi::DSPAudioArray`                        | SIMD-aligned multi-channel / single-channel buffers for DSP work                                                                       |
 | `audioapi::CircularDSPAudioArray` (via `utils/CircularArray.hpp`)             | Ring of the newest frames; `push_back` then `pop_back` the latest window, as `AnalyserNode` does                                       |
 | `audioapi::dsp::SpectrumAnalyser` (via `dsp/SpectrumAnalyser.h`)              | The FFT magnitude analysis behind `AnalyserNode`, for consumers that report a spectrum                                                 |
-| `audioapi::AudioArrayBuffer`                                                  | Single-channel float buffer; implements `jsi::MutableBuffer` for zero-copy JSI `ArrayBuffer` handoff                                   |
+| `audioapi::AudioArrayView` (via `jsi/AudioArrayView.h`)                       | Zero-copy `jsi::MutableBuffer` over a shared `AudioArray`, for a JSI `ArrayBuffer` handoff (replaces `AudioArrayBuffer`)               |
 | `DELETE_COPY_AND_MOVE` (via `utils/Macros.h`)                                 | Macro to delete copy and move constructors/assignment for extension-owned classes                                                      |
 
 ---

@@ -1,7 +1,7 @@
 #include <audioapi/HostObjects/sources/AudioBufferHostObject.h>
 #include <audioapi/jsi/JsiUtils.h>
 
-#include <audioapi/utils/AudioArrayBuffer.hpp>
+#include <audioapi/jsi/AudioArrayView.h>
 
 #include <cstddef>
 #include <memory>
@@ -46,8 +46,8 @@ JSI_PROPERTY_GETTER_IMPL(AudioBufferHostObject, numberOfChannels) {
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioBufferHostObject, getChannelData) {
-  auto audioArrayBuffer = sharedBuffer_->exposeChannel(static_cast<size_t>(args[0].getNumber()));
-  auto arrayBuffer = jsi::ArrayBuffer(runtime, audioArrayBuffer);
+  auto channel = sharedBuffer_->exposeChannel(static_cast<size_t>(args[0].getNumber()));
+  auto arrayBuffer = jsi::ArrayBuffer(runtime, std::make_shared<AudioArrayView>(channel));
 
   auto float32ArrayCtor = runtime.global().getPropertyAsFunction(runtime, "Float32Array");
   return float32ArrayCtor.callAsConstructor(runtime, arrayBuffer).getObject(runtime);

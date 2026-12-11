@@ -12,7 +12,7 @@ SharedAudioBuffer::SharedAudioBuffer(std::shared_ptr<AudioBuffer> samples)
       channelSharedWithNode_(samples_->getNumberOfChannels(), false),
       channelExposed_(samples_->getNumberOfChannels(), false) {}
 
-std::shared_ptr<AudioArrayBuffer> SharedAudioBuffer::exposeChannel(size_t channel) {
+std::shared_ptr<AudioArray> SharedAudioBuffer::exposeChannel(size_t channel) {
   makeChannelWritable(channel);
   channelExposed_[channel] = true;
   return samples_->getSharedChannel(channel);
