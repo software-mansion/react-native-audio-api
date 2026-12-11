@@ -45,7 +45,8 @@ class AudioFileUtils {
     sampleRate?: number,
     headers?: Record<string, string>
   ): Promise<number | null> {
-    return this.fileUtils.probeDuration(input, sampleRate, headers);
+    const probe = this.fileUtils.probeDuration(input, sampleRate, headers);
+    return probe.catch(() => null);
   }
 
   public async getAudioDurationInstance(
