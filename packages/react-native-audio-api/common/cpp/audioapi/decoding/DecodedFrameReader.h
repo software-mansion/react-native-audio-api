@@ -1,7 +1,7 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/decoding/DecodedFrameChannel.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 
 #include <cstddef>
 #include <optional>

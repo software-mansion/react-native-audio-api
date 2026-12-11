@@ -1,11 +1,11 @@
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/AudioListener.h>
 #include <audioapi/core/AudioNode.h>
 #include <audioapi/core/effects/PannerNode.h>
 #include <audioapi/core/effects/StereoPannerNode.h>
+#include <audioapi/core/graph/Graph.h>
 #include <audioapi/core/types/ChannelCountMode.h>
-#include <audioapi/core/utils/graph/Graph.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioBuffer.hpp>
+#include <audioapi/core/types/NodeOptions.h>
 #include <gtest/gtest.h>
 #include <atomic>
 #include <chrono>

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <audioapi/utils/SpscChannel.hpp>
+#include <audioapi/utils/concurrency/SpscChannel.hpp>
 
 #include <cstddef>
 #include <cstring>

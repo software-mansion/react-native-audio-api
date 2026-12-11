@@ -1,8 +1,8 @@
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/jsi/HostObjects/TypedAudioNodePtr.hpp>
 #include <audioapi/jsi/HostObjects/sources/AudioScheduledSourceNodeHostObject.h>
-#include <audioapi/types/NodeOptions.h>
 
 #include <memory>
 #include <utility>

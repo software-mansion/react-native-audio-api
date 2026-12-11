@@ -1,7 +1,7 @@
 #pragma once
 
+#include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/encoding/EncoderOutputSpec.h>
-#include <audioapi/utils/AudioFileProperties.h>
 #include <audioapi/utils/Result.hpp>
 
 #include <array>

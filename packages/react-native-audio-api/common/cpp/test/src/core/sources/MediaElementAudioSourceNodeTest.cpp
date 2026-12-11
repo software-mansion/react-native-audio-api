@@ -1,11 +1,9 @@
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
 #include <audioapi/core/sources/MediaElementAudioSourceNode.h>
 #include <audioapi/core/sources/StreamSourceNode.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/core/utils/graph/Graph.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
 #include <test/src/MockEventDispatcher.h>
 

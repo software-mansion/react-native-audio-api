@@ -1,6 +1,6 @@
-#include <audioapi/core/types/ParamEventType.h>
-#include <audioapi/core/utils/param/ParamControlQueue.h>
-#include <audioapi/core/utils/param/ParamEvent.h>
+#include <audioapi/core/param/ParamControlQueue.h>
+#include <audioapi/core/param/ParamEvent.h>
+#include <audioapi/core/param/ParamEventType.h>
 #include <gtest/gtest.h>
 
 namespace audioapi::test {

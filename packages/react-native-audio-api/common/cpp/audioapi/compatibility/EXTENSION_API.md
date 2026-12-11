@@ -100,23 +100,23 @@ obvious in the podspec:
 
 ## API available through `compatibility/StableAPI.h` (engine)
 
-| Type / header (transitive)                                        | Purpose                                                                                                                                |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `audioapi::BaseAudioContext`                                      | Context handle; `getGraph()`, scheduling, sample rate                                                                                  |
-| `audioapi::AudioNode`                                             | Base class for custom `AudioNode` implementations                                                                                      |
-| `audioapi::RenderQuantum` (via `core/utils/RenderQuantum.h`)      | Argument of `AudioNode::processNode`: the context clock (`startFrame`, `startTime`) and the number of `frames` to render               |
-| `audioapi::AudioScheduledSourceNode`                              | Base class for scheduled sources (e.g. worklet generators)                                                                             |
-| `audioapi::AudioConsumer`                                         | Base class for a custom consumer: receives every recorded buffer off the audio thread                                                  |
-| `audioapi::StreamFormat` (via `encoding/StreamFormat.h`)          | The recorder's input format an `AudioConsumer` is prepared for                                                                         |
-| `audioapi::Result` (via `utils/Result.hpp`)                       | Success or error message returned by `AudioConsumer` calls                                                                             |
-| Node option structs (via `types/NodeOptions.h`)                   | `AudioScheduledSourceNodeOptions` for scheduled source HostObjects; `AnalyserOptions` defaults such as `kDefaultSmoothingTimeConstant` |
-| `audioapi::utils::graph::Graph`                                   | Audio graph owned by the context                                                                                                       |
-| `RENDER_QUANTUM_SIZE` etc. (via `core/utils/Constants.h`)         | Frame-size and engine constants                                                                                                        |
-| `audioapi::AudioBuffer`                                           | Multi-channel float buffer                                                                                                             |
-| `audioapi::DSPAudioBuffer` / `audioapi::DSPAudioArray`            | SIMD-aligned multi-channel / single-channel buffers for DSP work                                                                       |
-| `audioapi::CircularDSPAudioArray` (via `utils/CircularArray.hpp`) | Ring of the newest frames; `push_back` then `pop_back` the latest window, as `AnalyserNode` does                                       |
-| `audioapi::dsp::SpectrumAnalyser` (via `dsp/SpectrumAnalyser.h`)  | The FFT magnitude analysis behind `AnalyserNode`, for consumers that report a spectrum                                                 |
-| `DELETE_COPY_AND_MOVE` (via `utils/Macros.h`)                     | Macro to delete copy and move constructors/assignment for extension-owned classes                                                      |
+| Type / header (transitive)                                            | Purpose                                                                                                                                |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `audioapi::BaseAudioContext`                                          | Context handle; `getGraph()`, scheduling, sample rate                                                                                  |
+| `audioapi::AudioNode`                                                 | Base class for custom `AudioNode` implementations                                                                                      |
+| `audioapi::RenderQuantum` (via `core/utils/RenderQuantum.h`)          | Argument of `AudioNode::processNode`: the context clock (`startFrame`, `startTime`) and the number of `frames` to render               |
+| `audioapi::AudioScheduledSourceNode`                                  | Base class for scheduled sources (e.g. worklet generators)                                                                             |
+| `audioapi::AudioConsumer`                                             | Base class for a custom consumer: receives every recorded buffer off the audio thread                                                  |
+| `audioapi::StreamFormat` (via `encoding/StreamFormat.h`)              | The recorder's input format an `AudioConsumer` is prepared for                                                                         |
+| `audioapi::Result` (via `utils/Result.hpp`)                           | Success or error message returned by `AudioConsumer` calls                                                                             |
+| Node option structs (via `core/types/NodeOptions.h`)                  | `AudioScheduledSourceNodeOptions` for scheduled source HostObjects; `AnalyserOptions` defaults such as `kDefaultSmoothingTimeConstant` |
+| `audioapi::utils::graph::Graph`                                       | Audio graph owned by the context                                                                                                       |
+| `RENDER_QUANTUM_SIZE` etc. (via `core/utils/Constants.h`)             | Frame-size and engine constants                                                                                                        |
+| `audioapi::AudioBuffer`                                               | Multi-channel float buffer                                                                                                             |
+| `audioapi::DSPAudioBuffer` / `audioapi::DSPAudioArray`                | SIMD-aligned multi-channel / single-channel buffers for DSP work                                                                       |
+| `audioapi::CircularDSPAudioArray` (via `audiodata/CircularArray.hpp`) | Ring of the newest frames; `push_back` then `pop_back` the latest window, as `AnalyserNode` does                                       |
+| `audioapi::dsp::SpectrumAnalyser` (via `dsp/SpectrumAnalyser.h`)      | The FFT magnitude analysis behind `AnalyserNode`, for consumers that report a spectrum                                                 |
+| `DELETE_COPY_AND_MOVE` (via `utils/Macros.h`)                         | Macro to delete copy and move constructors/assignment for extension-owned classes                                                      |
 
 ## Added by `jsi/StableAPI.h` (JSI layer)
 

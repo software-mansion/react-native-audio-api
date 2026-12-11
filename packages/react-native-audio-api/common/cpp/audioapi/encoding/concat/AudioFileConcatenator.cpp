@@ -1,6 +1,8 @@
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/decoding/DecoderFactory.h>
 #include <audioapi/decoding/DecoderSource.h>
+#include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/encoding/EncoderCapabilities.h>
 #include <audioapi/encoding/EncoderFactory.h>
 #include <audioapi/encoding/OSEncoding.h>
@@ -8,10 +10,8 @@
 #include <audioapi/encoding/concat/OSRemux.h>
 #include <audioapi/encoding/concat/OggOpusRemux.h>
 #include <audioapi/encoding/utils/AdtsHeader.h>
-#include <audioapi/utils/AudioBuffer.hpp>
-#include <audioapi/utils/AudioFileProperties.h>
-#include <audioapi/utils/FileSystem.hpp>
-#include <audioapi/utils/Path.h>
+#include <audioapi/utils/files/FileSystem.hpp>
+#include <audioapi/utils/files/Path.h>
 
 #include <algorithm>
 #include <array>

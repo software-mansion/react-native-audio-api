@@ -1,6 +1,6 @@
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/decoding/DecoderSource.h>
 #include <audioapi/decoding/DecodingDaemon.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
 #include <test/src/utils/TestWavFile.h>
 

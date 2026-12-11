@@ -1,6 +1,6 @@
 #pragma once
 
-#include <audioapi/utils/AudioBuffer.hpp>
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/utils/Result.hpp>
 
 #include <jsi/jsi.h>

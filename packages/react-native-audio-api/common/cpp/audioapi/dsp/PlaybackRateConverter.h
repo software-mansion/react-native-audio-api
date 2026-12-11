@@ -1,8 +1,8 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/dsp/LinearStretcher.h>
 #include <audioapi/dsp/WsolaStretcher.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 
 #include <cstddef>
 #include <cstdint>

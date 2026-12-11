@@ -1,10 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
 #include <audioapi/core/effects/ConvolverNode.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioBuffer.hpp>
+#include <audioapi/core/types/NodeOptions.h>
 
 #include <memory>
 

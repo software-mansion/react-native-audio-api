@@ -1,9 +1,9 @@
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/analysis/AnalyserNode.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/jsi/HostObjects/TypedAudioNodePtr.hpp>
 #include <audioapi/jsi/HostObjects/analysis/AnalyserNodeHostObject.h>
 #include <audioapi/jsi/JsiUtils.h>
-#include <audioapi/types/NodeOptions.h>
 
 #include <memory>
 

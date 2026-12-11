@@ -1,4 +1,4 @@
-#include <audioapi/utils/ThreadPool.hpp>
+#include <audioapi/utils/concurrency/ThreadPool.hpp>
 #include <gtest/gtest.h>
 
 #include <atomic>

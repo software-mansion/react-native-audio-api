@@ -1,14 +1,14 @@
+#include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/effects/ConvolverNode.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/Convolver.h>
 #include <audioapi/jsi/HostObjects/TypedAudioNodePtr.hpp>
 #include <audioapi/jsi/HostObjects/effects/ConvolverNodeHostObject.h>
 #include <audioapi/jsi/HostObjects/sources/AudioBufferHostObject.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioArray.hpp>
 
-#include <audioapi/utils/ThreadPool.hpp>
+#include <audioapi/utils/concurrency/ThreadPool.hpp>
 
 #include <memory>
 #include <utility>

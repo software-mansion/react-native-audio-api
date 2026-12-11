@@ -1,5 +1,5 @@
-#include <audioapi/core/utils/graph/Graph.h>
-#include <audioapi/utils/AudioThreadGuard.h>
+#include <audioapi/core/graph/Graph.h>
+#include <audioapi/utils/AudioThreadAllocationGuard.h>
 #include <gtest/gtest.h>
 #include <chrono>
 #include <memory>
@@ -9,7 +9,7 @@
 #include "TestGraphUtils.h"
 
 using namespace audioapi::utils::graph;
-using audioapi::test::AudioThreadGuard;
+using audioapi::test::AudioThreadAllocationGuard;
 using audioapi::test::MockGraphProcessor;
 
 // =========================================================================
@@ -23,7 +23,7 @@ using audioapi::test::MockGraphProcessor;
 // std::vector::reserve(), which allocates heap memory ON the audio thread.
 //
 // The tests below expose this by running a MockGraphProcessor (audio thread
-// instrumented with AudioThreadGuard) while the main thread adds nodes.
+// instrumented with AudioThreadAllocationGuard) while the main thread adds nodes.
 // =========================================================================
 
 class GraphNodeGrowthTest : public ::testing::Test {
@@ -43,8 +43,8 @@ class GraphNodeGrowthTest : public ::testing::Test {
 // The fix: pre-allocate the buffer on the main thread (same pattern as
 // sendPoolGrowIfNeeded) and only hand off the ready buffer via the event.
 TEST_F(GraphNodeGrowthTest, NodeGrowEventsDoNotAllocateOnAudioThread) {
-  if (!audioapi::test::AudioThreadGuard::isEnabled()) {
-    GTEST_SKIP() << "AudioThreadGuard operator new/delete overrides are disabled "
+  if (!audioapi::test::AudioThreadAllocationGuard::isEnabled()) {
+    GTEST_SKIP() << "AudioThreadAllocationGuard operator new/delete overrides are disabled "
                     "under ASan/TSan — allocation tracking unavailable";
   }
 
@@ -88,8 +88,8 @@ TEST_F(GraphNodeGrowthTest, NodeGrowEventsDoNotAllocateOnAudioThread) {
 // thread stays allocation-free — even for 1000 nodes.
 // This serves as a control / regression baseline.
 TEST_F(GraphNodeGrowthTest, PreReservedCapacityKeepsAudioThreadAllocationFree) {
-  if (!audioapi::test::AudioThreadGuard::isEnabled()) {
-    GTEST_SKIP() << "AudioThreadGuard operator new/delete overrides are disabled "
+  if (!audioapi::test::AudioThreadAllocationGuard::isEnabled()) {
+    GTEST_SKIP() << "AudioThreadAllocationGuard operator new/delete overrides are disabled "
                     "under ASan/TSan — allocation tracking unavailable";
   }
 

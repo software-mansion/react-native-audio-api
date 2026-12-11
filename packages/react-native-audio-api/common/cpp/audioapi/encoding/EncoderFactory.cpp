@@ -1,6 +1,6 @@
+#include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/encoding/EncoderFactory.h>
 #include <audioapi/encoding/OSEncoding.h>
-#include <audioapi/utils/AudioFileProperties.h>
 
 #if !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED
 #include <audioapi/encoding/backends/OggOpusEncoder.h>

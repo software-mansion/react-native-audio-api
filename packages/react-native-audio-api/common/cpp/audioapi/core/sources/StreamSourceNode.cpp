@@ -1,7 +1,7 @@
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/sources/StreamSourceNode.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 
 #include <audioapi/decoding/DecodedFrameReader.h>
 #include <audioapi/decoding/DecodingDaemon.h>

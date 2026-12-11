@@ -1,7 +1,7 @@
 #pragma once
 
 #include <audioapi/core/AudioNode.h>
-#include <audioapi/core/utils/graph/HostGraph.h>
+#include <audioapi/core/graph/HostGraph.h>
 
 namespace audioapi {
 

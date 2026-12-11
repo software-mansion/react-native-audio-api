@@ -1,8 +1,8 @@
 #pragma once
 
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/jsi/HostObjects/AudioNodeHostObject.h>
 #include <audioapi/jsi/HostObjects/AudioParamHostObject.h>
-#include <audioapi/types/NodeOptions.h>
 
 #include <memory>
 

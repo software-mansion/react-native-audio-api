@@ -6,8 +6,8 @@
 #include <audioapi/jsi/HostObjects/utils/AudioDecoderHostObject.h>
 #include <audioapi/jsi/JsiPromise.h>
 #include <audioapi/jsi/JsiUtils.h>
-#include <audioapi/utils/Path.h>
 #include <audioapi/utils/Result.hpp>
+#include <audioapi/utils/files/Path.h>
 
 #include <jsi/jsi.h>
 #include <memory>

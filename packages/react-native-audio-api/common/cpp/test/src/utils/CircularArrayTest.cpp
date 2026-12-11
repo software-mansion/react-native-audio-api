@@ -1,4 +1,4 @@
-#include <audioapi/utils/CircularArray.hpp>
+#include <audioapi/audiodata/CircularArray.hpp>
 #include <gtest/gtest.h>
 
 #include <array>

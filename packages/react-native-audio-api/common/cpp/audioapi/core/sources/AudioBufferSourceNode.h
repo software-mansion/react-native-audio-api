@@ -1,9 +1,9 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/sources/AudioBufferBaseSourceNode.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 
-#include <audioapi/core/utils/buffer/SingleBufferProcessor.h>
+#include <audioapi/core/sources/buffer/SingleBufferProcessor.h>
 #include <cstddef>
 #include <memory>
 #include <optional>

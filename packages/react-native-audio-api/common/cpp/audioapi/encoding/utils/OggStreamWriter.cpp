@@ -1,5 +1,5 @@
 #include <audioapi/encoding/utils/OggStreamWriter.h>
-#include <audioapi/utils/FileSystem.hpp>
+#include <audioapi/utils/files/FileSystem.hpp>
 
 #if !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED
 

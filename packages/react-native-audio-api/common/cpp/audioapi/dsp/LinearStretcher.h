@@ -1,7 +1,7 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 
 #include <array>
 #include <cstddef>

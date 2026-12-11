@@ -2,15 +2,15 @@
 
 #include <audioapi/core/AudioNode.h>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
+#include <audioapi/core/sources/BufferingStateDispatcher.h>
+#include <audioapi/core/sources/PositionChangedDispatcher.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/core/utils/Disposer.hpp>
 #include <audioapi/decoding/DecodedFrameReader.h>
 #include <audioapi/decoding/DecodingDaemon.h>
 #include <audioapi/decoding/backends/AudioDecoderBackend.h>
 #include <audioapi/dsp/Declicker.h>
 #include <audioapi/dsp/PlaybackRateConverter.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/events/BufferingStateDispatcher.h>
-#include <audioapi/utils/events/PositionChangedDispatcher.h>
 
 #include <atomic>
 #include <cstddef>

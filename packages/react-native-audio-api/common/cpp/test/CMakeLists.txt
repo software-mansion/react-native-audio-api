@@ -48,12 +48,12 @@ list(APPEND RNAUDIOAPI_SRC
   "${REACT_NATIVE_AUDIO_API_DIR}/common/cpp/audioapi/jsi/HostObjects/sources/AudioBufferHostObject.cpp"
 )
 
-# AudioThreadGuard provides global operator new/delete overrides. Compile it into
+# AudioThreadAllocationGuard provides global operator new/delete overrides. Compile it into
 # each test executable (not the shared static lib) so sanitizer builds can disable
 # the overrides via __SANITIZE_ADDRESS__ / __SANITIZE_THREAD__ on that TU.
-list(FILTER RNAUDIOAPI_SRC EXCLUDE REGEX ".*/AudioThreadGuard\\.cpp$")
-set(AUDIO_THREAD_GUARD_SRC
-  "${REACT_NATIVE_AUDIO_API_DIR}/common/cpp/audioapi/utils/AudioThreadGuard.cpp"
+list(FILTER RNAUDIOAPI_SRC EXCLUDE REGEX ".*/AudioThreadAllocationGuard\\.cpp$")
+set(AUDIO_THREAD_ALLOCATION_GUARD_SRC
+  "${REACT_NATIVE_AUDIO_API_DIR}/common/cpp/audioapi/utils/AudioThreadAllocationGuard.cpp"
 )
 
 list(REMOVE_ITEM RNAUDIOAPI_SRC
@@ -112,7 +112,7 @@ file(GLOB_RECURSE test_src
 add_executable(
   tests
   ${test_src}
-  ${AUDIO_THREAD_GUARD_SRC}
+  ${AUDIO_THREAD_ALLOCATION_GUARD_SRC}
 )
 
 add_compile_definitions(RN_AUDIO_API_TEST=1)
@@ -149,7 +149,7 @@ gtest_discover_tests(tests DISCOVERY_MODE PRE_TEST)
 if(NOT ENABLE_COVERAGE)
   function(add_sanitized_tests name compile_flags link_flags)
     add_rnaudioapi_libraries(_${name} ${compile_flags})
-    add_executable(tests_${name} ${test_src} ${AUDIO_THREAD_GUARD_SRC})
+    add_executable(tests_${name} ${test_src} ${AUDIO_THREAD_ALLOCATION_GUARD_SRC})
     target_compile_options(tests_${name} PRIVATE ${compile_flags})
     target_link_options(tests_${name} PRIVATE ${link_flags})
     target_link_libraries(tests_${name}

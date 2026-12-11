@@ -5,9 +5,9 @@
 #include <arm_neon.h>
 #endif
 
+#include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/dsp/Convolver.h>
 #include <audioapi/dsp/VectorMath.h>
-#include <audioapi/utils/AudioArray.hpp>
 
 #include <algorithm>
 #include <memory>
