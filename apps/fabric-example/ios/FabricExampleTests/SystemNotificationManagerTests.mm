@@ -8,6 +8,24 @@
 #import <audioapi/ios/system/AudioSessionManager.h>
 #import <audioapi/ios/system/SystemNotificationManager.h>
 
+/// Runs a block while it is being deallocated, when AVFAudio may still post about an engine.
+@interface DeallocatingAudioEngine : AVAudioEngine
+
+@property (nonatomic, copy) void (^onDealloc)(__unsafe_unretained AVAudioEngine *engine);
+
+@end
+
+@implementation DeallocatingAudioEngine
+
+- (void)dealloc
+{
+  if (self.onDealloc != nil) {
+    self.onDealloc(self);
+  }
+}
+
+@end
+
 @interface SystemNotificationManager (TestingPrivate)
 
 - (void)handleInterruption:(NSNotification *)notification;
@@ -157,7 +175,7 @@
 
 /// A fake never owns the AVAudioEngine a notification carries, so without this the manager
 /// would drop every configuration change as belonging to another engine.
-- (bool)isCurrentEngine:(AVAudioEngine *)engine
+- (bool)isCurrentEngineToken:(id)token
 {
   return true;
 }
@@ -754,6 +772,33 @@ static void ClearFakeSharedAudioSession(void)
 
   XCTAssertEqual(self.fakeSessionManager.markInactiveCallCount, 1);
   XCTAssertEqual(self.fakeAudioEngine.restartAudioEngineCallCount, 1);
+}
+
+/// Forming a weak reference to a deallocating object aborts the process, so before the fix
+/// this takes the whole test run down instead of failing.
+- (void)testHandleEngineConfigurationChangeSurvivesAnEngineBeingDeallocated
+{
+  __block BOOL posted = NO;
+  SystemNotificationManager *manager = self.manager;
+
+  @autoreleasepool {
+    DeallocatingAudioEngine *engine = [[DeallocatingAudioEngine alloc] init];
+    engine.onDealloc = ^(__unsafe_unretained AVAudioEngine *deallocating) {
+      dispatch_sync(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
+        @autoreleasepool {
+          [manager handleEngineConfigurationChange:
+                       [NSNotification
+                           notificationWithName:AVAudioEngineConfigurationChangeNotification
+                                         object:deallocating]];
+          posted = YES;
+        }
+      });
+    };
+    engine = nil;
+  }
+
+  XCTAssertTrue(posted);
+  [self flushMainQueue];
 }
 
 - (void)testCheckSecondaryAudioHintDoesNothingWhenStateIsUnchanged

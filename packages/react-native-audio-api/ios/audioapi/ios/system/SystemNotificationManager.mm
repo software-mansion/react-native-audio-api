@@ -320,13 +320,14 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
   AudioEngine *audioEngine = self.audioAPIModule.audioEngine;
   AudioSessionManager *sessionManager = self.audioAPIModule.audioSessionManager;
 
-  // Weak, so a queued handler does not keep a replaced engine alive.
-  __weak AVAudioEngine *changedEngine = notification.object;
+  // A token, not the engine: AVFAudio can post this from its own queue while the engine is
+  // being deallocated on another thread, and a weak reference to it would abort the process.
+  id engineToken = [AudioEngine tokenForEngine:notification.object];
 
   dispatch_async(dispatch_get_main_queue(), ^{
     // object:nil also delivers other libraries' engines and ones we already replaced;
     // only a change on our current engine needs a restart.
-    if (![audioEngine isCurrentEngine:changedEngine]) {
+    if (![audioEngine isCurrentEngineToken:engineToken]) {
       return;
     }
 
