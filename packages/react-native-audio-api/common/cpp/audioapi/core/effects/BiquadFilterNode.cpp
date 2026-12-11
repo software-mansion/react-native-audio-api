@@ -369,7 +369,7 @@ BiquadFilterNode::FilterCoefficients BiquadFilterNode::applyFilter(
     double computedFrequency,
     double Q,
     double gain,
-    BiquadFilterType type) {
+    BiquadFilterType type) const {
   // `computedFrequency` already folds in detune (see `combineBiquadFrequency`).
   // NyquistFrequency is half of the sample rate.
   // Normalized frequency is therefore:

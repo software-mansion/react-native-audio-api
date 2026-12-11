@@ -58,8 +58,11 @@ RouteLease AndroidRecorderInput::acquireRoute() noexcept {
         ANDROID_LOG_ERROR, LOG_TAG, "Could not acquire the input route: %s", exception.what());
   }
 
+  // Out of memory ends the recorder anyway; in this noexcept function it ends in std::terminate.
   return RouteLease(
-      new std::optional<int32_t>(deviceId), RouteReleaser{&NativeInputRouting::releaseInputRoute});
+      // NOLINTNEXTLINE(bugprone-unhandled-exception-at-new)
+      new std::optional<int32_t>(deviceId),
+      RouteReleaser{&NativeInputRouting::releaseInputRoute});
 }
 
 Result<NoneType, std::string> AndroidRecorderInput::open(
