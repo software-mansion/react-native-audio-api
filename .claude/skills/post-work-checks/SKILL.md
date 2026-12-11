@@ -68,12 +68,12 @@ Hooks run when lefthook is installed (`lefthook install`).
 
 ### Pre-commit (every `git commit`)
 
-| Hook           | Command                                                                        |
-| -------------- | ------------------------------------------------------------------------------ |
-| Format check   | `pnpm format:check` (JS/TS via oxfmt, C++ via clang-format, Kotlin via ktlint) |
-| Lint           | `pnpm lint` (JS/TS via oxlint with type-aware rules, C++, Kotlin)              |
-| Type check     | `pnpm typecheck` (only when staged files match `*.{js,ts,jsx,tsx}`)            |
-| Commit message | `commitlint`                                                                   |
+| Hook           | Command                                                                                                                                                    |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Format check   | `pnpm format:check` (JS/TS via oxfmt, C++ via clang-format, Kotlin via ktlint)                                                                             |
+| Lint           | `pnpm lint` with `CHECK_SCOPE=staged`: clang-tidy lints only the staged `.cpp`/`.mm`, or the whole package when a header or the clang-tidy setup is staged |
+| Type check     | `pnpm typecheck` (only when staged files match `*.{js,ts,jsx,tsx}`)                                                                                        |
+| Commit message | `commitlint`                                                                                                                                               |
 
 **If a hook fails, the commit is aborted.** Fix the issue and re-commit — do NOT use `--no-verify`.
 

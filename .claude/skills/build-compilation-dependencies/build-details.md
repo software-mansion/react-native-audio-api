@@ -401,6 +401,13 @@ file and the flags in that entry.
 
 ## What `clang-tidy.sh` lints and reports
 
+- **Staged mode** (`CHECK_SCOPE=staged`, set by the pre-commit hook). clang-tidy
+  analyses each `.cpp`/`.mm` with what it includes and its flags, and nothing else,
+  so a staged source file can change only its own results: only those files are
+  linted. A staged header, `.clang-tidy`, `scripts/clang-tidy.sh` or clangd
+  `CMakeLists.txt` is input to every file, so it means a full run of the package.
+  Nothing C++ staged: the script exits before touching any database. This relies
+  on no source file including another (`#include "X.cpp"`); keep it that way.
 - **Translation units only.** A header is analysed inside every file that includes
   it, and `HeaderFilterRegex` only decides whose warnings are shown, so a header's
   own database entry analysed it once more for nothing. The script skips header
