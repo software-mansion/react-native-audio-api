@@ -2,6 +2,7 @@
 
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/types/ContextState.h>
+#include <audioapi/utils/AudioBuffer.hpp>
 #include <memory>
 #include <utility>
 
@@ -48,7 +49,7 @@ JSI_HOST_FUNCTION_IMPL(OfflineAudioContextHostObject, suspend) {
 JSI_HOST_FUNCTION_IMPL(OfflineAudioContextHostObject, startRendering) {
   context_->setPublishedState(ContextState::RUNNING);
 
-  return createLifecyclePromise<ContextRenderResolver>(
+  return createLifecyclePromise<std::shared_ptr<AudioBuffer>>(
       ContextState::CLOSED, [](BaseAudioContext &context, RenderResolver resolver) {
         dynamic_cast<OfflineAudioContext &>(context).startRendering(std::move(resolver));
       });

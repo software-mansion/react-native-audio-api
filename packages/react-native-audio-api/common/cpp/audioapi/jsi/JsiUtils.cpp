@@ -1,4 +1,8 @@
 #include <audioapi/jsi/JsiUtils.h>
+
+#include <audioapi/core/inputs/FileInfo.h>
+#include <audioapi/jsi/HostObjects/sources/AudioBufferHostObject.h>
+
 #include <memory>
 #include <string>
 #include <utility>
@@ -39,6 +43,13 @@ jsi::Object createHostObject(
   return object;
 }
 
+jsi::Value toJsiValue(jsi::Runtime &runtime, const std::shared_ptr<AudioBuffer> &buffer) {
+  if (buffer == nullptr) {
+    return jsi::Value::null();
+  }
+  return AudioBufferHostObject::createJsObject(runtime, buffer);
+}
+
 jsi::Object makeObject(
     jsi::Runtime &runtime,
     std::initializer_list<std::pair<const char *, jsi::Value>> properties) {
@@ -60,6 +71,38 @@ jsi::Object toJsResult(jsi::Runtime &runtime, const Result<NoneType, std::string
         runtime, "message", jsi::String::createFromUtf8(runtime, result.unwrap_err()));
   }
   return jsResult;
+}
+
+jsi::Object toJsiValue(jsi::Runtime &runtime, const FileInfo &info) {
+  auto paths = jsi::Array(runtime, info.paths.size());
+  for (size_t i = 0; i < info.paths.size(); ++i) {
+    paths.setValueAtIndex(runtime, i, toJsiValue(runtime, info.paths[i]));
+  }
+
+  auto fileInfo = makeObject(
+      runtime, {{"paths", std::move(paths)}, {"size", info.size}, {"duration", info.duration}});
+
+  if (!info.incompleteFiles.empty()) {
+    auto incompleteFiles = jsi::Array(runtime, info.incompleteFiles.size());
+    for (size_t i = 0; i < info.incompleteFiles.size(); ++i) {
+      const auto &file = info.incompleteFiles[i];
+      incompleteFiles.setValueAtIndex(
+          runtime,
+          i,
+          makeObject(
+              runtime,
+              {{"path", toJsiValue(runtime, file.path)},
+               {"error", toJsiValue(runtime, file.error)}}));
+    }
+    fileInfo.setProperty(runtime, "incompleteFiles", incompleteFiles);
+  }
+  return fileInfo;
+}
+
+jsi::Object toJsiValue(jsi::Runtime &runtime, const EncodedFileInfo &info) {
+  return makeObject(
+      runtime,
+      {{"path", toJsiValue(runtime, info.path)}, {"size", info.size}, {"duration", info.duration}});
 }
 
 } // namespace audioapi::jsiutils

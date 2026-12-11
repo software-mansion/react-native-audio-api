@@ -45,21 +45,11 @@ JSI_HOST_FUNCTION_IMPL(AudioFileUtilsHostObject, concatAudioFiles) {
 
   auto outputPath = args[1].asString(runtime).utf8(runtime);
 
-  auto promise = promiseVendor_->createAsyncPromise(
-      [inputPaths = std::move(inputPaths), outputPath]() -> PromiseResolver {
-        auto result = audioapi::concatAudioFiles(inputPaths, path::fromFileUrl(outputPath));
-
-        if (result.is_err()) {
-          return rejectWith(std::move(result).unwrap_err());
-        }
-
-        // Resolves with the caller's own string, so a file:// URL comes back as one.
-        return [outputPath](jsi::Runtime &runtime) -> std::variant<jsi::Value, std::string> {
-          return jsi::String::createFromUtf8(runtime, outputPath);
-        };
-      });
-
-  return promise;
+  return promiseVendor_->createAsyncPromise([inputPaths = std::move(inputPaths), outputPath] {
+    // Resolves with the caller's own string, so a file:// URL comes back as one.
+    return audioapi::concatAudioFiles(inputPaths, path::fromFileUrl(outputPath))
+        .map([&outputPath](const std::string & /*writtenPath*/) { return outputPath; });
+  });
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioFileUtilsHostObject, probeDuration) {
@@ -75,23 +65,10 @@ JSI_HOST_FUNCTION_IMPL(AudioFileUtilsHostObject, probeDuration) {
     const auto *data = arrayBuffer.data(runtime);
     const auto size = arrayBuffer.size(runtime);
 
-    auto promise = promiseVendor_->createAsyncPromise(
-        [bytes = decoding::EncodedBytes(data, data + size), sampleRate]() -> PromiseResolver {
-          auto result =
-              audiodecoding::probeDurationWithMemory(bytes.data(), bytes.size(), sampleRate);
-          if (result.is_err()) {
-            return [](jsi::Runtime &runtime) -> std::variant<jsi::Value, std::string> {
-              return jsi::Value::null();
-            };
-          }
-
-          return [duration = static_cast<double>(result.unwrap())](
-                     jsi::Runtime &runtime) -> std::variant<jsi::Value, std::string> {
-            return jsi::Value(duration);
-          };
+    return promiseVendor_->createAsyncPromise(
+        [bytes = decoding::EncodedBytes(data, data + size), sampleRate] {
+          return audiodecoding::probeDurationWithMemory(bytes.data(), bytes.size(), sampleRate);
         });
-
-    return promise;
   }
 
   if (args[0].isString()) {
@@ -102,25 +79,12 @@ JSI_HOST_FUNCTION_IMPL(AudioFileUtilsHostObject, probeDuration) {
       headers = audioapi::option_parser::parseHttpHeaders(runtime, args[2].asObject(runtime));
     }
 
-    auto promise = promiseVendor_->createAsyncPromise(
-        [pathOrUrl, sampleRate, headers = std::move(headers)]() -> PromiseResolver {
-          auto result = audiodecoding::isHttpUrl(pathOrUrl)
+    return promiseVendor_->createAsyncPromise(
+        [pathOrUrl, sampleRate, headers = std::move(headers)] {
+          return audiodecoding::isHttpUrl(pathOrUrl)
               ? audiodecoding::probeDurationWithUrl(pathOrUrl, sampleRate, headers)
               : audiodecoding::probeDurationWithFilePath(path::fromFileUrl(pathOrUrl));
-
-          if (result.is_err()) {
-            return [](jsi::Runtime &runtime) -> std::variant<jsi::Value, std::string> {
-              return jsi::Value::null();
-            };
-          }
-
-          return [duration = static_cast<double>(result.unwrap())](
-                     jsi::Runtime &runtime) -> std::variant<jsi::Value, std::string> {
-            return jsi::Value(duration);
-          };
         });
-
-    return promise;
   }
 
   throw jsi::JSError(runtime, "probeDuration expects an ArrayBuffer or URL/path string.");

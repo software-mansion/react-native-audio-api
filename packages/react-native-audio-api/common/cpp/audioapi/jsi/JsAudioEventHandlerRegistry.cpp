@@ -1,4 +1,3 @@
-#include <audioapi/jsi/HostObjects/sources/AudioBufferHostObject.h>
 #include <audioapi/jsi/JsAudioEventHandlerRegistry.h>
 #include <audioapi/jsi/JsiUtils.h>
 #include <cstdio>
@@ -49,7 +48,7 @@ jsi::Object toJsiObject(jsi::Runtime &runtime, const BufferEndedPayload &payload
 jsi::Object toJsiObject(jsi::Runtime &runtime, const AudioReadyPayload &payload) {
   return makeObject(
       runtime,
-      {{"buffer", AudioBufferHostObject::createJsObject(runtime, payload.buffer)},
+      {{"buffer", toJsiValue(runtime, payload.buffer)},
        {"numFrames", payload.numFrames},
        {"when", payload.when}});
 }
