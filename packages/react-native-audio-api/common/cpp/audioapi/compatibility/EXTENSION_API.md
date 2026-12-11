@@ -1,27 +1,28 @@
 # react-native-audio-api — C++ Extension API
 
-Extension packages integrate with react-native-audio-api in C++ through a **single**
-public header:
+Extension packages integrate with react-native-audio-api in C++ through two public headers:
 
 ```cpp
-#include <audioapi/compatibility/StableAPI.h>
+#include <audioapi/compatibility/StableAPI.h> // the engine: nodes, buffers, DSP; no JSI
+#include <audioapi/jsi/StableAPI.h>           // the JSI layer: HostObjects, JS views; includes the engine one
 ```
 
-Do **not** include any other `audioapi/...` headers. Types and helpers needed for
-extensions are pulled in by `StableAPI.h`. Everything else is internal.
+Engine code (an `AudioNode`, an `AudioConsumer`) includes the first; code that talks to JS
+(HostObjects, installers) includes the second. Do **not** include any other `audioapi/...`
+headers. Everything else is internal.
 
 ---
 
 ## Android (Prefab)
 
-| Item                    | Value                                                  |
-| ----------------------- | ------------------------------------------------------ |
-| Gradle module           | `:react-native-audio-api`                              |
-| Prefab package          | `react-native-audio-api`                               |
-| CMake `find_package`    | `find_package(react-native-audio-api REQUIRED CONFIG)` |
-| Link target             | `react-native-audio-api::react-native-audio-api`       |
-| Shared library          | `libreact-native-audio-api.so`                         |
-| **Only public include** | `<audioapi/compatibility/StableAPI.h>`                 |
+| Item                 | Value                                                                |
+| -------------------- | -------------------------------------------------------------------- |
+| Gradle module        | `:react-native-audio-api`                                            |
+| Prefab package       | `react-native-audio-api`                                             |
+| CMake `find_package` | `find_package(react-native-audio-api REQUIRED CONFIG)`               |
+| Link target          | `react-native-audio-api::react-native-audio-api`                     |
+| Shared library       | `libreact-native-audio-api.so`                                       |
+| **Public includes**  | `<audioapi/compatibility/StableAPI.h>`, `<audioapi/jsi/StableAPI.h>` |
 
 ### Example `CMakeLists.txt`
 
@@ -37,19 +38,19 @@ target_link_libraries(my-extension
 
 Prefab ships `audioapi/**/*.{h,hpp}` headers except `AudioAPIModuleInstaller.h` and
 `android/AudioAPIModule.h` (include-only,
-same pattern as react-native-worklets). Extension code must still include only `<audioapi/compatibility/StableAPI.h>`;
-a type an extension needs belongs in `StableAPI.h`.
+same pattern as react-native-worklets). Extension code must still include only the two `StableAPI.h` headers;
+a type an extension needs belongs in one of them: `compatibility/` if it is JSI-free, `jsi/` otherwise.
 
 ---
 
 ## iOS (CocoaPods)
 
-| Item                    | Value                                                  |
-| ----------------------- | ------------------------------------------------------ |
-| Pod                     | `RNAudioAPI`                                           |
-| Podspec dependency      | `s.dependency 'RNAudioAPI'`                            |
-| npm peer dependency     | `react-native-audio-api` (in extension `package.json`) |
-| **Only public include** | `<audioapi/compatibility/StableAPI.h>`                 |
+| Item                | Value                                                                |
+| ------------------- | -------------------------------------------------------------------- |
+| Pod                 | `RNAudioAPI`                                                         |
+| Podspec dependency  | `s.dependency 'RNAudioAPI'`                                          |
+| npm peer dependency | `react-native-audio-api` (in extension `package.json`)               |
+| **Public includes** | `<audioapi/compatibility/StableAPI.h>`, `<audioapi/jsi/StableAPI.h>` |
 
 ### Example `*.podspec`
 
@@ -97,31 +98,36 @@ obvious in the podspec:
 
 ---
 
-## API available through `StableAPI.h`
+## API available through `compatibility/StableAPI.h` (engine)
 
-| Type / header (transitive)                                                    | Purpose                                                                                                                                |
-| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `audioapi::BaseAudioContextHostObject`                                        | Resolve `AudioContext` from a JSI object via `getContext()`                                                                            |
-| `audioapi::AudioNodeHostObject`                                               | Base HostObject for custom nodes exposed to JS                                                                                         |
-| `audioapi::BaseAudioContext`                                                  | Context handle; `getGraph()`, scheduling, sample rate                                                                                  |
-| `audioapi::AudioNode`                                                         | Base class for custom `AudioNode` implementations                                                                                      |
-| `audioapi::RenderQuantum` (via `core/utils/RenderQuantum.h`)                  | Argument of `AudioNode::processNode`: the context clock (`startFrame`, `startTime`) and the number of `frames` to render               |
-| `audioapi::AudioScheduledSourceNodeHostObject`                                | HostObject base for scheduled source nodes (`start`/`stop`/`onended`)                                                                  |
-| `audioapi::AudioScheduledSourceNode`                                          | Base class for scheduled sources (e.g. worklet generators)                                                                             |
-| `audioapi::AudioConsumer`                                                     | Base class for a custom consumer: receives every recorded buffer off the audio thread                                                  |
-| `audioapi::AudioConsumerHostObject`                                           | HostObject that hands an `AudioConsumer` to JS `AudioRecorder.addConsumer`; subclass it to expose properties                           |
-| `audioapi::StreamFormat` (via `encoding/StreamFormat.h`)                      | The recorder's input format an `AudioConsumer` is prepared for                                                                         |
-| `audioapi::Result` (via `utils/Result.hpp`)                                   | Success or error message returned by `AudioConsumer` calls                                                                             |
-| `audioapi::typedAudioNode<NodeT>()` (via `HostObjects/TypedAudioNodePtr.hpp`) | Downcast a HostObject's graph node to its concrete `AudioNode` type                                                                    |
-| Node option structs (via `types/NodeOptions.h`)                               | `AudioScheduledSourceNodeOptions` for scheduled source HostObjects; `AnalyserOptions` defaults such as `kDefaultSmoothingTimeConstant` |
-| `audioapi::utils::graph::Graph`                                               | Audio graph owned by the context                                                                                                       |
-| `RENDER_QUANTUM_SIZE` etc. (via `core/utils/Constants.h`)                     | Frame-size and engine constants                                                                                                        |
-| `audioapi::AudioBuffer`                                                       | Multi-channel float buffer                                                                                                             |
-| `audioapi::DSPAudioBuffer` / `audioapi::DSPAudioArray`                        | SIMD-aligned multi-channel / single-channel buffers for DSP work                                                                       |
-| `audioapi::CircularDSPAudioArray` (via `utils/CircularArray.hpp`)             | Ring of the newest frames; `push_back` then `pop_back` the latest window, as `AnalyserNode` does                                       |
-| `audioapi::dsp::SpectrumAnalyser` (via `dsp/SpectrumAnalyser.h`)              | The FFT magnitude analysis behind `AnalyserNode`, for consumers that report a spectrum                                                 |
-| `audioapi::AudioArrayView` (via `jsi/AudioArrayView.h`)                       | Zero-copy `jsi::MutableBuffer` over a shared `AudioArray`, for a JSI `ArrayBuffer` handoff (replaces `AudioArrayBuffer`)               |
-| `DELETE_COPY_AND_MOVE` (via `utils/Macros.h`)                                 | Macro to delete copy and move constructors/assignment for extension-owned classes                                                      |
+| Type / header (transitive)                                        | Purpose                                                                                                                                |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `audioapi::BaseAudioContext`                                      | Context handle; `getGraph()`, scheduling, sample rate                                                                                  |
+| `audioapi::AudioNode`                                             | Base class for custom `AudioNode` implementations                                                                                      |
+| `audioapi::RenderQuantum` (via `core/utils/RenderQuantum.h`)      | Argument of `AudioNode::processNode`: the context clock (`startFrame`, `startTime`) and the number of `frames` to render               |
+| `audioapi::AudioScheduledSourceNode`                              | Base class for scheduled sources (e.g. worklet generators)                                                                             |
+| `audioapi::AudioConsumer`                                         | Base class for a custom consumer: receives every recorded buffer off the audio thread                                                  |
+| `audioapi::StreamFormat` (via `encoding/StreamFormat.h`)          | The recorder's input format an `AudioConsumer` is prepared for                                                                         |
+| `audioapi::Result` (via `utils/Result.hpp`)                       | Success or error message returned by `AudioConsumer` calls                                                                             |
+| Node option structs (via `types/NodeOptions.h`)                   | `AudioScheduledSourceNodeOptions` for scheduled source HostObjects; `AnalyserOptions` defaults such as `kDefaultSmoothingTimeConstant` |
+| `audioapi::utils::graph::Graph`                                   | Audio graph owned by the context                                                                                                       |
+| `RENDER_QUANTUM_SIZE` etc. (via `core/utils/Constants.h`)         | Frame-size and engine constants                                                                                                        |
+| `audioapi::AudioBuffer`                                           | Multi-channel float buffer                                                                                                             |
+| `audioapi::DSPAudioBuffer` / `audioapi::DSPAudioArray`            | SIMD-aligned multi-channel / single-channel buffers for DSP work                                                                       |
+| `audioapi::CircularDSPAudioArray` (via `utils/CircularArray.hpp`) | Ring of the newest frames; `push_back` then `pop_back` the latest window, as `AnalyserNode` does                                       |
+| `audioapi::dsp::SpectrumAnalyser` (via `dsp/SpectrumAnalyser.h`)  | The FFT magnitude analysis behind `AnalyserNode`, for consumers that report a spectrum                                                 |
+| `DELETE_COPY_AND_MOVE` (via `utils/Macros.h`)                     | Macro to delete copy and move constructors/assignment for extension-owned classes                                                      |
+
+## Added by `jsi/StableAPI.h` (JSI layer)
+
+| Type / header (transitive)                                                        | Purpose                                                                                                                  |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `audioapi::BaseAudioContextHostObject`                                            | Resolve `AudioContext` from a JSI object via `getContext()`                                                              |
+| `audioapi::AudioNodeHostObject`                                                   | Base HostObject for custom nodes exposed to JS                                                                           |
+| `audioapi::AudioScheduledSourceNodeHostObject`                                    | HostObject base for scheduled source nodes (`start`/`stop`/`onended`)                                                    |
+| `audioapi::AudioConsumerHostObject`                                               | HostObject that hands an `AudioConsumer` to JS `AudioRecorder.addConsumer`; subclass it to expose properties             |
+| `audioapi::typedAudioNode<NodeT>()` (via `jsi/HostObjects/TypedAudioNodePtr.hpp`) | Downcast a HostObject's graph node to its concrete `AudioNode` type                                                      |
+| `audioapi::AudioArrayView` (via `jsi/AudioArrayView.h`)                           | Zero-copy `jsi::MutableBuffer` over a shared `AudioArray`, for a JSI `ArrayBuffer` handoff (replaces `AudioArrayBuffer`) |
 
 ---
 
@@ -133,7 +139,7 @@ obvious in the podspec:
    - **Android:** `find_package(react-native-audio-api)` + link
      `react-native-audio-api::react-native-audio-api` in CMake.
    - **npm:** `react-native-audio-api` as a `peerDependency` in `package.json`.
-3. **`#include <audioapi/compatibility/StableAPI.h>`** — the only audio-api C++ include.
+3. **`#include <audioapi/compatibility/StableAPI.h>`** (engine) or **`<audioapi/jsi/StableAPI.h>`** (JSI layer) — the only audio-api C++ includes.
 4. **Install JSI bindings** from your own TurboModule (do not modify
    `AudioAPIModuleInstaller`).
 5. **Resolve the context** from JS:
@@ -188,8 +194,8 @@ Reference implementation: `RecorderWorklet` in `packages/react-native-audio-work
 
 ## Explicitly not supported
 
-- Any `#include` other than `<audioapi/compatibility/StableAPI.h>`
-- `audioapi/AudioAPIModuleInstaller.h` — core global install; not for extensions
+- Any `#include` other than `<audioapi/compatibility/StableAPI.h>` and `<audioapi/jsi/StableAPI.h>`
+- `audioapi/jsi/AudioAPIModuleInstaller.h` — core global install; not for extensions
 - `audioapi/libs/**`, `audioapi/external/**`, and `audioapi/dsp/**` other than `SpectrumAnalyser`
 - Concrete built-in node HostObjects — reference only, not a stable base API
 

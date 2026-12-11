@@ -4,13 +4,13 @@
 #include "SyncCallInvoker.h"
 
 #include <NodeApiJsiRuntime.h>
-#include <audioapi/HostObjects/AudioContextHostObject.h>
-#include <audioapi/HostObjects/OfflineAudioContextHostObject.h>
-#include <audioapi/HostObjects/events/AudioEventHandlerRegistryHostObject.h>
-#include <audioapi/HostObjects/sources/AudioBufferHostObject.h>
-#include <audioapi/HostObjects/utils/JsEnumParser.h>
 #include <audioapi/core/types/AudioContextLatencyHint.h>
 #include <audioapi/events/AudioEventDispatcher.h>
+#include <audioapi/jsi/HostObjects/AudioContextHostObject.h>
+#include <audioapi/jsi/HostObjects/OfflineAudioContextHostObject.h>
+#include <audioapi/jsi/HostObjects/events/AudioEventHandlerRegistryHostObject.h>
+#include <audioapi/jsi/HostObjects/sources/AudioBufferHostObject.h>
+#include <audioapi/jsi/HostObjects/utils/JsEnumParser.h>
 #include <audioapi/jsi/JsAudioEventHandlerRegistry.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <jsi/jsi.h>

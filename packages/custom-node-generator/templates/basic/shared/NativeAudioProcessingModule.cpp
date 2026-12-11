@@ -1,7 +1,7 @@
 #include "NativeAudioProcessingModule.h"
 #include "MyProcessorNodeHostObject.h"
 
-#include <audioapi/compatibility/StableAPI.h>
+#include <audioapi/jsi/StableAPI.h>
 
 #include <functional>
 #include <iostream>

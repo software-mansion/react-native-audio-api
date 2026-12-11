@@ -11,7 +11,7 @@ In this section, we will create our own [`pure C++ turbo-module`](https://reactn
 We highly encourage you to get familiar with [this guide](https://reactnative.dev/docs/the-new-architecture/pure-cxx-modules), since we will be using many similar concepts explained there.
 
 :::info Stable C++ API
-Custom nodes must include only [`StableAPI.h`](https://github.com/software-mansion/react-native-audio-api/blob/main/packages/react-native-audio-api/common/cpp/audioapi/compatibility/StableAPI.h) from `react-native-audio-api` — the same header used by extension packages such as [`react-native-audio-worklets`](https://github.com/software-mansion/react-native-audio-api/tree/main/packages/react-native-audio-worklets). Do not include other `audioapi/...` headers directly; they are internal and may change without notice. See [`EXTENSION_API.md`](https://github.com/software-mansion/react-native-audio-api/blob/main/packages/react-native-audio-api/common/cpp/audioapi/compatibility/EXTENSION_API.md) for the full contract.
+Custom nodes must include only the two stable headers from `react-native-audio-api`: [`compatibility/StableAPI.h`](https://github.com/software-mansion/react-native-audio-api/blob/main/packages/react-native-audio-api/common/cpp/audioapi/compatibility/StableAPI.h) for engine code (the node itself) and [`jsi/StableAPI.h`](https://github.com/software-mansion/react-native-audio-api/blob/main/packages/react-native-audio-api/common/cpp/audioapi/jsi/StableAPI.h) for code that talks to JS (its HostObject and installer) — the same headers used by extension packages such as [`react-native-audio-worklets`](https://github.com/software-mansion/react-native-audio-api/tree/main/packages/react-native-audio-worklets). Do not include other `audioapi/...` headers directly; they are internal and may change without notice. See [`EXTENSION_API.md`](https://github.com/software-mansion/react-native-audio-api/blob/main/packages/react-native-audio-api/common/cpp/audioapi/compatibility/EXTENSION_API.md) for the full contract.
 :::
 
 ## Generate files
@@ -116,7 +116,7 @@ namespace audioapi {
 #pragma once
 
 #include "MyProcessorNode.h"
-#include <audioapi/compatibility/StableAPI.h>
+#include <audioapi/jsi/StableAPI.h>
 
 #include <memory>
 
@@ -195,7 +195,7 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
 )
 ```
 
-Prefab ships `StableAPI.h` and the transitive headers it needs — you do not need to add `common/cpp` to `target_include_directories`.
+Prefab ships both `StableAPI.h` headers and the transitive headers they need — you do not need to add `common/cpp` to `target_include_directories`.
 
 ## Final touches
 

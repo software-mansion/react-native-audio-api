@@ -1,10 +1,10 @@
-#include <audioapi/HostObjects/utils/JsEnumParser.h>
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
 #include <audioapi/core/utils/RenderQuantum.h>
 #include <audioapi/decoding/AudioDecoding.h>
 #include <audioapi/events/AudioEventDispatcher.h>
 #include <audioapi/events/AudioEventProducer.h>
+#include <audioapi/jsi/HostObjects/utils/JsEnumParser.h>
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/CircularArray.hpp>
 #ifdef DEBUG

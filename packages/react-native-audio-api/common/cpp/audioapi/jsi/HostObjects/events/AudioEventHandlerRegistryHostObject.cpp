@@ -1,0 +1,41 @@
+#include <audioapi/jsi/HostObjects/events/AudioEventHandlerRegistryHostObject.h>
+
+#include <audioapi/jsi/HostObjects/utils/JsEnumParser.h>
+#include <audioapi/jsi/JsAudioEventHandlerRegistry.h>
+#include <memory>
+
+namespace audioapi {
+
+AudioEventHandlerRegistryHostObject::AudioEventHandlerRegistryHostObject(
+    const std::shared_ptr<JsAudioEventHandlerRegistry> &eventHandlerRegistry)
+    : eventHandlerRegistry_(eventHandlerRegistry) {
+  addFunctions(
+      JSI_EXPORT_FUNCTION(AudioEventHandlerRegistryHostObject, addAudioEventListener),
+      JSI_EXPORT_FUNCTION(AudioEventHandlerRegistryHostObject, removeAudioEventListener));
+}
+
+// Key function: this out-of-line definition is what pins the vtable and typeinfo to this
+// translation unit. Keep it out-of-line — defaulting it in the header would make it inline
+// again and bring the duplicate-typeinfo problem back.
+AudioEventHandlerRegistryHostObject::~AudioEventHandlerRegistryHostObject() = default;
+
+JSI_HOST_FUNCTION_IMPL(AudioEventHandlerRegistryHostObject, addAudioEventListener) {
+  auto eventName = args[0].getString(runtime).utf8(runtime);
+  auto listenerId = eventHandlerRegistry_->registerHandler(
+      js_enum_parser::audioEventFromString(eventName),
+      RuntimeBound<jsi::Function>(runtime, args[1].getObject(runtime).getFunction(runtime)));
+
+  return jsi::String::createFromUtf8(runtime, std::to_string(listenerId));
+}
+
+JSI_HOST_FUNCTION_IMPL(AudioEventHandlerRegistryHostObject, removeAudioEventListener) {
+  auto eventName = args[0].getString(runtime).utf8(runtime);
+  uint64_t listenerId = std::stoull(args[1].getString(runtime).utf8(runtime));
+
+  eventHandlerRegistry_->unregisterHandler(
+      js_enum_parser::audioEventFromString(eventName), listenerId);
+
+  return jsi::Value::undefined();
+}
+
+} // namespace audioapi

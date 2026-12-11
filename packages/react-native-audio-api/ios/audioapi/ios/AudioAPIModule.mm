@@ -4,9 +4,9 @@
 #ifdef RCT_NEW_ARCH_ENABLED
 #import <React/RCTCallInvoker.h>
 #endif // RCT_NEW_ARCH_ENABLED
-#import <audioapi/AudioAPIModuleInstaller.h>
 #import <audioapi/ios/system/AudioAPIError.h>
 #import <audioapi/ios/system/AudioSystem.h>
+#import <audioapi/jsi/AudioAPIModuleInstaller.h>
 #define LOG_MODULE AudioAPIModule
 #import <audioapi/ios/utils/Log.h>
 
