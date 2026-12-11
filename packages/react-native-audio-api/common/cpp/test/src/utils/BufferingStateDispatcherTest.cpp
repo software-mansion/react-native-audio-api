@@ -2,7 +2,7 @@
 #include <audioapi/utils/events/BufferingStateDispatcher.h>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockAudioEventDispatcher.h>
 
 #include <memory>
 
@@ -16,7 +16,7 @@ constexpr int kThresholdFrames = 6615; // 150ms @ 44100Hz, matching production u
 } // namespace
 
 TEST(BufferingStateDispatcherTest, NoCallbackMeansNoDispatchRegardlessOfStarvation) {
-  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  auto registry = std::make_shared<MockAudioEventDispatcher>();
   BufferingStateDispatcher dispatcher(
       registry, registry->createAudioEventProducer(), kThresholdFrames);
 
@@ -31,7 +31,7 @@ TEST(BufferingStateDispatcherTest, NoCallbackMeansNoDispatchRegardlessOfStarvati
 }
 
 TEST(BufferingStateDispatcherTest, StarvationBelowThresholdDoesNotDispatch) {
-  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  auto registry = std::make_shared<MockAudioEventDispatcher>();
   BufferingStateDispatcher dispatcher(
       registry, registry->createAudioEventProducer(), kThresholdFrames);
   dispatcher.assignCallbackId(kCallbackId);
@@ -48,7 +48,7 @@ TEST(BufferingStateDispatcherTest, StarvationBelowThresholdDoesNotDispatch) {
 }
 
 TEST(BufferingStateDispatcherTest, StarvationCrossingThresholdDispatchesTrueExactlyOnce) {
-  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  auto registry = std::make_shared<MockAudioEventDispatcher>();
   BufferingStateDispatcher dispatcher(
       registry, registry->createAudioEventProducer(), kThresholdFrames);
   dispatcher.assignCallbackId(kCallbackId);
@@ -76,7 +76,7 @@ TEST(BufferingStateDispatcherTest, StarvationCrossingThresholdDispatchesTrueExac
 }
 
 TEST(BufferingStateDispatcherTest, RecoveryDispatchesFalseImmediatelyWithNoDebounce) {
-  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  auto registry = std::make_shared<MockAudioEventDispatcher>();
   BufferingStateDispatcher dispatcher(
       registry, registry->createAudioEventProducer(), kThresholdFrames);
   dispatcher.assignCallbackId(kCallbackId);
@@ -105,7 +105,7 @@ TEST(BufferingStateDispatcherTest, RecoveryDispatchesFalseImmediatelyWithNoDebou
 }
 
 TEST(BufferingStateDispatcherTest, HasDataWhileNotBufferingNeverDispatches) {
-  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  auto registry = std::make_shared<MockAudioEventDispatcher>();
   BufferingStateDispatcher dispatcher(
       registry, registry->createAudioEventProducer(), kThresholdFrames);
   dispatcher.assignCallbackId(kCallbackId);
@@ -122,7 +122,7 @@ TEST(BufferingStateDispatcherTest, HasDataWhileNotBufferingNeverDispatches) {
 }
 
 TEST(BufferingStateDispatcherTest, IntermittentDataResetsStarvationCounter) {
-  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  auto registry = std::make_shared<MockAudioEventDispatcher>();
   BufferingStateDispatcher dispatcher(
       registry, registry->createAudioEventProducer(), kThresholdFrames);
   dispatcher.assignCallbackId(kCallbackId);
@@ -143,7 +143,7 @@ TEST(BufferingStateDispatcherTest, IntermittentDataResetsStarvationCounter) {
 }
 
 TEST(BufferingStateDispatcherTest, AssignCallbackIdUnregistersPreviousCallback) {
-  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  auto registry = std::make_shared<MockAudioEventDispatcher>();
   BufferingStateDispatcher dispatcher(
       registry, registry->createAudioEventProducer(), kThresholdFrames);
 

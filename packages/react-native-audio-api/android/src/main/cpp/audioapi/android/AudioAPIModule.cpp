@@ -15,7 +15,7 @@ AudioAPIModule::AudioAPIModule(
     : javaPart_(make_global(jThis)),
       jsiRuntime_(jsiRuntime),
       jsInvoker_(std::make_shared<ReactJsThreadInvoker>(jsCallInvoker)),
-      audioEventHandlerRegistry_(std::make_shared<AudioEventHandlerRegistry>(jsInvoker_)) {}
+      audioEventHandlerRegistry_(std::make_shared<JsAudioEventHandlerRegistry>(jsInvoker_)) {}
 
 jni::local_ref<AudioAPIModule::jhybriddata> AudioAPIModule::initHybrid(
     jni::alias_ref<jhybridobject> jThis,

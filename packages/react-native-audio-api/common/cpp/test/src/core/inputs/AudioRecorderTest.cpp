@@ -6,7 +6,7 @@
 #include <audioapi/core/utils/AudioFileWriter.h>
 #include <audioapi/core/utils/AudioRecorderCallback.h>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockAudioEventDispatcher.h>
 #include <test/src/core/inputs/FakeRecorderInput.h>
 #include <test/src/utils/FakeFileBackend.h>
 
@@ -46,7 +46,7 @@ class AudioRecorderTest : public ::testing::Test {
   /// returns it.
   RecorderAdapterConsumer *connectAdapter() {
     adapterContext_ = std::make_shared<OfflineAudioContext>(
-        2, 512, 48000.0F, std::make_shared<MockAudioEventHandlerRegistry>());
+        2, 512, 48000.0F, std::make_shared<MockAudioEventDispatcher>());
     adapterNode_ = std::make_unique<RecorderAdapterNode>(adapterContext_->getSampleRate());
     EXPECT_TRUE(recorder_->addConsumer(adapterNode_->consumer()).is_ok());
     return adapterNode_->consumer().get();
@@ -78,8 +78,8 @@ class AudioRecorderTest : public ::testing::Test {
   static constexpr int FRAMES = 128;
   static constexpr uint64_t CALLBACK_ID = 99;
 
-  std::shared_ptr<testing::NiceMock<MockAudioEventHandlerRegistry>> registry_ =
-      std::make_shared<testing::NiceMock<MockAudioEventHandlerRegistry>>();
+  std::shared_ptr<testing::NiceMock<MockAudioEventDispatcher>> registry_ =
+      std::make_shared<testing::NiceMock<MockAudioEventDispatcher>>();
   std::shared_ptr<OfflineAudioContext> adapterContext_;
   std::unique_ptr<RecorderAdapterNode> adapterNode_;
 

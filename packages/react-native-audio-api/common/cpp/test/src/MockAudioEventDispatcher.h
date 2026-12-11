@@ -1,21 +1,16 @@
 #pragma once
 
 #include <audioapi/events/AudioEvent.h>
+#include <audioapi/events/AudioEventDispatcher.h>
 #include <audioapi/events/AudioEventPayload.h>
 #include <audioapi/events/AudioEventProducer.h>
-#include <audioapi/events/IAudioEventHandlerRegistry.h>
 #include <gmock/gmock.h>
 #include <memory>
 
 using namespace audioapi;
 
-class MockAudioEventHandlerRegistry : public IAudioEventHandlerRegistry {
+class MockAudioEventDispatcher : public AudioEventDispatcher {
  public:
-  MOCK_METHOD(
-      uint64_t,
-      registerHandler,
-      (AudioEvent eventName, RuntimeBound<facebook::jsi::Function> handler),
-      (override));
   MOCK_METHOD(void, unregisterHandler, (AudioEvent eventName, uint64_t listenerId), (override));
   MOCK_METHOD(
       bool,

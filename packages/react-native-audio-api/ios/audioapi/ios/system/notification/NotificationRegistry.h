@@ -6,7 +6,7 @@
 #include <memory>
 
 namespace audioapi {
-class IAudioEventHandlerRegistry;
+class AudioEventDispatcher;
 } // namespace audioapi
 
 /**
@@ -20,7 +20,7 @@ class IAudioEventHandlerRegistry;
 @interface NotificationRegistry : NSObject
 
 /// @param events Receives the notifications' events.
-- (instancetype)initWithEventRegistry:(std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)events;
+- (instancetype)initWithEventDispatcher:(std::shared_ptr<audioapi::AudioEventDispatcher>)events;
 
 /**
  * Show a notification. Creates it if it doesn't exist.

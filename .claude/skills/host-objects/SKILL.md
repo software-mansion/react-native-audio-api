@@ -39,7 +39,8 @@ A getter never reads plain (non-atomic) node state.
 
 ## External memory (Hermes)
 
-- Call `setExternalMemoryPressure` once per allocation, on the object whose collection frees it.
+- Credit each allocation once, on the object whose collection frees it: `jsiutils::createHostObject`
+  for a new object, `setExternalMemoryPressure` directly only to change a live object's credit.
   Shared `AudioBuffer` samples are credited by the `AudioBuffer` JS object only, never again by
   each node using them: double credit over-reports until Hermes OOMs. A node's own copies and DSP
   state are credited on the node (`ConvolverNodeHostObject`).

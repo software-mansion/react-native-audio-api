@@ -8,7 +8,7 @@
 
 #include <memory>
 
-#include "../../MockAudioEventHandlerRegistry.h"
+#include "../../MockAudioEventDispatcher.h"
 
 using namespace audioapi;
 
@@ -29,14 +29,14 @@ class RealtimeContext : public BaseAudioContext {
 
 class ConvolverThreadPoolTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockAudioEventHandlerRegistry> eventRegistry;
+  std::shared_ptr<MockAudioEventDispatcher> eventRegistry;
 
   std::shared_ptr<BaseAudioContext> makeContext() {
     return std::make_shared<RealtimeContext>(kSampleRate, eventRegistry);
   }
 
   void SetUp() override {
-    eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
+    eventRegistry = std::make_shared<MockAudioEventDispatcher>();
   }
 };
 

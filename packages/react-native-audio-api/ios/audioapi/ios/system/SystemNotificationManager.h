@@ -6,7 +6,7 @@
 #include <memory>
 
 namespace audioapi {
-class IAudioEventHandlerRegistry;
+class AudioEventDispatcher;
 } // namespace audioapi
 
 @interface SystemNotificationManager : NSObject
@@ -28,7 +28,7 @@ class IAudioEventHandlerRegistry;
 @property (nonatomic, assign) bool wasOtherAudioPlaying;
 
 /// @param events Receives the session's events (interruptions, route and volume changes).
-- (instancetype)initWithEventRegistry:(std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)events;
+- (instancetype)initWithEventDispatcher:(std::shared_ptr<audioapi::AudioEventDispatcher>)events;
 /// Stops observing the system: unregisters every observer and stops the secondary-audio polling.
 - (void)cleanup;
 

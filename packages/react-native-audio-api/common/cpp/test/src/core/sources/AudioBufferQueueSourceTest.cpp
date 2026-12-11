@@ -8,7 +8,7 @@
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockAudioEventDispatcher.h>
 #include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
 #include <span>
@@ -67,7 +67,7 @@ struct GraphQueueSource {
 };
 
 GraphQueueSource makeGraphQueueSource(
-    const std::shared_ptr<MockAudioEventHandlerRegistry> &eventRegistry,
+    const std::shared_ptr<MockAudioEventDispatcher> &eventRegistry,
     size_t frames = SAMPLE_RATE) {
   auto context =
       std::make_shared<OfflineAudioContext>(1, 5 * SAMPLE_RATE, SAMPLE_RATE, eventRegistry);
@@ -92,12 +92,12 @@ GraphQueueSource makeGraphQueueSource(
 
 class AudioBufferQueueSourceTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockAudioEventHandlerRegistry> eventRegistry;
+  std::shared_ptr<MockAudioEventDispatcher> eventRegistry;
   std::shared_ptr<OfflineAudioContext> context;
   std::shared_ptr<AudioDestinationNode> destination;
 
   void SetUp() override {
-    eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
+    eventRegistry = std::make_shared<MockAudioEventDispatcher>();
     context = std::make_shared<OfflineAudioContext>(1, 5 * SAMPLE_RATE, SAMPLE_RATE, eventRegistry);
     destination = std::make_shared<AudioDestinationNode>(context->getSampleRate());
   }

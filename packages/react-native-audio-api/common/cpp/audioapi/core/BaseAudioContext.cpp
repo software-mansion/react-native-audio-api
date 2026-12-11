@@ -3,8 +3,8 @@
 #include <audioapi/core/destinations/AudioDestinationNode.h>
 #include <audioapi/core/utils/RenderQuantum.h>
 #include <audioapi/decoding/AudioDecoding.h>
+#include <audioapi/events/AudioEventDispatcher.h>
 #include <audioapi/events/AudioEventProducer.h>
-#include <audioapi/events/IAudioEventHandlerRegistry.h>
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/CircularArray.hpp>
 #ifdef DEBUG
@@ -17,7 +17,7 @@ namespace audioapi {
 
 BaseAudioContext::BaseAudioContext(
     float sampleRate,
-    const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry)
+    const std::shared_ptr<AudioEventDispatcher> &audioEventHandlerRegistry)
     : state_(ContextState::SUSPENDED),
       sampleRate_(sampleRate),
       audioEventHandlerRegistry_(audioEventHandlerRegistry),
@@ -104,7 +104,7 @@ std::shared_ptr<utils::graph::Graph> BaseAudioContext::getGraph() const {
   return {shared_from_this(), graph_.get()};
 }
 
-std::shared_ptr<IAudioEventHandlerRegistry> BaseAudioContext::getAudioEventHandlerRegistry() const {
+std::shared_ptr<AudioEventDispatcher> BaseAudioContext::getAudioEventHandlerRegistry() const {
   return audioEventHandlerRegistry_;
 }
 

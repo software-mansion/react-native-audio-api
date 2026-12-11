@@ -10,7 +10,7 @@
 #define LOG_MODULE AudioAPIModule
 #import <audioapi/ios/utils/Log.h>
 
-#import <audioapi/events/AudioEventHandlerRegistry.h>
+#import <audioapi/jsi/JsAudioEventHandlerRegistry.h>
 #import <audioapi/react/ReactJsThreadInvoker.h>
 
 #include <mutex>
@@ -48,7 +48,7 @@ static std::mutex liveModuleMutex;
 static __weak AudioAPIModule *liveModule = nil;
 
 @implementation AudioAPIModule {
-  std::shared_ptr<AudioEventHandlerRegistry> _eventHandler;
+  std::shared_ptr<JsAudioEventHandlerRegistry> _eventHandler;
 }
 
 @synthesize bridge = _bridge;
@@ -90,11 +90,11 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(install)
   assert(jsiRuntime != nullptr);
 
   auto jsInvoker = std::make_shared<ReactJsThreadInvoker>(jsCallInvoker);
-  _eventHandler = std::make_shared<AudioEventHandlerRegistry>(jsInvoker);
+  _eventHandler = std::make_shared<JsAudioEventHandlerRegistry>(jsInvoker);
 
   {
     std::scoped_lock lock(liveModuleMutex);
-    [AudioSystem initializeWithEventRegistry:_eventHandler];
+    [AudioSystem initializeWithEventDispatcher:_eventHandler];
     liveModule = self;
   }
 

@@ -1,7 +1,7 @@
 #import <XCTest/XCTest.h>
 
 #import <objc/runtime.h>
-#import "FakeAudioEventRegistry.h"
+#import "FakeAudioEventDispatcher.h"
 
 #import <audioapi/events/AudioEvent.h>
 #import <audioapi/events/AudioEventPayload.h>
@@ -325,13 +325,13 @@ static void ClearFakeSharedAudioSession(void)
   self.capturedEvent = [[CapturedSystemEvent alloc] init];
   [self.capturedEvent resetCapturedEvent];
 
-  auto events = std::make_shared<FakeAudioEventRegistry>();
+  auto events = std::make_shared<FakeAudioEventDispatcher>();
   __weak CapturedSystemEvent *capturedEvent = self.capturedEvent;
   events->onDispatch = [capturedEvent](
                            audioapi::AudioEvent eventName, audioapi::AudioEventPayload payload) {
     [capturedEvent invokeHandlerWithEventName:eventName payload:std::move(payload)];
   };
-  self.manager = [[SystemNotificationManager alloc] initWithEventRegistry:events];
+  self.manager = [[SystemNotificationManager alloc] initWithEventDispatcher:events];
 }
 
 - (void)tearDown

@@ -10,7 +10,7 @@
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockAudioEventDispatcher.h>
 #include <algorithm>
 #include <memory>
 #include <numeric>
@@ -27,7 +27,7 @@ constexpr int SAMPLE_RATE = 44100;
 
 std::shared_ptr<OfflineAudioContext> makeContext() {
   return std::make_shared<OfflineAudioContext>(
-      1, SAMPLE_RATE, SAMPLE_RATE, std::make_shared<MockAudioEventHandlerRegistry>());
+      1, SAMPLE_RATE, SAMPLE_RATE, std::make_shared<MockAudioEventDispatcher>());
 }
 
 void renderQuantum(BaseAudioContext &context) {
