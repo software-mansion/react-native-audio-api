@@ -5,7 +5,7 @@
 #include <audioapi/core/utils/Locker.h>
 #include <audioapi/core/utils/buffer/QueueBufferProcessor.h>
 #include <audioapi/dsp/AudioUtils.h>
-#include <audioapi/events/IAudioEventHandlerRegistry.h>
+#include <audioapi/events/AudioEventDispatcher.h>
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioArray.hpp>
 

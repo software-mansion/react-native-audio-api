@@ -1,7 +1,7 @@
 #include <audioapi/core/AudioParam.h>
 #include <audioapi/core/OfflineAudioContext.h>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockAudioEventDispatcher.h>
 #include <test/src/RenderQuantumTestUtils.h>
 #include <algorithm>
 #include <array>
@@ -15,12 +15,12 @@ using namespace audioapi;
 
 class AudioParamTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockAudioEventHandlerRegistry> eventRegistry;
+  std::shared_ptr<MockAudioEventDispatcher> eventRegistry;
   std::shared_ptr<OfflineAudioContext> context;
   static constexpr int sampleRate = 44100;
 
   void SetUp() override {
-    eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
+    eventRegistry = std::make_shared<MockAudioEventDispatcher>();
     context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventRegistry);
   }
 };

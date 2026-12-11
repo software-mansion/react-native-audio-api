@@ -11,7 +11,7 @@ namespace audioapi {
 AudioContext::AudioContext(
     float sampleRate,
     AndroidOutputProfile androidOutputProfile,
-    const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
+    const std::shared_ptr<AudioEventDispatcher> &audioEventHandlerRegistry,
     AudioContextLatencyHint latencyHint)
     : BaseAudioContext(sampleRate, audioEventHandlerRegistry),
       latencyHint_(latencyHint),

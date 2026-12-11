@@ -6,7 +6,7 @@
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockAudioEventDispatcher.h>
 #include <test/src/RenderQuantumTestUtils.h>
 
 #include <cmath>
@@ -54,12 +54,12 @@ class ConvolverHarness : public ConvolverNode {
 
 class ConvolverTrueStereoTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockAudioEventHandlerRegistry> eventRegistry;
+  std::shared_ptr<MockAudioEventDispatcher> eventRegistry;
   std::shared_ptr<OfflineAudioContext> context;
   std::shared_ptr<AudioDestinationNode> destination;
 
   void SetUp() override {
-    eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
+    eventRegistry = std::make_shared<MockAudioEventDispatcher>();
     context = std::make_shared<OfflineAudioContext>(2, 5 * kSampleRate, kSampleRate, eventRegistry);
     destination = std::make_shared<AudioDestinationNode>(context->getSampleRate());
   }

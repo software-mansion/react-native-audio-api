@@ -7,7 +7,7 @@
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockAudioEventDispatcher.h>
 
 #include <algorithm>
 #include <chrono>
@@ -88,13 +88,13 @@ class MediaElementAudioSourceNodeTest : public ::testing::Test {
   static constexpr size_t SHORT_FILE_FRAMES = 4;
   static constexpr size_t HALF_SECOND_FILE_FRAMES = SAMPLE_RATE / 2;
 
-  std::shared_ptr<MockAudioEventHandlerRegistry> eventRegistry;
+  std::shared_ptr<MockAudioEventDispatcher> eventRegistry;
   std::shared_ptr<OfflineAudioContext> context;
   utils::graph::Graph *graph = nullptr;
   HostVertex *destinationHostNode = nullptr;
 
   void SetUp() override {
-    eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
+    eventRegistry = std::make_shared<MockAudioEventDispatcher>();
     context = std::make_shared<OfflineAudioContext>(2, 5 * SAMPLE_RATE, SAMPLE_RATE, eventRegistry);
     auto destination = std::make_unique<AudioDestinationNode>(context->getSampleRate());
     graph = context->getGraph().get();

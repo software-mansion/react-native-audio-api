@@ -11,7 +11,7 @@
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockAudioEventDispatcher.h>
 #include <memory>
 
 using namespace audioapi;
@@ -53,12 +53,12 @@ NodeT *nodeOf(utils::graph::HostGraph::HostVertex *hostNode) {
 
 class AudioBufferSourceNodeTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockAudioEventHandlerRegistry> eventRegistry;
+  std::shared_ptr<MockAudioEventDispatcher> eventRegistry;
   std::shared_ptr<OfflineAudioContext> context;
   utils::graph::HostGraph::HostVertex *destinationHostNode = nullptr;
 
   void SetUp() override {
-    eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
+    eventRegistry = std::make_shared<MockAudioEventDispatcher>();
     context = std::make_shared<OfflineAudioContext>(1, 5 * SAMPLE_RATE, SAMPLE_RATE, eventRegistry);
     auto destination = std::make_unique<AudioDestinationNode>(context->getSampleRate());
     destinationHostNode = context->getGraph()->addNode(std::move(destination));

@@ -2,7 +2,7 @@
 #include <audioapi/events/EventCaller.hpp>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockAudioEventDispatcher.h>
 
 #include <memory>
 
@@ -25,7 +25,7 @@ static_assert(!EventPayloadFor<AudioEvent::BUFFERING_STATE_CHANGE, EmptyPayload>
 } // namespace
 
 TEST(EventCallerTest, AssignAndGetCallbackId) {
-  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  auto registry = std::make_shared<MockAudioEventDispatcher>();
   EventCaller<AudioEvent::ENDED> eventCaller(registry);
 
   eventCaller.assignCallbackId(FIRST_CALLBACK_ID);
@@ -35,7 +35,7 @@ TEST(EventCallerTest, AssignAndGetCallbackId) {
 }
 
 TEST(EventCallerTest, DispatchEmptySkipsWithoutCallback) {
-  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  auto registry = std::make_shared<MockAudioEventDispatcher>();
   EventCaller<AudioEvent::ENDED> eventCaller(registry);
 
   EXPECT_CALL(*registry, dispatchEvent(testing::_, testing::_, testing::_)).Times(0);
@@ -44,7 +44,7 @@ TEST(EventCallerTest, DispatchEmptySkipsWithoutCallback) {
 }
 
 TEST(EventCallerTest, DispatchEmptyForwardsEventAndCallbackId) {
-  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  auto registry = std::make_shared<MockAudioEventDispatcher>();
   EventCaller<AudioEvent::ENDED> eventCaller(registry);
   eventCaller.assignCallbackId(ENDED_CALLBACK_ID);
 
@@ -55,7 +55,7 @@ TEST(EventCallerTest, DispatchEmptyForwardsEventAndCallbackId) {
 }
 
 TEST(EventCallerTest, DispatchForwardsPayload) {
-  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  auto registry = std::make_shared<MockAudioEventDispatcher>();
   EventCaller<AudioEvent::RECORDER_ERROR> eventCaller(registry);
   eventCaller.assignCallbackId(ERROR_CALLBACK_ID);
 
@@ -72,7 +72,7 @@ TEST(EventCallerTest, DispatchForwardsPayload) {
 }
 
 TEST(EventCallerTest, UnregisterForwardsEventAndCallbackId) {
-  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  auto registry = std::make_shared<MockAudioEventDispatcher>();
   EventCaller<AudioEvent::POSITION_CHANGED> eventCaller(registry);
   eventCaller.assignCallbackId(POSITION_CALLBACK_ID);
 
@@ -85,7 +85,7 @@ TEST(EventCallerTest, UnregisterForwardsEventAndCallbackId) {
 }
 
 TEST(EventCallerTest, ReassigningSameCallbackIdKeepsHandlerRegistered) {
-  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  auto registry = std::make_shared<MockAudioEventDispatcher>();
   EventCaller<AudioEvent::ENDED> eventCaller(registry);
   eventCaller.assignCallbackId(ENDED_CALLBACK_ID);
 
@@ -99,7 +99,7 @@ TEST(EventCallerTest, ReassigningSameCallbackIdKeepsHandlerRegistered) {
 }
 
 TEST(EventCallerTest, AssignCallbackIdUnregistersPreviousCallback) {
-  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  auto registry = std::make_shared<MockAudioEventDispatcher>();
 
   testing::InSequence sequence;
   EXPECT_CALL(*registry, unregisterHandler(AudioEvent::ENDED, FIRST_CALLBACK_ID)).Times(1);
@@ -112,7 +112,7 @@ TEST(EventCallerTest, AssignCallbackIdUnregistersPreviousCallback) {
 }
 
 TEST(EventCallerTest, DestructorUnregistersAssignedCallback) {
-  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  auto registry = std::make_shared<MockAudioEventDispatcher>();
 
   EXPECT_CALL(*registry, unregisterHandler(AudioEvent::POSITION_CHANGED, POSITION_CALLBACK_ID))
       .Times(1);

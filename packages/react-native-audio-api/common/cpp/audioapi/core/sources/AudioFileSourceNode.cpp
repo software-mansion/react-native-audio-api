@@ -2,7 +2,7 @@
 #include <audioapi/core/destinations/AudioDestinationNode.h>
 #include <audioapi/core/sources/AudioFileSourceNode.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/events/IAudioEventHandlerRegistry.h>
+#include <audioapi/events/AudioEventDispatcher.h>
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 

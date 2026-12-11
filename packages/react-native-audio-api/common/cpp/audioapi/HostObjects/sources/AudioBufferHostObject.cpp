@@ -24,16 +24,9 @@ AudioBufferHostObject::AudioBufferHostObject(const std::shared_ptr<AudioBuffer> 
 
 jsi::Object AudioBufferHostObject::createJsObject(
     jsi::Runtime &runtime,
-    const std::shared_ptr<AudioBufferHostObject> &hostObject) {
-  auto object = jsi::Object::createFromHostObject(runtime, hostObject);
-  object.setExternalMemoryPressure(runtime, hostObject->getSizeInBytes());
-  return object;
-}
-
-jsi::Object AudioBufferHostObject::createJsObject(
-    jsi::Runtime &runtime,
     const std::shared_ptr<AudioBuffer> &audioBuffer) {
-  return createJsObject(runtime, std::make_shared<AudioBufferHostObject>(audioBuffer));
+  auto hostObject = std::make_shared<AudioBufferHostObject>(audioBuffer);
+  return jsiutils::createHostObject(runtime, hostObject, hostObject->getSizeInBytes());
 }
 
 JSI_PROPERTY_GETTER_IMPL(AudioBufferHostObject, sampleRate) {

@@ -2,7 +2,7 @@
 #include <audioapi/core/effects/IIRFilterNode.h>
 #include <audioapi/types/NodeOptions.h>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockAudioEventDispatcher.h>
 #include <complex>
 #include <memory>
 #include <numbers>
@@ -14,14 +14,14 @@ using namespace audioapi;
 
 class IIRFilterTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockAudioEventHandlerRegistry> eventRegistry;
+  std::shared_ptr<MockAudioEventDispatcher> eventRegistry;
   std::shared_ptr<OfflineAudioContext> context;
   static constexpr int sampleRate = 44100;
   static constexpr float nyquistFrequency = sampleRate / 2.0f;
   static constexpr float tolerance = 0.0001f;
 
   void SetUp() override {
-    eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
+    eventRegistry = std::make_shared<MockAudioEventDispatcher>();
     context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventRegistry);
   }
 

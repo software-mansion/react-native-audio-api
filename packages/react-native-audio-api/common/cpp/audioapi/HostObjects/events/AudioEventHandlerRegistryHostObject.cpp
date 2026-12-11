@@ -1,13 +1,13 @@
 #include <audioapi/HostObjects/events/AudioEventHandlerRegistryHostObject.h>
 
 #include <audioapi/HostObjects/utils/JsEnumParser.h>
-#include <audioapi/events/IAudioEventHandlerRegistry.h>
+#include <audioapi/jsi/JsAudioEventHandlerRegistry.h>
 #include <memory>
 
 namespace audioapi {
 
 AudioEventHandlerRegistryHostObject::AudioEventHandlerRegistryHostObject(
-    const std::shared_ptr<IAudioEventHandlerRegistry> &eventHandlerRegistry)
+    const std::shared_ptr<JsAudioEventHandlerRegistry> &eventHandlerRegistry)
     : eventHandlerRegistry_(eventHandlerRegistry) {
   addFunctions(
       JSI_EXPORT_FUNCTION(AudioEventHandlerRegistryHostObject, addAudioEventListener),

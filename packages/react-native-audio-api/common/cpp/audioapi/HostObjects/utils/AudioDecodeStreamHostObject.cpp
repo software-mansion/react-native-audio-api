@@ -1,6 +1,7 @@
 #include <audioapi/HostObjects/sources/AudioBufferHostObject.h>
 #include <audioapi/HostObjects/utils/AudioDecodeStreamHostObject.h>
 #include <audioapi/jsi/JsiPromise.h>
+#include <audioapi/jsi/JsiUtils.h>
 
 #include <jsi/jsi.h>
 #include <algorithm>
@@ -48,10 +49,10 @@ AudioDecodeStreamHostObject::~AudioDecodeStreamHostObject() {
 jsi::Object AudioDecodeStreamHostObject::createJsObject(
     jsi::Runtime &runtime,
     const std::shared_ptr<AudioDecodeStreamHostObject> &hostObject) {
-  auto object = jsi::Object::createFromHostObject(runtime, hostObject);
-  object.setExternalMemoryPressure(
-      runtime, OPEN_DECODER_MEMORY_PRESSURE + hostObject->stream_->encodedSizeInBytes());
-  return object;
+  return jsiutils::createHostObject(
+      runtime,
+      hostObject,
+      OPEN_DECODER_MEMORY_PRESSURE + hostObject->stream_->encodedSizeInBytes());
 }
 
 JSI_PROPERTY_GETTER_IMPL(AudioDecodeStreamHostObject, sampleRate) {

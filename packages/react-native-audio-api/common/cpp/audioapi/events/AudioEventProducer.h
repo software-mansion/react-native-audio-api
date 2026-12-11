@@ -11,7 +11,7 @@ namespace audioapi {
 /// A moodycamel ProducerToken is single-producer by construction: do not share tokens between threads.
 ///
 /// every context owns a producer and hands it to
-/// IAudioEventHandlerRegistry::dispatchEventFromAudioThread.
+/// AudioEventDispatcher::dispatchEventFromAudioThread.
 ///
 /// @note A producer may move between threads over time — an OfflineAudioContext spawns a
 /// fresh render thread on every resume — but never concurrently

@@ -5,7 +5,7 @@
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockAudioEventDispatcher.h>
 #include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
 #include <vector>
@@ -20,13 +20,13 @@ static constexpr double RENDER_QUANTUM_TIME = static_cast<double>(RENDER_QUANTUM
 
 class AudioScheduledSourceTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockAudioEventHandlerRegistry> eventRegistry;
+  std::shared_ptr<MockAudioEventDispatcher> eventRegistry;
   std::shared_ptr<OfflineAudioContext> context;
   std::shared_ptr<AudioDestinationNode> destination;
   static constexpr int sampleRate = 44100;
 
   void SetUp() override {
-    eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
+    eventRegistry = std::make_shared<MockAudioEventDispatcher>();
     context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventRegistry);
     destination = std::make_shared<AudioDestinationNode>(context->getSampleRate());
   }

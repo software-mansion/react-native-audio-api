@@ -18,7 +18,7 @@ class OfflineAudioContext : public BaseAudioContext {
       int numberOfChannels,
       size_t length,
       float sampleRate,
-      const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry);
+      const std::shared_ptr<AudioEventDispatcher> &audioEventHandlerRegistry);
   ~OfflineAudioContext() override;
   DELETE_COPY_AND_MOVE(OfflineAudioContext);
 

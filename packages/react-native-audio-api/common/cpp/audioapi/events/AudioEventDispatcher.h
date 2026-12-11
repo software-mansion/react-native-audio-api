@@ -2,32 +2,26 @@
 
 #include <audioapi/events/AudioEvent.h>
 #include <audioapi/events/AudioEventPayload.h>
-#include <audioapi/jsi/RuntimeBound.h>
 #include <audioapi/utils/Macros.h>
-#include <jsi/jsi.h>
 #include <cstdint>
 #include <memory>
 #include <utility>
 
-// Production modules depend on this interface so tests
-// can inject a mock. The concrete AudioEventHandlerRegistry is
-// constructed only at platform bootstrap (AudioAPIModule / WPT install).
+// Native code (nodes, recorder, platform system) depends on this interface, which knows nothing
+// about the JS engine, so tests can inject a mock and a non-JS host can deliver the events its
+// own way. The concrete registry is constructed only at platform bootstrap.
 
 namespace audioapi {
 
 class AudioEventProducer;
 
-class IAudioEventHandlerRegistry {
+/// Delivers audio events to the listeners a registry holds; see `AudioEventHandlerRegistry`.
+class AudioEventDispatcher {
  public:
-  IAudioEventHandlerRegistry() = default;
-  virtual ~IAudioEventHandlerRegistry() = default;
+  AudioEventDispatcher() = default;
+  virtual ~AudioEventDispatcher() = default;
 
-  DELETE_COPY_AND_MOVE(IAudioEventHandlerRegistry);
-
-  /// @param handler Bound to its runtime: the registry may outlive it.
-  virtual uint64_t registerHandler(
-      AudioEvent eventName,
-      RuntimeBound<facebook::jsi::Function> handler) = 0;
+  DELETE_COPY_AND_MOVE(AudioEventDispatcher);
 
   virtual void unregisterHandler(AudioEvent eventName, uint64_t listenerId) = 0;
 

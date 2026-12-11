@@ -15,7 +15,7 @@
 namespace audioapi {
 
 AudioRecorder::AudioRecorder(
-    const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
+    const std::shared_ptr<AudioEventDispatcher> &audioEventHandlerRegistry,
     std::shared_ptr<IRecorderInput> input,
     std::shared_ptr<RecordingSessionManager> sessionManager,
     const std::shared_ptr<const PlatformFileBackend> &fileBackend)

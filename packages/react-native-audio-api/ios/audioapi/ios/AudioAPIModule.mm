@@ -10,7 +10,7 @@
 #define LOG_MODULE AudioAPIModule
 #import <audioapi/ios/utils/Log.h>
 
-#import <audioapi/events/AudioEventHandlerRegistry.h>
+#import <audioapi/jsi/JsAudioEventHandlerRegistry.h>
 #import <audioapi/react/RNCallInvoker.h>
 
 #include <mutex>
@@ -86,11 +86,11 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(install)
   assert(jsiRuntime != nullptr);
 
   auto jsInvoker = std::make_shared<RNCallInvoker>(jsCallInvoker);
-  auto eventRegistry = std::make_shared<AudioEventHandlerRegistry>(jsInvoker);
+  auto eventRegistry = std::make_shared<JsAudioEventHandlerRegistry>(jsInvoker);
 
   {
     std::scoped_lock lock(liveModuleMutex);
-    [AudioSystem startWithEventRegistry:eventRegistry];
+    [AudioSystem startWithEventDispatcher:eventRegistry];
     liveModule = self;
   }
 

@@ -1,4 +1,4 @@
-#import <audioapi/events/IAudioEventHandlerRegistry.h>
+#import <audioapi/events/AudioEventDispatcher.h>
 #import <audioapi/ios/system/notification/NotificationQueueAssertions.h>
 #import <audioapi/ios/system/notification/PlaybackNotification.h>
 
@@ -60,7 +60,7 @@ static MPMediaItemArtwork *ArtworkForImage(UIImage *image)
 }
 
 @implementation PlaybackNotification {
-  std::shared_ptr<audioapi::IAudioEventHandlerRegistry> _events;
+  std::shared_ptr<audioapi::AudioEventDispatcher> _events;
   ArtworkLoader *_artworkLoader;
 
   BOOL _isInitialized;
@@ -93,8 +93,8 @@ static MPMediaItemArtwork *ArtworkForImage(UIImage *image)
   uint64_t _artworkGeneration;
 }
 
-- (instancetype)initWithEventRegistry:(std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)events
-                        artworkLoader:(ArtworkLoader *)artworkLoader
+- (instancetype)initWithEventDispatcher:(std::shared_ptr<audioapi::AudioEventDispatcher>)events
+                          artworkLoader:(ArtworkLoader *)artworkLoader
 {
   AUDIOAPI_ASSERT_ON_QUEUE(dispatch_get_main_queue());
 

@@ -1,7 +1,7 @@
 #import <UIKit/UIKit.h>
 
 #import <audioapi/events/AudioEvent.h>
-#import <audioapi/events/IAudioEventHandlerRegistry.h>
+#import <audioapi/events/AudioEventDispatcher.h>
 #import <audioapi/ios/system/AudioEngine.h>
 #import <audioapi/ios/system/AudioEngineToken.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
@@ -11,14 +11,14 @@
 #import <audioapi/ios/utils/Log.h>
 
 @implementation SystemNotificationManager {
-  std::shared_ptr<audioapi::IAudioEventHandlerRegistry> _events;
+  std::shared_ptr<audioapi::AudioEventDispatcher> _events;
   /// Main queue.
   BOOL _isCleanedUp;
 }
 
 static NSString *NotificationManagerContext = @"SystemNotificationManagerContext";
 
-- (instancetype)initWithEventRegistry:(std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)events
+- (instancetype)initWithEventDispatcher:(std::shared_ptr<audioapi::AudioEventDispatcher>)events
 {
   if (self = [super init]) {
     _events = std::move(events);
