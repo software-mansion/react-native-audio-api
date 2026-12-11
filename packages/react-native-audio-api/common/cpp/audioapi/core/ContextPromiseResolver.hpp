@@ -5,6 +5,7 @@
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/Result.hpp>
 
+#include <concepts>
 #include <functional>
 #include <memory>
 #include <string>
@@ -28,7 +29,9 @@ class ContextPromise {
 /// Settles one context lifecycle promise (resume / suspend / close / startRendering).
 /// A resolve moves the context to the state the resolver was made for, publishes that state in
 /// the task that resolves the promise, then fires `statechange`. A reject only rejects the
-/// promise. Subclasses fix what the promise resolves with.
+/// promise.
+/// @tparam ResolvedValue What the promise resolves with: `NoneType` (`ContextStateResolver`) or
+/// the rendered buffer (`ContextRenderResolver`).
 template <typename ResolvedValue>
 class ContextPromiseResolver {
  public:
@@ -40,12 +43,7 @@ class ContextPromiseResolver {
       ContextState nextState)
       : promise_(std::move(promise)), context_(std::move(context)), nextState_(nextState) {}
 
-  void reject(const std::string &message) const {
-    promise_->reject(message);
-  }
-
- protected:
-  void settle(Value value) const {
+  void resolve(Value value) const {
     // Spec: update the state attribute in the same follow-up task that resolves the promise
     // (before statechange reactions).
     context_->setState(nextState_);
@@ -57,30 +55,20 @@ class ContextPromiseResolver {
     context_->dispatchStateChange(nextState_);
   }
 
+  void resolve() const
+    requires std::same_as<Value, NoneType>
+  {
+    resolve(None);
+  }
+
+  void reject(const std::string &message) const {
+    promise_->reject(message);
+  }
+
  private:
   std::unique_ptr<ContextPromise<Value>> promise_;
   std::shared_ptr<BaseAudioContext> context_;
   ContextState nextState_;
-};
-
-/// Resolves with nothing (`undefined` in JS): resume / suspend / close.
-class ContextStateResolver final : public ContextPromiseResolver<NoneType> {
- public:
-  using ContextPromiseResolver::ContextPromiseResolver;
-
-  void resolve() const {
-    settle(None);
-  }
-};
-
-/// Resolves with the rendered buffer: offline `startRendering`.
-class ContextRenderResolver final : public ContextPromiseResolver<std::shared_ptr<AudioBuffer>> {
- public:
-  using ContextPromiseResolver::ContextPromiseResolver;
-
-  void resolve(const std::shared_ptr<AudioBuffer> &buffer) const {
-    settle(buffer);
-  }
 };
 
 } // namespace audioapi
