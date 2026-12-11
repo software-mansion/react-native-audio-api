@@ -23,13 +23,14 @@ Promise::Promise(
               .resolve = RuntimeBound<jsi::Function>(runtime, std::move(resolve)),
               .reject = RuntimeBound<jsi::Function>(runtime, std::move(reject))})) {}
 
-void Promise::resolve(const std::function<jsi::Value(jsi::Runtime &)> &&resolver) const {
+void Promise::resolve(std::function<jsi::Value(jsi::Runtime &)> resolver) const {
   auto inner = inner_;
-  inner->jsInvoker->invokeAsync([inner, resolver](jsi::Runtime &runtime) -> void {
-    if (auto *resolve = inner->resolve.get()) {
-      resolve->call(runtime, resolver(runtime));
-    }
-  });
+  inner->jsInvoker->invokeAsync(
+      [inner, resolver = std::move(resolver)](jsi::Runtime &runtime) -> void {
+        if (auto *resolve = inner->resolve.get()) {
+          resolve->call(runtime, resolver(runtime));
+        }
+      });
 }
 
 void Promise::reject(const std::string &errorMessage) const {
