@@ -1,7 +1,7 @@
+#include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/core/AudioParam.h>
-#include <audioapi/core/utils/param/ParamRenderEventFactory.h>
+#include <audioapi/core/param/ParamRenderEventFactory.h>
 #include <audioapi/dsp/VectorMath.h>
-#include <audioapi/utils/AudioArray.hpp>
 
 #include <memory>
 

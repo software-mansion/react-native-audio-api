@@ -4,7 +4,7 @@
 #include <audioapi/jsi/HostObject.h>
 #include <audioapi/jsi/JsiPromise.h>
 #include <audioapi/utils/Macros.h>
-#include <audioapi/utils/SerialTaskExecutor.hpp>
+#include <audioapi/utils/concurrency/SerialTaskExecutor.hpp>
 
 #include <jsi/jsi.h>
 #include <cstddef>

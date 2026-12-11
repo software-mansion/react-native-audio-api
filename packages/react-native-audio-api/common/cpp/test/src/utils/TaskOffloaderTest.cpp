@@ -1,5 +1,5 @@
-#include <audioapi/utils/SpscChannel.hpp>
-#include <audioapi/utils/TaskOffloader.hpp>
+#include <audioapi/utils/concurrency/SpscChannel.hpp>
+#include <audioapi/utils/concurrency/TaskOffloader.hpp>
 #include <gtest/gtest.h>
 #include <atomic>
 #include <chrono>

@@ -3,9 +3,9 @@
 #include <audioapi/jsi/JsThreadInvoker.h>
 #include <audioapi/jsi/JsiUtils.h>
 #include <audioapi/jsi/RuntimeBound.h>
-#include <audioapi/utils/ITaskExecutor.h>
-#include <audioapi/utils/PooledTaskExecutor.hpp>
 #include <audioapi/utils/Result.hpp>
+#include <audioapi/utils/concurrency/ITaskExecutor.h>
+#include <audioapi/utils/concurrency/PooledTaskExecutor.hpp>
 #include <jsi/jsi.h>
 #include <functional>
 #include <memory>

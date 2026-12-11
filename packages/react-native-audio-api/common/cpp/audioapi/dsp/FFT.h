@@ -1,8 +1,8 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/dsp/VectorMath.h>
 #include <audioapi/libs/pffft/pffft.h>
-#include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/Macros.h>
 
 #include <complex>

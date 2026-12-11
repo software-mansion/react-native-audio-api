@@ -1,10 +1,10 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
+#include <audioapi/audiodata/AudioLayout.h>
+#include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/encoding/EncoderOutputSpec.h>
 #include <audioapi/encoding/StreamFormat.h>
-#include <audioapi/utils/AudioBuffer.hpp>
-#include <audioapi/utils/AudioFileProperties.h>
-#include <audioapi/utils/AudioLayout.h>
 #include <audioapi/utils/Macros.h>
 #include <audioapi/utils/Result.hpp>
 

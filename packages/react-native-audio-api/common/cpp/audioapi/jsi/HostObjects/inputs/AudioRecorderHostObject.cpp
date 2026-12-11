@@ -1,18 +1,18 @@
 #include <audioapi/jsi/HostObjects/AudioConsumerHostObject.h>
 #include <audioapi/jsi/HostObjects/inputs/AudioRecorderHostObject.h>
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/AudioConsumer.h>
 #include <audioapi/core/inputs/AudioRecorder.h>
+#include <audioapi/core/inputs/AudioRecorderOptions.h>
 #include <audioapi/core/inputs/IRecorderInput.h>
 #include <audioapi/core/inputs/RecordingSessionManager.h>
+#include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/events/AudioEventDispatcher.h>
 #include <audioapi/jsi/HostObjects/sources/AudioBufferHostObject.h>
 #include <audioapi/jsi/HostObjects/utils/AudioFileJsi.h>
 #include <audioapi/jsi/JsiPromise.h>
 #include <audioapi/jsi/JsiUtils.h>
-#include <audioapi/utils/AudioBuffer.hpp>
-#include <audioapi/utils/AudioFileProperties.h>
-#include <audioapi/utils/AudioRecorderOptions.h>
 #include <audioapi/utils/Result.hpp>
 #include <atomic>
 #include <memory>

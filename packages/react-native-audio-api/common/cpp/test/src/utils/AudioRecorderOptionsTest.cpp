@@ -1,4 +1,4 @@
-#include <audioapi/utils/AudioRecorderOptions.h>
+#include <audioapi/core/inputs/AudioRecorderOptions.h>
 #include <gtest/gtest.h>
 
 #include <string>

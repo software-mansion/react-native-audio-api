@@ -123,51 +123,51 @@ To be added...
 
 ### Edge representation
 
-| Path                                                         | Why                                                                                                                                                                |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `common/cpp/audioapi/core/utils/graph/HostGraph.h` / `.cpp`  | `HostGraph::HostVertex::{inputs,outputs}` are `vector<HostVertex*>` — peer only, no port indices. `addEdge` / `removeEdge` / channel negotiation walk these lists. |
-| `common/cpp/audioapi/core/utils/graph/AudioGraph.h` / `.cpp` | Audio-thread adjacency via `input_head` + `InputPool`; `iter()` yields `(GraphObject, inputs)` with **no** output or input port.                                   |
-| `common/cpp/audioapi/core/utils/graph/InputPool.h` / `.cpp`  | Edge slots store only the peer node index (`val`) + `next` — no port fields.                                                                                       |
-| `common/cpp/audioapi/core/utils/graph/Graph.h` / `.cpp`      | Public `addEdge` / `removeEdge` / `removeAllEdges` / AGEvent replay — unindexed `(from, to)`.                                                                      |
-| `common/cpp/audioapi/core/utils/graph/HostNode.h` / `.cpp`   | `connect(other)` / `disconnect(...)` → `graph_->addEdge` with **no indices**.                                                                                      |
-| `common/cpp/audioapi/core/utils/graph/NodeHandle.h` / `.cpp` | Bridges Host↔Audio; edges reference nodes through this, not ports.                                                                                                 |
-| `common/cpp/audioapi/core/utils/graph/README.md`             | Documents the current HostGraph / AudioGraph / InputPool edge model.                                                                                               |
+| Path                                                   | Why                                                                                                                                                                |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `common/cpp/audioapi/core/graph/HostGraph.h` / `.cpp`  | `HostGraph::HostVertex::{inputs,outputs}` are `vector<HostVertex*>` — peer only, no port indices. `addEdge` / `removeEdge` / channel negotiation walk these lists. |
+| `common/cpp/audioapi/core/graph/AudioGraph.h` / `.cpp` | Audio-thread adjacency via `input_head` + `InputPool`; `iter()` yields `(GraphObject, inputs)` with **no** output or input port.                                   |
+| `common/cpp/audioapi/core/graph/InputPool.h` / `.cpp`  | Edge slots store only the peer node index (`val`) + `next` — no port fields.                                                                                       |
+| `common/cpp/audioapi/core/graph/Graph.h` / `.cpp`      | Public `addEdge` / `removeEdge` / `removeAllEdges` / AGEvent replay — unindexed `(from, to)`.                                                                      |
+| `common/cpp/audioapi/core/graph/HostNode.h` / `.cpp`   | `connect(other)` / `disconnect(...)` → `graph_->addEdge` with **no indices**.                                                                                      |
+| `common/cpp/audioapi/core/graph/NodeHandle.h` / `.cpp` | Bridges Host↔Audio; edges reference nodes through this, not ports.                                                                                                 |
+| `common/cpp/audioapi/core/graph/README.md`             | Documents the current HostGraph / AudioGraph / InputPool edge model.                                                                                               |
 
 ### Processing
 
 | Path                                                                           | Why                                                                                                                                                              |
 | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `common/cpp/audioapi/core/utils/graph/GraphObject.h` / `.cpp`                  | `process(context, framesToProcess, inputs)` flattens upstream `getOutput()` into one `vector<const DSPAudioBuffer*>`; default `processInputs` is a no-op.                         |
+| `common/cpp/audioapi/core/graph/GraphObject.h` / `.cpp`                        | `process(context, framesToProcess, inputs)` flattens upstream `getOutput()` into one `vector<const DSPAudioBuffer*>`; default `processInputs` is a no-op.        |
 | `common/cpp/audioapi/core/AudioNode.h` / `.cpp`                                | Stores `numberOfInputs_` / `numberOfOutputs_` but the graph ignores them; single `audioBuffer_` for I/O; `processInputs` **sums all** inputs then `processNode`. |
 | `common/cpp/audioapi/core/BaseAudioContext.h` / `.cpp`                         | Render loop: `for ([node, inputs] : graph_->iter()) node.process(inputs, …)` — one unordered input set per node.                                                 |
-| `common/cpp/audioapi/utils/AudioBuffer.hpp`                                    | `sum` / upmix / downmix used when collapsing all edges into one bus.                                                                                             |
+| `common/cpp/audioapi/audiodata/AudioBuffer.hpp`                                | `sum` / upmix / downmix used when collapsing all edges into one bus.                                                                                             |
 | `common/cpp/audioapi/core/types/ChannelCountMode.h`, `ChannelInterpretation.h` | Negotiation and mix semantics apply **per node**, not per indexed input.                                                                                         |
 | `common/cpp/audioapi/core/effects/StereoPannerNode.*`                          | Custom channel negotiation and separate input/output buffers — assumes one output bus per graph node.                                                            |
 
 ### HostObject connect API
 
-| Path                                                              | Why                                                                                                                                                  |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Path                                                                  | Why                                                                                                                                                  |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `common/cpp/audioapi/jsi/HostObjects/AudioNodeHostObject.h` / `.cpp`  | JSI `connect(dest, output=0, input=0)` validates indices then `getOutput(o)->connect(*getInput(i))`. Default `getInput` / `getOutput` return `this`. |
 | `common/cpp/audioapi/jsi/HostObjects/AudioParamHostObject.h` / `.cpp` | `connectToGraph()` + unindexed `addEdge(source, bridge)` / `addEdge(bridge, owner)`.                                                                 |
-| `common/cpp/audioapi/core/utils/graph/BridgeNode.h` / `.cpp`      | Param fan-in as a normal graph node; mixes all edges into `AudioParam`.                                                                              |
+| `common/cpp/audioapi/core/graph/BridgeNode.h` / `.cpp`                | Param fan-in as a normal graph node; mixes all edges into `AudioParam`.                                                                              |
 
 ### Specific nodes
 
 #### Merger/splitter nodes
 
-| Path                                                                               | Why                                                                                                 |
-| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Path                                                                                   | Why                                                                                                 |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | `common/cpp/audioapi/jsi/HostObjects/effects/ChannelMergerNodeHostObject.h` / `.cpp`   | Composite: N input `HostNode`s + self as output; `getInput(i)` returns a facade node.               |
 | `common/cpp/audioapi/jsi/HostObjects/effects/ChannelSplitterNodeHostObject.h` / `.cpp` | Composite: self as input + N output `HostNode`s; `getOutput(i)` returns a facade node.              |
-| `common/cpp/audioapi/core/effects/channel_merger/ChannelMergerInputNode.*`         | Per-input mono fan-in into a shared bus; `getOutput()==nullptr` (order-only edge).                  |
-| `common/cpp/audioapi/core/effects/channel_merger/ChannelMergerOutputNode.*`        | Shared multi-channel bus; custom `processInputs` skips mix.                                         |
-| `common/cpp/audioapi/core/effects/channel_splitter/ChannelSplitterInputNode.*`     | Shared N-channel bus; not mixed.                                                                    |
-| `common/cpp/audioapi/core/effects/channel_splitter/ChannelSplitterOutputNode.*`    | Copies `channelIndex_` from the bus into a mono buffer.                                             |
+| `common/cpp/audioapi/core/effects/channel_merger/ChannelMergerInputNode.*`             | Per-input mono fan-in into a shared bus; `getOutput()==nullptr` (order-only edge).                  |
+| `common/cpp/audioapi/core/effects/channel_merger/ChannelMergerOutputNode.*`            | Shared multi-channel bus; custom `processInputs` skips mix.                                         |
+| `common/cpp/audioapi/core/effects/channel_splitter/ChannelSplitterInputNode.*`         | Shared N-channel bus; not mixed.                                                                    |
+| `common/cpp/audioapi/core/effects/channel_splitter/ChannelSplitterOutputNode.*`        | Copies `channelIndex_` from the bus into a mono buffer.                                             |
 | `common/cpp/audioapi/jsi/HostObjects/BaseAudioContextHostObject.h` / `.cpp`            | `createChannelMerger` / `createChannelSplitter` factories.                                          |
-| `common/cpp/audioapi/types/NodeOptions.h`                                          | `numberOfInputs` / `numberOfOutputs` plus merger/splitter option structs that drive facade fan-out. |
+| `common/cpp/audioapi/core/types/NodeOptions.h`                                         | `numberOfInputs` / `numberOfOutputs` plus merger/splitter option structs that drive facade fan-out. |
 | `common/cpp/audioapi/jsi/HostObjects/utils/NodeOptionsParser.h`                        | Parses JS options into those counts.                                                                |
-| `common/cpp/audioapi/core/utils/Constants.h`                                       | `MAX_CHANNEL_COUNT` used by factories.                                                              |
+| `common/cpp/audioapi/core/utils/Constants.h`                                           | `MAX_CHANNEL_COUNT` used by factories.                                                              |
 
 #### Delay node
 

@@ -1,7 +1,7 @@
+#include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/encoding/EncoderCapabilities.h>
 #include <audioapi/encoding/EncoderOutputSpec.h>
 #include <audioapi/encoding/StreamFormat.h>
-#include <audioapi/utils/AudioFileProperties.h>
 #include <gtest/gtest.h>
 
 #include <cctype>

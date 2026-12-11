@@ -62,7 +62,7 @@ Pod::Spec.new do |s|
 
     # compile miniaudio implementation file as objective-c++
     ss.subspec "miniaudio_impl" do |sss|
-      sss.source_files = "common/cpp/audioapi/utils/MiniaudioImplementation.cpp"
+      sss.source_files = "common/cpp/audioapi/libs/miniaudio/MiniaudioImplementation.cpp"
       sss.header_dir = "audioapi/libs"
       sss.header_mappings_dir = "common/cpp/audioapi/libs"
       sss.compiler_flags = "-x objective-c++"
@@ -141,7 +141,7 @@ Pod::Spec.new do |s|
     "CLANG_CXX_LANGUAGE_STANDARD" => "c++20",
     "GCC_PREPROCESSOR_DEFINITIONS" => '$(inherited) HAVE_ACCELERATE=1',
     "GCC_PREPROCESSOR_DEFINITIONS[config=Debug]" => '$(inherited) HAVE_ACCELERATE=1 DEBUG=1',
-    "EXCLUDED_SOURCE_FILE_NAMES[config=Release]" => 'AudioThreadGuard.cpp',
+    "EXCLUDED_SOURCE_FILE_NAMES[config=Release]" => 'AudioThreadAllocationGuard.cpp',
     'OTHER_CFLAGS' => "$(inherited) #{fabric_flags} #{version_flag} #{ffmpeg_flag} #{static_external_libs_flag} #{audio_recorder_disabled_flag}",
     # CocoaPods links a pod's own vendored dynamic frameworks into the targets that depend on it,
     # not into the pod's own target. A dynamic RNAudioAPI framework

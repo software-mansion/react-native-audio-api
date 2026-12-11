@@ -1,7 +1,7 @@
-#include <audioapi/core/utils/RecordingFileName.h>
+#include <audioapi/core/inputs/RecordingFileName.h>
 #include <audioapi/encoding/AudioEncoding.h>
-#include <audioapi/utils/FileSystem.hpp>
-#include <audioapi/utils/Path.h>
+#include <audioapi/utils/files/FileSystem.hpp>
+#include <audioapi/utils/files/Path.h>
 
 #include <algorithm>
 #include <cstddef>

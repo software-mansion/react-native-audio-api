@@ -1,3 +1,5 @@
+#include <audioapi/audiodata/AudioArray.hpp>
+#include <audioapi/audiodata/CircularArray.hpp>
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
 #include <audioapi/core/types/EnumParser.h>
@@ -5,10 +7,8 @@
 #include <audioapi/decoding/AudioDecoding.h>
 #include <audioapi/events/AudioEventDispatcher.h>
 #include <audioapi/events/AudioEventProducer.h>
-#include <audioapi/utils/AudioArray.hpp>
-#include <audioapi/utils/CircularArray.hpp>
 #ifdef DEBUG
-#include <audioapi/utils/AudioThreadGuard.h>
+#include <audioapi/utils/AudioThreadAllocationGuard.h>
 #endif
 #include <memory>
 #include <vector>
@@ -124,7 +124,7 @@ std::shared_ptr<ConvolverThreadPool> BaseAudioContext::getConvolverThreadPool() 
 
 void BaseAudioContext::processGraph(DSPAudioBuffer *buffer, int numFrames) {
 #ifdef DEBUG
-  test::AudioThreadGuard::Scope guard;
+  test::AudioThreadAllocationGuard::Scope guard;
 #endif
   // ongoing modifications of node's properties in graph (f.e. setting param's automation event)
   processAudioEvents();

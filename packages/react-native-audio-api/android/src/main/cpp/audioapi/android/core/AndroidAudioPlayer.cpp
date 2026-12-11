@@ -1,9 +1,9 @@
 #include <android/log.h>
 #include <audioapi/android/core/AndroidAudioPlayer.h>
+#include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/core/AudioContext.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/utils/AndroidLogTag.h>
-#include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/Macros.h>
 
 #include <jni.h>

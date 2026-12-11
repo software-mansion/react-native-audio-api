@@ -1,8 +1,8 @@
 #pragma once
 
+#include <audioapi/audiodata/AlignedAllocator.hpp>
+#include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/dsp/FFT.h>
-#include <audioapi/utils/AlignedAllocator.hpp>
-#include <audioapi/utils/AudioArray.hpp>
 #include <atomic>
 #include <complex>
 #include <cstring>

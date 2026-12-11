@@ -27,7 +27,7 @@ if (RN_AUDIO_API_AUDIO_RECORDER_DISABLED)
 endif()
 
 # Debug-only: operator new/delete overrides must not ship in Release.
-list(FILTER COMMON_CPP_SOURCES EXCLUDE REGEX ".*AudioThreadGuard\\.cpp$")
+list(FILTER COMMON_CPP_SOURCES EXCLUDE REGEX ".*AudioThreadAllocationGuard\\.cpp$")
 
 set_source_files_properties(
   ${DSP_CPP_SOURCES}
@@ -44,7 +44,7 @@ set_source_files_properties(
 # Decoding is throughput-bound even in Debug builds, so the in-process MiniAudio path stays
 # optimized like the MediaCodec one above.
 set_source_files_properties(
-  "${COMMON_CPP_DIR}/audioapi/utils/MiniaudioImplementation.cpp"
+  "${COMMON_CPP_DIR}/audioapi/libs/miniaudio/MiniaudioImplementation.cpp"
   "${COMMON_CPP_DIR}/audioapi/libs/miniaudio/decoders/libvorbis/miniaudio_libvorbis.c"
   "${COMMON_CPP_DIR}/audioapi/libs/miniaudio/decoders/libopus/miniaudio_libopus.c"
   PROPERTIES
@@ -84,7 +84,7 @@ add_library(react-native-audio-api SHARED ${ANDROID_CPP_SOURCES} ${COMMON_CPP_SO
 
 # Debug-only allocation auditor used by BaseAudioContext::processGraph.
 target_sources(react-native-audio-api PRIVATE
-  $<$<CONFIG:Debug>:${COMMON_CPP_DIR}/audioapi/utils/AudioThreadGuard.cpp>
+  $<$<CONFIG:Debug>:${COMMON_CPP_DIR}/audioapi/utils/AudioThreadAllocationGuard.cpp>
 )
 
 if (NOT RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED)

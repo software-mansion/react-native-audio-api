@@ -4,7 +4,7 @@
 #include <audioapi/jsi/HostObjects/utils/AudioFileUtilsHostObject.h>
 #include <audioapi/jsi/HostObjects/utils/NodeOptionsParser.h>
 #include <audioapi/jsi/JsiPromise.h>
-#include <audioapi/utils/Path.h>
+#include <audioapi/utils/files/Path.h>
 
 #include <jsi/jsi.h>
 #include <cstdint>

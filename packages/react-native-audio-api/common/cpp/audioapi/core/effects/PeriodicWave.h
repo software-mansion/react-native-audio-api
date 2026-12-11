@@ -28,9 +28,9 @@
 
 #pragma once
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/types/OscillatorType.h>
 #include <audioapi/dsp/FFT.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 
 #include <complex>
 #include <memory>

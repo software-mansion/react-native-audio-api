@@ -2,12 +2,12 @@
 
 #include <audioapi/core/AudioNode.h>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
+#include <audioapi/core/sources/BufferingStateDispatcher.h>
+#include <audioapi/core/sources/PositionChangedDispatcher.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/decoding/SeekDecoderDaemon.h>
 #include <audioapi/decoding/backends/AudioDecoderBackend.h>
 #include <audioapi/dsp/WsolaTimeStretcher.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/events/BufferingStateDispatcher.h>
-#include <audioapi/utils/events/PositionChangedDispatcher.h>
 #include <cstddef>
 
 #include <array>

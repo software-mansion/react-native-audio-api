@@ -1,9 +1,9 @@
 #include <audioapi/encoding/AudioEncoding.h>
+#include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/jsi/HostObjects/sources/AudioBufferHostObject.h>
 #include <audioapi/jsi/HostObjects/utils/AudioEncoderHostObject.h>
 #include <audioapi/jsi/HostObjects/utils/AudioFileJsi.h>
 #include <audioapi/jsi/JsiPromise.h>
-#include <audioapi/utils/AudioFileProperties.h>
 
 #include <jsi/jsi.h>
 #include <memory>

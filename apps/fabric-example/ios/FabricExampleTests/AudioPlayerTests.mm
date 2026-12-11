@@ -10,8 +10,8 @@
 #import <audioapi/ios/core/IOSRecorderInput.h>
 #import <audioapi/ios/system/AudioEngine+Testing.h>
 #import <audioapi/ios/system/AudioSessionManager+Testing.h>
-#import <audioapi/utils/AudioBuffer.hpp>
-#import <audioapi/utils/AudioRecorderOptions.h>
+#import <audioapi/audiodata/AudioBuffer.hpp>
+#import <audioapi/core/inputs/AudioRecorderOptions.h>
 
 #include <atomic>
 #include <cmath>

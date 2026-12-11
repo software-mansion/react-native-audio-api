@@ -2,13 +2,12 @@
 #import <AudioToolbox/AudioToolbox.h>
 #import <Foundation/Foundation.h>
 
+#include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/encoding/EncoderOutputSpec.h>
 #include <audioapi/encoding/utils/ChannelRemixer.h>
 #include <audioapi/ios/core/utils/IOSEncoder.h>
 #include <audioapi/ios/core/utils/WaveChannelOrder.h>
-#include <audioapi/utils/AudioFileProperties.h>
-#include <audioapi/utils/FileSystem.hpp>
-#include <audioapi/utils/UnitConversion.h>
+#include <audioapi/utils/files/FileSystem.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -652,7 +651,7 @@ CloseEncoderResult IOSEncoder::close()
     state_->inputBufferListStorage.clear();
 
     const double durationSeconds = getEncodedDurationSeconds();
-    const double fileSizeMB = static_cast<double>(getFileSizeBytes()) / MB_IN_BYTES;
+    const double fileSizeMB = static_cast<double>(getFileSizeBytes()) / file_system::MB_IN_BYTES;
 
     state_->fileURL = nil;
     resetEncodedDuration();

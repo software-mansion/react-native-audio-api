@@ -2,7 +2,7 @@
 
 #include <audioapi/decoding/backends/AudioDecoderBackend.h>
 #include <audioapi/encoding/AudioEncoder.h>
-#include <audioapi/utils/AudioFileProperties.h>
+#include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/utils/Result.hpp>
 
 #include <cstdint>

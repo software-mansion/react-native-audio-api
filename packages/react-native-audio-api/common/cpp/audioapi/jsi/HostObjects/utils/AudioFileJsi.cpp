@@ -1,7 +1,7 @@
 #include <audioapi/jsi/HostObjects/utils/AudioFileJsi.h>
 
+#include <audioapi/audiodata/AudioLayout.h>
 #include <audioapi/jsi/JsiUtils.h>
-#include <audioapi/utils/AudioLayout.h>
 
 #include <jsi/jsi.h>
 

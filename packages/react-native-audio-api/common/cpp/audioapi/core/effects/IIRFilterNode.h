@@ -31,8 +31,8 @@
 #include <cstddef>
 #include <vector>
 
-#include <audioapi/utils/AudioArray.hpp>
-#include <audioapi/utils/AudioBuffer.hpp>
+#include <audioapi/audiodata/AudioArray.hpp>
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <memory>
 
 namespace audioapi {

@@ -6,20 +6,20 @@
 #ifndef RN_AUDIO_API_AUDIO_RECORDER_DISABLED
 #include <audioapi/jsi/HostObjects/inputs/AudioRecorderHostObject.h>
 #endif
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/AudioContext.h>
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/inputs/AudioRecorder.h>
+#include <audioapi/core/inputs/AudioRecorderCallback.h>
+#include <audioapi/core/inputs/AudioRecorderOptions.h>
 #include <audioapi/core/inputs/RecordingSessionManager.h>
 #include <audioapi/core/types/EnumParser.h>
-#include <audioapi/core/utils/AudioRecorderCallback.h>
 #include <audioapi/jsi/HostObjects/sources/AudioBufferHostObject.h>
 #include <audioapi/jsi/HostObjects/utils/AudioDecoderHostObject.h>
 #include <audioapi/jsi/HostObjects/utils/AudioEncoderHostObject.h>
 #include <audioapi/jsi/HostObjects/utils/AudioFileJsi.h>
 #include <audioapi/jsi/HostObjects/utils/AudioFileUtilsHostObject.h>
 #include <audioapi/jsi/JsiPromise.h>
-#include <audioapi/utils/AudioBuffer.hpp>
-#include <audioapi/utils/AudioRecorderOptions.h>
 
 #include <audioapi/jsi/HostObjects/events/AudioEventHandlerRegistryHostObject.h>
 #include <audioapi/jsi/JsAudioEventHandlerRegistry.h>

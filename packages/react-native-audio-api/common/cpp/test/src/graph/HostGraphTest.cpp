@@ -1,7 +1,7 @@
+#include <audioapi/core/graph/AudioGraph.h>
+#include <audioapi/core/graph/HostGraph.h>
+#include <audioapi/core/graph/NodeHandle.h>
 #include <audioapi/core/utils/Disposer.hpp>
-#include <audioapi/core/utils/graph/AudioGraph.h>
-#include <audioapi/core/utils/graph/HostGraph.h>
-#include <audioapi/core/utils/graph/NodeHandle.h>
 #include <gtest/gtest.h>
 #include <memory>
 #include <utility>

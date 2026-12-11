@@ -1,9 +1,9 @@
+#include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/sources/OscillatorNode.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/AudioUtils.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioArray.hpp>
 
 #include <cmath>
 #include <memory>

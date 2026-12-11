@@ -1,8 +1,8 @@
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/effects/PeriodicWave.h>
 #include <audioapi/core/sources/OscillatorNode.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioThreadGuard.h>
+#include <audioapi/core/types/NodeOptions.h>
+#include <audioapi/utils/AudioThreadAllocationGuard.h>
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventDispatcher.h>
 #include <test/src/RenderQuantumTestUtils.h>
@@ -55,7 +55,7 @@ class OscillatorWaveSwapTest : public OscillatorTest {
   }
 
   void SetUp() override {
-    if (!test::AudioThreadGuard::isEnabled()) {
+    if (!test::AudioThreadAllocationGuard::isEnabled()) {
       GTEST_SKIP() << "allocation tracking is off under sanitizers";
     }
     OscillatorTest::SetUp();
@@ -68,7 +68,7 @@ TEST_F(OscillatorWaveSwapTest, ReplacingAPeriodicWaveFreesNothingOnTheAudioThrea
 
   size_t violations = 0;
   {
-    test::AudioThreadGuard::Scope guard;
+    test::AudioThreadAllocationGuard::Scope guard;
     oscillator->setPeriodicWave(std::move(replacement), *context->getDisposer());
     violations = guard.allocationViolations();
   }
@@ -81,7 +81,7 @@ TEST_F(OscillatorWaveSwapTest, SwitchingAwayFromACustomWaveFreesNothingOnTheAudi
 
   size_t violations = 0;
   {
-    test::AudioThreadGuard::Scope guard;
+    test::AudioThreadAllocationGuard::Scope guard;
     oscillator->setType(OscillatorType::SINE, std::move(sine), *context->getDisposer());
     violations = guard.allocationViolations();
   }

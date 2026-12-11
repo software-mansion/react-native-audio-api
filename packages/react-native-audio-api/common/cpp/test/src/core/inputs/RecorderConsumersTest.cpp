@@ -1,8 +1,8 @@
+#include <audioapi/core/inputs/AudioFileWriter.h>
 #include <audioapi/core/inputs/RecorderConsumers.h>
-#include <audioapi/core/utils/AudioFileWriter.h>
+#include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/encoding/StreamFormat.h>
 #include <audioapi/events/EventCaller.hpp>
-#include <audioapi/utils/AudioFileProperties.h>
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventDispatcher.h>
 #include <test/src/core/inputs/FakeAudioConsumer.h>

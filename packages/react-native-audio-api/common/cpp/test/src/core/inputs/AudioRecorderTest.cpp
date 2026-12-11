@@ -1,10 +1,10 @@
 #include <audioapi/core/OfflineAudioContext.h>
+#include <audioapi/core/inputs/AudioFileWriter.h>
 #include <audioapi/core/inputs/AudioRecorder.h>
+#include <audioapi/core/inputs/AudioRecorderCallback.h>
 #include <audioapi/core/inputs/IRecorderInput.h>
 #include <audioapi/core/inputs/RecordingSessionManager.h>
 #include <audioapi/core/sources/RecorderAdapterNode.h>
-#include <audioapi/core/utils/AudioFileWriter.h>
-#include <audioapi/core/utils/AudioRecorderCallback.h>
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventDispatcher.h>
 #include <test/src/core/inputs/FakeRecorderInput.h>

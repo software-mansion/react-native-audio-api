@@ -1,6 +1,6 @@
 #include <audioapi/core/effects/WaveShaperNode.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/dsp/VectorMath.h>
-#include <audioapi/types/NodeOptions.h>
 
 #include <algorithm>
 #include <memory>

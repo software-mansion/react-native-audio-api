@@ -1,11 +1,11 @@
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/effects/GainNode.h>
+#include <audioapi/core/graph/BridgeNode.h>
+#include <audioapi/core/graph/Graph.h>
+#include <audioapi/core/graph/NodeHandle.h>
 #include <audioapi/core/sources/OscillatorNode.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/core/utils/graph/BridgeNode.h>
-#include <audioapi/core/utils/graph/Graph.h>
-#include <audioapi/core/utils/graph/NodeHandle.h>
-#include <audioapi/types/NodeOptions.h>
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventDispatcher.h>
 #include <test/src/RenderQuantumTestUtils.h>
@@ -550,7 +550,7 @@ TEST_F(BridgeGraphWrapperTest, MultipleSourcesConnectToSameBridge) {
 TEST_F(BridgeGraphWrapperTest, ConcurrentWithMockGraphProcessor) {
   using Processor = audioapi::test::MockGraphProcessor<ProcessableMockNode>;
   // Pre-allocate node/pool capacity to avoid grow-event allocations inside
-  // the AudioThreadGuard scope.
+  // the AudioThreadAllocationGuard scope.
   auto sharedGraph = std::make_shared<Graph>(4096, 16, 64);
   Processor processor(*sharedGraph);
   processor.start();

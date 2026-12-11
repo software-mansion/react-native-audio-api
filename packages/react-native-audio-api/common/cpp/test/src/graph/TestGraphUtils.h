@@ -9,11 +9,11 @@
 #include <audioapi/core/AudioParam.h>
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
+#include <audioapi/core/graph/AudioGraph.h>
+#include <audioapi/core/graph/BridgeNode.h>
+#include <audioapi/core/graph/HostGraph.h>
+#include <audioapi/core/graph/HostNode.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/core/utils/graph/AudioGraph.h>
-#include <audioapi/core/utils/graph/BridgeNode.h>
-#include <audioapi/core/utils/graph/HostGraph.h>
-#include <audioapi/core/utils/graph/HostNode.h>
 #include <test/src/MockAudioEventDispatcher.h>
 #include <atomic>
 #include <functional>

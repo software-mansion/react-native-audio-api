@@ -1,10 +1,10 @@
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/effects/channel_splitter/ChannelSplitterInputNode.h>
 #include <audioapi/core/effects/channel_splitter/ChannelSplitterOutputNode.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/jsi/HostObjects/TypedAudioNodePtr.hpp>
 #include <audioapi/jsi/HostObjects/effects/ChannelSplitterNodeHostObject.h>
-#include <audioapi/types/NodeOptions.h>
 
 #include <cstddef>
 #include <memory>

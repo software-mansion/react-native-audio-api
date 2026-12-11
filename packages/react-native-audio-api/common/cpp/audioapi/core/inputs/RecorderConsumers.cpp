@@ -1,11 +1,11 @@
 #include <audioapi/core/inputs/RecorderConsumers.h>
 
 #include <audioapi/core/AudioConsumer.h>
-#include <audioapi/core/utils/AudioFileWriter.h>
+#include <audioapi/core/inputs/AudioFileWriter.h>
+#include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/events/AudioEventPayload.h>
 #include <audioapi/events/EventCaller.hpp>
-#include <audioapi/utils/AudioFileProperties.h>
-#include <audioapi/utils/Path.h>
+#include <audioapi/utils/files/Path.h>
 
 #include <algorithm>
 #include <memory>

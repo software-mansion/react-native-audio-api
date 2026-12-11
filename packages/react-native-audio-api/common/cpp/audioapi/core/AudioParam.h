@@ -1,10 +1,10 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/GeneralizedAudioParam.h>
-#include <audioapi/core/types/ParamEventType.h>
-#include <audioapi/core/utils/param/ParamRenderQueue.h>
-#include <audioapi/core/utils/param/RenderParamEvent.h>
-#include <audioapi/utils/AudioBuffer.hpp>
+#include <audioapi/core/param/ParamEventType.h>
+#include <audioapi/core/param/ParamRenderQueue.h>
+#include <audioapi/core/param/RenderParamEvent.h>
 
 #include <atomic>
 #include <cmath>

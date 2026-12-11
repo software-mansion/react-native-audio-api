@@ -1,15 +1,15 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/AudioNode.h>
 #include <audioapi/core/AudioParam.h>
 #include <audioapi/core/utils/Disposer.hpp>
 #include <audioapi/dsp/Convolver.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 
 #include <memory>
 #include <vector>
 
-#include <audioapi/utils/ThreadPool.hpp>
+#include <audioapi/utils/concurrency/ThreadPool.hpp>
 
 static constexpr int GAIN_CALIBRATION =
     -58; // magic number so that processed signal and dry signal have roughly the same volume

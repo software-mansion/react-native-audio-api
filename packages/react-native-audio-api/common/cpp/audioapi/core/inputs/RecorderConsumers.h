@@ -1,11 +1,11 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioBufferOffloader.hpp>
 #include <audioapi/core/AudioConsumer.h>
+#include <audioapi/core/inputs/AudioFileWriter.h>
 #include <audioapi/core/inputs/FileInfo.h>
-#include <audioapi/core/utils/AudioFileWriter.h>
 #include <audioapi/encoding/StreamFormat.h>
 #include <audioapi/events/AudioEvent.h>
-#include <audioapi/utils/AudioBufferOffloader.hpp>
 #include <audioapi/utils/Macros.h>
 #include <audioapi/utils/Result.hpp>
 
