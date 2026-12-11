@@ -3,8 +3,8 @@
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/types/ContextState.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/jsi/ContextPromiseResolver.hpp>
 #include <audioapi/jsi/HostObject.h>
+#include <audioapi/jsi/JsContextPromise.hpp>
 #include <audioapi/jsi/JsiPromise.h>
 
 #include <jsi/jsi.h>
@@ -69,13 +69,17 @@ class BaseAudioContextHostObject : public HostObject {
   /// Runs under the context's driver mutex, in the order JS issued the calls, and the captured
   /// context keeps itself alive until its queued operation has run.
   template <
-      std::derived_from<ContextPromiseResolver> Resolver = ContextStateResolver,
+      typename Resolver = ContextStateResolver,
       LifecycleOperation<std::unique_ptr<Resolver>> Operation>
+    requires ContextPromiseResolverPtr<std::unique_ptr<Resolver>>
   jsi::Value createLifecyclePromise(ContextState nextState, Operation &&operation) {
     return promiseVendor_->createAsyncPromise(
         [context = context_, nextState, operation = std::forward<Operation>(operation)](
             Promise &&promise) {
-          auto resolver = std::make_unique<Resolver>(std::move(promise), context, nextState);
+          auto resolver = std::make_unique<Resolver>(
+              std::make_unique<JsContextPromise<typename Resolver::Value>>(std::move(promise)),
+              context,
+              nextState);
           context->runLifecycleOperation(operation, std::move(resolver));
         });
   }

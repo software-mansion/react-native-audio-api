@@ -30,7 +30,6 @@ class PeriodicWave;
 class AudioDestinationNode;
 class BaseAudioContext;
 
-class ContextPromiseResolver;
 class ContextStateResolver;
 class ContextRenderResolver;
 
@@ -41,8 +40,8 @@ using RenderResolver = std::unique_ptr<ContextRenderResolver>;
 
 /// A `unique_ptr` to one of the `ContextPromiseResolver` subclasses.
 template <typename T>
-concept ContextPromiseResolverPtr = std::same_as<T, std::unique_ptr<typename T::element_type>> &&
-    std::derived_from<typename T::element_type, ContextPromiseResolver>;
+concept ContextPromiseResolverPtr =
+    std::same_as<T, LifecycleResolver> || std::same_as<T, RenderResolver>;
 
 /// A lifecycle body: receives the context and takes over the resolver the core method settles
 /// or keeps for later. The resolver type says what the promise resolves with, so a body cannot

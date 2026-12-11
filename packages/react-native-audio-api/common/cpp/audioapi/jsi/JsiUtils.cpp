@@ -1,4 +1,7 @@
 #include <audioapi/jsi/JsiUtils.h>
+
+#include <audioapi/jsi/HostObjects/sources/AudioBufferHostObject.h>
+
 #include <memory>
 #include <string>
 #include <utility>
@@ -37,6 +40,10 @@ jsi::Object createHostObject(
   auto object = jsi::Object::createFromHostObject(runtime, std::move(hostObject));
   object.setExternalMemoryPressure(runtime, memoryPressure);
   return object;
+}
+
+jsi::Value toJsiValue(jsi::Runtime &runtime, const std::shared_ptr<AudioBuffer> &buffer) {
+  return AudioBufferHostObject::createJsObject(runtime, buffer);
 }
 
 jsi::Object makeObject(
