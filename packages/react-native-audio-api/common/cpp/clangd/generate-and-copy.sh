@@ -8,6 +8,10 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../../../../.." && pwd)"
 PACKAGE_DIR="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 WORKLETS_DB="$REPO_ROOT/packages/react-native-audio-worklets/compile_commands.json"
 
+# --package-only: write only this package's database (build/), not the one at the repo
+# root. For clang-tidy, which lints both packages at once: they would overwrite each
+# other's entries there.
+
 # --clean: refresh the real Pods/Gradle builds this script depends on before
 # regenerating. Slow — only needed after native deps/config actually change.
 if [[ "${1:-}" == "--clean" ]]; then
@@ -19,6 +23,9 @@ fi
 bash "$PACKAGE_DIR/scripts/download-prebuilt-binaries.sh" headers
 
 cmake -B build .
+if [[ "${1:-}" == "--package-only" ]]; then
+  exit 0
+fi
 cp build/compile_commands.json "$REPO_ROOT/compile_commands.json"
 
 # Preserve worklets entries in the root DB (clangd is pinned to the repo root).

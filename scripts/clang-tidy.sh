@@ -2,24 +2,21 @@
 
 print_help() {
   cat <<'EOF'
-Usage: clang-tidy.sh [--warnings] [--verbose] [file...]
+Usage: clang-tidy.sh [--warnings] [file...]
 
 Runs clang-tidy on the package's C++, Objective-C++ and Objective-C, from the
-package directory (`pnpm lint:cpp`). With files, checks only those in a compile
-database.
+package directory (`pnpm lint:cpp`), or only on the named files.
 
-Compile databases, in order; each file is linted from the first that has it:
-  the clangd CMake project (`pnpm setup:clangd`): common/cpp, and iOS when the
-    example app's Pods are installed
-  the package's Gradle database (android/.cxx): its Android code
-  the example app's Gradle database: code only the app compiles for Android, such
-    as worklets' NativeAudioWorkletsModule.cpp (needs folly)
-The Gradle databases exist after an Android build of the example app. Files under
-common/cpp, ios and android/src/main/cpp that no database has are skipped, and the
-run names them. A database older than the installed dependencies (the last
-`pnpm install` that changed them) points at folders that may be gone: the clangd one
-stops the run, a Gradle one is skipped with a warning. Files that do not compile are
-listed apart from the check errors, with the database they came from.
+Each file is linted with the first compile database that has it:
+  common/cpp and iOS: the package's clangd CMake project, regenerated on every run
+    (about a second). iOS needs the example app's Pods, installed and up to date.
+  Android: what Gradle wrote (android/.cxx) in the last Android build of the example
+    app, or in `pnpm setup:clangd:android`, which only configures the native projects.
+    The package's own database, then the app's for code only the app compiles, such as
+    worklets' NativeAudioWorkletsModule.cpp (needs folly).
+A missing or outdated native setup is a warning that names the files it leaves out,
+the reason and the command that fixes it. Files that do not compile are listed apart
+from the check errors, with the database they came from.
 
 Only files tracked by git (never build output or generated code). Headers are
 linted through the files that include them; a short list in the script names the
@@ -32,9 +29,6 @@ header, a .clang-tidy, this script or the clangd CMakeLists.txt is staged (they 
 part of every file's input). Nothing C++ staged: nothing to do.
 
 Errors fail the run. Warnings are counted per check; --warnings lists them.
-Files that were not linted are counted per platform; --verbose lists them.
-
-On CI the clangd database is regenerated each run.
 
 Environment:
   CLANG_TIDY   clang-tidy binary (default: PATH, then Homebrew's llvm)
@@ -47,7 +41,6 @@ EOF
 set -euo pipefail
 
 LIST_WARNINGS=false
-VERBOSE=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -h | --help)
@@ -55,7 +48,6 @@ while [[ $# -gt 0 ]]; do
       exit 0
       ;;
     --warnings) LIST_WARNINGS=true ;;
-    --verbose) VERBOSE=true ;;
     *) break ;;
   esac
   shift
@@ -81,7 +73,8 @@ report() {
 }
 
 # clang-tidy analyses each .cpp/.mm/.m with what it includes and its flags, and nothing
-# else, so a staged source file can change only its own results. A header, a config,
+# else, so a staged source file can change only its own results (the only sources that
+# include another, ios/spm's wrappers, are not linted). A header, a config,
 # this script or the CMake project that writes the flags is input to every file.
 select_staged_files() {
   local prefix path relative full_run=false
@@ -103,7 +96,7 @@ select_staged_files() {
         esac
         ;;
     esac
-  done < <(git diff --cached --name-only -z)
+  done < <(git diff --cached --name-only --no-relative -z)
   if $full_run; then
     echo "staged: a header or the clang-tidy setup changed; linting the whole package" >&2
     staged_units=()
@@ -120,7 +113,6 @@ if [[ "${CHECK_SCOPE:-}" == "staged" && $# -eq 0 ]]; then
     set -- "${staged_units[@]}"
   fi
 fi
-FILE_ARGUMENTS=$#
 
 PACKAGE_DIR="$(pwd)"
 CLANGD_DIR="${PACKAGE_DIR}/common/cpp/clangd"
@@ -144,65 +136,39 @@ if [[ ! -d "$CLANGD_DIR" ]]; then
   exit 1
 fi
 
-REPO_ROOT="$(git rev-parse --show-toplevel)"
-# pnpm rewrites it only when an install changes the resolved dependencies.
-INSTALLED_DEPENDENCIES="${REPO_ROOT}/node_modules/.pnpm/lock.yaml"
+CLANG_TIDY_BIN="$(find_clang_tidy)"
 
-# A database written before the last install can name include folders the install
-# replaced (node_modules/.pnpm/<name>@<version>_<hash>/...).
-older_than_dependencies() {
-  [[ -f "$INSTALLED_DEPENDENCIES" && "$INSTALLED_DEPENDENCIES" -nt "$1" ]]
-}
-
-if [[ "${CI:-}" == "true" ]]; then
-  bash "${CLANGD_DIR}/generate-and-copy.sh" >&2
-elif [[ ! -f "$DB" ]]; then
-  report error "${DB} not found; run \`pnpm setup:clangd\` once"
+if ! command -v cmake >/dev/null; then
+  report error "cmake not found (install it, e.g. \`brew install cmake\`); it writes the compile database"
   exit 1
-elif older_than_dependencies "$DB"; then
-  report error "${DB} is older than the installed dependencies; run \`pnpm setup:clangd\`"
+fi
+if [[ ! -f "$DB" ]]; then
+  echo "writing the compile database for the first time, this can take a minute" >&2
+fi
+if ! generate_output="$(bash "${CLANGD_DIR}/generate-and-copy.sh" --package-only 2>&1)"; then
+  echo "$generate_output" >&2
+  report error "could not write the compile database (output above)"
   exit 1
 fi
 
-# Gradle writes one database per variant and ABI; the newest arm64 one is current.
-newest_gradle_db() {
-  local newest="" candidate
-  for candidate in "$1"/.cxx/*/*/arm64-v8a/compile_commands.json; do
-    if [[ -f "$candidate" && (-z "$newest" || "$candidate" -nt "$newest") ]]; then
-      newest="$candidate"
-    fi
-  done
-  echo "$newest"
-}
-# The package's own native build, and the example app, which also compiles code
-# the package has no Android build for (worklets' C++).
-PACKAGE_GRADLE_DB="$(newest_gradle_db "${PACKAGE_DIR}/android")"
-APP_GRADLE_DB="$(newest_gradle_db "${REPO_ROOT}/apps/fabric-example/android/app")"
-for gradle_db in PACKAGE_GRADLE_DB APP_GRADLE_DB; do
-  if [[ -n "${!gradle_db}" ]] && older_than_dependencies "${!gradle_db}"; then
-    report warning "skipping ${!gradle_db}: the Android build is older than the installed dependencies; build the example app for Android again"
-    printf -v "$gradle_db" '%s' ""
-  fi
-done
-
-CLANG_TIDY_BIN="$(find_clang_tidy)"
-
-# Prints "<database dir><TAB><file>" per lintable file, each from the first database
-# that compiles it, then names on stderr the tracked sources no database covers.
+# Prints "<database dir><TAB><file>" per file to lint, each from the first database that
+# compiles it: the named files, or every one. Reports on stderr the files it leaves out.
 lintable_files() {
-  python3 - "$VERBOSE" "$FILE_ARGUMENTS" "$PACKAGE_DIR" "$DB" "$PACKAGE_GRADLE_DB" "$APP_GRADLE_DB" <<'PY'
-import json, os, subprocess, sys
+  python3 - "$PACKAGE_DIR" "$DB" "$@" <<'PY'
+import collections, filecmp, glob, json, os, shlex, subprocess, sys
 
-verbose = sys.argv.pop(1) == "true"
-# With files named, the caller reports the ones it could not lint.
-whole_package = sys.argv.pop(1) == "0"
 color = os.environ.get("COLOR_STDERR") == "true"
 def paint(code, text):
     return f"\033[{code}m{text}\033[0m" if color else text
 
 package_dir = os.path.realpath(sys.argv[1])
 clangd_db = sys.argv[2]
-databases = [db for db in sys.argv[2:] if db]
+requested = {os.path.realpath(name) for name in sys.argv[3:]}
+top = os.path.realpath(subprocess.run(
+    ["git", "rev-parse", "--show-toplevel"], cwd=package_dir, capture_output=True, text=True, check=True,
+).stdout.strip())
+example_app = os.path.join(top, "apps/fabric-example")
+
 # Vendored code; build output and generated code are never tracked, so they drop out below.
 excluded = ("/audioapi/libs/", "/audioapi/external/", "/dsp/r8brain/", "/ios/spm/")
 # Needs folly, which the clangd project finds only through the example app's Pods:
@@ -219,11 +185,56 @@ standalone_headers = {
     # Nothing includes it.
     "packages/react-native-audio-api/common/cpp/audioapi/utils/Benchmark.hpp",
 }
-linted_dirs = ("common/cpp/", "ios/", "android/src/main/cpp/")
+standalone_headers = {os.path.join(top, name) for name in standalone_headers}
 
-top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=package_dir,
-                     capture_output=True, text=True, check=True).stdout.strip()
-standalone_headers = {os.path.realpath(os.path.join(top, name)) for name in standalone_headers}
+
+def ios_problem():
+    """Why the clangd database can't be used for iOS files, and the command that fixes it."""
+    pod_install = "run `cd apps/fabric-example/ios && bundle exec pod install`"
+    manifest = os.path.join(example_app, "ios/Pods/Manifest.lock")
+    if "OBJCXX" not in open(os.path.join(package_dir, "common/cpp/clangd/CMakeLists.txt")).read():
+        return "this package's clangd CMake project has no iOS target", "none yet, the target has to be added"
+    if sys.platform != "darwin":
+        return "iOS is linted only on macOS", "run it on a Mac"
+    if not os.path.exists(manifest):
+        return "the example app's Pods are not installed", pod_install
+    if not filecmp.cmp(manifest, os.path.join(example_app, "ios/Podfile.lock"), shallow=False):
+        return "the example app's installed Pods don't match its Podfile.lock", pod_install
+    return None
+
+
+def gradle_databases(directory):
+    """Gradle writes one database per variant and ABI; the newest comes first."""
+    databases = glob.glob(os.path.join(directory, ".cxx/*/*/arm64-v8a/compile_commands.json"))
+    return sorted(databases, key=os.path.getmtime, reverse=True)
+
+
+def missing_include_folder(entry):
+    """
+    The first include folder of a compile command that doesn't exist. The native build
+    names versioned folders (node_modules/.pnpm/<name>@<version>_<hash>) and generated
+    ones, which an install or a clean replaces.
+    """
+    arguments = shlex.split(entry["command"])
+    for index, argument in enumerate(arguments):
+        if argument in ("-I", "-isystem"):
+            folder = arguments[index + 1]
+        elif argument.startswith("-I"):
+            folder = argument[2:]
+        else:
+            continue
+        folder = os.path.normpath(os.path.join(entry["directory"], folder))
+        if not os.path.isdir(folder):
+            return folder
+    return None
+
+
+ios = ios_problem()
+gradle_dbs = [
+    *gradle_databases(os.path.join(package_dir, "android")),
+    *gradle_databases(os.path.join(example_app, "android/app")),
+]
+
 tracked = {
     os.path.realpath(os.path.join(top, name))
     for name in subprocess.run(
@@ -232,62 +243,59 @@ tracked = {
     ).stdout.split("\0")
     if name
 }
+def is_linted(path):
+    return (path in tracked and (path.endswith(translation_units) or path in standalone_headers)
+            and not any(part in path for part in excluded))
 
 seen = set()
-for db_path in databases:
-    database_dir = os.path.dirname(db_path)
+outdated = {}
+for db_path in (clangd_db, *gradle_dbs):
     for entry in json.load(open(db_path)):
         path = os.path.realpath(os.path.join(entry["directory"], entry["file"]))
-        if not path.startswith(package_dir + "/") or any(part in path for part in excluded):
+        if path in seen or not is_linted(path) or (requested and path not in requested):
             continue
-        if db_path == clangd_db and path.endswith(not_from_clangd):
-            continue
-        if path not in tracked or path in seen:
-            continue
-        if not path.endswith(translation_units) and path not in standalone_headers:
+        if db_path == clangd_db:
+            if path.endswith(not_from_clangd) or (ios and path.startswith(package_dir + "/ios/")):
+                continue
+        elif missing := missing_include_folder(entry):
+            outdated.setdefault(path, missing)
             continue
         seen.add(path)
-        print(f"{database_dir}\t{path}")
+        print(f"{os.path.dirname(db_path)}\t{path}")
 
-pods_xcconfig = os.path.join(top, "apps/fabric-example/ios/Pods/Target Support Files/"
-                             "Pods-FabricExample/Pods-FabricExample.debug.xcconfig")
-clangd_cmake = os.path.join(package_dir, "common/cpp/clangd/CMakeLists.txt")
-if "OBJCXX" not in open(clangd_cmake).read():
-    ios_hint = "this package's clangd CMake project has no iOS target yet"
-elif sys.platform != "darwin":
-    ios_hint = "iOS is linted only on macOS"
-elif not os.path.exists(pods_xcconfig):
-    ios_hint = ("the example app's Pods are not installed; run `pod install` in "
-                "apps/fabric-example/ios, then `pnpm setup:clangd`")
-else:
-    ios_hint = "the clangd database predates the Pods; run `pnpm setup:clangd`"
-android_hint = ("no current Android build of the example app (none yet, or older than the "
-                "installed dependencies); build it to lint these")
-hints = {
-    "ios/": ("iOS", ios_hint),
-    "android/src/main/cpp/": ("Android", android_hint),
-    # Compiled only for Android, e.g. code that needs folly.
-    "common/cpp/": ("common/cpp", android_hint),
-}
-missing = {prefix: [] for prefix in linted_dirs}
-for path in sorted(tracked):
-    if not path.endswith(translation_units) and path not in standalone_headers:
+
+def android_problem(path):
+    if path in outdated:
+        return f"the last Android build used a folder that no longer exists: {os.path.relpath(outdated[path], top)}"
+    if gradle_dbs:
+        return "the last Android build doesn't have them"
+    return "there is no Android build of the example app"
+
+
+not_linted = collections.defaultdict(list)
+for path in sorted(requested or tracked):
+    if path in seen:
         continue
     relative = os.path.relpath(path, package_dir)
-    prefix = next((p for p in linted_dirs if relative.startswith(p)), None)
-    if prefix and path not in seen and not any(part in path for part in excluded):
-        missing[prefix].append(relative)
-for prefix, files in missing.items():
-    if not files or not whole_package:
-        continue
-    platform, hint = hints[prefix]
-    listing = "" if verbose else paint("2", " (--verbose lists them)")
-    files_word = "file" if len(files) == 1 else "files"
-    print(f"{paint('1;33', 'warning:')} {len(files)} {platform} {files_word} not linted: {hint}{listing}",
-          file=sys.stderr)
-    if verbose:
-        for name in sorted(files):
-            print(paint("2", f"  {name}"), file=sys.stderr)
+    if not is_linted(path):
+        if requested:
+            why = "only tracked .cpp, .mm and .m files are linted, and not vendored code"
+            fix = "`git add` a new file; for a header, name a file that includes it"
+            not_linted["named", why, fix].append(relative)
+    elif relative.startswith("ios/"):
+        not_linted["iOS", *(ios or ("the clangd CMake project leaves them out", "add them to it"))].append(relative)
+    elif relative.startswith(("android/src/main/cpp/", "common/cpp/")):
+        # What the clangd project leaves out of common/cpp is compiled only for Android.
+        group = "Android" if relative.startswith("android/") else "common/cpp"
+        not_linted[group, android_problem(path), "run `pnpm setup:clangd:android`"].append(relative)
+
+# Why and fix have lines of their own: a task runner may cut long ones.
+for (group, why, fix), files in not_linted.items():
+    label = paint("1;33", "warning:")
+    print(f"{label} {len(files)} {group} {'file' if len(files) == 1 else 'files'} not linted", file=sys.stderr)
+    print(f"  why: {why}\n  fix: {fix}", file=sys.stderr)
+    for name in files:
+        print(paint("2", f"  {name}"), file=sys.stderr)
 PY
 }
 
@@ -299,22 +307,8 @@ add_file() {
 }
 # An assignment, not a process substitution, so a failed listing (e.g. a truncated
 # database) stops the run instead of linting nothing and passing.
-lintable="$(lintable_files)"
-if [[ $# -gt 0 ]]; then
-  not_linted=()
-  for file in "$@"; do
-    path="$(cd "$(dirname "$file")" && pwd)/$(basename "$file")"
-    database="$(awk -F '\t' -v path="$path" '$2 == path { print $1; exit }' <<<"$lintable")"
-    if [[ -n "$database" ]]; then
-      add_file "$database" "$path"
-    else
-      not_linted+=("$file")
-    fi
-  done
-  if [[ ${#not_linted[@]} -gt 0 ]]; then
-    report warning "not linted, no compile commands (a missing or stale Android build, or no Pods): ${not_linted[*]}"
-  fi
-elif [[ -n "$lintable" ]]; then
+lintable="$(lintable_files "$@")"
+if [[ -n "$lintable" ]]; then
   while IFS=$'\t' read -r database path; do
     add_file "$database" "$path"
   done <<<"$lintable"
@@ -388,12 +382,13 @@ if list_warnings:
 for _, lines in errors:
     sys.stdout.write("".join(lines))
 
-# A file that does not compile almost always means the database is wrong, not the code.
+# Until these compile, whatever else is reported for the same files may be bogus.
 for database, diagnostics in does_not_compile.items():
-    fix = ("run `pnpm setup:clangd`" if database == clangd_database
-           else "build the example app for Android again")
-    print(f"\n{paint('COLOR_STDOUT', '1;31', 'error:')} {len(diagnostics)} compile errors with the "
-          f"compile commands in {database}; the database is likely out of date or incomplete ({fix}):")
+    fix = ("the code does not compile" if database == clangd_database
+           else "the code does not compile, or the Android compile commands are outdated "
+                "(run `pnpm setup:clangd:android`)")
+    print(f"\n{paint('COLOR_STDOUT', '1;31', 'error:')} {fix} ({len(diagnostics)} compile errors, "
+          f"with the compile commands in {database}):")
     for lines in diagnostics:
         sys.stdout.write("".join(lines))
 
