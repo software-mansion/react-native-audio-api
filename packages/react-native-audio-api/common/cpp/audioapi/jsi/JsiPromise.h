@@ -1,15 +1,17 @@
 #pragma once
 
 #include <audioapi/jsi/JsThreadInvoker.h>
+#include <audioapi/jsi/JsiUtils.h>
 #include <audioapi/jsi/RuntimeBound.h>
 #include <audioapi/utils/ITaskExecutor.h>
 #include <audioapi/utils/PooledTaskExecutor.hpp>
+#include <audioapi/utils/Result.hpp>
 #include <jsi/jsi.h>
 #include <functional>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <utility>
-#include <variant>
 
 namespace audioapi {
 
@@ -46,13 +48,11 @@ class Promise {
   std::shared_ptr<Inner> inner_;
 };
 
-using PromiseResolver = std::function<std::variant<jsi::Value, std::string>(jsi::Runtime &)>;
-
-inline PromiseResolver rejectWith(std::string message) {
-  return [message = std::move(message)](jsi::Runtime &) -> std::variant<jsi::Value, std::string> {
-    return message;
-  };
-}
+/// A `createAsyncPromise` body whose return value settles the promise: a `Result`, or nothing.
+template <typename Body>
+concept SettlingBody = std::invocable<std::decay_t<Body> &> &&
+    (IsResult<std::invoke_result_t<std::decay_t<Body> &>> ||
+     std::is_void_v<std::invoke_result_t<std::decay_t<Body> &>>);
 
 class PromiseVendor {
  public:
@@ -68,26 +68,29 @@ class PromiseVendor {
       std::shared_ptr<ITaskExecutor> executor)
       : runtime_(runtime), jsInvoker_(jsInvoker), executor_(std::move(executor)) {}
 
-  /// @brief Creates an asynchronous promise.
-  /// @param function The function to execute asynchronously. It should return either a jsi::Value on success or a std::string error message on failure.
-  /// @return The created promise.
-  /// @note The function is executed on a different thread, and the promise is resolved or rejected based on the function's outcome.
-  /// @note IMPORTANT: This function is not thread-safe and should be called from a single thread only. (comes from underlying ThreadPool implementation)
-  /// @example
-  /// ```cpp
-  /// auto promise = promiseVendor_->createAsyncPromise(
-  ///     []() -> PromiseResolver {
-  ///    // Simulate some heavy work on a background thread
-  ///    std::this_thread::sleep_for(std::chrono::seconds(2));
-  ///    return [](jsi::Runtime &rt) -> std::variant<jsi::Value, std::string> {
-  ///      // Prepare and return the result on javascript thread
-  ///      return jsi::String::createFromUtf8(rt, "Promise resolved successfully!");
-  ///    };
-  ///  }
-  /// );
-  ///
-  /// return promise;
-  jsi::Value createAsyncPromise(std::function<PromiseResolver()> &&function);
+  /// @brief Runs @p body on the executor and settles the promise with what it returns.
+  /// An Err rejects with its message; an Ok resolves with its value as `toJsiValue` converts it on
+  /// the JS thread (found by ADL too, so a type's conversion may live next to its HostObject);
+  /// `void` resolves with `undefined`.
+  template <SettlingBody Body>
+  jsi::Value createAsyncPromise(Body &&body) {
+    return createAsyncPromise([body = std::forward<Body>(body)](Promise &&promise) mutable {
+      if constexpr (std::is_void_v<decltype(body())>) {
+        body();
+        promise.resolve([](jsi::Runtime &) { return jsi::Value::undefined(); });
+      } else {
+        auto result = body();
+        if (result.is_err()) {
+          promise.reject(std::move(result).unwrap_err());
+          return;
+        }
+        promise.resolve([value = std::move(result).unwrap()](jsi::Runtime &runtime) {
+          using jsiutils::toJsiValue;
+          return toJsiValue(runtime, value);
+        });
+      }
+    });
+  }
 
   /// @brief Creates an asynchronous promise.
   /// @param function The function to execute asynchronously. It receives a Promise object to resolve or reject the promise.
@@ -96,23 +99,10 @@ class PromiseVendor {
   /// @note IMPORTANT: This function is not thread-safe and should be called from a single thread only. (comes from underlying ThreadPool implementation)
   jsi::Value createAsyncPromise(std::function<void(Promise &&)> &&function);
 
-  /// @brief Creates a promise and runs `function` synchronously on the calling thread.
-  /// @param function Receives a Promise to resolve/reject later (e.g. after an
-  /// audio-thread control message). Unlike `createAsyncPromise`, this does not
-  /// hop to the promise-vendor thread pool — use it when the caller must remain
-  /// the SPSC producer (JS thread) for `scheduleAudioEvent`.
-  jsi::Value createPromise(std::function<void(Promise &&)> &&function);
-
  private:
   jsi::Runtime *runtime_;
   std::shared_ptr<JsThreadInvoker> jsInvoker_;
   std::shared_ptr<ITaskExecutor> executor_;
-
-  static void asyncPromiseJob(
-      const std::shared_ptr<JsThreadInvoker> &jsInvoker,
-      const std::function<PromiseResolver()> &function,
-      RuntimeBound<jsi::Function> &&resolve,
-      RuntimeBound<jsi::Function> &&reject);
 };
 
 } // namespace audioapi

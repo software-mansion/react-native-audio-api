@@ -83,12 +83,6 @@ class RecordingClock final : public HostObject {
   std::shared_ptr<const std::atomic<double>> recordedSeconds_;
 };
 
-PromiseResolver resolveWithUndefined() {
-  return [](jsi::Runtime &) -> std::variant<jsi::Value, std::string> {
-    return jsi::Value::undefined();
-  };
-}
-
 std::shared_ptr<AudioConsumer> audioConsumerFrom(jsi::Runtime &runtime, const jsi::Value &value) {
   auto hostObject = value.isObject()
       ? value.getObject(runtime).getHostObject<AudioConsumerHostObject>(runtime)
@@ -104,32 +98,13 @@ std::shared_ptr<AudioConsumer> audioConsumerFrom(jsi::Runtime &runtime, const js
 JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, start) {
   auto audioRecorder = audioRecorder_;
 
-  return promiseVendor_->createAsyncPromise([audioRecorder]() -> PromiseResolver {
-    auto result = audioRecorder->start();
-
-    if (result.is_err()) {
-      return rejectWith(result.unwrap_err());
-    }
-
-    return resolveWithUndefined();
-  });
+  return promiseVendor_->createAsyncPromise([audioRecorder] { return audioRecorder->start(); });
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, stop) {
   auto audioRecorder = audioRecorder_;
 
-  return promiseVendor_->createAsyncPromise([audioRecorder]() -> PromiseResolver {
-    auto result = audioRecorder->stop();
-
-    if (result.is_err()) {
-      return rejectWith(result.unwrap_err());
-    }
-
-    return
-        [info = result.unwrap()](jsi::Runtime &runtime) -> std::variant<jsi::Value, std::string> {
-          return toJsiObject(runtime, info);
-        };
-  });
+  return promiseVendor_->createAsyncPromise([audioRecorder] { return audioRecorder->stop(); });
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, isRecording) {
@@ -150,33 +125,20 @@ JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, enableFileOutput) {
 JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, disableFileOutput) {
   auto audioRecorder = audioRecorder_;
 
-  return promiseVendor_->createAsyncPromise([audioRecorder]() -> PromiseResolver {
-    audioRecorder->disableFileOutput();
-    return resolveWithUndefined();
-  });
+  return promiseVendor_->createAsyncPromise(
+      [audioRecorder] { audioRecorder->disableFileOutput(); });
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, pause) {
   auto audioRecorder = audioRecorder_;
 
-  return promiseVendor_->createAsyncPromise([audioRecorder]() -> PromiseResolver {
-    audioRecorder->pause();
-    return resolveWithUndefined();
-  });
+  return promiseVendor_->createAsyncPromise([audioRecorder] { audioRecorder->pause(); });
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, resume) {
   auto audioRecorder = audioRecorder_;
 
-  return promiseVendor_->createAsyncPromise([audioRecorder]() -> PromiseResolver {
-    auto result = audioRecorder->resume();
-
-    if (result.is_err()) {
-      return rejectWith(result.unwrap_err());
-    }
-
-    return resolveWithUndefined();
-  });
+  return promiseVendor_->createAsyncPromise([audioRecorder] { return audioRecorder->resume(); });
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, addConsumer) {

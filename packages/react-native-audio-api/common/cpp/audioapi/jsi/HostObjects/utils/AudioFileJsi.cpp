@@ -131,7 +131,7 @@ namespace audioapi {
 using jsiutils::makeObject;
 using jsiutils::toJsiValue;
 
-jsi::Object toJsiObject(jsi::Runtime &runtime, const FileInfo &info) {
+jsi::Object toJsiValue(jsi::Runtime &runtime, const FileInfo &info) {
   auto paths = jsi::Array(runtime, info.paths.size());
   for (size_t i = 0; i < info.paths.size(); ++i) {
     paths.setValueAtIndex(runtime, i, toJsiValue(runtime, info.paths[i]));
@@ -157,7 +157,7 @@ jsi::Object toJsiObject(jsi::Runtime &runtime, const FileInfo &info) {
   return fileInfo;
 }
 
-jsi::Object toJsiObject(jsi::Runtime &runtime, const EncodedFileInfo &info) {
+jsi::Object toJsiValue(jsi::Runtime &runtime, const EncodedFileInfo &info) {
   return makeObject(
       runtime,
       {{"path", toJsiValue(runtime, info.path)}, {"size", info.size}, {"duration", info.duration}});

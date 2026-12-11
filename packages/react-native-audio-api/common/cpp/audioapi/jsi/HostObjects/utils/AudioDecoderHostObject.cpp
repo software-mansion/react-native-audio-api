@@ -7,6 +7,7 @@
 #include <audioapi/jsi/JsiPromise.h>
 #include <audioapi/jsi/JsiUtils.h>
 #include <audioapi/utils/Path.h>
+#include <audioapi/utils/Result.hpp>
 
 #include <jsi/jsi.h>
 #include <memory>
@@ -30,26 +31,22 @@ AudioDecoderHostObject::AudioDecoderHostObject(
 
 namespace {
 
-PromiseResolver resolveWithAudioBuffer(std::shared_ptr<AudioBuffer> buffer) {
-  return [buffer = std::move(buffer)](jsi::Runtime &runtime) {
-    return AudioBufferHostObject::createJsObject(runtime, buffer);
-  };
-}
-
-// The host object is built on the JS thread, where the resolver runs: its lane must be fed by
-// that thread only.
-PromiseResolver resolveWithDecodeStream(
+/// The opened stream as a JS value built on the JS thread: the HostObject's lane must be fed by
+/// that thread only, and its promises need the JS-thread invoker.
+Result<jsiutils::JsValueFactory, std::string> toDecodeStreamFactory(
     audiodecoding::AudioDecodeStream::OpenResult &&openResult,
     const std::shared_ptr<JsThreadInvoker> &jsInvoker) {
-  if (openResult.is_err()) {
-    return rejectWith(openResult.unwrap_err());
-  }
-
-  std::shared_ptr<audiodecoding::AudioDecodeStream> stream = std::move(openResult).unwrap();
-  return [stream = std::move(stream), jsInvoker](jsi::Runtime &runtime) {
-    return AudioDecodeStreamHostObject::createJsObject(
-        runtime, std::make_shared<AudioDecodeStreamHostObject>(&runtime, jsInvoker, stream));
-  };
+  return std::move(openResult)
+      .map(
+          [&jsInvoker](std::unique_ptr<audiodecoding::AudioDecodeStream> opened)
+              -> jsiutils::JsValueFactory {
+            return [stream = std::shared_ptr<audiodecoding::AudioDecodeStream>(std::move(opened)),
+                    jsInvoker](jsi::Runtime &runtime) -> jsi::Value {
+              return AudioDecodeStreamHostObject::createJsObject(
+                  runtime,
+                  std::make_shared<AudioDecodeStreamHostObject>(&runtime, jsInvoker, stream));
+            };
+          });
 }
 
 } // namespace
@@ -59,35 +56,19 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, decodeWithMemoryBlock) {
 
   auto sampleRate = static_cast<float>(args[1].getNumber());
 
-  auto promise = promiseVendor_->createAsyncPromise(
-      [bytes = decoding::EncodedBytes(encoded.begin(), encoded.end()),
-       sampleRate]() -> PromiseResolver {
-        auto result = audiodecoding::decodeWithMemoryBlock(bytes.data(), bytes.size(), sampleRate);
-
-        if (result.is_err()) {
-          return rejectWith(result.unwrap_err());
-        }
-
-        return resolveWithAudioBuffer(result.unwrap());
+  return promiseVendor_->createAsyncPromise(
+      [bytes = decoding::EncodedBytes(encoded.begin(), encoded.end()), sampleRate] {
+        return audiodecoding::decodeWithMemoryBlock(bytes.data(), bytes.size(), sampleRate);
       });
-  return promise;
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, decodeWithFilePath) {
   auto sourcePath = path::fromFileUrl(args[0].getString(runtime).utf8(runtime));
   auto sampleRate = static_cast<float>(args[1].getNumber());
 
-  auto promise = promiseVendor_->createAsyncPromise([sourcePath, sampleRate]() -> PromiseResolver {
-    auto result = audiodecoding::decodeWithFilePath(sourcePath, sampleRate);
-
-    if (result.is_err()) {
-      return rejectWith(result.unwrap_err());
-    }
-
-    return resolveWithAudioBuffer(result.unwrap());
+  return promiseVendor_->createAsyncPromise([sourcePath, sampleRate] {
+    return audiodecoding::decodeWithFilePath(sourcePath, sampleRate);
   });
-
-  return promise;
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, openStreamWithMemoryBlock) {
@@ -99,25 +80,23 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, openStreamWithMemoryBlock) {
 
   // Copied here, on the JS thread: the caller may reuse its buffer as soon as this returns.
   // The copy is then handed over to the stream rather than copied again.
-  return promiseVendor_->createAsyncPromise(
-      [bytes = decoding::EncodedBytes(data, data + size),
-       sampleRate,
-       jsInvoker = jsInvoker_]() mutable -> PromiseResolver {
-        return resolveWithDecodeStream(
-            audiodecoding::AudioDecodeStream::openWithMemoryBlock(std::move(bytes), sampleRate),
-            jsInvoker);
-      });
+  return promiseVendor_->createAsyncPromise([bytes = decoding::EncodedBytes(data, data + size),
+                                             sampleRate,
+                                             jsInvoker = jsInvoker_]() mutable {
+    return toDecodeStreamFactory(
+        audiodecoding::AudioDecodeStream::openWithMemoryBlock(std::move(bytes), sampleRate),
+        jsInvoker);
+  });
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, openStreamWithFilePath) {
   auto sourcePath = path::fromFileUrl(args[0].getString(runtime).utf8(runtime));
   auto sampleRate = static_cast<float>(args[1].getNumber());
 
-  return promiseVendor_->createAsyncPromise(
-      [sourcePath, sampleRate, jsInvoker = jsInvoker_]() -> PromiseResolver {
-        return resolveWithDecodeStream(
-            audiodecoding::AudioDecodeStream::openWithFilePath(sourcePath, sampleRate), jsInvoker);
-      });
+  return promiseVendor_->createAsyncPromise([sourcePath, sampleRate, jsInvoker = jsInvoker_] {
+    return toDecodeStreamFactory(
+        audiodecoding::AudioDecodeStream::openWithFilePath(sourcePath, sampleRate), jsInvoker);
+  });
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, decodeWithPCMInBase64) {
@@ -126,19 +105,10 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, decodeWithPCMInBase64) {
   auto inputChannelCount = static_cast<int>(args[2].getNumber());
   auto interleaved = args[3].getBool();
 
-  auto promise = promiseVendor_->createAsyncPromise(
-      [b64, inputSampleRate, inputChannelCount, interleaved]() -> PromiseResolver {
-        auto result = audiodecoding::decodeWithPCMInBase64(
-            b64, inputSampleRate, inputChannelCount, interleaved);
-
-        if (result.is_err()) {
-          return rejectWith(result.unwrap_err());
-        }
-
-        return resolveWithAudioBuffer(result.unwrap());
-      });
-
-  return promise;
+  return promiseVendor_->createAsyncPromise([b64, inputSampleRate, inputChannelCount, interleaved] {
+    return audiodecoding::decodeWithPCMInBase64(
+        b64, inputSampleRate, inputChannelCount, interleaved);
+  });
 }
 
 } // namespace audioapi

@@ -43,6 +43,9 @@ jsi::Object createHostObject(
 }
 
 jsi::Value toJsiValue(jsi::Runtime &runtime, const std::shared_ptr<AudioBuffer> &buffer) {
+  if (buffer == nullptr) {
+    return jsi::Value::null();
+  }
   return AudioBufferHostObject::createJsObject(runtime, buffer);
 }
 
