@@ -18,8 +18,9 @@ The Gradle databases exist after an Android build of the example app. Files unde
 common/cpp, ios and android/src/main/cpp that no database has are skipped, and the
 run names them.
 
-Only files tracked by git (never build output or generated code). Skipped: vendored
-code, C files, ios/spm.
+Only files tracked by git (never build output or generated code). Headers are
+linted through the files that include them; a short list in the script names the
+few that nothing includes. Skipped: vendored code, C files, ios/spm.
 Config: the root .clang-tidy, plus common/cpp/test/.clang-tidy and ios/.clang-tidy.
 
 Errors fail the run. Warnings are counted per check; --warnings lists them.
@@ -105,10 +106,21 @@ excluded = ("/audioapi/libs/", "/audioapi/external/", "/dsp/r8brain/", "/ios/spm
 # take it from the app's Gradle database instead, so a run without Pods (CI) skips it.
 not_from_clangd = ("/audioworklets/NativeAudioWorkletsModule.cpp",)
 extensions = (".cpp", ".h", ".hpp", ".mm", ".m")
+translation_units = (".cpp", ".mm", ".m")
+# A header is linted inside every file that includes it (HeaderFilterRegex), so its
+# own database entry would only analyse it again: header entries are skipped, except
+# for the headers no file of their package includes.
+standalone_headers = {
+    # The extension API: only other packages include it.
+    "packages/react-native-audio-api/common/cpp/audioapi/compatibility/StableAPI.h",
+    # Nothing includes it.
+    "packages/react-native-audio-api/common/cpp/audioapi/utils/Benchmark.hpp",
+}
 linted_dirs = ("common/cpp/", "ios/", "android/src/main/cpp/")
 
 top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=package_dir,
                      capture_output=True, text=True, check=True).stdout.strip()
+standalone_headers = {os.path.realpath(os.path.join(top, name)) for name in standalone_headers}
 tracked = {
     os.path.realpath(os.path.join(top, name))
     for name in subprocess.run(
@@ -128,6 +140,8 @@ for db_path in databases:
             continue
         if path not in tracked or path in seen:
             continue
+        if not path.endswith(translation_units) and path not in standalone_headers:
+            continue
         seen.add(path)
         print(f"{database_dir}\t{path}")
 
@@ -137,9 +151,8 @@ hints = {
     "common/cpp/": "they need the compile commands of an Android build of the example app",
 }
 missing = {prefix: [] for prefix in linted_dirs}
-translation_units = (".cpp", ".mm", ".m")
 for path in sorted(tracked):
-    if not path.endswith(translation_units):
+    if not path.endswith(translation_units) and path not in standalone_headers:
         continue
     relative = os.path.relpath(path, package_dir)
     prefix = next((p for p in linted_dirs if relative.startswith(p)), None)
