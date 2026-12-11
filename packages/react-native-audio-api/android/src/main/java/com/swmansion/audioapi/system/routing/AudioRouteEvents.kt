@@ -20,7 +20,7 @@ import java.util.concurrent.Executor
  */
 class AudioRouteEvents(
   private val audioManager: AudioManager,
-  private val context: Context,
+  context: Context,
   private val handler: Handler,
   private val listener: Listener,
 ) : SystemSubscription {

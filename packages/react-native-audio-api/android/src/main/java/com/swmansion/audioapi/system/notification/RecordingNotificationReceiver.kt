@@ -39,33 +39,9 @@ class RecordingNotificationReceiver(
       return
     }
     when (intent.action) {
-      ACTION_PAUSE -> {
-        if (nativePauseControl()) {
-          applyToRecorder(
-            action = NativeRecorderControl::pause,
-            intendedState = RecorderState.PAUSED,
-            event = AudioEvent.RECORDING_NOTIFICATION_PAUSE,
-          )
-        } else {
-          dispatchEventToJs(AudioEvent.RECORDING_NOTIFICATION_PAUSE)
-        }
-      }
-
-      ACTION_RESUME -> {
-        if (nativePauseControl()) {
-          applyToRecorder(
-            action = NativeRecorderControl::resume,
-            intendedState = RecorderState.RECORDING,
-            event = AudioEvent.RECORDING_NOTIFICATION_RESUME,
-          )
-        } else {
-          dispatchEventToJs(AudioEvent.RECORDING_NOTIFICATION_RESUME)
-        }
-      }
-
-      ACTION_STOP -> {
-        stopRecording()
-      }
+      ACTION_PAUSE -> pauseOrResume(NativeRecorderControl::pause, RecorderState.PAUSED, AudioEvent.RECORDING_NOTIFICATION_PAUSE)
+      ACTION_RESUME -> pauseOrResume(NativeRecorderControl::resume, RecorderState.RECORDING, AudioEvent.RECORDING_NOTIFICATION_RESUME)
+      ACTION_STOP -> stopRecording()
 
       ACTION_DISMISSED -> {
         if (intent.getBooleanExtra(EXTRA_DISMISS_STOPS_RECORDING, false)) {
@@ -76,6 +52,13 @@ class RecordingNotificationReceiver(
       }
     }
   }
+
+  /** With native pause control off, the app pauses and resumes the recorder itself; JS only hears of the tap. */
+  private fun pauseOrResume(
+    action: () -> RecorderState,
+    intendedState: RecorderState,
+    event: AudioEvent,
+  ) = if (nativePauseControl()) applyToRecorder(action, intendedState, event) else dispatchEventToJs(event)
 
   private fun stopRecording() =
     applyToRecorder(
@@ -90,24 +73,10 @@ class RecordingNotificationReceiver(
    * `setOngoing(true)` no longer prevents that. It can be set to rearming, even though
    * the user cancels it, it shows again
    */
-  private fun restoreWhileRecording() {
-    val pendingResult = goAsync()
-    controlExecutor.execute {
-      try {
-        when (NativeRecorderControl.currentState()) {
-          RecorderState.RECORDING -> AudioSystem.notificationsIfReady?.setRecordingPaused(false)
-          RecorderState.PAUSED -> AudioSystem.notificationsIfReady?.setRecordingPaused(true)
-          RecorderState.IDLE -> Unit
-        }
-      } catch (e: LinkageError) {
-        Log.e(TAG, "Native library unavailable, cannot restore the recording notification: ${e.message}", e)
-      } catch (e: Exception) {
-        Log.e(TAG, "Error while restoring the dismissed recording notification: ${e.message}", e)
-      } finally {
-        pendingResult.finish()
-      }
+  private fun restoreWhileRecording() =
+    runOnControlThread("restore the dismissed recording notification") {
+      NativeRecorderControl.currentState().takeIf { it != RecorderState.IDLE }?.let(::renderNotification)
     }
-  }
 
   /**
    * Unless native pause control is off, every action acts on the recorder natively so
@@ -121,19 +90,27 @@ class RecordingNotificationReceiver(
     action: () -> RecorderState,
     intendedState: RecorderState,
     event: AudioEvent,
+  ) = runOnControlThread("handle ${event.name}") {
+    val state = action()
+    renderNotification(state)
+    if (state == intendedState) {
+      dispatchEventToJs(event)
+    }
+  }
+
+  /** Keeps the broadcast alive until [block] finishes on [controlExecutor]; a failure is only logged. */
+  private fun runOnControlThread(
+    what: String,
+    block: () -> Unit,
   ) {
     val pendingResult = goAsync()
     controlExecutor.execute {
       try {
-        val state = action()
-        renderNotification(state)
-        if (state == intendedState) {
-          dispatchEventToJs(event)
-        }
+        block()
       } catch (e: LinkageError) {
-        Log.e(TAG, "Native library unavailable, cannot handle ${event.name}: ${e.message}", e)
+        Log.e(TAG, "Native library unavailable, cannot $what: ${e.message}", e)
       } catch (e: Exception) {
-        Log.e(TAG, "Error while handling ${event.name} on the recorder: ${e.message}", e)
+        Log.e(TAG, "Could not $what: ${e.message}", e)
       } finally {
         pendingResult.finish()
       }
@@ -142,9 +119,9 @@ class RecordingNotificationReceiver(
 
   private fun renderNotification(state: RecorderState) {
     when (state) {
-      RecorderState.RECORDING -> AudioSystem.notificationsIfReady?.setRecordingPaused(false)
-      RecorderState.PAUSED -> AudioSystem.notificationsIfReady?.setRecordingPaused(true)
-      RecorderState.IDLE -> AudioSystem.notificationsIfReady?.hideRecording()
+      RecorderState.RECORDING -> AudioSystem.notifications?.setRecordingPaused(false)
+      RecorderState.PAUSED -> AudioSystem.notifications?.setRecordingPaused(true)
+      RecorderState.IDLE -> AudioSystem.notifications?.hideRecording()
     }
   }
 
