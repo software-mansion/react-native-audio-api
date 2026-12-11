@@ -5,10 +5,13 @@
 
 #include <jsi/jsi.h>
 #include <cstdint>
+#include <functional>
 #include <initializer_list>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
+#include <type_traits>
 #include <utility>
 
 namespace audioapi::jsiutils {
@@ -41,8 +44,32 @@ inline jsi::Value toJsiValue(jsi::Runtime & /*runtime*/, NoneType /*value*/) {
   return jsi::Value::undefined();
 }
 
-/// A JS `AudioBuffer` sharing @p buffer's channels.
+/// A JS boolean for `bool`, a JS number for every other arithmetic type.
+template <typename Primitive>
+  requires std::is_arithmetic_v<Primitive>
+jsi::Value toJsiValue(jsi::Runtime & /*runtime*/, Primitive value) {
+  if constexpr (std::is_same_v<Primitive, bool>) {
+    return {value};
+  } else {
+    return {static_cast<double>(value)};
+  }
+}
+
+/// A JS `AudioBuffer` sharing @p buffer's channels, or `null` for no buffer.
 jsi::Value toJsiValue(jsi::Runtime &runtime, const std::shared_ptr<AudioBuffer> &buffer);
+
+/// A JS value built later, on the JS thread, from what it captures.
+using JsValueFactory = std::function<jsi::Value(jsi::Runtime &)>;
+
+inline jsi::Value toJsiValue(jsi::Runtime &runtime, const JsValueFactory &makeValue) {
+  return makeValue(runtime);
+}
+
+/// `null` for no value.
+template <typename T>
+jsi::Value toJsiValue(jsi::Runtime &runtime, const std::optional<T> &value) {
+  return value.has_value() ? toJsiValue(runtime, *value) : jsi::Value::null();
+}
 
 /// The JS object for @p hostObject, telling the JS GC how much native memory it keeps alive.
 jsi::Object createHostObject(

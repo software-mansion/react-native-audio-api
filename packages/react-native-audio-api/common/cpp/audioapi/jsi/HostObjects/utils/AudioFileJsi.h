@@ -33,9 +33,9 @@ std::shared_ptr<AudioFileProperties> parseAudioFileProperties(
 namespace audioapi {
 
 /// The JS `FileInfo` that `AudioRecorder.stop()` and `consumeLastRecordingResult()` return.
-facebook::jsi::Object toJsiObject(facebook::jsi::Runtime &runtime, const FileInfo &info);
+facebook::jsi::Object toJsiValue(facebook::jsi::Runtime &runtime, const FileInfo &info);
 
 /// The JS `EncodedFileInfo` that `encodeAudioData` returns.
-facebook::jsi::Object toJsiObject(facebook::jsi::Runtime &runtime, const EncodedFileInfo &info);
+facebook::jsi::Object toJsiValue(facebook::jsi::Runtime &runtime, const EncodedFileInfo &info);
 
 } // namespace audioapi
