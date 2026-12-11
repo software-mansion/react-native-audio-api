@@ -12,7 +12,7 @@
 #import <audioapi/ios/utils/Log.h>
 
 #import <audioapi/jsi/JsEventLoop.h>
-#import <audioapi/react/RNInvoker.h>
+#import <audioapi/jsi/react/RNInvoker.h>
 
 #include <mutex>
 

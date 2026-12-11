@@ -1,4 +1,5 @@
 #include <audioapi/core/BaseAudioContext.h>
+#include <audioapi/core/types/EnumParser.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/decoding/AudioDecoding.h>
 #include <audioapi/jsi/HostObjects/AudioListenerHostObject.h>
@@ -23,7 +24,6 @@
 #include <audioapi/jsi/HostObjects/sources/ConstantSourceNodeHostObject.h>
 #include <audioapi/jsi/HostObjects/sources/OscillatorNodeHostObject.h>
 #include <audioapi/jsi/HostObjects/sources/RecorderAdapterNodeHostObject.h>
-#include <audioapi/jsi/HostObjects/utils/JsEnumParser.h>
 #include <audioapi/jsi/HostObjects/utils/NodeOptionsParser.h>
 #include <audioapi/jsi/JsiUtils.h>
 #include <audioapi/utils/SerialTaskExecutor.hpp>
@@ -92,7 +92,7 @@ BaseAudioContextHostObject::~BaseAudioContextHostObject() {
 
 JSI_PROPERTY_GETTER_IMPL(BaseAudioContextHostObject, state) {
   return jsi::String::createFromUtf8(
-      runtime, js_enum_parser::contextStateToString(context_->getPublishedState()));
+      runtime, enum_parser::contextStateToString(context_->getPublishedState()));
 }
 
 JSI_PROPERTY_SETTER_IMPL(BaseAudioContextHostObject, onstatechange) {

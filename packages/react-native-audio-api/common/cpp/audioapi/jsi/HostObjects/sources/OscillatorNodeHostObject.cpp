@@ -2,10 +2,10 @@
 
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/sources/OscillatorNode.h>
+#include <audioapi/core/types/EnumParser.h>
 #include <audioapi/jsi/HostObjects/AudioParamHostObject.h>
 #include <audioapi/jsi/HostObjects/TypedAudioNodePtr.hpp>
 #include <audioapi/jsi/HostObjects/effects/PeriodicWaveHostObject.h>
-#include <audioapi/jsi/HostObjects/utils/JsEnumParser.h>
 #include <audioapi/types/NodeOptions.h>
 #include <memory>
 #include <utility>
@@ -45,7 +45,7 @@ JSI_PROPERTY_GETTER_IMPL(OscillatorNodeHostObject, detune) {
 }
 
 JSI_PROPERTY_GETTER_IMPL(OscillatorNodeHostObject, type) {
-  return jsi::String::createFromUtf8(runtime, js_enum_parser::oscillatorTypeToString(type_));
+  return jsi::String::createFromUtf8(runtime, enum_parser::oscillatorTypeToString(type_));
 }
 
 JSI_HOST_FUNCTION_IMPL(OscillatorNodeHostObject, setPeriodicWave) {
@@ -63,7 +63,7 @@ JSI_HOST_FUNCTION_IMPL(OscillatorNodeHostObject, setPeriodicWave) {
 
 JSI_PROPERTY_SETTER_IMPL(OscillatorNodeHostObject, type) {
   auto handle = node_->handle;
-  auto type = js_enum_parser::oscillatorTypeFromString(value.asString(runtime).utf8(runtime));
+  auto type = enum_parser::oscillatorTypeFromString(value.asString(runtime).utf8(runtime));
 
   type_ = type;
 

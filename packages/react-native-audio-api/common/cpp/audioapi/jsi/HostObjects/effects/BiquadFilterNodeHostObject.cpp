@@ -1,10 +1,10 @@
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/effects/BiquadFilterNode.h>
 #include <audioapi/core/types/BiquadFilterType.h>
+#include <audioapi/core/types/EnumParser.h>
 #include <audioapi/jsi/HostObjects/AudioParamHostObject.h>
 #include <audioapi/jsi/HostObjects/TypedAudioNodePtr.hpp>
 #include <audioapi/jsi/HostObjects/effects/BiquadFilterNodeHostObject.h>
-#include <audioapi/jsi/HostObjects/utils/JsEnumParser.h>
 #include <audioapi/jsi/JsiUtils.h>
 #include <audioapi/types/NodeOptions.h>
 
@@ -60,7 +60,7 @@ JSI_PROPERTY_GETTER_IMPL(BiquadFilterNodeHostObject, gain) {
 }
 
 JSI_PROPERTY_GETTER_IMPL(BiquadFilterNodeHostObject, type) {
-  return jsi::String::createFromUtf8(runtime, js_enum_parser::filterTypeToString(type_));
+  return jsi::String::createFromUtf8(runtime, enum_parser::filterTypeToString(type_));
 }
 
 JSI_PROPERTY_SETTER_IMPL(BiquadFilterNodeHostObject, type) {
@@ -68,7 +68,7 @@ JSI_PROPERTY_SETTER_IMPL(BiquadFilterNodeHostObject, type) {
 
   BiquadFilterType parsedType;
   try {
-    parsedType = js_enum_parser::filterTypeFromString(typeStr);
+    parsedType = enum_parser::filterTypeFromString(typeStr);
   } catch (const std::invalid_argument &) {
     // WebIDL coerces non-strings (e.g. 99 → "99"); unknown enum values are ignored.
     return;

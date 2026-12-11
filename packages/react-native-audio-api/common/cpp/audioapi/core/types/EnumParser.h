@@ -13,7 +13,7 @@
 #include <audioapi/events/AudioEvent.h>
 #include <string>
 
-namespace audioapi::js_enum_parser {
+namespace audioapi::enum_parser {
 
 std::string overSampleTypeToString(OverSampleType type);
 OverSampleType overSampleTypeFromString(const std::string &type);
@@ -35,4 +35,4 @@ std::string contextStateToString(ContextState state);
 AudioContextLatencyHint latencyHintFromString(const std::string &hint);
 /// Media, the default profile, for an unrecognised string.
 AndroidOutputProfile androidOutputProfileFromString(const std::string &profile);
-} // namespace audioapi::js_enum_parser
+} // namespace audioapi::enum_parser
