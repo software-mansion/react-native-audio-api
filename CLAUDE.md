@@ -9,7 +9,8 @@ web), maintained by Software Mansion.
   (`thread-safety-itc`). JS-side calls must never wait on it.
 - Match the Web Audio spec (https://webaudio.github.io/web-audio-api/) for anything it defines;
   read it before implementing a node. RN-only additions must not change spec behaviour.
-- Mirror the golden references: `core/effects/GainNode.h` (effect node),
+- Mirror the golden references (C++ under `packages/react-native-audio-api/common/cpp/audioapi/`,
+  TS under `packages/react-native-audio-api/`): `core/effects/GainNode.h` (effect node),
   `core/sources/OscillatorNode.h` (scheduled source), `HostObjects/effects/GainNodeHostObject.h`
   (HostObject), `src/core/GainNode.ts` (TS class). Explain any deviation.
 - Android foreground service: its lifetime follows the notification's visibility, never recorder
@@ -22,10 +23,10 @@ web), maintained by Software Mansion.
 
 ## Checks
 
-`pnpm check` and `pnpm test` in the package you changed, whichever it defines; `common-app` is
-checked through `fabric-example`. Agent docs are linted by `scripts/check-agent-docs.mjs`: when a
-rule can be a type, lint or test, add that instead of prose.
+`pnpm check` and `pnpm test` in each package you changed, whichever it defines. Agent docs are
+linted by `scripts/check-agent-docs.mjs`: when a rule can be a type, lint or test, add that
+instead of prose.
 
-Add an entry to a skill or a CLAUDE.md only when the code or comment does not say it and it cannot easily be
-deduced from the code: not what a doc comment, a type or the neighbouring code already shows, but
-a decision, a trap the existing code leads into, or a failure seen at runtime.
+Add an entry to a skill or a CLAUDE.md only when the code or comment does not say it and it
+cannot easily be deduced from the code: not what a doc comment, a type or the neighbouring code
+already shows, but a decision, a trap the existing code leads into, or a failure seen at runtime.

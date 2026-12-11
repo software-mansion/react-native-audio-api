@@ -17,8 +17,9 @@ Build files: `android/build.gradle`, `android/CMakeLists.txt` (flags, SIMD detec
 `Package.swift`, `common/cpp/test/CMakeLists.txt`; prebuilt libraries come from
 `scripts/download-prebuilt-binaries.sh`. Sources are globbed, so a new `.cpp` under
 `common/cpp/audioapi` needs no build-file edit, except one that includes libav headers: builds
-without FFmpeg exclude only `FfmpegDecoder.cpp` (in all four build files), so guard it with
-`RN_AUDIO_API_FFMPEG_ENABLED` or add it to those exclusions. The extension ABI is described in
+without FFmpeg exclude only `FfmpegDecoder.cpp` (in all five build files, the WPT build's
+`wpt_tests/CMakeLists.txt` included), so guard it with `RN_AUDIO_API_FFMPEG_ENABLED` or add it to
+those exclusions. The extension ABI is described in
 `common/cpp/audioapi/compatibility/EXTENSION_API.md`.
 
 ## Dependencies
