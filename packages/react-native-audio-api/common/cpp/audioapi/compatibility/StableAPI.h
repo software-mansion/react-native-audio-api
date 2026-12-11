@@ -20,8 +20,8 @@
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/core/utils/RenderQuantum.h>
 #include <audioapi/dsp/SpectrumAnalyser.h>
+#include <audioapi/jsi/AudioArrayView.h>
 #include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioArrayBuffer.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/CircularArray.hpp>
 #include <audioapi/utils/Macros.h>

@@ -9,15 +9,16 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <audioapi/HostObjects/effects/PeriodicWaveHostObject.h>
 #include <audioapi/HostObjects/sources/AudioBufferHostObject.h>
 #include <audioapi/HostObjects/utils/JsEnumParser.h>
 #include <audioapi/decoding/AudioDecoding.h>
+#include <audioapi/jsi/AudioArrayView.h>
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioArray.hpp>
-#include <audioapi/utils/AudioArrayBuffer.hpp>
 #include <audioapi/utils/Path.h>
 
 namespace audioapi::option_parser {
@@ -523,8 +524,9 @@ inline bool isFloat32Array(jsi::Runtime &runtime, const jsi::Object &object) {
 inline jsi::Object createFloat32ArrayFromCurve(
     jsi::Runtime &runtime,
     const std::shared_ptr<AudioArray> &curve) {
-  auto arrayBufferHandle = std::make_shared<AudioArrayBuffer>(curve->begin(), curve->getSize());
-  auto arrayBuffer = jsi::ArrayBuffer(runtime, arrayBufferHandle);
+  auto samples = std::make_shared<AudioArray>(*curve);
+  auto arrayBuffer =
+      jsi::ArrayBuffer(runtime, std::make_shared<AudioArrayView>(std::move(samples)));
   auto float32ArrayCtor = runtime.global().getPropertyAsFunction(runtime, "Float32Array");
   return float32ArrayCtor.callAsConstructor(runtime, arrayBuffer).getObject(runtime);
 }
