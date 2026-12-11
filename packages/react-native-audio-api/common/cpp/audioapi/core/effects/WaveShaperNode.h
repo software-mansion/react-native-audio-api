@@ -1,12 +1,12 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioArray.hpp>
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/AudioNode.h>
 #include <audioapi/core/types/OverSampleType.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/core/utils/Disposer.hpp>
 #include <audioapi/dsp/WaveShaper.h>
-#include <audioapi/utils/AudioArray.hpp>
-#include <audioapi/utils/AudioBuffer.hpp>
 
 #include <memory>
 #include <utility>

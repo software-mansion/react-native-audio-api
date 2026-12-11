@@ -1,5 +1,5 @@
 #include <audioapi/core/effects/channel_splitter/ChannelSplitterInputNode.h>
-#include <audioapi/types/NodeOptions.h>
+#include <audioapi/core/types/NodeOptions.h>
 
 #include <memory>
 

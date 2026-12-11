@@ -1,9 +1,9 @@
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/effects/IIRFilterNode.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/jsi/HostObjects/TypedAudioNodePtr.hpp>
 #include <audioapi/jsi/HostObjects/effects/IIRFilterNodeHostObject.h>
 #include <audioapi/jsi/JsiUtils.h>
-#include <audioapi/types/NodeOptions.h>
 #include <algorithm>
 #include <memory>
 

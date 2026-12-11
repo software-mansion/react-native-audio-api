@@ -1,5 +1,6 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/AudioPlayer.h>
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/ContextPromiseResolver.hpp>
@@ -8,7 +9,6 @@
 #include <audioapi/core/types/AudioTimestamp.h>
 #include <audioapi/events/AudioEvent.h>
 #include <audioapi/events/EventCaller.hpp>
-#include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/Macros.h>
 
 #include <atomic>

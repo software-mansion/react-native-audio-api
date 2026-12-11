@@ -1,4 +1,4 @@
-#include <audioapi/utils/CircularOverflowableAudioArray.h>
+#include <audioapi/audiodata/CircularOverflowableAudioArray.h>
 #include <gtest/gtest.h>
 
 #include <array>

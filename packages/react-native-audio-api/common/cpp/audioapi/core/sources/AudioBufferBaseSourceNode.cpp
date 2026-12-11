@@ -1,10 +1,10 @@
+#include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/core/AudioParam.h>
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/sources/AudioBufferBaseSourceNode.h>
+#include <audioapi/core/sources/buffer/BufferProcessorBase.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/core/utils/buffer/BufferProcessorBase.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioArray.hpp>
 
 #include <audioapi/dsp/WsolaTimeStretcher.h>
 #include <algorithm>

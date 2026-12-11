@@ -1,9 +1,9 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioArray.hpp>
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/AudioParam.h>
 #include <audioapi/core/GeneralizedAudioParam.h>
-#include <audioapi/utils/AudioArray.hpp>
-#include <audioapi/utils/AudioBuffer.hpp>
 
 #include <array>
 #include <concepts>

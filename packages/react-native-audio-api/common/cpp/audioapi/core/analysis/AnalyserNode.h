@@ -1,12 +1,12 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioArray.hpp>
+#include <audioapi/audiodata/AudioBuffer.hpp>
+#include <audioapi/audiodata/CircularArray.hpp>
 #include <audioapi/core/AudioNode.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/SpectrumAnalyser.h>
-#include <audioapi/utils/AudioArray.hpp>
-#include <audioapi/utils/AudioBuffer.hpp>
-#include <audioapi/utils/CircularArray.hpp>
-#include <audioapi/utils/TripleBuffer.hpp>
+#include <audioapi/utils/concurrency/TripleBuffer.hpp>
 
 #include <atomic>
 #include <cstddef>

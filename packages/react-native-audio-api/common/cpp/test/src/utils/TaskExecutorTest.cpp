@@ -1,5 +1,5 @@
-#include <audioapi/utils/PooledTaskExecutor.hpp>
-#include <audioapi/utils/SerialTaskExecutor.hpp>
+#include <audioapi/utils/concurrency/PooledTaskExecutor.hpp>
+#include <audioapi/utils/concurrency/SerialTaskExecutor.hpp>
 #include <gtest/gtest.h>
 
 #include <atomic>

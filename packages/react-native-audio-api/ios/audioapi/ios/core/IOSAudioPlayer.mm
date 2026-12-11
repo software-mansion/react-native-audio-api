@@ -8,13 +8,13 @@
 #include <cmath>
 #include <cstring>
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/AudioContext.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/ios/core/IOSAudioPlayer.h>
 #include <audioapi/ios/system/AudioAPIError.h>
 #include <audioapi/ios/system/AudioEngine.h>
 #include <audioapi/ios/system/AudioSessionManager.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 
 #include <memory>
 #include <mutex>

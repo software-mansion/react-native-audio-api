@@ -19,7 +19,7 @@ description: >
 | Primitive, never written by the audio thread | shadow copy in the HostObject; setter updates it, then `scheduleAudioEvent` |
 | Non-primitive, never written by the audio thread | in the TS class, copied to the node |
 | Primitive, written by the audio thread | `std::atomic` on the node |
-| Struct written by the audio thread | `utils/TripleBuffer.hpp` |
+| Struct written by the audio thread | `utils/concurrency/TripleBuffer.hpp` |
 
 A getter never reads plain (non-atomic) node state.
 

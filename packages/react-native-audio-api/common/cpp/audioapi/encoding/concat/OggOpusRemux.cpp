@@ -6,7 +6,7 @@
 #include <audioapi/encoding/utils/OggStreamWriter.h>
 #include <audioapi/external/include/ogg/ogg.h>
 #include <audioapi/external/include/opus/opus.h>
-#include <audioapi/utils/FileSystem.hpp>
+#include <audioapi/utils/files/FileSystem.hpp>
 
 #include <algorithm>
 #include <cstdint>

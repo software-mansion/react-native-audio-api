@@ -1,5 +1,5 @@
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/dsp/r8brain/Resampler.hpp>
-#include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
 
 #include <algorithm>

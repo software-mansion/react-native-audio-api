@@ -1,8 +1,8 @@
 #pragma once
 
-#include <audioapi/core/utils/AudioFileWriter.h>
+#include <audioapi/core/inputs/AudioFileWriter.h>
 #include <audioapi/encoding/AudioEncoder.h>
-#include <audioapi/utils/AudioFileProperties.h>
+#include <audioapi/encoding/AudioFileProperties.h>
 
 #include <atomic>
 #include <cstddef>

@@ -1,4 +1,4 @@
-#include <audioapi/utils/SlotFreeList.hpp>
+#include <audioapi/utils/concurrency/SlotFreeList.hpp>
 #include <gtest/gtest.h>
 #include <limits>
 

@@ -1,12 +1,12 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/CompositeAudioParam.hpp>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
+#include <audioapi/core/sources/PositionChangedDispatcher.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/core/utils/Disposer.hpp>
 #include <audioapi/dsp/WsolaTimeStretcher.h>
-#include <audioapi/utils/AudioBuffer.hpp>
-#include <audioapi/utils/events/PositionChangedDispatcher.h>
 
 #include <cmath>
 #include <cstdint>

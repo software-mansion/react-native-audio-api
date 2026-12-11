@@ -1,7 +1,7 @@
+#include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/core/AudioNode.h>
 #include <audioapi/core/AudioParam.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioArray.hpp>
+#include <audioapi/core/types/NodeOptions.h>
 
 #include <cstdint>
 #include <cstring>
