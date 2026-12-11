@@ -1,4 +1,4 @@
-#include <audioapi/HostObjects/sources/AudioBufferHostObject.h>
+#include <audioapi/jsi/HostObjects/sources/AudioBufferHostObject.h>
 #include <audioapi/jsi/JsEventLoop.h>
 #include <audioapi/jsi/JsiUtils.h>
 #include <cstdio>

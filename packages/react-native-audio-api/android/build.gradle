@@ -141,7 +141,8 @@ def audioApiPackageDir = project.projectDir.parentFile
 def AUDIO_API_VERSION = getAudioApiVersion()
 
 // --- Prefab extension API (common/cpp/audioapi/EXTENSION_API.md) ----------------
-// Extension packages must include only <audioapi/compatibility/StableAPI.h> and link
+// Extension packages must include only <audioapi/compatibility/StableAPI.h> (engine) or
+// <audioapi/jsi/StableAPI.h> (JSI layer, includes the engine one) and link
 // react-native-audio-api::react-native-audio-api via find_package().
 
 // Set version for prefab
@@ -162,7 +163,7 @@ def audioApiPrefabHeaderIncludes = ["audioapi/**/*.h", "audioapi/**/*.hpp"]
 // android/AudioAPIModule.h, the JNI module, includes it, so it stays out too.
 def audioApiPrefabHeaderExcludes = [
   "audioapi/external/**",
-  "audioapi/AudioAPIModuleInstaller.h",
+  "audioapi/jsi/AudioAPIModuleInstaller.h",
   "audioapi/android/AudioAPIModule.h",
 ]
 
@@ -272,7 +273,7 @@ android {
     prefabPublishing true
   }
 
-  // Publish compatibility/StableAPI.h (+ transitive headers) for extension packages.
+  // Publish compatibility/StableAPI.h and jsi/StableAPI.h (+ transitive headers) for extension packages.
   prefab {
     "react-native-audio-api" {
       headers audioApiPrefabHeadersDir.absolutePath
