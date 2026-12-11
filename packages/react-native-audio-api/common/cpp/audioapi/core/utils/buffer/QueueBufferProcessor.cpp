@@ -136,6 +136,10 @@ void QueueBufferProcessor::handleBoundary() {
         nextSampleRate != consumedSampleRate) {
       position_ *= static_cast<double>(nextSampleRate) / static_cast<double>(consumedSampleRate);
     }
+  } else {
+    // The resample step can land past the last frame. That overhang only belongs
+    // to a buffer already queued; a later enqueue must start at frame 0.
+    position_ = 0;
   }
 }
 

@@ -32,6 +32,7 @@ class BufferProcessorBase {
   /// @param interpolate Whether to apply interpolation when processing.
   /// @param outputSampleRate Rate the output is rendered at. Source buffers with a
   /// different rate are resampled to it.
+  /// @note Audio Thread only
   void process(
       DSPAudioBuffer &output,
       size_t writeIndex,
@@ -62,6 +63,7 @@ class BufferProcessorBase {
   [[nodiscard]] virtual size_t remainingInContiguousBlock() const = 0;
   [[nodiscard]] virtual size_t currentIndex() const = 0;
   /// True when the read cursor sits between two frames (block copies would truncate it).
+  /// @note Audio Thread only
   [[nodiscard]] virtual bool hasFractionalPosition() const {
     return false;
   }
@@ -75,8 +77,10 @@ class BufferProcessorBase {
  private:
   void setProcessingDirection(double rate);
 
+  /// @note Audio Thread only
   void renderBlock(DSPAudioBuffer &output, size_t &writeIndex, size_t &framesLeft);
 
+  /// @note Audio Thread only
   void
   renderInterpolated(DSPAudioBuffer &output, size_t &writeIndex, size_t &framesLeft, double rate);
 

@@ -749,4 +749,35 @@ TEST_F(AudioBufferQueueSourceTest, RendersTheLastResampledFrameOfTheQueue) {
   ASSERT_FLOAT_EQ(channel[127], 1.0f);
 }
 
+// A 96 kHz frame on a 48 kHz context steps by 2 and leaves position_ == 1 once
+// the queue drains. The next enqueue must start at frame 0 of that buffer.
+TEST_F(AudioBufferQueueSourceTest, StartsAtZeroAfterResampledQueueDrains) {
+  constexpr int CONTEXT_SR = 48000;
+  auto ctx48 = std::make_shared<OfflineAudioContext>(1, CONTEXT_SR, CONTEXT_SR, eventRegistry);
+  auto dest48 = std::make_shared<AudioDestinationNode>(ctx48);
+  ctx48->initialize(dest48.get());
+
+  TestableQueueSourceNode node(ctx48);
+  auto first = std::make_shared<AudioBuffer>(1, 1, 96000.0f);
+  first->getChannel(0)->span()[0] = 0.25f;
+  node.enqueueBuffer(first, 0, nullptr);
+
+  auto firstOut = std::make_shared<DSPAudioBuffer>(QUANTUM, 1, static_cast<float>(CONTEXT_SR));
+  node.runBufferProcessor(*firstOut, 0, QUANTUM, 1.0f, false);
+  ASSERT_FLOAT_EQ(firstOut->getChannel(0)->span()[0], 0.25f);
+
+  auto second = std::make_shared<AudioBuffer>(8, 1, static_cast<float>(CONTEXT_SR));
+  auto ramp = second->getChannel(0)->span();
+  for (size_t i = 0; i < 8; ++i) {
+    ramp[i] = 0.1f * static_cast<float>(i + 1);
+  }
+  node.enqueueBuffer(second, 1, nullptr);
+
+  auto out = std::make_shared<DSPAudioBuffer>(8, 1, static_cast<float>(CONTEXT_SR));
+  node.runBufferProcessor(*out, 0, 8, 1.0f, false);
+  auto channel = out->getChannel(0)->span();
+  ASSERT_FLOAT_EQ(channel[0], ramp[0]);
+  ASSERT_FLOAT_EQ(channel[1], ramp[1]);
+}
+
 // NOLINTEND
