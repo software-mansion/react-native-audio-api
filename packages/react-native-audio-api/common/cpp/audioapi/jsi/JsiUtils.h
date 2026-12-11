@@ -1,5 +1,6 @@
 #pragma once
 
+#include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/Result.hpp>
 
 #include <jsi/jsi.h>
@@ -35,6 +36,13 @@ inline bool isAbsent(const jsi::Value &value) {
 inline jsi::Value toJsiValue(jsi::Runtime &runtime, const std::string &value) {
   return jsi::String::createFromUtf8(runtime, value);
 }
+
+inline jsi::Value toJsiValue(jsi::Runtime & /*runtime*/, NoneType /*value*/) {
+  return jsi::Value::undefined();
+}
+
+/// A JS `AudioBuffer` sharing @p buffer's channels.
+jsi::Value toJsiValue(jsi::Runtime &runtime, const std::shared_ptr<AudioBuffer> &buffer);
 
 /// The JS object for @p hostObject, telling the JS GC how much native memory it keeps alive.
 jsi::Object createHostObject(
