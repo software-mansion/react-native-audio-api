@@ -37,11 +37,7 @@ class Promise {
       jsi::Function &&resolve,
       jsi::Function &&reject);
 
-  Promise(const Promise &other) = default;
-  Promise(Promise &&other) noexcept = default;
-  Promise &operator=(Promise &&other) noexcept = default;
-
-  void resolve(const std::function<jsi::Value(jsi::Runtime &)> &&resolver) const;
+  void resolve(std::function<jsi::Value(jsi::Runtime &)> resolver) const;
   void reject(const std::string &errorMessage) const;
 
  private:
@@ -91,11 +87,9 @@ class PromiseVendor {
     });
   }
 
-  /// @brief Creates an asynchronous promise.
-  /// @param function The function to execute asynchronously. It receives a Promise object to resolve or reject the promise.
-  /// @return The created promise.
-  /// @note The function is executed on a different thread, the promise should be resolved or rejected using the provided Promise object.
-  /// @note IMPORTANT: This function is not thread-safe and should be called from a single thread only. (comes from underlying ThreadPool implementation)
+  /// @brief Runs @p function on the executor with a `Promise` it settles, now or later (the
+  /// context lifecycle keeps it until the state change happens).
+  /// @note JS thread only: it builds the JS promise.
   jsi::Value createAsyncPromise(std::function<void(Promise &&)> &&function);
 
  private:
