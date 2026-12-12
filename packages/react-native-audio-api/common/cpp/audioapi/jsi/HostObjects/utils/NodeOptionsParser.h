@@ -453,7 +453,7 @@ inline IIRFilterOptions parseIIRFilterOptions(
 inline std::shared_ptr<AudioArray> parseCurveSequence(
     jsi::Runtime &runtime,
     const jsi::Value &curveValue) {
-  if (curveValue.isUndefined() || curveValue.isNull() || !curveValue.isObject()) {
+  if (!curveValue.isObject()) {
     return nullptr;
   }
 
@@ -562,7 +562,7 @@ inline WaveShaperOptions parseWaveShaperOptions(
   }
 
   const auto curveValue = optionsObject.getProperty(runtime, "curve");
-  if (!curveValue.isUndefined() && !curveValue.isNull()) {
+  if (!jsiutils::isAbsent(curveValue)) {
     options.curve = parseCurveSequence(runtime, curveValue);
     if (options.curve == nullptr) {
       throw jsi::JSError(

@@ -18,6 +18,7 @@
 #include <audioapi/jsi/HostObjects/utils/AudioFileJsi.h>
 #include <audioapi/jsi/HostObjects/utils/AudioFileUtilsHostObject.h>
 #include <audioapi/jsi/JsiPromise.h>
+#include <audioapi/jsi/JsiUtils.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/AudioRecorderOptions.h>
 
@@ -85,17 +86,10 @@ class AudioAPIModuleInstaller {
             size_t count) -> jsi::Value {
           auto sampleRate = static_cast<float>(args[0].getNumber());
 
-          auto latencyHint = AudioContextLatencyHint::INTERACTIVE;
-          if (count > 1 && args[1].isString()) {
-            latencyHint =
-                enum_parser::latencyHintFromString(args[1].getString(runtime).utf8(runtime));
-          }
-
-          auto androidOutputProfile = AndroidOutputProfile::Media;
-          if (count > 2 && args[2].isString()) {
-            androidOutputProfile = enum_parser::androidOutputProfileFromString(
-                args[2].getString(runtime).utf8(runtime));
-          }
+          auto latencyHint = enum_parser::latencyHintFromString(
+              jsiutils::argToString(runtime, args, count, 1, "interactive"));
+          auto androidOutputProfile = enum_parser::androidOutputProfileFromString(
+              jsiutils::argToString(runtime, args, count, 2, "media"));
 
           auto audioContextHostObject = std::make_shared<AudioContextHostObject>(
               sampleRate, androidOutputProfile, eventLoop, &runtime, latencyHint);

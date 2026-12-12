@@ -5,6 +5,7 @@
 #include <audioapi/jsi/HostObjects/AudioParamHostObject.h>
 #include <audioapi/jsi/HostObjects/TypedAudioNodePtr.hpp>
 #include <audioapi/jsi/HostObjects/effects/PannerNodeHostObject.h>
+#include <audioapi/jsi/JsiUtils.h>
 #include <audioapi/types/NodeOptions.h>
 
 #include <memory>
@@ -97,11 +98,11 @@ JSI_PROPERTY_GETTER_IMPL(PannerNodeHostObject, orientationZ) {
 }
 
 JSI_PROPERTY_GETTER_IMPL(PannerNodeHostObject, panningModel) {
-  return jsi::String::createFromUtf8(runtime, enum_parser::panningModelToString(panningModel_));
+  return jsiutils::toJsiValue(runtime, enum_parser::panningModelToString(panningModel_));
 }
 
 JSI_PROPERTY_GETTER_IMPL(PannerNodeHostObject, distanceModel) {
-  return jsi::String::createFromUtf8(runtime, enum_parser::distanceModelToString(distanceModel_));
+  return jsiutils::toJsiValue(runtime, enum_parser::distanceModelToString(distanceModel_));
 }
 
 JSI_PROPERTY_GETTER_IMPL(PannerNodeHostObject, refDistance) {
@@ -162,7 +163,8 @@ JSI_PROPERTY_SETTER_IMPL(PannerNodeHostObject, refDistance) {
   }
   const double distance = value.getNumber();
   if (distance < 0.0) {
-    throw jsi::JSError(runtime, "refDistance cannot be set to a negative value");
+    jsiutils::throwException(
+        runtime, "RangeError", "refDistance cannot be set to a negative value");
   }
   refDistance_ = distance;
   auto event = [node = pannerNode_, distance](BaseAudioContext &) {
@@ -177,7 +179,8 @@ JSI_PROPERTY_SETTER_IMPL(PannerNodeHostObject, maxDistance) {
   }
   const double distance = value.getNumber();
   if (distance <= 0.0) {
-    throw jsi::JSError(runtime, "maxDistance cannot be set to a non-positive value");
+    jsiutils::throwException(
+        runtime, "RangeError", "maxDistance cannot be set to a non-positive value");
   }
   maxDistance_ = distance;
   auto event = [node = pannerNode_, distance](BaseAudioContext &) {
@@ -192,7 +195,8 @@ JSI_PROPERTY_SETTER_IMPL(PannerNodeHostObject, rolloffFactor) {
   }
   const double factor = value.getNumber();
   if (factor < 0.0) {
-    throw jsi::JSError(runtime, "rolloffFactor cannot be set to a negative value");
+    jsiutils::throwException(
+        runtime, "RangeError", "rolloffFactor cannot be set to a negative value");
   }
   rolloffFactor_ = factor;
   auto event = [node = pannerNode_, factor](BaseAudioContext &) {
@@ -231,7 +235,7 @@ JSI_PROPERTY_SETTER_IMPL(PannerNodeHostObject, coneOuterGain) {
   }
   const double gain = value.getNumber();
   if (gain < 0.0 || gain > 1.0) {
-    throw jsi::JSError(runtime, "coneOuterGain must be between 0 and 1");
+    jsiutils::throwException(runtime, "InvalidStateError", "coneOuterGain must be between 0 and 1");
   }
   coneOuterGain_ = gain;
   auto event = [node = pannerNode_, gain](BaseAudioContext &) {

@@ -91,7 +91,7 @@ BaseAudioContextHostObject::~BaseAudioContextHostObject() {
 }
 
 JSI_PROPERTY_GETTER_IMPL(BaseAudioContextHostObject, state) {
-  return jsi::String::createFromUtf8(
+  return jsiutils::toJsiValue(
       runtime, enum_parser::contextStateToString(context_->getPublishedState()));
 }
 
@@ -159,9 +159,10 @@ JSI_HOST_FUNCTION_IMPL(BaseAudioContextHostObject, createChannelMerger) {
   const auto options = args[0].asObject(runtime);
   const auto mergerOptions = audioapi::option_parser::parseChannelMergerOptions(runtime, options);
   if (mergerOptions.numberOfInputs < 1 || mergerOptions.numberOfInputs > MAX_CHANNEL_COUNT) {
-    throw jsi::JSError(
+    jsiutils::throwException(
         runtime,
-        "IndexSizeError: numberOfInputs for ChannelMergerNode must be in the range [1, 32]");
+        "IndexSizeError",
+        "numberOfInputs for ChannelMergerNode must be in the range [1, 32]");
   }
   auto mergerHostObject = std::make_shared<ChannelMergerNodeHostObject>(context_, mergerOptions);
   return jsiutils::createHostObject(
@@ -173,9 +174,10 @@ JSI_HOST_FUNCTION_IMPL(BaseAudioContextHostObject, createChannelSplitter) {
   const auto splitterOptions =
       audioapi::option_parser::parseChannelSplitterOptions(runtime, options);
   if (splitterOptions.numberOfOutputs < 1 || splitterOptions.numberOfOutputs > MAX_CHANNEL_COUNT) {
-    throw jsi::JSError(
+    jsiutils::throwException(
         runtime,
-        "IndexSizeError: numberOfOutputs for ChannelSplitterNode must be in the range [1, 32]");
+        "IndexSizeError",
+        "numberOfOutputs for ChannelSplitterNode must be in the range [1, 32]");
   }
   auto splitterHostObject =
       std::make_shared<ChannelSplitterNodeHostObject>(context_, splitterOptions);

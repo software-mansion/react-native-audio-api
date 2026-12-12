@@ -4,6 +4,7 @@
 #include <audioapi/jsi/HostObjects/TypedAudioNodePtr.hpp>
 #include <audioapi/jsi/HostObjects/effects/WaveShaperNodeHostObject.h>
 #include <audioapi/jsi/HostObjects/utils/NodeOptionsParser.h>
+#include <audioapi/jsi/JsiUtils.h>
 
 #include <memory>
 #include <utility>
@@ -55,7 +56,7 @@ JSI_HOST_FUNCTION_IMPL(WaveShaperNodeHostObject, setCurve) {
 }
 
 JSI_PROPERTY_GETTER_IMPL(WaveShaperNodeHostObject, oversample) {
-  return jsi::String::createFromUtf8(runtime, enum_parser::overSampleTypeToString(oversample_));
+  return jsiutils::toJsiValue(runtime, enum_parser::overSampleTypeToString(oversample_));
 }
 
 JSI_PROPERTY_SETTER_IMPL(WaveShaperNodeHostObject, oversample) {

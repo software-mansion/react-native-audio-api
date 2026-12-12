@@ -1,4 +1,5 @@
 #include <audioapi/jsi/HostObjects/events/EventLoopHostObject.h>
+#include <audioapi/jsi/JsiUtils.h>
 
 #include <audioapi/core/types/EnumParser.h>
 #include <audioapi/jsi/JsEventLoop.h>
@@ -24,7 +25,7 @@ JSI_HOST_FUNCTION_IMPL(EventLoopHostObject, addAudioEventListener) {
       enum_parser::audioEventFromString(eventName),
       RuntimeBound<jsi::Function>(runtime, args[1].getObject(runtime).getFunction(runtime)));
 
-  return jsi::String::createFromUtf8(runtime, std::to_string(listenerId));
+  return jsiutils::toJsiValue(runtime, std::to_string(listenerId));
 }
 
 JSI_HOST_FUNCTION_IMPL(EventLoopHostObject, removeAudioEventListener) {

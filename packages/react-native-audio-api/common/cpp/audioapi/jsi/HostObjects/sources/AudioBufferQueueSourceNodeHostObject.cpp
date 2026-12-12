@@ -1,4 +1,5 @@
 #include <audioapi/jsi/HostObjects/sources/AudioBufferQueueSourceNodeHostObject.h>
+#include <audioapi/jsi/JsiUtils.h>
 
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/sources/AudioBufferQueueSourceNode.h>
@@ -118,7 +119,7 @@ JSI_HOST_FUNCTION_IMPL(AudioBufferQueueSourceNodeHostObject, enqueueBuffer) {
   };
   context_->scheduleAudioEvent(std::move(event));
 
-  return jsi::String::createFromUtf8(runtime, std::to_string(bufferId_++));
+  return jsiutils::toJsiValue(runtime, std::to_string(bufferId_++));
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioBufferQueueSourceNodeHostObject, dequeueBuffer) {

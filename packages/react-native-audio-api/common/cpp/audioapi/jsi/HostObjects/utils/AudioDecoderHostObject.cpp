@@ -91,16 +91,13 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, decodeWithFilePath) {
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, openStreamWithMemoryBlock) {
-  auto arrayBuffer =
-      args[0].getObject(runtime).getPropertyAsObject(runtime, "buffer").getArrayBuffer(runtime);
-  const auto *data = arrayBuffer.data(runtime);
-  const auto size = arrayBuffer.size(runtime);
+  auto encoded = jsiutils::typedArrayElements<const uint8_t>(runtime, args[0]);
   auto sampleRate = static_cast<float>(args[1].getNumber());
 
   // Copied here, on the JS thread: the caller may reuse its buffer as soon as this returns.
   // The copy is then handed over to the stream rather than copied again.
   return promiseVendor_->createAsyncPromise(
-      [bytes = decoding::EncodedBytes(data, data + size),
+      [bytes = decoding::EncodedBytes(encoded.begin(), encoded.end()),
        sampleRate,
        eventLoop = eventLoop_]() mutable -> PromiseResolver {
         return resolveWithDecodeStream(

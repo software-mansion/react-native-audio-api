@@ -60,7 +60,7 @@ JSI_PROPERTY_GETTER_IMPL(BiquadFilterNodeHostObject, gain) {
 }
 
 JSI_PROPERTY_GETTER_IMPL(BiquadFilterNodeHostObject, type) {
-  return jsi::String::createFromUtf8(runtime, enum_parser::filterTypeToString(type_));
+  return jsiutils::toJsiValue(runtime, enum_parser::filterTypeToString(type_));
 }
 
 JSI_PROPERTY_SETTER_IMPL(BiquadFilterNodeHostObject, type) {

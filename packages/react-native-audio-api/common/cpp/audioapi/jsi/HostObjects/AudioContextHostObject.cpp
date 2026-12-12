@@ -64,10 +64,9 @@ JSI_HOST_FUNCTION_IMPL(AudioContextHostObject, getOutputTimestamp) {
   auto audioContext = std::static_pointer_cast<AudioContext>(context_);
   const auto timestamp = audioContext->getOutputTimestamp();
 
-  auto jsTimestamp = jsi::Object(runtime);
-  jsTimestamp.setProperty(runtime, "contextTime", timestamp.contextTime);
-  jsTimestamp.setProperty(runtime, "performanceTime", timestamp.performanceTime);
-  return jsTimestamp;
+  return jsiutils::makeObject(
+      runtime,
+      {{"contextTime", timestamp.contextTime}, {"performanceTime", timestamp.performanceTime}});
 }
 
 JSI_PROPERTY_GETTER_IMPL(AudioContextHostObject, baseLatency) {

@@ -96,12 +96,11 @@ JSI_PROPERTY_GETTER_IMPL(AudioNodeHostObject, channelCount) {
 }
 
 JSI_PROPERTY_GETTER_IMPL(AudioNodeHostObject, channelCountMode) {
-  return jsi::String::createFromUtf8(
-      runtime, enum_parser::channelCountModeToString(channelCountMode_));
+  return jsiutils::toJsiValue(runtime, enum_parser::channelCountModeToString(channelCountMode_));
 }
 
 JSI_PROPERTY_GETTER_IMPL(AudioNodeHostObject, channelInterpretation) {
-  return jsi::String::createFromUtf8(
+  return jsiutils::toJsiValue(
       runtime, enum_parser::channelInterpretationToString(channelInterpretation_));
 }
 
@@ -183,14 +182,14 @@ JSI_HOST_FUNCTION_IMPL(AudioNodeHostObject, connect) {
   const int input = (count > 2 && args[2].isNumber()) ? static_cast<int>(args[2].getNumber()) : 0;
 
   if (output >= numberOfOutputs_) {
-    throw jsi::JSError(runtime, "IndexSizeError: connect() output index out of bounds");
+    jsiutils::throwException(runtime, "IndexSizeError", "connect() output index out of bounds");
   }
 
   if (obj.isHostObject<AudioNodeHostObject>(runtime)) {
     auto toNodeHost = obj.getHostObject<AudioNodeHostObject>(runtime);
 
     if (input >= toNodeHost->numberOfInputs_) {
-      throw jsi::JSError(runtime, "IndexSizeError: connect() input index out of bounds");
+      jsiutils::throwException(runtime, "IndexSizeError", "connect() input index out of bounds");
     }
 
     auto source = getOutput(output);
@@ -217,7 +216,8 @@ JSI_HOST_FUNCTION_IMPL(AudioNodeHostObject, disconnect) {
   if (args[0].isNumber()) {
     const int output = static_cast<int>(args[0].getNumber());
     if (output < 0 || output >= numberOfOutputs_) {
-      throw jsi::JSError(runtime, "IndexSizeError: disconnect() output index out of bounds");
+      jsiutils::throwException(
+          runtime, "IndexSizeError", "disconnect() output index out of bounds");
     }
     getOutput(output)->disconnect();
     return jsi::Value::undefined();
@@ -230,7 +230,7 @@ JSI_HOST_FUNCTION_IMPL(AudioNodeHostObject, disconnect) {
   const int input = hasInput ? static_cast<int>(args[2].getNumber()) : 0;
 
   if (hasOutput && (output < 0 || output >= numberOfOutputs_)) {
-    throw jsi::JSError(runtime, "IndexSizeError: disconnect() output index out of bounds");
+    jsiutils::throwException(runtime, "IndexSizeError", "disconnect() output index out of bounds");
   }
 
   const int outputBegin = hasOutput ? output : 0;
@@ -240,7 +240,7 @@ JSI_HOST_FUNCTION_IMPL(AudioNodeHostObject, disconnect) {
     auto toNodeHost = obj.getHostObject<AudioNodeHostObject>(runtime);
 
     if (hasInput && (input < 0 || input >= toNodeHost->numberOfInputs_)) {
-      throw jsi::JSError(runtime, "IndexSizeError: disconnect() input index out of bounds");
+      jsiutils::throwException(runtime, "IndexSizeError", "disconnect() input index out of bounds");
     }
 
     const int inputBegin = hasInput ? input : 0;

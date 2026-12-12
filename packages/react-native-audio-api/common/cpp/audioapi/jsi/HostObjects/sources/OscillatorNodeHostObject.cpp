@@ -1,4 +1,5 @@
 #include <audioapi/jsi/HostObjects/sources/OscillatorNodeHostObject.h>
+#include <audioapi/jsi/JsiUtils.h>
 
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/sources/OscillatorNode.h>
@@ -45,7 +46,7 @@ JSI_PROPERTY_GETTER_IMPL(OscillatorNodeHostObject, detune) {
 }
 
 JSI_PROPERTY_GETTER_IMPL(OscillatorNodeHostObject, type) {
-  return jsi::String::createFromUtf8(runtime, enum_parser::oscillatorTypeToString(type_));
+  return jsiutils::toJsiValue(runtime, enum_parser::oscillatorTypeToString(type_));
 }
 
 JSI_HOST_FUNCTION_IMPL(OscillatorNodeHostObject, setPeriodicWave) {

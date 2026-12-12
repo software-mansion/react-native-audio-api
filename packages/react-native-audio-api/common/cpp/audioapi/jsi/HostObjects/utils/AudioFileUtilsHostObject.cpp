@@ -4,6 +4,7 @@
 #include <audioapi/jsi/HostObjects/utils/AudioFileUtilsHostObject.h>
 #include <audioapi/jsi/HostObjects/utils/NodeOptionsParser.h>
 #include <audioapi/jsi/JsiPromise.h>
+#include <audioapi/jsi/JsiUtils.h>
 #include <audioapi/utils/Path.h>
 
 #include <jsi/jsi.h>
@@ -55,7 +56,7 @@ JSI_HOST_FUNCTION_IMPL(AudioFileUtilsHostObject, concatAudioFiles) {
 
         // Resolves with the caller's own string, so a file:// URL comes back as one.
         return [outputPath](jsi::Runtime &runtime) -> std::variant<jsi::Value, std::string> {
-          return jsi::String::createFromUtf8(runtime, outputPath);
+          return jsiutils::toJsiValue(runtime, outputPath);
         };
       });
 
