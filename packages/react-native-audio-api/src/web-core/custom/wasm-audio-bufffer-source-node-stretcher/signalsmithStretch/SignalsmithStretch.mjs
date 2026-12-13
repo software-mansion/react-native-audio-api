@@ -498,7 +498,12 @@ function registerWorkletProcessor(Module, audioNodeKey) {
           this.abandoned = true;
         },
         stop: (when) => {
-          if (typeof when !== 'number') when = currentTime;
+          if (typeof when !== 'number' || when < currentTime) when = currentTime;
+          // Nothing scheduled from `when` on may survive, e.g. a start() that is
+          // still in the future. The first segment is the base to build upon.
+          this.timeMap = this.timeMap.filter(
+            (segment, i) => i === 0 || segment.output < when
+          );
           return remoteMethods.schedule({ active: false, output: when });
         },
         start: (when, offset, duration, rate, semitones) => {
