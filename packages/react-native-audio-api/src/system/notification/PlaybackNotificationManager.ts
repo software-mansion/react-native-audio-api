@@ -1,5 +1,6 @@
-import { AudioEventEmitter, AudioEventSubscription } from '../../events';
-import { NativeAudioAPIModule } from '../../specs';
+import type { AudioEventSubscription } from '../../events';
+import systemEvents from '../systemEvents';
+import { audioAPIModule } from '../../module';
 import type {
   NotificationCallback,
   NotificationManager,
@@ -7,7 +8,6 @@ import type {
   PlaybackNotificationEventName,
   PlaybackNotificationInfo,
 } from './types';
-import { AudioApiError } from '../../errors';
 import { clamp } from '../../utils';
 
 const DEFAULT_SKIP_INTERVAL_SECONDS = 15;
@@ -19,14 +19,7 @@ class PlaybackNotificationManager implements NotificationManager<
   PlaybackNotificationEventName
 > {
   private notificationKey = 'playback';
-  private audioEventEmitter: AudioEventEmitter;
   private skipIntervalSeconds = DEFAULT_SKIP_INTERVAL_SECONDS;
-
-  constructor() {
-    this.audioEventEmitter = new AudioEventEmitter(
-      globalThis.__AudioEventEmitter
-    );
-  }
 
   /**
    * Show the notification with metadata or update if already visible.
@@ -36,10 +29,6 @@ class PlaybackNotificationManager implements NotificationManager<
    * @returns Promise that resolves after creating notification.
    */
   async show(info: PlaybackNotificationInfo): Promise<void> {
-    if (!NativeAudioAPIModule) {
-      throw new AudioApiError('NativeAudioAPIModule is not available');
-    }
-
     if (info.skipInterval !== undefined) {
       this.skipIntervalSeconds = clamp(
         info.skipInterval,
@@ -48,7 +37,7 @@ class PlaybackNotificationManager implements NotificationManager<
       );
     }
 
-    const result = await NativeAudioAPIModule.showNotification(
+    await audioAPIModule().native.showNotification(
       'playback',
       this.notificationKey,
       {
@@ -56,10 +45,6 @@ class PlaybackNotificationManager implements NotificationManager<
         skipInterval: this.skipIntervalSeconds,
       } as Record<string, string | number | boolean | undefined>
     );
-
-    if (result.error) {
-      throw new AudioApiError(result.error);
-    }
   }
 
   /**
@@ -68,17 +53,7 @@ class PlaybackNotificationManager implements NotificationManager<
    * @returns Promise that resolves after hiding notification.
    */
   async hide(): Promise<void> {
-    if (!NativeAudioAPIModule) {
-      throw new AudioApiError('NativeAudioAPIModule is not available');
-    }
-
-    const result = await NativeAudioAPIModule.hideNotification(
-      this.notificationKey
-    );
-
-    if (result.error) {
-      throw new AudioApiError(result.error);
-    }
+    await audioAPIModule().native.hideNotification(this.notificationKey);
   }
 
   /**
@@ -92,20 +67,12 @@ class PlaybackNotificationManager implements NotificationManager<
     control: PlaybackControlName,
     enabled: boolean
   ): Promise<void> {
-    if (!NativeAudioAPIModule) {
-      throw new AudioApiError('NativeAudioAPIModule is not available');
-    }
-
     const params = { control, enabled };
-    const result = await NativeAudioAPIModule.showNotification(
+    await audioAPIModule().native.showNotification(
       'playback',
       this.notificationKey,
       params
     );
-
-    if (result.error) {
-      throw new AudioApiError(result.error);
-    }
   }
 
   /**
@@ -114,11 +81,7 @@ class PlaybackNotificationManager implements NotificationManager<
    * @returns Promise that resolves to whether notification is active.
    */
   async isActive(): Promise<boolean> {
-    if (!NativeAudioAPIModule) {
-      return false;
-    }
-
-    return await NativeAudioAPIModule.isNotificationActive(
+    return await audioAPIModule().native.isNotificationActive(
       this.notificationKey
     );
   }
@@ -134,7 +97,7 @@ class PlaybackNotificationManager implements NotificationManager<
     eventName: T,
     callback: NotificationCallback<T>
   ): AudioEventSubscription {
-    return this.audioEventEmitter.addAudioEventListener(eventName, callback);
+    return systemEvents.addAudioEventListener(eventName, callback);
   }
 }
 
