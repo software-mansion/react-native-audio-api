@@ -8,7 +8,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.RequiresPermission
-import com.swmansion.audioapi.AudioAPIModule
 import com.swmansion.audioapi.BuildConfig
 import com.swmansion.audioapi.system.notification.ArtworkLoader
 import com.swmansion.audioapi.system.notification.AudioNotifications
@@ -18,7 +17,6 @@ import com.swmansion.audioapi.system.session.AndroidAudioMode
 import com.swmansion.audioapi.system.session.AudioFocusType
 import com.swmansion.audioapi.system.session.AudioSession
 import com.swmansion.audioapi.system.session.CommunicationDevice
-import java.lang.ref.WeakReference
 
 /**
  * The library's Android system integration, the one entry point a host module calls. Process-wide:
@@ -64,20 +62,19 @@ object AudioSystem {
    * because it loads through React Native's image pipeline; nothing else here needs React Native.
    */
   fun initialize(
-    audioAPIModule: WeakReference<AudioAPIModule>,
+    eventDispatcher: AudioEventDispatcher,
     applicationContext: Context,
     artworkLoader: ArtworkLoader,
   ) {
     cleanup()
 
-    val emitter = AudioEventEmitter(audioAPIModule)
     val audioManager = applicationContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
     NativeFileInfo.initialize(applicationContext)
     val communicationRoute = CommunicationRoute(audioManager)
-    val notifications = AudioNotifications(applicationContext, emitter, artworkLoader)
-    val session = AudioSession(audioManager, emitter, mainHandler, applicationContext, communicationRoute)
-    val routing = AudioRouting(audioManager, applicationContext, emitter, communicationRoute)
+    val notifications = AudioNotifications(applicationContext, eventDispatcher, artworkLoader)
+    val session = AudioSession(audioManager, eventDispatcher, mainHandler, applicationContext, communicationRoute)
+    val routing = AudioRouting(audioManager, applicationContext, eventDispatcher, communicationRoute)
     val routeEvents = AudioRouteEvents(audioManager, applicationContext, mainHandler, RouteEventDispatch(routing, session))
     val subscriptions = notifications.subscriptions + routeEvents
 

@@ -13,6 +13,7 @@ import com.facebook.react.common.annotations.FrameworkAPI
 import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.turbomodule.core.CallInvokerHolderImpl
 import com.swmansion.audioapi.system.AudioAPIError
+import com.swmansion.audioapi.system.AudioEventDispatcher
 import com.swmansion.audioapi.system.AudioPermissions
 import com.swmansion.audioapi.system.AudioSystem
 import com.swmansion.audioapi.system.PermissionStatus
@@ -71,10 +72,7 @@ class AudioAPIModule(
 
   private external fun injectJSIBindings()
 
-  external fun invokeHandlerWithEventNameAndEventBody(
-    eventOrdinal: Int,
-    eventBody: Map<String, Any>,
-  )
+  private external fun createEventDispatcher(): AudioEventDispatcher
 
   init {
     try {
@@ -93,9 +91,8 @@ class AudioAPIModule(
 
     mHybridData = initHybrid(jsContext, jsCallInvokerHolder)
     synchronized(liveModuleLock) {
-      val module = WeakReference(this)
-      AudioSystem.initialize(module, context.applicationContext, ArtworkLoader(reactContext))
-      liveModule = module
+      AudioSystem.initialize(createEventDispatcher(), context.applicationContext, ArtworkLoader(reactContext))
+      liveModule = WeakReference(this)
     }
     injectJSIBindings()
 

@@ -1,5 +1,4 @@
 #include <audioapi/android/AudioAPIModule.h>
-#include <audioapi/android/events/JniEventPayloadParser.h>
 #include <audioapi/android/system/NativeFileInfo.hpp>
 #include <audioapi/jsi/react/RNInvoker.h>
 #include <memory>
@@ -27,9 +26,7 @@ void AudioAPIModule::registerNatives() {
   registerHybrid({
       makeNativeMethod("initHybrid", AudioAPIModule::initHybrid),
       makeNativeMethod("injectJSIBindings", AudioAPIModule::injectJSIBindings),
-      makeNativeMethod(
-          "invokeHandlerWithEventNameAndEventBody",
-          AudioAPIModule::invokeHandlerWithEventNameAndEventBody),
+      makeNativeMethod("createEventDispatcher", AudioAPIModule::createEventDispatcher),
   });
 }
 
@@ -40,15 +37,8 @@ void AudioAPIModule::injectJSIBindings() {
   AudioAPIModuleInstaller::injectJSIBindings(jsiRuntime_, eventLoop_);
 }
 
-void AudioAPIModule::invokeHandlerWithEventNameAndEventBody(
-    jint eventOrdinal,
-    jni::alias_ref<jni::JMap<jstring, jobject>> eventBody) {
-  if (eventLoop_ == nullptr) {
-    return;
-  }
-
-  auto event = static_cast<AudioEvent>(eventOrdinal);
-  eventLoop_->dispatchEvent(event, kBroadcastListenerId, buildPayloadFromJniMap(event, eventBody));
+jni::local_ref<JniAudioEventDispatcher::jhybridobject> AudioAPIModule::createEventDispatcher() {
+  return JniAudioEventDispatcher::newObjectCxxArgs(eventLoop_);
 }
 
 } // namespace audioapi

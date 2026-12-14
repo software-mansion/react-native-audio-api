@@ -9,7 +9,7 @@ import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import com.swmansion.audioapi.system.AudioEvent
-import com.swmansion.audioapi.system.AudioEventEmitter
+import com.swmansion.audioapi.system.AudioEventDispatcher
 import com.swmansion.audioapi.system.BroadcastSubscription
 import com.swmansion.audioapi.system.CommunicationRoute
 import com.swmansion.audioapi.system.SystemSubscription
@@ -22,17 +22,17 @@ import java.lang.ref.WeakReference
  */
 class AudioSession(
   private val audioManager: AudioManager,
-  emitter: AudioEventEmitter,
+  eventDispatcher: AudioEventDispatcher,
   private val mainHandler: Handler,
   context: Context,
   communicationRoute: CommunicationRoute,
 ) {
   private val focusListener: AudioFocusListener =
-    AudioFocusListener(WeakReference(audioManager), emitter, mainHandler) {
+    AudioFocusListener(WeakReference(audioManager), eventDispatcher, mainHandler) {
       communicationSession.isActive
     }
   private val communicationSession: CommunicationSession =
-    CommunicationSession(audioManager, focusListener, communicationRoute, emitter::emitRouteChange)
+    CommunicationSession(audioManager, focusListener, communicationRoute, eventDispatcher::broadcastRouteChange)
 
   /** Sends JS `volumeChange` on every system volume change, while JS observes it; see [observeVolumeChanges]. */
   private val volumeChanges: SystemSubscription =
@@ -42,7 +42,7 @@ class AudioSession(
         override fun onReceive(
           context: Context?,
           intent: Intent?,
-        ) = emitter.emit(AudioEvent.VOLUME_CHANGE, mapOf("value" to systemVolume()))
+        ) = eventDispatcher.broadcastEvent(AudioEvent.VOLUME_CHANGE, mapOf("value" to systemVolume()))
       },
       // Not in the public SDK, but every Android version sends it.
       IntentFilter("android.media.VOLUME_CHANGED_ACTION"),
