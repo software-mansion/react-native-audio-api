@@ -34,6 +34,8 @@ class AudioAPIModule(
     const val NAME = NativeAudioAPIModuleSpec.NAME
     private const val INPUT_DEVICE_ERROR = "E_INPUT_DEVICE"
     private const val RECORDING_DISABLED_ERROR = "E_RECORDER_DISABLED"
+    private const val NOTIFICATION_ERROR = "E_NOTIFICATION"
+    private const val SESSION_ACTIVATION_ERROR = "SessionActivationError"
 
     /** The permission dialog could not be shown, e.g. with no foreground activity. */
     private const val PERMISSION_REQUEST_ERROR = "E_PERMISSION_REQUEST"
@@ -53,21 +55,17 @@ class AudioAPIModule(
     private fun Promise?.settle(errorCode: String): (String?) -> Unit =
       { error -> if (error == null) this?.resolve(null) else this?.reject(errorCode, error) }
 
-    /** Resolves the `{ success, error }` shape the notification managers in JS expect, whatever [operation] throws. */
-    private fun Promise?.resolveNotificationResult(operation: () -> Unit) {
-      val error =
-        try {
-          operation()
-          null
-        } catch (e: Exception) {
-          e.message ?: "Unknown error"
-        }
-      this?.resolve(
-        Arguments.createMap().apply {
-          putBoolean("success", error == null)
-          error?.let { putString("error", it) }
-        },
-      )
+    /** Resolves once [operation] returns, rejects with [NOTIFICATION_ERROR] if it throws. */
+    private inline fun Promise?.settleNotification(
+      failureMessage: String,
+      operation: () -> Unit,
+    ) {
+      try {
+        operation()
+        this?.resolve(null)
+      } catch (e: Exception) {
+        this?.reject(NOTIFICATION_ERROR, e.message ?: failureMessage, e)
+      }
     }
 
     private inline fun Promise.unlessRecordingDisabled(block: () -> Unit) =
@@ -131,7 +129,7 @@ class AudioAPIModule(
     promise: Promise?,
   ) {
     val session = AudioSystem.session ?: return promise.rejectNotInitialized()
-    session.setActivity(enabled, promise.settle("E_AUDIO_SESSION_ACTIVITY"))
+    session.setActivity(enabled, promise.settle(SESSION_ACTIVATION_ERROR))
   }
 
   /** The iOS options are AVAudioSession settings and have no Android counterpart. */
@@ -241,17 +239,29 @@ class AudioAPIModule(
     key: String?,
     options: ReadableMap?,
     promise: Promise?,
-  ) = promise.resolveNotificationResult {
-    require(type != null && key != null) { "Type and key are required" }
-    require(type != "recording" || !BuildConfig.RN_AUDIO_API_AUDIO_RECORDER_DISABLED) { RECORDING_DISABLED_MESSAGE }
-    ready(AudioSystem.notifications).show(type, key, options?.toHashMap())
+  ) {
+    if (type == null || key == null) {
+      promise?.reject(NOTIFICATION_ERROR, "Type and key are required")
+      return
+    }
+    if (type == "recording" && BuildConfig.RN_AUDIO_API_AUDIO_RECORDER_DISABLED) {
+      promise?.reject(RECORDING_DISABLED_ERROR, RECORDING_DISABLED_MESSAGE)
+      return
+    }
+    val notifications = AudioSystem.notifications ?: return promise.rejectNotInitialized()
+    promise.settleNotification("Failed to show notification") { notifications.show(type, key, options?.toHashMap()) }
   }
 
   override fun hideNotification(
     key: String?,
     promise: Promise?,
-  ) = promise.resolveNotificationResult {
-    ready(AudioSystem.notifications).hide(requireNotNull(key) { "Key is required" })
+  ) {
+    if (key == null) {
+      promise?.reject(NOTIFICATION_ERROR, "Key is required")
+      return
+    }
+    val notifications = AudioSystem.notifications ?: return promise.rejectNotInitialized()
+    promise.settleNotification("Failed to hide notification") { notifications.hide(key) }
   }
 
   override fun readAndroidReleaseAssetBytesAsBase64(
