@@ -90,6 +90,8 @@ class AudioNotifications(
       try {
         notification.show(options)
       } catch (e: Exception) {
+        // Never stored, so nothing else would release what the failed build created.
+        runCatching { notification.hide() }.exceptionOrNull()?.let(e::addSuppressed)
         throw e
       }
     notifications[key] = notification
@@ -125,9 +127,8 @@ class AudioNotifications(
     displayNotification(RecordingNotification.ID, recordingNotification.rebuildWithPausedState(paused))
   }
 
-  /** The receiver's actions only come from a shown notification, so the hidden case is never asked. */
   @Synchronized
-  private fun recordingNativePauseControl(): Boolean = shownRecording()?.nativePauseControl ?: true
+  private fun recordingNativePauseControl(): Boolean? = shownRecording()?.nativePauseControl
 
   /** Also stops the foreground service. */
   @Synchronized

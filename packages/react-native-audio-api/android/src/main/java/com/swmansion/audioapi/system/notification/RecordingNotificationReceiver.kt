@@ -14,8 +14,12 @@ import java.util.concurrent.Executors
 
 class RecordingNotificationReceiver(
   private val emitter: AudioEventEmitter,
-  /** Whether the pause and resume actions act on the recorder, or only notify JS and leave it to the app. */
-  private val nativePauseControl: () -> Boolean,
+  /**
+   * Whether the pause and resume actions act on the recorder, or only notify JS and leave it to the
+   * app. Null while no recording notification is shown: the receiver outlives the notification, so
+   * a tap delivered after it was hidden is dropped.
+   */
+  private val nativePauseControl: () -> Boolean?,
 ) : BroadcastReceiver() {
   companion object {
     const val ACTION_PAUSE = "com.swmansion.audioapi.RECORDING_NOTIFICATION_PAUSE"
@@ -38,9 +42,12 @@ class RecordingNotificationReceiver(
     if (intent == null) {
       return
     }
+    val nativePauseControl = nativePauseControl() ?: return
     when (intent.action) {
-      ACTION_PAUSE -> pauseOrResume(NativeRecorderControl::pause, RecorderState.PAUSED, AudioEvent.RECORDING_NOTIFICATION_PAUSE)
-      ACTION_RESUME -> pauseOrResume(NativeRecorderControl::resume, RecorderState.RECORDING, AudioEvent.RECORDING_NOTIFICATION_RESUME)
+      ACTION_PAUSE ->
+        pauseOrResume(nativePauseControl, NativeRecorderControl::pause, RecorderState.PAUSED, AudioEvent.RECORDING_NOTIFICATION_PAUSE)
+      ACTION_RESUME ->
+        pauseOrResume(nativePauseControl, NativeRecorderControl::resume, RecorderState.RECORDING, AudioEvent.RECORDING_NOTIFICATION_RESUME)
       ACTION_STOP -> stopRecording()
 
       ACTION_DISMISSED -> {
@@ -55,10 +62,11 @@ class RecordingNotificationReceiver(
 
   /** With native pause control off, the app pauses and resumes the recorder itself; JS only hears of the tap. */
   private fun pauseOrResume(
+    nativePauseControl: Boolean,
     action: () -> RecorderState,
     intendedState: RecorderState,
     event: AudioEvent,
-  ) = if (nativePauseControl()) applyToRecorder(action, intendedState, event) else dispatchEventToJs(event)
+  ) = if (nativePauseControl) applyToRecorder(action, intendedState, event) else dispatchEventToJs(event)
 
   private fun stopRecording() =
     applyToRecorder(
