@@ -15,7 +15,7 @@ import com.facebook.react.turbomodule.core.CallInvokerHolderImpl
 import com.swmansion.audioapi.system.AudioPermissions
 import com.swmansion.audioapi.system.AudioSystem
 import com.swmansion.audioapi.system.NativeRecorderControl
-import com.swmansion.audioapi.system.PermissionRequestListener
+import com.swmansion.audioapi.system.PermissionStatus
 import com.swmansion.audioapi.system.notification.ArtworkLoader
 import com.swmansion.audioapi.system.session.AndroidAudioMode
 import com.swmansion.audioapi.system.session.AudioFocusType
@@ -33,13 +33,18 @@ class AudioAPIModule(
     private const val TAG = LogTag.PREFIX + "AudioAPIModule"
     private const val INPUT_DEVICE_ERROR = "E_INPUT_DEVICE"
     private const val RECORDING_DISABLED_ERROR = "E_RECORDER_DISABLED"
+
+    /** The permission dialog could not be shown, e.g. with no foreground activity. */
+    private const val PERMISSION_REQUEST_ERROR = "E_PERMISSION_REQUEST"
     private const val RECORDING_DISABLED_MESSAGE =
       "Recording is unavailable: react-native-audio-api was built with \"disableAudioRecorder\": true."
   }
 
   val reactContext: WeakReference<ReactApplicationContext> = WeakReference(reactContext)
 
-  private val permissions = AudioPermissions(this.reactContext)
+  /** Independent of [install] and of [AudioSystem]: JS may ask before installing. */
+  private val permissions =
+    AudioPermissions(reactContext.applicationContext) { this.reactContext.get()?.currentActivity }
 
   private lateinit var mHybridData: HybridData
 
@@ -140,7 +145,7 @@ class AudioAPIModule(
       promise.reject(RECORDING_DISABLED_ERROR, RECORDING_DISABLED_MESSAGE)
       return
     }
-    permissions.requestRecording(PermissionRequestListener(promise))
+    permissions.requestRecording { promise.settle(it) }
   }
 
   override fun checkRecordingPermissions(promise: Promise) {
@@ -151,13 +156,15 @@ class AudioAPIModule(
     promise.resolve(permissions.checkRecording().jsName)
   }
 
-  override fun requestNotificationPermissions(promise: Promise) {
-    permissions.requestNotifications(PermissionRequestListener(promise))
-  }
+  override fun requestNotificationPermissions(promise: Promise) = permissions.requestNotifications { promise.settle(it) }
 
-  override fun checkNotificationPermissions(promise: Promise) {
-    promise.resolve(permissions.checkNotifications().jsName)
-  }
+  override fun checkNotificationPermissions(promise: Promise) = promise.resolve(permissions.checkNotifications().jsName)
+
+  private fun Promise.settle(result: Result<PermissionStatus>) =
+    result.fold(
+      onSuccess = { resolve(it.jsName) },
+      onFailure = { reject(PERMISSION_REQUEST_ERROR, it.message, it) },
+    )
 
   @RequiresApi(Build.VERSION_CODES.O)
   override fun getDevicesInfo(promise: Promise) {
