@@ -63,7 +63,12 @@ import type {
   RecordingNotificationInfo,
 } from '../system/notification/types';
 import { useAudioTagContext } from '../Audio/AudioTagContext';
-import type { AudioProps, AudioTagPlaybackState } from '../Audio/types';
+import type { RefAttributes } from 'react';
+import type {
+  AudioProps,
+  AudioTagHandle,
+  AudioTagPlaybackState,
+} from '../Audio/types';
 import FilePreset from '../utils/filePresets';
 import { toFloat32Array } from '../utils';
 
@@ -1574,7 +1579,8 @@ const useAudioInput = (): {
   selectInput: () => Promise.resolve(),
 });
 
-const Audio = (_props: AudioProps): null => null;
+const Audio = (_props: AudioProps & RefAttributes<AudioTagHandle>): null =>
+  null;
 const AudioControls = (_props: Record<string, unknown>): null => null;
 
 const isPlaybackActive = (state: AudioTagPlaybackState): boolean =>
