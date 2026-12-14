@@ -15,6 +15,7 @@
 
 #import <audioapi/core/inputs/ActiveRecorderHandle.h>
 #import <audioapi/events/AudioEventHandlerRegistry.h>
+#import <audioapi/react/RNCallInvoker.h>
 
 using namespace audioapi;
 using namespace facebook::react;
@@ -83,9 +84,10 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(install)
 
   assert(jsiRuntime != nullptr);
 
-  _eventHandler = std::make_shared<AudioEventHandlerRegistry>(jsCallInvoker);
+  auto jsInvoker = std::make_shared<audioapi::RNCallInvoker>(jsCallInvoker);
+  _eventHandler = std::make_shared<AudioEventHandlerRegistry>(jsInvoker);
 
-  audioapi::AudioAPIModuleInstaller::injectJSIBindings(jsiRuntime, jsCallInvoker, _eventHandler);
+  audioapi::AudioAPIModuleInstaller::injectJSIBindings(jsiRuntime, jsInvoker, _eventHandler);
 
   AUDIO_LOG_DEBUG("Installed JSI bindings");
   return @YES;
@@ -140,7 +142,7 @@ RCT_EXPORT_METHOD(
 
     if (!success) {
       NSError *failure = [AudioAPIError sessionActivityChangeFailed:error];
-      reject(@"E_AUDIO_SESSION", failure.localizedDescription, failure);
+      reject(@"SessionActivationError", [AudioAPIError messageOf:failure], failure);
       return;
     }
 
@@ -286,9 +288,9 @@ RCT_EXPORT_METHOD(
                        options:options
                     completion:^(BOOL success) {
                       if (success) {
-                        resolve(@{@"success" : @true});
+                        resolve(nil);
                       } else {
-                        resolve(@{@"success" : @false, @"error" : @"Failed to show notification"});
+                        reject(@"E_NOTIFICATION", @"Failed to show notification", nil);
                       }
                     }];
 }
@@ -301,20 +303,11 @@ RCT_EXPORT_METHOD(
       hideNotificationWithKey:key
                    completion:^(BOOL success) {
                      if (success) {
-                       resolve(@{@"success" : @true});
+                       resolve(nil);
                      } else {
-                       resolve(@{@"success" : @false, @"error" : @"Failed to hide notification"});
+                       reject(@"E_NOTIFICATION", @"Failed to hide notification", nil);
                      }
                    }];
-}
-
-RCT_EXPORT_METHOD(
-    isNotificationActive : (NSString *)key resolve : (RCTPromiseResolveBlock)
-        resolve reject : (RCTPromiseRejectBlock)reject)
-{
-  [self.notificationRegistry
-      isNotificationActiveWithKey:key
-                       completion:^(BOOL isActive) { resolve(@(isActive)); }];
 }
 
 #ifdef RCT_NEW_ARCH_ENABLED

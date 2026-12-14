@@ -39,13 +39,6 @@
 - (void)hideNotificationWithKey:(NSString *)key completion:(void (^)(BOOL success))completion;
 
 /**
- * Check if a notification is active.
- * @param key The notification key
- * @param completion Receives YES if active, NO otherwise
- */
-- (void)isNotificationActiveWithKey:(NSString *)key completion:(void (^)(BOOL isActive))completion;
-
-/**
  * Clean up all notifications. Blocks until the main queue has run it.
  */
 - (void)cleanup;

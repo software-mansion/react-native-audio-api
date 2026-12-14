@@ -3,6 +3,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <Foundation/Foundation.h>
 
+@class AudioEngineToken;
 @class AudioSessionManager;
 
 // TODO: add more granular lint rules selection depending on source type
@@ -121,8 +122,9 @@ typedef void (^OnOutputRecoveryFailedBlock)(void);
 - (bool)isInputActive;
 /// True while the system interrupts the session and a recorder's input is capturing.
 - (bool)isInputInterrupted;
-/// True only for the AVAudioEngine this object drives now: not nil, foreign or replaced ones.
-- (bool)isCurrentEngine:(AVAudioEngine *)engine;
+/// True only for the token of the AVAudioEngine this object drives now: not nil, foreign or
+/// replaced ones. Get a token with `+[AudioEngineToken tokenForEngine:]`.
+- (bool)isCurrentEngineToken:(AudioEngineToken *)token;
 
 /// On false, `error` is an `AudioAPIErrorDomain` error naming the step that failed.
 - (bool)startIfNecessary:(NSError **)error;

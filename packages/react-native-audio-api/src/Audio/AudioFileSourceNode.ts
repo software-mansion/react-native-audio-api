@@ -16,7 +16,7 @@ const MAX_PLAYBACK_RATE = 4;
 
 export class AudioFileSourceNode extends AudioScheduledSourceNode {
   private readonly emitter = new AudioEventEmitter(
-    globalThis.AudioEventEmitter
+    globalThis.__AudioEventEmitter
   );
 
   private attachedEndedSubscription: AudioEventSubscription | null = null;

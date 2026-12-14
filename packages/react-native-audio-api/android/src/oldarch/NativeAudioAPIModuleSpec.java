@@ -121,9 +121,5 @@ public abstract class NativeAudioAPIModuleSpec extends ReactContextBaseJavaModul
 
   @ReactMethod
   @DoNotStrip
-  public abstract void isNotificationActive(String key, Promise promise);
-
-  @ReactMethod
-  @DoNotStrip
   public abstract void readAndroidReleaseAssetBytesAsBase64(String assetPath, Promise promise);
 }

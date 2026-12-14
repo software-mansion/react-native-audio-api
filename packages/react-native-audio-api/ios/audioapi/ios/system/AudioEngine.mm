@@ -1,5 +1,6 @@
 #import <audioapi/ios/system/AudioAPIError.h>
 #import <audioapi/ios/system/AudioEngine.h>
+#import <audioapi/ios/system/AudioEngineToken.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
 #define LOG_MODULE AudioEngine
 #import <audioapi/ios/utils/Log.h>
@@ -43,6 +44,8 @@
 @property (nonatomic, strong)
     NSMutableDictionary<NSString *, AudioEngineSourceRegistration *> *sourceRegistrations;
 @property (nonatomic, strong) AudioEngineInputRegistration *inputRegistration;
+/// Identity of the live engine, attached to it. Set and cleared together with `audioEngine`.
+@property (nonatomic, strong) AudioEngineToken *engineToken;
 
 - (void)createAudioEngineIfNeeded;
 - (void)destroyAudioEnginePreservingSessionDeactivationState:(BOOL)preserveSessionDeactivationState;
@@ -86,6 +89,7 @@ static AudioEngine *_sharedInstance = nil;
   }
 
   self.audioEngine = [[AVAudioEngine alloc] init];
+  self.engineToken = [AudioEngineToken attachToEngine:self.audioEngine];
 }
 
 - (void)destroyAudioEngine
@@ -125,6 +129,7 @@ static AudioEngine *_sharedInstance = nil;
     [self.audioEngine reset];
   }
 
+  self.engineToken = nil;
   self.audioEngine = nil;
   self.sourceNodes = [[NSMutableDictionary alloc] init];
   self.sourceFormats = [[NSMutableDictionary alloc] init];
@@ -786,10 +791,10 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
   return self.state == AudioEngineState::AudioEngineStateInterrupted && [self hasActiveInput];
 }
 
-- (bool)isCurrentEngine:(AVAudioEngine *)engine
+- (bool)isCurrentEngineToken:(AudioEngineToken *)token
 {
   std::scoped_lock lock(_engineLock);
-  return engine != nil && engine == self.audioEngine;
+  return token != nil && token == self.engineToken;
 }
 
 /// @brief Starts the rebuilt engine, unless it was paused, stopped or started meanwhile. Lock held.

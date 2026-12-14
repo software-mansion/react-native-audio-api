@@ -5,6 +5,9 @@ pre-commit:
       run: pnpm format:check
     lint:
       run: pnpm lint
+    agent_docs:
+      glob: '*.{md,mdc}'
+      run: node scripts/check-agent-docs.mjs
     types:
       glob: '*.{js,ts,jsx,tsx}'
       run: pnpm typecheck
