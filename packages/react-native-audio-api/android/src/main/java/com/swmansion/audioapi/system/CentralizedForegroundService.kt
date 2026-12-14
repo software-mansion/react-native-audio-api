@@ -11,7 +11,6 @@ import android.os.IBinder
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
-import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.notification.AudioNotifications
 import com.swmansion.audioapi.system.notification.NotificationChannels
 import com.swmansion.audioapi.system.notification.PlaybackNotification
