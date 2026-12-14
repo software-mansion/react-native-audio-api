@@ -527,25 +527,17 @@ class FakeStoppingInput final : public audioapi::IRecorderInput {
   XCTAssertNil(AudioSystem.notifications);
 }
 
-- (void)testNotificationCallsCompleteWhileNoInstallIsLive
+- (void)testNotificationCallsFailWhileNoInstallIsLive
 {
   [AudioSystem cleanup];
+  NSMutableArray<NSString *> *codes = [[NSMutableArray alloc] init];
+  AudioSystemCompletion recordCode =
+      ^(NSError *error) { [codes addObject:error == nil ? @"success" : [AudioAPIError codeOf:error]]; };
 
-  XCTestExpectation *shown = [self expectationWithDescription:@"show"];
-  [AudioSystem showNotificationWithType:@"playback"
-                                    key:@"key"
-                                options:@{}
-                             completion:^(NSError *error) {
-                               XCTAssertEqual(error.code, AudioAPIErrorCodeNotificationShowFailed);
-                               [shown fulfill];
-                             }];
-  XCTestExpectation *hidden = [self expectationWithDescription:@"hide"];
-  [AudioSystem hideNotificationWithKey:@"key"
-                            completion:^(NSError *error) {
-                              XCTAssertNil(error);
-                              [hidden fulfill];
-                            }];
-  [self waitForExpectations:@[ shown, hidden ] timeout:1.0];
+  [AudioSystem showNotificationWithType:@"playback" key:@"key" options:@{} completion:recordCode];
+  [AudioSystem hideNotificationWithKey:@"key" completion:recordCode];
+
+  XCTAssertEqualObjects(codes, (@[ @"E_NOT_INITIALIZED", @"E_NOT_INITIALIZED" ]));
 }
 
 - (void)testShowFailsOnARegistryThatWasCleanedUp
