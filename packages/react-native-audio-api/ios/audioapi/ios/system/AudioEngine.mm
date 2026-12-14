@@ -1,12 +1,9 @@
 #import <audioapi/ios/system/AudioEngine.h>
+#import <audioapi/ios/system/AudioEngineToken.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
-
-#import <objc/runtime.h>
 
 #include <audioapi/core/inputs/ActiveRecorderHandle.h>
 #include <mutex>
-
-static const void *const kAudioEngineTokenKey = &kAudioEngineTokenKey;
 
 @interface AudioEngineSourceRegistration : NSObject
 
@@ -45,7 +42,7 @@ static const void *const kAudioEngineTokenKey = &kAudioEngineTokenKey;
     NSMutableDictionary<NSString *, AudioEngineSourceRegistration *> *sourceRegistrations;
 @property (nonatomic, strong) AudioEngineInputRegistration *inputRegistration;
 /// Identity of the live engine, attached to it. Set and cleared together with `audioEngine`.
-@property (nonatomic, strong) id engineToken;
+@property (nonatomic, strong) AudioEngineToken *engineToken;
 
 - (void)createAudioEngineIfNeeded;
 - (void)destroyAudioEnginePreservingSessionDeactivationState:(BOOL)preserveSessionDeactivationState;
@@ -85,10 +82,7 @@ static AudioEngine *_sharedInstance = nil;
   }
 
   self.audioEngine = [[AVAudioEngine alloc] init];
-  // Not its address: a new engine often reuses the one of the engine just released.
-  self.engineToken = [[NSObject alloc] init];
-  objc_setAssociatedObject(
-      self.audioEngine, kAudioEngineTokenKey, self.engineToken, OBJC_ASSOCIATION_RETAIN);
+  self.engineToken = [AudioEngineToken attachToEngine:self.audioEngine];
 }
 
 - (void)destroyAudioEngine
@@ -695,12 +689,7 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
   return [self hasTrackedGraph] || self.audioEngine != nil;
 }
 
-+ (id)tokenForEngine:(__unsafe_unretained AVAudioEngine *)engine
-{
-  return engine == nil ? nil : objc_getAssociatedObject(engine, kAudioEngineTokenKey);
-}
-
-- (bool)isCurrentEngineToken:(id)token
+- (bool)isCurrentEngineToken:(AudioEngineToken *)token
 {
   std::scoped_lock lock(_engineLock);
   return token != nil && token == self.engineToken;

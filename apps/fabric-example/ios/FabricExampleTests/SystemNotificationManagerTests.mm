@@ -5,6 +5,7 @@
 #import <audioapi/events/AudioEventPayload.h>
 #import <audioapi/ios/AudioAPIModule.h>
 #import <audioapi/ios/system/AudioEngine.h>
+#import <audioapi/ios/system/AudioEngineToken.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
 #import <audioapi/ios/system/SystemNotificationManager.h>
 
@@ -175,7 +176,7 @@
 
 /// A fake never owns the AVAudioEngine a notification carries, so without this the manager
 /// would drop every configuration change as belonging to another engine.
-- (bool)isCurrentEngineToken:(id)token
+- (bool)isCurrentEngineToken:(AudioEngineToken *)token
 {
   return true;
 }

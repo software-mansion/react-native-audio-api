@@ -1,6 +1,7 @@
 #import <XCTest/XCTest.h>
 
 #import <audioapi/ios/system/AudioEngine.h>
+#import <audioapi/ios/system/AudioEngineToken.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
 
 @interface AudioEngine (TestingPrivate)
@@ -380,22 +381,33 @@
   XCTAssertEqual(self.audioEngine.createdFakeEngines.count, 1UL);
 }
 
-- (void)testEngineTokenIdentifiesOnlyTheCurrentEngine {
+- (void)testEngineTokenIdentifiesOnlyTheEngineItIsAttachedTo {
+  AVAudioEngine *engine = [[AVAudioEngine alloc] init];
+  AudioEngineToken *token = [AudioEngineToken attachToEngine:engine];
+
+  XCTAssertNotNil(token);
+  XCTAssertEqual([AudioEngineToken tokenForEngine:engine], token);
+  XCTAssertNil([AudioEngineToken tokenForEngine:nil]);
+  XCTAssertNil([AudioEngineToken tokenForEngine:[[AVAudioEngine alloc] init]]);
+  XCTAssertNotEqual([AudioEngineToken attachToEngine:[[AVAudioEngine alloc] init]], token);
+}
+
+- (void)testIsCurrentEngineTokenMatchesOnlyTheCurrentEngine {
   AudioEngine *audioEngine = [[AudioEngine alloc] init];
   [audioEngine createAudioEngineIfNeeded];
-  id firstToken = [AudioEngine tokenForEngine:audioEngine.audioEngine];
+  AudioEngineToken *firstToken = [AudioEngineToken tokenForEngine:audioEngine.audioEngine];
 
   XCTAssertNotNil(firstToken);
   XCTAssertTrue([audioEngine isCurrentEngineToken:firstToken]);
-  XCTAssertNil([AudioEngine tokenForEngine:nil]);
-  XCTAssertNil([AudioEngine tokenForEngine:[[AVAudioEngine alloc] init]]);
   XCTAssertFalse([audioEngine isCurrentEngineToken:nil]);
+  XCTAssertFalse([audioEngine
+      isCurrentEngineToken:[AudioEngineToken attachToEngine:[[AVAudioEngine alloc] init]]]);
 
   [audioEngine destroyAudioEngine];
   XCTAssertFalse([audioEngine isCurrentEngineToken:firstToken]);
 
   [audioEngine createAudioEngineIfNeeded];
-  id secondToken = [AudioEngine tokenForEngine:audioEngine.audioEngine];
+  AudioEngineToken *secondToken = [AudioEngineToken tokenForEngine:audioEngine.audioEngine];
   XCTAssertFalse([audioEngine isCurrentEngineToken:firstToken]);
   XCTAssertTrue([audioEngine isCurrentEngineToken:secondToken]);
 

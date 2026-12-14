@@ -3,6 +3,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <Foundation/Foundation.h>
 
+@class AudioEngineToken;
 @class AudioSessionManager;
 
 typedef NS_ENUM(NSInteger, AudioEngineState) {
@@ -71,13 +72,9 @@ typedef void (^OnOutputRecoveryFailedBlock)(void);
 - (AudioEngineState)getState;
 - (bool)isEngineRunning;
 - (bool)isInUse;
-/// Identifies an engine created here; nil for nil and for another library's engine.
-/// Takes no reference to `engine`, so it is safe while the engine is being deallocated,
-/// when forming a weak reference to it aborts the process.
-+ (id)tokenForEngine:(__unsafe_unretained AVAudioEngine *)engine;
 /// True only for the token of the AVAudioEngine this object drives now: not nil, foreign or
-/// replaced ones.
-- (bool)isCurrentEngineToken:(id)token;
+/// replaced ones. Get a token with `+[AudioEngineToken tokenForEngine:]`.
+- (bool)isCurrentEngineToken:(AudioEngineToken *)token;
 
 - (bool)startIfNecessary;
 /// @brief Stops capture without stopping playback. Without playback, or once
