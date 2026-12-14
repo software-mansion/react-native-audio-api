@@ -6,7 +6,7 @@ import type {
 } from '../jsi-interfaces';
 import type AudioNode from '../core/AudioNode';
 import AudioScheduledSourceNode from '../core/AudioScheduledSourceNode';
-import { RangeError } from '../errors';
+import { NotSupportedError, RangeError } from '../errors';
 
 type AttachFileSourceOptions = {
   loop: boolean;
@@ -15,10 +15,10 @@ type AttachFileSourceOptions = {
 
 const MAX_PLAYBACK_RATE = 4;
 
-/** @throws RangeError when `value` is not a rate a file source accepts. */
+/** @throws NotSupportedError when `value` is not a rate a file source accepts. */
 export function assertValidPlaybackRate(value: number): void {
   if (!Number.isFinite(value) || value < 0 || value > MAX_PLAYBACK_RATE) {
-    throw new RangeError(
+    throw new NotSupportedError(
       `playbackRate must be a non-negative number, less than or equal to ${MAX_PLAYBACK_RATE}.`
     );
   }

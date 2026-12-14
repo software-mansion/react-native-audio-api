@@ -14,7 +14,11 @@ import type {
   AudioTagPlaybackState,
 } from './types';
 import { AudioComponentContext, AudioProgressContext } from './AudioTagContext';
-import { useStableAudioProps, usePropWithOverride } from './utils';
+import {
+  useStableAudioProps,
+  usePropWithOverride,
+  resolveSourcePath,
+} from './utils';
 
 const Audio = React.memo(
   React.forwardRef<AudioTagHandle, AudioProps>((props, ref) => {
@@ -70,16 +74,10 @@ const Audio = React.memo(
     }, [effectiveMutedState, effectiveVolumeState]);
 
     const path = useMemo(() => {
-      if (!source) {
-        return '';
-      }
-      if (typeof source === 'string') {
-        return source;
-      }
       if (typeof source === 'number') {
         throw new Error('Asset source is not supported on web');
       }
-      return source.uri ?? '';
+      return resolveSourcePath(source);
     }, [source]);
 
     useEffect(() => {
