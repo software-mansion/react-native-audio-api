@@ -19,6 +19,8 @@ description: >
 - Shared TS (`system/`, `core/`, `utils/`) never imports the TurboModule: it calls
   `audioAPIModule().native`, so the web build and other hosts (e.g. nitro) register their own
   module.
+- `src/api.ts` and what it reaches never import `react-native` at runtime: other hosts load it.
+  Registration and React components belong in React Native's entry, `src/index.ts`.
 - Keep an installer global's factory tolerant of missing arguments, so an old JS bundle runs on a
   new binary.
 - iOS: `AudioEngine` creates its AVAudioEngine lazily, on first node attach: nil-guard reads or
