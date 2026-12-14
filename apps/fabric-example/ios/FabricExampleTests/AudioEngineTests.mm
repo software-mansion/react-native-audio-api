@@ -1,11 +1,13 @@
 #import <XCTest/XCTest.h>
 
 #import <audioapi/ios/system/AudioEngine.h>
+#import <audioapi/ios/system/AudioEngineToken.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
 
 @interface AudioEngine (TestingPrivate)
 
 - (void)createAudioEngineIfNeeded;
+- (void)destroyAudioEngine;
 
 @end
 
@@ -377,6 +379,39 @@
 
   XCTAssertNotNil(self.audioEngine.audioEngine);
   XCTAssertEqual(self.audioEngine.createdFakeEngines.count, 1UL);
+}
+
+- (void)testEngineTokenIdentifiesOnlyTheEngineItIsAttachedTo {
+  AVAudioEngine *engine = [[AVAudioEngine alloc] init];
+  AudioEngineToken *token = [AudioEngineToken attachToEngine:engine];
+
+  XCTAssertNotNil(token);
+  XCTAssertEqual([AudioEngineToken tokenForEngine:engine], token);
+  XCTAssertNil([AudioEngineToken tokenForEngine:nil]);
+  XCTAssertNil([AudioEngineToken tokenForEngine:[[AVAudioEngine alloc] init]]);
+  XCTAssertNotEqual([AudioEngineToken attachToEngine:[[AVAudioEngine alloc] init]], token);
+}
+
+- (void)testIsCurrentEngineTokenMatchesOnlyTheCurrentEngine {
+  AudioEngine *audioEngine = [[AudioEngine alloc] init];
+  [audioEngine createAudioEngineIfNeeded];
+  AudioEngineToken *firstToken = [AudioEngineToken tokenForEngine:audioEngine.audioEngine];
+
+  XCTAssertNotNil(firstToken);
+  XCTAssertTrue([audioEngine isCurrentEngineToken:firstToken]);
+  XCTAssertFalse([audioEngine isCurrentEngineToken:nil]);
+  XCTAssertFalse([audioEngine
+      isCurrentEngineToken:[AudioEngineToken attachToEngine:[[AVAudioEngine alloc] init]]]);
+
+  [audioEngine destroyAudioEngine];
+  XCTAssertFalse([audioEngine isCurrentEngineToken:firstToken]);
+
+  [audioEngine createAudioEngineIfNeeded];
+  AudioEngineToken *secondToken = [AudioEngineToken tokenForEngine:audioEngine.audioEngine];
+  XCTAssertFalse([audioEngine isCurrentEngineToken:firstToken]);
+  XCTAssertTrue([audioEngine isCurrentEngineToken:secondToken]);
+
+  [audioEngine cleanup];
 }
 
 - (void)testAttachSourceNodeStoresAndConnectsSource {
