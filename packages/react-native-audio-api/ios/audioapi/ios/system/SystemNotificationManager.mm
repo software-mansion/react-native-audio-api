@@ -3,6 +3,7 @@
 #import <audioapi/events/AudioEvent.h>
 #import <audioapi/ios/AudioAPIModule.h>
 #import <audioapi/ios/system/AudioEngine.h>
+#import <audioapi/ios/system/AudioEngineToken.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
 #import <audioapi/ios/system/SystemNotificationManager.h>
 #define LOG_MODULE SystemNotificationManager
@@ -359,14 +360,15 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
   AudioEngine *audioEngine = self.audioAPIModule.audioEngine;
   AudioSessionManager *sessionManager = self.audioAPIModule.audioSessionManager;
 
-  // Weak, so a queued handler does not keep a replaced engine alive.
-  __weak AVAudioEngine *changedEngine = notification.object;
+  // A token, not the engine: AVFAudio can post this from its own queue while the engine is
+  // being deallocated on another thread, and a weak reference to it would abort the process.
+  AudioEngineToken *engineToken = [AudioEngineToken tokenForEngine:notification.object];
 
   dispatch_async(dispatch_get_main_queue(), ^{
     AUDIO_LOG_TRACE("engine configuration change");
     // object:nil also delivers other libraries' engines and ones we already replaced;
     // only a change on our current engine needs a restart.
-    if (![audioEngine isCurrentEngine:changedEngine]) {
+    if (![audioEngine isCurrentEngineToken:engineToken]) {
       AUDIO_LOG_DEBUG("engine configuration change ignored: not the current engine");
       return;
     }

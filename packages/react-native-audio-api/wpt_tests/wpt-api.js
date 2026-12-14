@@ -6,6 +6,7 @@
  * etc.).
  */
 
+const fs = require('node:fs');
 const path = require('node:path');
 
 const packageRoot = require('./package-root');
@@ -13,6 +14,16 @@ const packageRoot = require('./package-root');
 function loadDefault(relativePath) {
   const mod = require(path.join(packageRoot, relativePath));
   return mod.default ?? mod;
+}
+
+// The core classes are loaded directly, not through the package entry that
+// registers the host module. Versions without this file need no registration.
+const registerModulePath = path.join(
+  packageRoot,
+  'lib/commonjs/registerModule.js'
+);
+if (fs.existsSync(registerModulePath)) {
+  require(registerModulePath);
 }
 
 const WEB_AUDIO_CLASSES = [

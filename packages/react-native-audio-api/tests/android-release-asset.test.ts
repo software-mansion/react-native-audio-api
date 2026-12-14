@@ -41,7 +41,8 @@ describe('decodeAudioData in an Android release build', () => {
       openStreamWithMemoryBlock: jest.fn(),
       openStreamWithFilePath: jest.fn(),
     };
-    globalThis.createAudioDecoder = jest.fn(() => decoder);
+    globalThis.__createAudioDecoder = jest.fn(() => decoder);
+    require('../src/registerModule');
     ({ decodeAudioData } =
       require('../src/core/AudioDecoder') as AudioDecoderExports);
   });

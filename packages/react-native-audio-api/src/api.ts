@@ -1,4 +1,4 @@
-import './AudioAPIModule';
+import './registerModule';
 
 export { default as AnalyserNode } from './core/AnalyserNode';
 export { default as AudioBuffer } from './core/AudioBuffer';

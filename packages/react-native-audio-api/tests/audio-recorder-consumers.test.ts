@@ -21,7 +21,7 @@ function createNativeRecorder(addResult: { status: string; message?: string }) {
 function installNativeRecorder(
   native: ReturnType<typeof createNativeRecorder>
 ) {
-  (globalThis.createAudioRecorder as jest.Mock).mockReturnValue(native);
+  (globalThis.__createAudioRecorder as jest.Mock).mockReturnValue(native);
 }
 
 /**
@@ -186,13 +186,13 @@ describe('AudioRecorder.onAudioReady', () => {
       addAudioEventListener: jest.fn(() => `sub-${nextId++}`),
       removeAudioEventListener: jest.fn(),
     };
-    globalThis.AudioEventEmitter = emitter as any;
+    globalThis.__AudioEventEmitter = emitter as any;
     return emitter;
   }
 
   function installAudioReadyConsumers() {
     const created: { callbackId: string }[] = [];
-    (globalThis.createAudioReadyConsumer as jest.Mock).mockImplementation(
+    (globalThis.__createAudioReadyConsumer as jest.Mock).mockImplementation(
       (consumerOptions: { callbackId: string }) => {
         const consumer = { callbackId: consumerOptions.callbackId };
         created.push(consumer);
@@ -210,7 +210,7 @@ describe('AudioRecorder.onAudioReady', () => {
     const recorder = new AudioRecorder();
 
     expect(() => recorder.onAudioReady(options, () => {})).not.toThrow();
-    expect(globalThis.createAudioReadyConsumer).toHaveBeenLastCalledWith({
+    expect(globalThis.__createAudioReadyConsumer).toHaveBeenLastCalledWith({
       ...options,
       callbackId: 'sub-1',
     });

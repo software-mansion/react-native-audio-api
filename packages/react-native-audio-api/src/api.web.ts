@@ -1,3 +1,4 @@
+import './registerModule';
 import { notSupportedOnWeb } from './web-core/NotSupportedOnWeb.web';
 
 export { default as AudioBuffer } from './web-core/AudioBuffer.web';
@@ -68,10 +69,10 @@ export * from './system/notification/types';
 export type { default as AudioEventSubscription } from './events/AudioEventSubscription';
 
 export {
+  default as AudioManager,
   PlaybackNotificationManager,
   RecordingNotificationManager,
-  AudioManager,
-} from './web-system';
+} from './system';
 
 export {
   AudioApiError,
