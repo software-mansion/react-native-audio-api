@@ -128,4 +128,15 @@ describe('web stretcher worklet stop()', () => {
     expect(activeAt(0.05)).toBe(false);
     expect(activeAt(0.1)).toBe(false);
   });
+
+  it('treats NaN stop time as currentTime without emptying timeMap', async () => {
+    const { scope, call, process, activeAt } = await createProcessor();
+    scope.currentTime = 1;
+    call('start', 2);
+    call('stop', Number.NaN);
+    process();
+
+    expect(activeAt(1)).toBe(false);
+    expect(activeAt(2)).toBe(false);
+  });
 });

@@ -498,7 +498,13 @@ function registerWorkletProcessor(Module, audioNodeKey) {
           this.abandoned = true;
         },
         stop: (when) => {
-          if (typeof when !== 'number' || when < currentTime) when = currentTime;
+          if (
+            typeof when !== 'number' ||
+            Number.isNaN(when) ||
+            when < currentTime
+          ) {
+            when = currentTime;
+          }
           // Nothing scheduled from `when` on may survive, including a future
           // start() that process() already promoted to timeMap[0] due to
           // outputLatencySeconds.
