@@ -14,6 +14,7 @@ class AudioAPIError private constructor(
     /** For a failure that is not an [AudioAPIError]. */
     const val UNKNOWN_CODE = "E_AUDIO_API"
 
+    private const val SESSION_ACTIVATION = "SessionActivationError"
     private const val INPUT_DEVICE = "E_INPUT_DEVICE"
     private const val COMMUNICATION_DEVICE = "E_COMMUNICATION_DEVICE"
     private const val NOTIFICATION = "E_NOTIFICATION"
@@ -32,7 +33,13 @@ class AudioAPIError private constructor(
     fun permissionRequestFailed(cause: Throwable) =
       AudioAPIError("E_PERMISSION_REQUEST", cause.message ?: "Failed to request the permission", cause)
 
-    fun sessionActivityChangeFailed(reason: String) = AudioAPIError("SessionActivationError", reason)
+    fun communicationSessionUnsupported() =
+      AudioAPIError(SESSION_ACTIVATION, "Android communication sessions require Android 12 (API 31) or later")
+
+    fun communicationFocusDenied() = AudioAPIError(SESSION_ACTIVATION, "Android denied voice-communication audio focus")
+
+    fun communicationSessionActivationFailed(cause: Exception) =
+      AudioAPIError(SESSION_ACTIVATION, cause.message ?: "Could not activate Android communication audio session", cause)
 
     fun inputDeviceNotFound(deviceId: String) = AudioAPIError(INPUT_DEVICE, "Input device with id $deviceId not found")
 
@@ -43,7 +50,15 @@ class AudioAPIError private constructor(
 
     fun communicationDeviceMissing() = AudioAPIError("E_INVALID_COMMUNICATION_DEVICE", "A communication device is required")
 
-    fun communicationDeviceRejected(reason: String) = AudioAPIError(COMMUNICATION_DEVICE, reason)
+    /** [name] is not a device JS defines. */
+    fun communicationDeviceUnknown(name: String) = AudioAPIError(COMMUNICATION_DEVICE, "Unsupported communication device: $name")
+
+    /** No connected device is the one [name] stands for. */
+    fun communicationDeviceUnavailable(name: String) =
+      AudioAPIError(COMMUNICATION_DEVICE, "Requested communication device is unavailable: $name")
+
+    fun communicationDeviceRejected(name: String) =
+      AudioAPIError(COMMUNICATION_DEVICE, "Android rejected requested communication device: $name")
 
     fun notificationTypeOrKeyMissing() = AudioAPIError(NOTIFICATION, "Type and key are required")
 

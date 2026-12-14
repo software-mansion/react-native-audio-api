@@ -29,12 +29,10 @@ class AudioAPIModule : public jni::HybridClass<AudioAPIModule> {
  private:
   friend HybridBase;
 
-  jni::global_ref<AudioAPIModule::javaobject> javaPart_;
   jsi::Runtime *jsiRuntime_;
   std::shared_ptr<JsEventLoop> eventLoop_;
 
-  explicit AudioAPIModule(
-      jni::alias_ref<AudioAPIModule::jhybridobject> &jThis,
+  AudioAPIModule(
       jsi::Runtime *jsiRuntime,
       const std::shared_ptr<facebook::react::CallInvoker> &jsCallInvoker);
 };

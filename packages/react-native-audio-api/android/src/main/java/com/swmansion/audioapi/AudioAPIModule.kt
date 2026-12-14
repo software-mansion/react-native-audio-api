@@ -29,6 +29,15 @@ class AudioAPIModule(
   companion object {
     const val NAME = NativeAudioAPIModuleSpec.NAME
 
+    /** Keeps [AudioSystem]'s `initialize` and `cleanup` from running at once, which it leaves to its host. */
+    private val liveModuleLock = Any()
+
+    /**
+     * The module whose install is live, guarded by [liveModuleLock]. An app with two React hosts
+     * has two modules and the later install wins, so only this one cleans up.
+     */
+    private var liveModule: WeakReference<AudioAPIModule>? = null
+
     /**
      * Resolves with [toJs] of the value, null by default, or rejects with the failure's code. The
      * rejection's native stack is the cause's when there is one, where the failure started.
@@ -83,13 +92,24 @@ class AudioAPIModule(
     val jsCallInvokerHolder = context.jsCallInvokerHolder as CallInvokerHolderImpl
 
     mHybridData = initHybrid(jsContext, jsCallInvokerHolder)
-    AudioSystem.initialize(WeakReference(this), context.applicationContext, ArtworkLoader(reactContext))
+    synchronized(liveModuleLock) {
+      val module = WeakReference(this)
+      AudioSystem.initialize(module, context.applicationContext, ArtworkLoader(reactContext))
+      liveModule = module
+    }
     injectJSIBindings()
 
     return true
   }
 
-  override fun invalidate() = AudioSystem.cleanup()
+  override fun invalidate() {
+    synchronized(liveModuleLock) {
+      if (liveModule?.get() === this) {
+        AudioSystem.cleanup()
+        liveModule = null
+      }
+    }
+  }
 
   override fun getDevicePreferredSampleRate(): Double = AudioSystem.devicePreferredSampleRate()
 
