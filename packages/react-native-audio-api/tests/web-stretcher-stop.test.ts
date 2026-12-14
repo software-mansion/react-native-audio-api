@@ -7,7 +7,7 @@ const SAMPLE_RATE = 48000;
 
 // The worklet module runs inside AudioWorkletGlobalScope, so evaluate just the
 // processor class against a fake scope and a fake WASM module.
-async function createProcessor() {
+async function createProcessor(outputLatencySamples = 0) {
   const code = readFileSync(
     join(
       __dirname,
@@ -20,12 +20,17 @@ async function createProcessor() {
   )![0];
 
   const scope = { currentTime: 0 };
+  const heap = new Uint8Array(65536);
   const wasmModule = {
+    HEAP8: heap,
     _main: () => {},
     _presetDefault: () => {},
     _inputLatency: () => 0,
-    _outputLatency: () => 0,
+    _outputLatency: () => outputLatencySamples,
     _setBuffers: () => 0,
+    _setTransposeSemitones: () => {},
+    _seek: () => {},
+    _process: () => {},
   };
 
   let Processor: any;
@@ -46,11 +51,13 @@ async function createProcessor() {
 
   const call = (method: string, ...args: unknown[]) =>
     processor.port.onmessage({ data: [0, method, ...args] });
+  const process = () =>
+    processor.process([[]], [[new Float32Array(128), new Float32Array(128)]]);
   const activeAt = (time: number): boolean =>
     processor.timeMap.filter((segment: any) => segment.output <= time).pop()
       .active;
 
-  return { scope, call, activeAt };
+  return { scope, call, process, activeAt };
 }
 
 describe('web stretcher worklet stop()', () => {
@@ -106,5 +113,19 @@ describe('web stretcher worklet stop()', () => {
 
     expect(activeAt(2)).toBe(true);
     expect(activeAt(3)).toBe(false);
+  });
+
+  it('stops even after process() promotes a segment within outputLatency', async () => {
+    // 60 ms output latency
+    const { call, process, activeAt } = await createProcessor(
+      Math.round(0.06 * SAMPLE_RATE)
+    );
+    call('start', 0.05);
+    process();
+    call('stop');
+    process();
+
+    expect(activeAt(0.05)).toBe(false);
+    expect(activeAt(0.1)).toBe(false);
   });
 });
