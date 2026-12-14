@@ -3,7 +3,7 @@ package com.swmansion.audioapi.system.routing
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
-import com.swmansion.audioapi.system.AudioEventEmitter
+import com.swmansion.audioapi.system.AudioEventDispatcher
 import com.swmansion.audioapi.system.CommunicationRoute
 import com.swmansion.audioapi.system.RouteChangeReason
 
@@ -14,13 +14,13 @@ import com.swmansion.audioapi.system.RouteChangeReason
 class AudioRouting(
   private val audioManager: AudioManager,
   context: Context,
-  private val emitter: AudioEventEmitter,
+  private val eventDispatcher: AudioEventDispatcher,
   communicationRoute: CommunicationRoute,
 ) {
   private val inputDevices = InputDevices(audioManager)
 
   private val inputRouter =
-    AudioInputRouter(inputDevices, BluetoothScoLink(audioManager, context, communicationRoute), emitter::emitRouteChange)
+    AudioInputRouter(inputDevices, BluetoothScoLink(audioManager, context, communicationRoute), eventDispatcher::broadcastRouteChange)
 
   fun findInputDevice(deviceId: String): AudioDeviceInfo? = inputRouter.findInputDevice(deviceId)
 
@@ -57,12 +57,12 @@ class AudioRouting(
 
   fun onDevicesAdded(devices: Array<out AudioDeviceInfo>) {
     inputRouter.followAddedInputDevices(devices)
-    emitter.emitRouteChange(RouteChangeReason.NEW_DEVICE_AVAILABLE)
+    eventDispatcher.broadcastRouteChange(RouteChangeReason.NEW_DEVICE_AVAILABLE)
   }
 
   fun onDevicesRemoved(devices: Array<out AudioDeviceInfo>) {
     inputRouter.forgetPreferredInputDeviceIfRemoved(devices)
-    emitter.emitRouteChange(RouteChangeReason.OLD_DEVICE_UNAVAILABLE)
+    eventDispatcher.broadcastRouteChange(RouteChangeReason.OLD_DEVICE_UNAVAILABLE)
   }
 
   fun onCommunicationDeviceChanged(device: AudioDeviceInfo?) {

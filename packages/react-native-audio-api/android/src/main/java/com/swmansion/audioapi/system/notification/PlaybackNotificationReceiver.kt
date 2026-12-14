@@ -6,11 +6,11 @@ import android.content.Intent
 import android.view.KeyEvent
 import androidx.core.content.IntentCompat
 import com.swmansion.audioapi.system.AudioEvent
-import com.swmansion.audioapi.system.AudioEventEmitter
+import com.swmansion.audioapi.system.AudioEventDispatcher
 
 /** Turns the playback notification's buttons and its dismissal into JS events. */
 class PlaybackNotificationReceiver(
-  private val emitter: AudioEventEmitter,
+  private val eventDispatcher: AudioEventDispatcher,
 ) : BroadcastReceiver() {
   companion object {
     const val ACTION_NOTIFICATION_DISMISSED = "com.swmansion.audioapi.PLAYBACK_NOTIFICATION_DISMISSED"
@@ -24,7 +24,7 @@ class PlaybackNotificationReceiver(
     intent: Intent?,
   ) {
     when (intent?.action) {
-      ACTION_NOTIFICATION_DISMISSED -> emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_DISMISSED)
+      ACTION_NOTIFICATION_DISMISSED -> eventDispatcher.broadcastEvent(AudioEvent.PLAYBACK_NOTIFICATION_DISMISSED)
 
       ACTION_SKIP_FORWARD, ACTION_SKIP_BACKWARD -> {
         val event =
@@ -34,7 +34,7 @@ class PlaybackNotificationReceiver(
             AudioEvent.PLAYBACK_NOTIFICATION_SKIP_BACKWARD
           }
         val skipInterval = intent.getIntExtra(EXTRA_SKIP_INTERVAL_SECONDS, PlaybackNotification.DEFAULT_SKIP_INTERVAL_SECONDS)
-        emitter.emit(event, mapOf("value" to skipInterval))
+        eventDispatcher.broadcastEvent(event, mapOf("value" to skipInterval))
       }
 
       PlaybackNotification.MEDIA_BUTTON -> {
@@ -48,7 +48,7 @@ class PlaybackNotificationReceiver(
             KeyEvent.KEYCODE_MEDIA_PREVIOUS -> AudioEvent.PLAYBACK_NOTIFICATION_PREVIOUS_TRACK
             else -> return
           }
-        emitter.emit(audioEvent)
+        eventDispatcher.broadcastEvent(audioEvent)
       }
     }
   }
