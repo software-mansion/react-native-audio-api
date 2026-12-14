@@ -2,8 +2,8 @@ package com.swmansion.audioapi.system
 
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.util.Log
+import androidx.core.content.ContextCompat
 import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.notification.BaseNotification
 
@@ -33,41 +33,21 @@ object ForegroundServiceManager {
     this.context = context.applicationContext
   }
 
-  /**
-   * Subscribe to foreground service. Service will start if not already running.
-   * @param subscriber Unique identifier for the subscriber
-   */
+  /** Starts the service for a notification that starts showing. */
   @Synchronized
   fun subscribe(subscriber: BaseNotification) {
     if (subscribers.add(subscriber)) {
-      Log.d(TAG, "Subscriber added: $subscriber (total: ${subscribers.size})")
-      startServiceIfNeeded()
+      startForegroundService()
     }
   }
 
-  /**
-   * Unsubscribe from foreground service. Service will stop if no more subscribers.
-   * @param subscriber Unique identifier for the subscriber
-   */
+  /** Stops the service once no shown notification needs it. */
   @Synchronized
   fun unsubscribe(subscriber: BaseNotification) {
     if (subscribers.remove(subscriber)) {
-      Log.d(TAG, "Subscriber removed: $subscriber (total: ${subscribers.size})")
       stopServiceIfNotNeeded()
     }
   }
-
-  /**
-   * Get count of active subscribers
-   */
-  @Synchronized
-  fun getSubscriberCount(): Int = subscribers.size
-
-  /**
-   * Check if service is currently running
-   */
-  @Synchronized
-  fun isServiceRunning(): Boolean = isServiceRunning
 
   /**
    * Called from [CentralizedForegroundService.onCreate].
@@ -96,12 +76,6 @@ object ForegroundServiceManager {
     startForegroundService()
   }
 
-  private fun startServiceIfNeeded() {
-    if (subscribers.isNotEmpty()) {
-      startForegroundService()
-    }
-  }
-
   private fun stopServiceIfNotNeeded() {
     if ((startIntentSent || isServiceRunning) && subscribers.isEmpty()) {
       stopForegroundService()
@@ -110,15 +84,7 @@ object ForegroundServiceManager {
 
   private fun startForegroundService() {
     try {
-      val intent = Intent(context, CentralizedForegroundService::class.java)
-      intent.action = CentralizedForegroundService.ACTION_START
-
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        context.startForegroundService(intent)
-      } else {
-        context.startService(intent)
-      }
-
+      ContextCompat.startForegroundService(context, serviceIntent(CentralizedForegroundService.ACTION_START))
       startIntentSent = true
     } catch (e: Exception) {
       Log.e(TAG, "Error starting foreground service: ${e.message}", e)
@@ -129,18 +95,14 @@ object ForegroundServiceManager {
     startIntentSent = false
 
     try {
-      val intent = Intent(context, CentralizedForegroundService::class.java)
-      intent.action = CentralizedForegroundService.ACTION_STOP
-
-      context.startService(intent)
+      context.startService(serviceIntent(CentralizedForegroundService.ACTION_STOP))
     } catch (e: Exception) {
       Log.e(TAG, "Error stopping foreground service: ${e.message}", e)
     }
   }
 
-  /**
-   * Cleanup all subscribers and stop service
-   */
+  private fun serviceIntent(action: String) = Intent(context, CentralizedForegroundService::class.java).setAction(action)
+
   @Synchronized
   fun cleanup() {
     subscribers.clear()

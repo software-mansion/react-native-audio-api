@@ -12,10 +12,9 @@ import type AudioNode from '../core/AudioNode';
 import type BaseAudioContext from '../core/BaseAudioContext';
 import { probeDuration } from '../core/AudioFileUtils';
 import { NotSupportedError } from '../errors';
-import { NativeAudioAPIModule } from '../specs';
+import { audioAPIModule } from '../module';
 import { isFfmpegEnabled } from '../utils/flags';
 import { base64ToArrayBuffer } from '../utils';
-import { isAndroidReleaseAssetName } from '../utils/androidReleaseAsset';
 import {
   isRemoteHttpUrl,
   loadRemoteHttpSource,
@@ -222,9 +221,11 @@ export function useAudioSourceLoader({
       let loadedSource: ArrayBuffer | string;
       if (isRemoteHttpUrl(path)) {
         loadedSource = await loadRemoteHttpSource(path, headers, forceDownload);
-      } else if (isAndroidReleaseAssetName(path)) {
+      } else if (audioAPIModule().isAndroidReleaseAssetName(path)) {
         const base64Payload =
-          await NativeAudioAPIModule.readAndroidReleaseAssetBytesAsBase64(path);
+          await audioAPIModule().native.readAndroidReleaseAssetBytesAsBase64(
+            path
+          );
         loadedSource = base64ToArrayBuffer(base64Payload);
       } else {
         loadedSource = path;

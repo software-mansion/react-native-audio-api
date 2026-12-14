@@ -221,12 +221,6 @@ static MPMediaItemArtwork *ArtworkForImage(UIImage *image)
   _isInitialized = false;
 }
 
-- (BOOL)isActive
-{
-  AUDIOAPI_ASSERT_ON_QUEUE(dispatch_get_main_queue());
-  return _isActive;
-}
-
 - (NSString *)getNotificationType
 {
   return @"playback";

@@ -38,6 +38,11 @@ typedef NS_ERROR_ENUM(AudioAPIErrorDomain, AudioAPIErrorCode){
 /// `outError` to the callee instead, so each error is logged once.
 + (void)fail:(NSError **)outError with:(NSError *)failure;
 
+/// @return The message a JS rejection carries for `failure`: its description, led by the name of
+/// the AVAudioSession error under it when it has one, e.g.
+/// `[IsBusy] Failed to set audio session active state, code: 560030580`.
++ (NSString *)messageOf:(NSError *)failure;
+
 /// @brief Formats `error` and each error under it as `domain code: description`, outermost first,
 /// joined by ` <- `.
 /// @return The text the recorder sends to JS as its error message.
