@@ -905,6 +905,64 @@
   XCTAssertNotEqual(self.audioEngine.state, AudioEngineStateRunning);
 }
 
+- (void)attachInputWithoutLiveFormat {
+  self.audioEngine.defaultCreatedEngineInputFormat = nil;
+  [self.audioEngine
+      attachInputNodeWithReceiverBlock:[self testInputReceiverBlock]
+                voiceProcessingEnabled:NO
+                   onInputNotification:nil];
+  XCTAssertNil(self.audioEngine.inputNode);
+}
+
+- (void)testStartIfNecessaryRebuildsEngineWhoseInputHasNoLiveFormat {
+  // An engine kept from before the hardware changed: its input has no format
+  [self attachInputWithoutLiveFormat];
+  FakeAudioEngine *staleEngine = self.audioEngine.currentFakeAudioEngine;
+  AVAudioFormat *liveInputFormat =
+      [self testInputFormatWithSampleRate:48000 channelCount:1];
+  self.audioEngine.defaultCreatedEngineInputFormat = liveInputFormat;
+
+  XCTAssertTrue([self.audioEngine startIfNecessary]);
+
+  FakeAudioEngine *newEngine = self.audioEngine.currentFakeAudioEngine;
+  XCTAssertNotEqual(newEngine, staleEngine);
+  XCTAssertEqual(self.audioEngine.createdFakeEngines.count, 2UL);
+  XCTAssertEqual(staleEngine.startCallCount, 0);
+  XCTAssertEqual(newEngine.startCallCount, 1);
+  XCTAssertEqual(self.audioEngine.state, AudioEngineStateRunning);
+  XCTAssertNotNil(self.audioEngine.inputNode);
+  XCTAssertEqualObjects(newEngine.connections.firstObject[@"from"],
+                        newEngine.inputNode);
+  XCTAssertEqualObjects(newEngine.connections.firstObject[@"to"],
+                        self.audioEngine.inputNode);
+  XCTAssertEqualObjects(newEngine.connections.firstObject[@"format"],
+                        liveInputFormat);
+}
+
+- (void)testStartIfNecessaryRebuildsForMissingLiveInputFormatOnlyOnce {
+  [self attachInputWithoutLiveFormat];
+
+  XCTAssertFalse([self.audioEngine startIfNecessary]);
+
+  XCTAssertEqual(self.audioEngine.createdFakeEngines.count, 2UL);
+  for (FakeAudioEngine *engine in self.audioEngine.createdFakeEngines) {
+    XCTAssertEqual(engine.startCallCount, 0);
+  }
+  XCTAssertNil(self.audioEngine.inputNode);
+  XCTAssertNotEqual(self.audioEngine.state, AudioEngineStateRunning);
+}
+
+- (void)testStartIfNecessaryDoesNotRebuildAgainAfterRebuildingForHardware {
+  [self attachInputWithoutLiveFormat];
+  self.audioEngine.graphNeedsRebuild = YES;
+
+  XCTAssertFalse([self.audioEngine startIfNecessary]);
+
+  // The rebuild for the hardware change already read the current hardware
+  XCTAssertEqual(self.audioEngine.createdFakeEngines.count, 2UL);
+  XCTAssertNotEqual(self.audioEngine.state, AudioEngineStateRunning);
+}
+
 /// Attaches an input that records each engine it hears `HardwareChanged` for
 /// while that engine has not been started yet, and runs
 /// @p onFirstNotification inside the first notification.

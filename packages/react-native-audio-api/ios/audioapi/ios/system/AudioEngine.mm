@@ -816,7 +816,7 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
     return false;
   }
 
-  if ([self mustRebuildBeforeStart]) {
+  auto rebuildForCurrentHardware = [&]() {
     [self rebuildGraphForCurrentHardware];
     auto notifyInput = [self inputNotificationBlock:AudioEngineInputNotificationHardwareChanged];
     // TODO: refactor lock-aware operations and communication between engine-recorder-player-manager
@@ -825,10 +825,31 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
       notifyInput();
       lock.lock();
     }
+  };
+
+  BOOL rebuilt = NO;
+  if ([self mustRebuildBeforeStart]) {
+    rebuildForCurrentHardware();
+    rebuilt = YES;
   }
 
   if ([self startEngine]) {
     return true;
+  }
+
+  // An engine kept while no graph was tracked (e.g. the one `restartAudioEngine` makes when a
+  // recorder stops) isn't marked for a rebuild by route changes or session deactivation, so its
+  // input node can keep a format with no sample rate after the hardware changes. Starting it then
+  // fails with a missing live input format, and so does every later start, until something else
+  // rebuilds it. Rebuild once, now that the session is active, so the new engine's input reads the
+  // current hardware.
+  if (!rebuilt && [self hasActiveInput] && self.inputNode == nil) {
+    NSLog(@"Rebuilding the audio engine: its input had no live format");
+    rebuildForCurrentHardware();
+
+    if ([self startEngine]) {
+      return true;
+    }
   }
 
   [self settleStateAfterFailedStart];
