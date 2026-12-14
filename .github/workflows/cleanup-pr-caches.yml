@@ -1,0 +1,24 @@
+name: Clean up PR caches
+
+# A cache saved under refs/pull/N/merge is readable only by that PR, so it is dead weight in
+# the repo's 10 GB once the PR closes, and it pushes main's caches out first.
+# pull_request_target so fork PRs get a token that can delete; nothing from the PR is checked out.
+
+on:
+  pull_request_target:
+    types: [closed]
+
+permissions:
+  actions: write
+
+jobs:
+  cleanup:
+    name: Delete caches
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Delete caches saved by this PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REF: refs/pull/${{ github.event.pull_request.number }}/merge
+        run: gh cache delete --all --ref "$REF" --succeed-on-no-caches
