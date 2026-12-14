@@ -55,7 +55,14 @@ std::unordered_map<napi_env, std::unique_ptr<JsiInstallState>> gInstallStates;
 void cleanupInstallState(void *data) {
   auto *env = reinterpret_cast<napi_env>(data);
   std::lock_guard<std::mutex> lock(gInstallMutex);
-  gInstallStates.erase(env);
+  auto state = gInstallStates.find(env);
+  if (state == gInstallStates.end()) {
+    return;
+  }
+  // Before the runtime goes: the registry and pending promises outlive this state and keep the
+  // invoker, so it must stop running work first.
+  state->second->callInvoker->setRuntime(nullptr);
+  gInstallStates.erase(state);
 }
 
 /// Advertised GC cost of one audio context HostObject. A context owns worker
