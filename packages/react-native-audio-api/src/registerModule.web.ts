@@ -47,5 +47,5 @@ registerAudioAPIModule({
       ),
   },
   resolveAssetUri: () => undefined,
-  isBundledAsset: () => false,
+  isAndroidReleaseAssetName: () => false,
 });

@@ -55,8 +55,9 @@ export interface AudioAPIModule {
   /** The URI of a bundled asset (the number an asset `require` returns). */
   resolveAssetUri(asset: number): string | undefined;
   /**
-   * Whether `path` names an asset bundled into the app binary, which only
-   * `native.readAndroidReleaseAssetBytesAsBase64` can read.
+   * Whether `path` is the resource name of an asset in an Android release
+   * build, which only `native.readAndroidReleaseAssetBytesAsBase64` can read.
+   * `false` everywhere else, even for a bundled asset.
    */
-  isBundledAsset(path: string): boolean;
+  isAndroidReleaseAssetName(path: string): boolean;
 }

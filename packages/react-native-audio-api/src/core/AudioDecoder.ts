@@ -89,7 +89,7 @@ class AudioDecoder {
 
     // special workaround, because android bundled assets are passed as f.e. asset_example_file
     // which has to be handled on native side and extension is not passed with it so decode using memory
-    if (audioAPIModule().isBundledAsset(stringSource)) {
+    if (audioAPIModule().isAndroidReleaseAssetName(stringSource)) {
       const base64Payload =
         await audioAPIModule().native.readAndroidReleaseAssetBytesAsBase64(
           stringSource
