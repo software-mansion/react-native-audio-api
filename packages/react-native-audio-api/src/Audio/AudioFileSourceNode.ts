@@ -26,7 +26,7 @@ export function assertValidPlaybackRate(value: number): void {
 
 export class AudioFileSourceNode extends AudioScheduledSourceNode {
   private readonly emitter = new AudioEventEmitter(
-    globalThis.AudioEventEmitter
+    globalThis.__AudioEventEmitter
   );
 
   private attachedEndedSubscription: AudioEventSubscription | null = null;

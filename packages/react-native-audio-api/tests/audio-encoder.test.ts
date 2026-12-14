@@ -15,8 +15,8 @@ const encoder = {
 } as unknown as jest.Mocked<IAudioEncoder>;
 
 beforeAll(() => {
-  globalThis.createAudioEncoder = jest.fn(() => encoder);
-  globalThis.createAudioBuffer = jest.fn(
+  globalThis.__createAudioEncoder = jest.fn(() => encoder);
+  globalThis.__createAudioBuffer = jest.fn(
     (numberOfChannels: number, length: number, sampleRate: number) => ({
       length,
       duration: length / sampleRate,
@@ -26,7 +26,7 @@ beforeAll(() => {
       copyFromChannel: jest.fn(),
       copyToChannel: jest.fn(),
     })
-  ) as unknown as typeof globalThis.createAudioBuffer;
+  ) as unknown as typeof globalThis.__createAudioBuffer;
 });
 
 beforeEach(() => encoder.encode.mockClear());

@@ -10,7 +10,7 @@ We inject [the audio context](https://docs.swmansion.com/react-native-audio-api/
 Utilizing it, we can access it directly in JavaScript
 
 ```javascript
-globalThis.createAudioContext(options?.sampleRate, options?.latencyHint);
+globalThis.__createAudioContext(options?.sampleRate, options?.latencyHint);
 ```
 
 Later on, every JS object has its equivalent living in C++ side and the glue that connects those two worlds and serializes data passed is special class called HostObject.

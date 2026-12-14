@@ -1,7 +1,6 @@
 package com.swmansion.audioapi.system.notification
 
 import android.app.Notification
-import com.facebook.react.bridge.ReadableMap
 
 /**
  * Base interface for all notification types.
@@ -17,7 +16,7 @@ interface BaseNotification {
    * @param options Configuration options from JavaScript side
    * @return The built Notification ready to be shown
    */
-  fun show(options: ReadableMap?): Notification
+  fun show(options: Map<String, Any?>?): Notification
 
   /**
    * Hide the notification and cleanup resources.

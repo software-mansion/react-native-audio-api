@@ -94,7 +94,7 @@ function createNativeParam(value: number) {
 
 beforeEach(() => {
   emitter = new RecordingEventEmitter();
-  globalThis.AudioEventEmitter = emitter as any;
+  globalThis.__AudioEventEmitter = emitter as any;
 });
 
 describe('AudioScheduledSourceNode.onended', () => {
