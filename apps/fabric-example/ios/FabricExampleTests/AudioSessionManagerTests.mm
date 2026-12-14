@@ -328,6 +328,24 @@
   XCTAssertTrue(self.manager.isActive);
 }
 
+- (void)testTeardownAfterDisabledManagementLeavesTheHostSessionActive
+{
+  self.manager.isActive = true;
+  [self.manager disableSessionManagement];
+  [self.manager cleanup];
+  XCTAssertTrue(self.manager.shouldManageSession);
+
+  XCTAssertTrue([self.manager setActive:false error:nil]);
+  XCTAssertEqual(self.fakeSession.setActiveCallCount, 0);
+}
+
+- (void)testCleanupKeepsTheActiveStateOfAManagedSession
+{
+  self.manager.isActive = true;
+  [self.manager cleanup];
+  XCTAssertTrue(self.manager.isActive);
+}
+
 - (void)testSetActiveFalseNoOpsWhenSessionIsAlreadyInactive
 {
   NSError *error = nil;

@@ -2,6 +2,8 @@
 #import <XCTest/XCTest.h>
 #import <objc/runtime.h>
 
+#import "FakeRecordingPermission.h"
+
 #import <audioapi/core/inputs/ActiveRecorderHandle.h>
 #import <audioapi/core/inputs/AudioRecorder.h>
 #import <audioapi/core/sources/RecorderAdapterNode.h>
@@ -122,8 +124,6 @@ public:
 
 @property(nonatomic, assign) NSTimeInterval IOBufferDuration;
 @property(nonatomic, assign) double sampleRate;
-// What AudioPermissions reads on the simulator.
-@property(nonatomic, assign) AVAudioSessionRecordPermission recordPermission;
 
 @end
 
@@ -362,8 +362,8 @@ static void ClearFakeRecorderSharedAudioSession(void) {
   self.sharedSession = [[FakeRecorderSharedAVAudioSession alloc] init];
   self.sharedSession.IOBufferDuration = 0.01;
   self.sharedSession.sampleRate = 48000;
-  self.sharedSession.recordPermission = AVAudioSessionRecordPermissionGranted;
   SetFakeRecorderSharedAudioSession(self.sharedSession);
+  FakeRecordingPermission(self, AudioPermissionStatusGranted);
 
   self.audioEngine.fakeAVAudioEngine.fakeInputNode.inputFormat =
       [self invalidFormat];
@@ -459,7 +459,7 @@ static void ClearFakeRecorderSharedAudioSession(void) {
 }
 
 - (void)testStartFailsWhenRecordingPermissionIsDenied {
-  self.sharedSession.recordPermission = AVAudioSessionRecordPermissionDenied;
+  FakeRecordingPermission(self, AudioPermissionStatusDenied);
 
   auto result = _recorder->start();
 

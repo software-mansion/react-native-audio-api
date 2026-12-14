@@ -70,6 +70,8 @@ static NSArray<NSString *> *CopyAudioModuleEvents(NSMutableArray<NSString *> *ev
 @property (nonatomic, assign) NSInteger markInactiveCallCount;
 @property (nonatomic, assign) BOOL lastSetActiveValue;
 @property (nonatomic, strong) NSMutableArray<NSString *> *eventLog;
+/// Runs once, after the next change of the active state.
+@property (nonatomic, copy) dispatch_block_t afterSetActive;
 
 @end
 
@@ -94,6 +96,12 @@ static NSArray<NSString *> *CopyAudioModuleEvents(NSMutableArray<NSString *> *ev
   }
 
   self.isActive = active;
+
+  dispatch_block_t afterSetActive = self.afterSetActive;
+  self.afterSetActive = nil;
+  if (afterSetActive != nil) {
+    afterSetActive();
+  }
   return true;
 }
 
@@ -232,6 +240,28 @@ static NSArray<NSString *> *CopyAudioModuleEvents(NSMutableArray<NSString *> *ev
   XCTAssertEqual(self.fakeAudioEngine.state, AudioEngineStateInterrupted);
   XCTAssertTrue(self.fakeSessionManager.isActive);
   XCTAssertEqualObjects(eventsAtResolve, (@[ @"setActive", @"resolve" ]));
+}
+
+- (void)testDeactivationOvertakenByAReinstallLeavesTheNewInstallAlone
+{
+  [AudioSystem initializeWithEventRegistry:std::make_shared<FakeAudioEventRegistry>()];
+  self.fakeSessionManager.isActive = YES;
+  self.fakeSessionManager.afterSetActive = ^{
+    [AudioSystem initializeWithEventRegistry:std::make_shared<FakeAudioEventRegistry>()];
+  };
+
+  XCTestExpectation *completed = [self expectationWithDescription:@"setSessionActivity"];
+  [AudioSystem setSessionActivity:NO
+                       completion:^(NSError *error) {
+                         XCTAssertNil(error);
+                         [completed fulfill];
+                       }];
+  [self waitForExpectations:@[ completed ] timeout:1.0];
+
+  XCTAssertEqual(self.fakeSessionManager.markInactiveCallCount, 0);
+  XCTAssertEqual(self.fakeAudioEngine.onSessionDeactivatedCallCount, 0);
+
+  [AudioSystem cleanup];
 }
 
 - (void)testAudioSystemCleansUpAnInstallThatWasNeverCleanedUp

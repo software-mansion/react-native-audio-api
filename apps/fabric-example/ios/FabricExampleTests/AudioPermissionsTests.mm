@@ -5,7 +5,7 @@
 #import <audioapi/ios/system/AudioAPIError.h>
 #import <audioapi/ios/system/AudioPermissions.h>
 
-// On the simulator AudioPermissions asks AVAudioSession, so the tests swap its
+// TestableAudioPermissions always asks AVAudioSession, so the tests swap its
 // shared instance.
 @interface FakePermissionAVAudioSession : NSObject
 
@@ -56,6 +56,11 @@ static NSString *gMicrophoneUsageDescription = nil;
 
 + (NSString *)microphoneUsageDescription {
   return gMicrophoneUsageDescription;
+}
+
+// An iOS 17+ device would ask AVAudioApplication, which the tests do not fake.
++ (BOOL)usesAudioApplication {
+  return NO;
 }
 
 @end
@@ -130,16 +135,19 @@ static NSString *gMicrophoneUsageDescription = nil;
   NSError *failure = nil;
 
   self.session.recordPermission = AVAudioSessionRecordPermissionUndetermined;
-  XCTAssertEqualObjects([AudioPermissions checkRecordingPermissions:&failure],
-                        AudioPermissionStatusUndetermined);
+  XCTAssertEqualObjects(
+      [TestableAudioPermissions checkRecordingPermissions:&failure],
+      AudioPermissionStatusUndetermined);
 
   self.session.recordPermission = AVAudioSessionRecordPermissionGranted;
-  XCTAssertEqualObjects([AudioPermissions checkRecordingPermissions:&failure],
-                        AudioPermissionStatusGranted);
+  XCTAssertEqualObjects(
+      [TestableAudioPermissions checkRecordingPermissions:&failure],
+      AudioPermissionStatusGranted);
 
   self.session.recordPermission = AVAudioSessionRecordPermissionDenied;
-  XCTAssertEqualObjects([AudioPermissions checkRecordingPermissions:&failure],
-                        AudioPermissionStatusDenied);
+  XCTAssertEqualObjects(
+      [TestableAudioPermissions checkRecordingPermissions:&failure],
+      AudioPermissionStatusDenied);
 
   XCTAssertNil(failure);
 }

@@ -3,6 +3,8 @@
 
 #include <mach/mach_time.h>
 
+#import "FakeRecordingPermission.h"
+
 #import <audioapi/core/AudioPlayer.h>
 #import <audioapi/core/inputs/ActiveRecorderHandle.h>
 #import <audioapi/core/inputs/AudioRecorder.h>
@@ -414,6 +416,7 @@ static std::unique_ptr<TestableIOSAudioPlayer> makePlayer()
 
 - (void)testFailedPlayerStartLeavesNoSourceForFollowingRecorderStart
 {
+  FakeRecordingPermission(self, AudioPermissionStatusGranted);
   auto player = makePlayer();
   self.audioEngine.startIfNecessaryResult = NO;
 

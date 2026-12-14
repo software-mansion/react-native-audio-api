@@ -63,6 +63,13 @@ static dispatch_once_t _sharedInstanceOnce;
 {
   // The preference outlives the JS runtime.
   [self resetPreferredIOBufferFrames];
+
+  // `isActive` dates from before the host took the session over. Kept, it would let the next
+  // teardown deactivate the host's session.
+  if (!self.shouldManageSession) {
+    [self markInactive];
+  }
+
   [self restoreDefaults];
 }
 

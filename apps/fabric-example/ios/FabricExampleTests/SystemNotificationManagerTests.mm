@@ -492,6 +492,29 @@ static void ClearFakeSharedAudioSession(void)
   XCTAssertEqualObjects(self.capturedEvent.lastEventBody[@"shouldResume"], @NO);
 }
 
+- (void)testCleanupDropsWorkStillQueuedOnTheMainQueue
+{
+  [self.manager observeAudioInterruptions:YES];
+  [self.manager activelyReclaimSession:YES];
+  [self.manager
+      handleInterruption:[self interruptionNotificationWithType:AVAudioSessionInterruptionTypeBegan
+                                                         option:0]];
+  [self.manager
+      handleInterruption:[self interruptionNotificationWithType:AVAudioSessionInterruptionTypeEnded
+                                                         option:0]];
+  [self.manager handleEngineConfigurationChange:nil];
+
+  [self.manager cleanup];
+  [self flushMainQueue];
+
+  XCTAssertEqual(self.fakeAudioEngine.interruptionBeginCallCount, 0);
+  XCTAssertEqual(self.fakeAudioEngine.interruptionEndCallCount, 0);
+  XCTAssertEqual(self.fakeAudioEngine.restartAudioEngineCallCount, 0);
+  XCTAssertEqual(self.fakeSessionManager.markInactiveCallCount, 0);
+  XCTAssertEqual(self.capturedEvent.eventInvocationCount, 0);
+  XCTAssertNil(self.manager.hintPollingTimer);
+}
+
 - (void)testHandleInterruptionBeganDoesNotEmitWhenBeginIsRejected
 {
   [self.manager observeAudioInterruptions:YES];
