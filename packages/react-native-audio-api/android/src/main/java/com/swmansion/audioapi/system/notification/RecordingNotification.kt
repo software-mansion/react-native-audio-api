@@ -45,7 +45,7 @@ class RecordingNotification(
       description = "Notifications for ongoing audio recordings",
       showBadge = true,
     )
-    state.receiver = RecordingNotificationReceiver(emitter) { state.nativePauseControl }
+    val receiver = RecordingNotificationReceiver(emitter) { state.nativePauseControl }
     val filter =
       IntentFilter().apply {
         addAction(RecordingNotificationReceiver.ACTION_PAUSE)
@@ -55,10 +55,12 @@ class RecordingNotification(
       }
     ContextCompat.registerReceiver(
       context,
-      state.receiver,
+      receiver,
       filter,
       ContextCompat.RECEIVER_NOT_EXPORTED,
     )
+    // Published only once registered: a non-null receiver is what skips registration next time.
+    state.receiver = receiver
   }
 
   override fun show(options: ReadableMap?): Notification {
