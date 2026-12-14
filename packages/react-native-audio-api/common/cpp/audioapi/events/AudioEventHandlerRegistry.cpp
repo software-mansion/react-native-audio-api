@@ -9,7 +9,7 @@
 namespace audioapi {
 
 AudioEventHandlerRegistry::AudioEventHandlerRegistry(
-    const std::shared_ptr<JsThreadInvoker> &jsInvoker)
+    const std::shared_ptr<JsCallInvoker> &jsInvoker)
     : jsInvoker_(jsInvoker), dispatchQueue_(kDispatchCapacity), nonAudioProducer_(dispatchQueue_) {
   // Dispatch worker: wait for an item, dequeue it, then hop to the JS thread.
   workerThread_ = std::thread([this] {

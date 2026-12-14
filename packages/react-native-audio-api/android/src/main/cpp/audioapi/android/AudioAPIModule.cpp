@@ -1,7 +1,7 @@
 #include <audioapi/android/AudioAPIModule.h>
 #include <audioapi/android/JniEventPayloadParser.h>
 #include <audioapi/android/system/NativeFileInfo.hpp>
-#include <audioapi/react/ReactJsThreadInvoker.h>
+#include <audioapi/react/RNCallInvoker.h>
 #include <memory>
 
 namespace audioapi {
@@ -14,7 +14,7 @@ AudioAPIModule::AudioAPIModule(
     const std::shared_ptr<facebook::react::CallInvoker> &jsCallInvoker)
     : javaPart_(make_global(jThis)),
       jsiRuntime_(jsiRuntime),
-      jsInvoker_(std::make_shared<ReactJsThreadInvoker>(jsCallInvoker)),
+      jsInvoker_(std::make_shared<RNCallInvoker>(jsCallInvoker)),
       audioEventHandlerRegistry_(std::make_shared<AudioEventHandlerRegistry>(jsInvoker_)) {}
 
 jni::local_ref<AudioAPIModule::jhybriddata> AudioAPIModule::initHybrid(

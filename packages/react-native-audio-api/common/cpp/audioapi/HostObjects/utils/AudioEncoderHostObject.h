@@ -13,7 +13,7 @@ class AudioEncoderHostObject : public HostObject {
  public:
   explicit AudioEncoderHostObject(
       jsi::Runtime *runtime,
-      const std::shared_ptr<JsThreadInvoker> &jsInvoker);
+      const std::shared_ptr<JsCallInvoker> &jsInvoker);
   JSI_HOST_FUNCTION_DECL(encode);
 
  private:

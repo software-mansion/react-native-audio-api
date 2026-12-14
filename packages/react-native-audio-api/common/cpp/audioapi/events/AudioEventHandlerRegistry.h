@@ -4,7 +4,7 @@
 #include <audioapi/events/AudioEventPayload.h>
 #include <audioapi/events/AudioEventProducer.h>
 #include <audioapi/events/IAudioEventHandlerRegistry.h>
-#include <audioapi/jsi/JsThreadInvoker.h>
+#include <audioapi/jsi/JsCallInvoker.h>
 #include <audioapi/libs/concurrentqueue/concurrentqueue.h>
 #include <audioapi/libs/concurrentqueue/lightweightsemaphore.h>
 #include <audioapi/utils/Macros.h>
@@ -47,7 +47,7 @@ using namespace facebook;
 class AudioEventHandlerRegistry : public IAudioEventHandlerRegistry,
                                   public std::enable_shared_from_this<AudioEventHandlerRegistry> {
  public:
-  explicit AudioEventHandlerRegistry(const std::shared_ptr<JsThreadInvoker> &jsInvoker);
+  explicit AudioEventHandlerRegistry(const std::shared_ptr<JsCallInvoker> &jsInvoker);
   ~AudioEventHandlerRegistry() override;
 
   DELETE_COPY_AND_MOVE(AudioEventHandlerRegistry);
@@ -90,7 +90,7 @@ class AudioEventHandlerRegistry : public IAudioEventHandlerRegistry,
   };
 
   std::atomic<uint64_t> listenerIdCounter_{1};
-  const std::shared_ptr<JsThreadInvoker> jsInvoker_;
+  const std::shared_ptr<JsCallInvoker> jsInvoker_;
   // Guards eventHandlers_. register/unregister run on the JS thread (and node
   // destruction may run on the AudioDestructor worker), while handleEventOnJSThread
   // reads it on the JS thread. The audio thread never touches the map (it only

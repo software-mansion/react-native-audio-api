@@ -13,7 +13,7 @@ OfflineAudioContextHostObject::OfflineAudioContextHostObject(
     float sampleRate,
     const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
     jsi::Runtime *runtime,
-    const std::shared_ptr<JsThreadInvoker> &jsInvoker)
+    const std::shared_ptr<JsCallInvoker> &jsInvoker)
     : BaseAudioContextHostObject(
           std::make_shared<OfflineAudioContext>(
               numberOfChannels,

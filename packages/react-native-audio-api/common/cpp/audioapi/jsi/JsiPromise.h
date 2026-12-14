@@ -1,6 +1,6 @@
 #pragma once
 
-#include <audioapi/jsi/JsThreadInvoker.h>
+#include <audioapi/jsi/JsCallInvoker.h>
 #include <audioapi/jsi/RuntimeBound.h>
 #include <audioapi/utils/ITaskExecutor.h>
 #include <audioapi/utils/PooledTaskExecutor.hpp>
@@ -22,7 +22,7 @@ using namespace facebook;
 /// destroy a `jsi::Function` of a runtime that is gone.
 class Promise {
   struct Inner {
-    std::shared_ptr<JsThreadInvoker> jsInvoker;
+    std::shared_ptr<JsCallInvoker> jsInvoker;
     RuntimeBound<jsi::Function> resolve;
     RuntimeBound<jsi::Function> reject;
   };
@@ -31,7 +31,7 @@ class Promise {
   /// @note JS thread only.
   Promise(
       jsi::Runtime &runtime,
-      std::shared_ptr<JsThreadInvoker> &&jsInvoker,
+      std::shared_ptr<JsCallInvoker> &&jsInvoker,
       jsi::Function &&resolve,
       jsi::Function &&reject);
 
@@ -57,14 +57,14 @@ inline PromiseResolver rejectWith(std::string message) {
 class PromiseVendor {
  public:
   /// @brief Vendor whose `createAsyncPromise` bodies run on a multi-worker pool.
-  PromiseVendor(jsi::Runtime *runtime, const std::shared_ptr<JsThreadInvoker> &jsInvoker)
+  PromiseVendor(jsi::Runtime *runtime, const std::shared_ptr<JsCallInvoker> &jsInvoker)
       : PromiseVendor(runtime, jsInvoker, std::make_shared<PooledTaskExecutor>()) {}
 
   /// @param executor Runs `createAsyncPromise` bodies. A `SerialTaskExecutor` makes the vendor
   /// a lane: bodies run in the order the promises were created.
   PromiseVendor(
       jsi::Runtime *runtime,
-      const std::shared_ptr<JsThreadInvoker> &jsInvoker,
+      const std::shared_ptr<JsCallInvoker> &jsInvoker,
       std::shared_ptr<ITaskExecutor> executor)
       : runtime_(runtime), jsInvoker_(jsInvoker), executor_(std::move(executor)) {}
 
@@ -105,11 +105,11 @@ class PromiseVendor {
 
  private:
   jsi::Runtime *runtime_;
-  std::shared_ptr<JsThreadInvoker> jsInvoker_;
+  std::shared_ptr<JsCallInvoker> jsInvoker_;
   std::shared_ptr<ITaskExecutor> executor_;
 
   static void asyncPromiseJob(
-      const std::shared_ptr<JsThreadInvoker> &jsInvoker,
+      const std::shared_ptr<JsCallInvoker> &jsInvoker,
       const std::function<PromiseResolver()> &function,
       RuntimeBound<jsi::Function> &&resolve,
       RuntimeBound<jsi::Function> &&reject);

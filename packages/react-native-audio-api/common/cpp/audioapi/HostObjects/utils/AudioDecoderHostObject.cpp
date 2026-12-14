@@ -17,7 +17,7 @@
 namespace audioapi {
 AudioDecoderHostObject::AudioDecoderHostObject(
     jsi::Runtime *runtime,
-    const std::shared_ptr<JsThreadInvoker> &jsInvoker)
+    const std::shared_ptr<JsCallInvoker> &jsInvoker)
     : jsInvoker_(jsInvoker) {
   promiseVendor_ = std::make_shared<PromiseVendor>(runtime, jsInvoker);
   addFunctions(
@@ -40,7 +40,7 @@ PromiseResolver resolveWithAudioBuffer(std::shared_ptr<AudioBuffer> buffer) {
 // that thread only.
 PromiseResolver resolveWithDecodeStream(
     audiodecoding::AudioDecodeStream::OpenResult &&openResult,
-    const std::shared_ptr<JsThreadInvoker> &jsInvoker) {
+    const std::shared_ptr<JsCallInvoker> &jsInvoker) {
   if (openResult.is_err()) {
     return rejectWith(openResult.unwrap_err());
   }

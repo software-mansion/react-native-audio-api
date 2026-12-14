@@ -13,7 +13,7 @@ class AudioFileUtilsHostObject : public HostObject {
  public:
   explicit AudioFileUtilsHostObject(
       jsi::Runtime *runtime,
-      const std::shared_ptr<JsThreadInvoker> &jsInvoker);
+      const std::shared_ptr<JsCallInvoker> &jsInvoker);
 
   JSI_HOST_FUNCTION_DECL(concatAudioFiles);
   JSI_HOST_FUNCTION_DECL(probeDuration);

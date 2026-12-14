@@ -24,7 +24,7 @@ namespace audioapi {
 AudioRecorderHostObject::AudioRecorderHostObject(
     const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
     jsi::Runtime *runtime,
-    const std::shared_ptr<JsThreadInvoker> &jsInvoker,
+    const std::shared_ptr<JsCallInvoker> &jsInvoker,
     AudioRecorderOptions options) {
   audioRecorder_ = std::make_shared<AudioRecorder>(
       audioEventHandlerRegistry,

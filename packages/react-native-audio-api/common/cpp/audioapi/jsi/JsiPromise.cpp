@@ -14,7 +14,7 @@ using namespace facebook;
 
 Promise::Promise(
     jsi::Runtime &runtime,
-    std::shared_ptr<JsThreadInvoker> &&jsInvoker,
+    std::shared_ptr<JsCallInvoker> &&jsInvoker,
     jsi::Function &&resolve,
     jsi::Function &&reject)
     : inner_(
@@ -125,7 +125,7 @@ jsi::Value PromiseVendor::createPromise(std::function<void(Promise &&)> &&functi
 }
 
 void PromiseVendor::asyncPromiseJob(
-    const std::shared_ptr<JsThreadInvoker> &jsInvoker,
+    const std::shared_ptr<JsCallInvoker> &jsInvoker,
     const std::function<PromiseResolver()> &function,
     RuntimeBound<jsi::Function> &&resolve,
     RuntimeBound<jsi::Function> &&reject) {

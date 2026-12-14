@@ -2,7 +2,7 @@
 
 #include <audioapi/jsi/HostObject.h>
 
-#include <audioapi/jsi/JsThreadInvoker.h>
+#include <audioapi/jsi/JsCallInvoker.h>
 #include <jsi/jsi.h>
 #include <memory>
 

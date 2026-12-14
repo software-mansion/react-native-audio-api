@@ -56,21 +56,21 @@ void SyncCallInvoker::onMainThread(
     napi_value /* jsCallback */,
     void *context,
     void *data) {
-  auto *work = static_cast<audioapi::JsThreadWork *>(data);
+  auto *call = static_cast<audioapi::JsCall *>(data);
   // A null env means the thread-safe function is being torn down, so only the queued work is left
   // to free: the invoker that queued it may already be destroyed.
-  if (env == nullptr || work == nullptr) {
-    delete work;
+  if (env == nullptr || call == nullptr) {
+    delete call;
     return;
   }
   auto *runtime = static_cast<SyncCallInvoker *>(context)->runtime_.load(std::memory_order_acquire);
   if (runtime != nullptr) {
-    (*work)(*runtime);
+    (*call)(*runtime);
   }
-  delete work;
+  delete call;
 }
 
-void SyncCallInvoker::invokeAsync(audioapi::JsThreadWork &&work) noexcept {
+void SyncCallInvoker::invokeAsync(audioapi::JsCall &&call) noexcept {
   auto *runtime = runtime_.load(std::memory_order_acquire);
   if (runtime == nullptr) {
     return;
@@ -78,7 +78,7 @@ void SyncCallInvoker::invokeAsync(audioapi::JsThreadWork &&work) noexcept {
 
   // Before initialize() only the main thread exists; run inline.
   if (tsfn_ == nullptr) {
-    work(*runtime);
+    call(*runtime);
     return;
   }
 
@@ -88,7 +88,7 @@ void SyncCallInvoker::invokeAsync(audioapi::JsThreadWork &&work) noexcept {
   // first (the suspend-after-construct WPT flake). One queue gives one FIFO
   // order, matching React Native's CallInvoker contract that invokeAsync never
   // executes synchronously.
-  auto *queued = new audioapi::JsThreadWork(std::move(work));
+  auto *queued = new audioapi::JsCall(std::move(call));
   napi_call_threadsafe_function(tsfn_, queued, napi_tsfn_blocking);
 }
 

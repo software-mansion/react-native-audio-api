@@ -19,7 +19,7 @@ class OfflineAudioContextHostObject : public BaseAudioContextHostObject {
       float sampleRate,
       const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
       jsi::Runtime *runtime,
-      const std::shared_ptr<JsThreadInvoker> &jsInvoker);
+      const std::shared_ptr<JsCallInvoker> &jsInvoker);
 
   JSI_HOST_FUNCTION_DECL(resume);
   JSI_HOST_FUNCTION_DECL(suspend);

@@ -1,7 +1,7 @@
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/events/AudioEventHandlerRegistry.h>
 #include <audioapi/events/AudioEventProducer.h>
-#include <audioapi/jsi/JsThreadInvoker.h>
+#include <audioapi/jsi/JsCallInvoker.h>
 #include <gtest/gtest.h>
 #include <latch>
 #include <memory>
@@ -13,9 +13,9 @@ using namespace audioapi;
 namespace {
 
 /// Drops every hop to the JS thread: these tests only care whether the queue accepts events.
-class DiscardingJsInvoker : public JsThreadInvoker {
+class DiscardingJsInvoker : public JsCallInvoker {
  public:
-  void invokeAsync(JsThreadWork && /*work*/) noexcept override {}
+  void invokeAsync(JsCall && /*call*/) noexcept override {}
 };
 
 // More than the queue's preallocated block count, so a leak of one block per producer or

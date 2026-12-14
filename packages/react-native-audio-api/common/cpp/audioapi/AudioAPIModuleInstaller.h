@@ -36,7 +36,7 @@ class AudioAPIModuleInstaller {
  public:
   static void injectJSIBindings(
       jsi::Runtime *jsiRuntime,
-      const std::shared_ptr<JsThreadInvoker> &jsInvoker,
+      const std::shared_ptr<JsCallInvoker> &jsInvoker,
       const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry) {
     auto createAudioContext =
         getCreateAudioContextFunction(jsiRuntime, jsInvoker, audioEventHandlerRegistry);
@@ -78,7 +78,7 @@ class AudioAPIModuleInstaller {
  private:
   static jsi::Function getCreateAudioContextFunction(
       jsi::Runtime *jsiRuntime,
-      const std::shared_ptr<JsThreadInvoker> &jsInvoker,
+      const std::shared_ptr<JsCallInvoker> &jsInvoker,
       const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry) {
     return jsi::Function::createFromHostFunction(
         *jsiRuntime,
@@ -117,7 +117,7 @@ class AudioAPIModuleInstaller {
 
   static jsi::Function getCreateOfflineAudioContextFunction(
       jsi::Runtime *jsiRuntime,
-      const std::shared_ptr<JsThreadInvoker> &jsInvoker,
+      const std::shared_ptr<JsCallInvoker> &jsInvoker,
       const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry) {
     return jsi::Function::createFromHostFunction(
         *jsiRuntime,
@@ -177,7 +177,7 @@ class AudioAPIModuleInstaller {
 
   static jsi::Function getCreateAudioRecorderFunction(
       jsi::Runtime *jsiRuntime,
-      const std::shared_ptr<JsThreadInvoker> &jsInvoker,
+      const std::shared_ptr<JsCallInvoker> &jsInvoker,
       const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry) {
     return jsi::Function::createFromHostFunction(
         *jsiRuntime,
@@ -238,7 +238,7 @@ class AudioAPIModuleInstaller {
 
   static jsi::Function getCreateAudioDecoderFunction(
       jsi::Runtime *jsiRuntime,
-      const std::shared_ptr<JsThreadInvoker> &jsInvoker) {
+      const std::shared_ptr<JsCallInvoker> &jsInvoker) {
     return jsi::Function::createFromHostFunction(
         *jsiRuntime,
         jsi::PropNameID::forAscii(*jsiRuntime, "createAudioDecoder"),
@@ -256,7 +256,7 @@ class AudioAPIModuleInstaller {
 
   static jsi::Function getCreateAudioEncoderFunction(
       jsi::Runtime *jsiRuntime,
-      const std::shared_ptr<JsThreadInvoker> &jsInvoker) {
+      const std::shared_ptr<JsCallInvoker> &jsInvoker) {
     return jsi::Function::createFromHostFunction(
         *jsiRuntime,
         jsi::PropNameID::forAscii(*jsiRuntime, "createAudioEncoder"),
@@ -274,7 +274,7 @@ class AudioAPIModuleInstaller {
 
   static jsi::Function getCreateAudioFileUtilsFunction(
       jsi::Runtime *jsiRuntime,
-      const std::shared_ptr<JsThreadInvoker> &jsInvoker) {
+      const std::shared_ptr<JsCallInvoker> &jsInvoker) {
     return jsi::Function::createFromHostFunction(
         *jsiRuntime,
         jsi::PropNameID::forAscii(*jsiRuntime, "createAudioFileUtils"),

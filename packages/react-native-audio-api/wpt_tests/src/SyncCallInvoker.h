@@ -1,13 +1,13 @@
 #pragma once
 
-#include <audioapi/jsi/JsThreadInvoker.h>
+#include <audioapi/jsi/JsCallInvoker.h>
 #include <node_api.h>
 
 #include <atomic>
 
 namespace rnaudioapi::node {
 
-class SyncCallInvoker final : public audioapi::JsThreadInvoker {
+class SyncCallInvoker final : public audioapi::JsCallInvoker {
  public:
   SyncCallInvoker();
   ~SyncCallInvoker() override;
@@ -18,7 +18,7 @@ class SyncCallInvoker final : public audioapi::JsThreadInvoker {
   /// pending promises keep the invoker alive past that, so work queued then or later is dropped.
   void setRuntime(facebook::jsi::Runtime *runtime);
 
-  void invokeAsync(audioapi::JsThreadWork &&work) noexcept override;
+  void invokeAsync(audioapi::JsCall &&call) noexcept override;
 
  private:
   static void onMainThread(napi_env env, napi_value jsCallback, void *context, void *data);

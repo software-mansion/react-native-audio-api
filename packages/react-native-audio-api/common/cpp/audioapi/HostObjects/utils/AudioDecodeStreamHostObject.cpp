@@ -13,7 +13,7 @@ namespace audioapi {
 
 AudioDecodeStreamHostObject::AudioDecodeStreamHostObject(
     jsi::Runtime *runtime,
-    const std::shared_ptr<JsThreadInvoker> &jsInvoker,
+    const std::shared_ptr<JsCallInvoker> &jsInvoker,
     std::shared_ptr<audiodecoding::AudioDecodeStream> stream)
     : stream_(std::move(stream)),
       // Detached: the last owner of the lane can be the garbage collector (this object, or a
