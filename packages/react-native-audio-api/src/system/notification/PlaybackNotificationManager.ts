@@ -109,21 +109,6 @@ class PlaybackNotificationManager implements NotificationManager<
   }
 
   /**
-   * Check if the notification is currently active.
-   *
-   * @returns Promise that resolves to whether notification is active.
-   */
-  async isActive(): Promise<boolean> {
-    if (!NativeAudioAPIModule) {
-      return false;
-    }
-
-    return await NativeAudioAPIModule.isNotificationActive(
-      this.notificationKey
-    );
-  }
-
-  /**
    * Add an event listener for notification actions.
    *
    * @param eventName - The event name to listen for.

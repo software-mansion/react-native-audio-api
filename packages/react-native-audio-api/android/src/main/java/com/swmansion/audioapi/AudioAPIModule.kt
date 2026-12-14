@@ -254,19 +254,6 @@ class AudioAPIModule(
     ready(AudioSystem.notifications).hide(requireNotNull(key) { "Key is required" })
   }
 
-  override fun isNotificationActive(
-    key: String?,
-    promise: Promise?,
-  ) {
-    val isActive =
-      try {
-        key != null && ready(AudioSystem.notifications).isActive(key)
-      } catch (_: Exception) {
-        false
-      }
-    promise?.resolve(isActive)
-  }
-
   override fun readAndroidReleaseAssetBytesAsBase64(
     assetPath: String?,
     promise: Promise?,

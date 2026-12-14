@@ -40,7 +40,6 @@ class AudioNotifications(
   }
 
   private val notifications = HashMap<String, BaseNotification>()
-  private val activeNotifications = mutableSetOf<String>()
 
   /** Registered for the module's lifetime by the owner. */
   val subscriptions: List<SystemSubscription>
@@ -70,9 +69,9 @@ class AudioNotifications(
   }
 
   /**
-   * Shows the notification, creating it on the first call ([type] matters only then), or updates it
-   * when already shown. A notification that starts showing also keeps the foreground service up.
-   * Throws when the notification cannot be built, so the caller can report it to JS.
+   * Shows the notification, creating it when not shown ([type] matters only then), or updates it.
+   * A notification that starts showing also keeps the foreground service up. Throws when the
+   * notification cannot be built, so the caller can report it to JS.
    */
   @Synchronized
   @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
@@ -81,20 +80,26 @@ class AudioNotifications(
     key: String,
     options: Map<String, Any?>?,
   ) {
-    val notification = notifications.getOrPut(key) { createNotification(type, key) }
-    displayNotification(notification.notificationId, notification.show(options))
-
-    if (activeNotifications.add(key)) {
-      ForegroundServiceManager.subscribe(notification)
+    notifications[key]?.let { shown ->
+      displayNotification(shown.notificationId, shown.show(options))
+      return
     }
+
+    val notification = createNotification(type, key)
+    val built =
+      try {
+        notification.show(options)
+      } catch (e: Exception) {
+        throw e
+      }
+    notifications[key] = notification
+    displayNotification(notification.notificationId, built)
+    ForegroundServiceManager.subscribe(notification)
   }
 
   @Synchronized
   fun hide(key: String) {
-    val notification = notifications[key] ?: return
-    if (key !in activeNotifications) {
-      return
-    }
+    val notification = notifications.remove(key) ?: return
 
     try {
       cancelNotification(notification.notificationId)
@@ -102,7 +107,6 @@ class AudioNotifications(
     } catch (e: Exception) {
       Log.e(TAG, "Error hiding notification $key: ${e.message}", e)
     } finally {
-      activeNotifications -= key
       ForegroundServiceManager.unsubscribe(notification)
     }
   }
@@ -117,25 +121,18 @@ class AudioNotifications(
   @Synchronized
   @SuppressLint("MissingPermission")
   fun setRecordingPaused(paused: Boolean) {
-    val key = keyOf(RecordingNotification.ID)?.takeIf { it in activeNotifications } ?: return
-    val recordingNotification = notifications[key] as? RecordingNotification ?: return
+    val recordingNotification = shownRecording() ?: return
     displayNotification(RecordingNotification.ID, recordingNotification.rebuildWithPausedState(paused))
   }
 
   /** The receiver's actions only come from a shown notification, so the hidden case is never asked. */
   @Synchronized
-  private fun recordingNativePauseControl(): Boolean =
-    keyOf(RecordingNotification.ID)?.let { notifications[it] as? RecordingNotification }?.nativePauseControl ?: true
-
-  @Synchronized
-  fun isActive(key: String): Boolean = key in activeNotifications
+  private fun recordingNativePauseControl(): Boolean = shownRecording()?.nativePauseControl ?: true
 
   /** Also stops the foreground service. */
   @Synchronized
   fun release() {
     notifications.keys.toList().forEach(::hide)
-    notifications.clear()
-    activeNotifications.clear()
     builtNotifications.clear()
 
     ForegroundServiceManager.cleanup()
@@ -143,25 +140,32 @@ class AudioNotifications(
 
   private fun keyOf(notificationId: Int): String? = notifications.entries.firstOrNull { it.value.notificationId == notificationId }?.key
 
+  private fun shownRecording(): RecordingNotification? = notifications.values.firstNotNullOfOrNull { it as? RecordingNotification }
+
   private fun createNotification(
     type: String,
     key: String,
   ): BaseNotification =
     when (type) {
-      "playback" -> PlaybackNotification(context, emitter, artworkLoader) { redisplayIfActive(key, it) }
+      "playback" -> {
+        lateinit var playback: PlaybackNotification
+        playback = PlaybackNotification(context, emitter, artworkLoader) { redisplayIfShown(key, playback, it) }
+        playback
+      }
       "recording" -> RecordingNotification(context)
       else -> throw IllegalArgumentException("Unknown notification type: $type")
     }
 
+  /** A hide followed by a show under the same key leaves a new instance there, which [source] must not overwrite. */
   @Synchronized
   @SuppressLint("MissingPermission")
-  private fun redisplayIfActive(
+  private fun redisplayIfShown(
     key: String,
+    source: BaseNotification,
     notification: Notification,
   ) {
-    if (!isActive(key)) return
-    val notificationId = notifications[key]?.notificationId ?: return
-    displayNotification(notificationId, notification)
+    if (notifications[key] !== source) return
+    displayNotification(source.notificationId, notification)
   }
 
   /** Also reached from the artwork redisplay on the native-modules thread, so a failure is only logged. */

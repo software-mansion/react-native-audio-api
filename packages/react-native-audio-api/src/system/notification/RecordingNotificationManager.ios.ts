@@ -39,16 +39,6 @@ class RecordingNotificationManager implements NotificationManager<
   async hide(): Promise<void> {}
 
   /**
-   * Check if the notification is currently active.
-   *
-   * @returns Promise that resolves to whether notification is active.
-   */
-  // eslint-disable-next-line @typescript-eslint/require-await
-  async isActive(): Promise<boolean> {
-    return false;
-  }
-
-  /**
    * Add an event listener for notification actions.
    *
    * @param eventName - The event name to listen for.

@@ -17,7 +17,6 @@ class PlaybackNotificationManager implements NotificationManager<
   PlaybackNotificationEventName
 > {
   private isRegistered_ = false;
-  private isShown_ = false;
 
   constructor() {}
 
@@ -35,10 +34,6 @@ class PlaybackNotificationManager implements NotificationManager<
     control: PlaybackControlName,
     enabled: boolean
   ): Promise<void> {}
-
-  async isActive(): Promise<boolean> {
-    return this.isShown_;
-  }
 
   isRegistered(): boolean {
     return this.isRegistered_;

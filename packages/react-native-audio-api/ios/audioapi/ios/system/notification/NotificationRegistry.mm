@@ -38,14 +38,6 @@
       dispatch_get_main_queue(), ^{ completion([self hideNotificationOnMainQueueWithKey:key]); });
 }
 
-- (void)isNotificationActiveWithKey:(NSString *)key completion:(void (^)(BOOL isActive))completion
-{
-  dispatch_async(dispatch_get_main_queue(), ^{
-    id<BaseNotification> notification = self->_notifications[key];
-    completion(notification != nil && [notification isActive]);
-  });
-}
-
 - (void)cleanup
 {
   // Synchronous, so teardown cannot race work already queued.

@@ -24,9 +24,7 @@ class RecordingNotification(
     private const val REQUEST_CODE_DISMISSED = 2004
   }
 
-  /** Replaced whole by [hide]. */
-  @Volatile
-  private var state = RecordingNotificationState()
+  private val state = RecordingNotificationState()
 
   /** Read by [RecordingNotificationReceiver] on the main thread. */
   val nativePauseControl: Boolean get() = state.nativePauseControl
@@ -176,9 +174,4 @@ class RecordingNotification(
     key: String,
     fallback: Int?,
   ): Int? = if (this != null && key in this) (this[key] as Number).toInt() else fallback
-
-  /** [AudioNotifications] has already cancelled the notification. */
-  override fun hide() {
-    state = RecordingNotificationState()
-  }
 }

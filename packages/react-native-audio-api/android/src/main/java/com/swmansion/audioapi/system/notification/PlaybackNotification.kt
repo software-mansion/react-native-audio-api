@@ -197,18 +197,9 @@ class PlaybackNotification(
     // Invalidates any load already on its way back to this queue; see artworkGeneration.
     artworkGeneration++
     artworkRequest?.cancel()
-    artworkRequest = null
-    displayedArtworkUri = null
 
     mediaSession?.isActive = false
     mediaSession?.release()
-    mediaSession = null
-    notificationBuilder = null
-
-    controls = 0
-    pb = PlaybackStateCompat.Builder()
-    isPlaying = false
-    artwork = null
   }
 
   /** @return whether the interval changed. JS sends it with every update. */

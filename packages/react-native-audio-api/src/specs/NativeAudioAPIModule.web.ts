@@ -51,7 +51,6 @@ interface Spec extends TurboModule {
     options: OptionsMap
   ): Promise<NotificationOpResponse>;
   hideNotification(key: string): Promise<NotificationOpResponse>;
-  isNotificationActive(key: string): Promise<boolean>;
   readAndroidReleaseAssetBytesAsBase64(assetPath: string): Promise<string>;
 }
 
@@ -89,7 +88,6 @@ const NativeAudioAPIModule: Spec = {
   getCommunicationDevice: mockAsync(null),
   showNotification: mockAsync({ success: true }),
   hideNotification: mockAsync({ success: true }),
-  isNotificationActive: mockAsync(false),
   readAndroidReleaseAssetBytesAsBase64: () =>
     Promise.reject(
       new Error('readAndroidReleaseAssetBytesAsBase64 is not supported on web')

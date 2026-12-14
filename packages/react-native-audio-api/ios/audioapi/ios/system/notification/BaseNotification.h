@@ -37,12 +37,6 @@
 - (void)cleanup;
 
 /**
- * Check if notification is active.
- * @return YES if active
- */
-- (BOOL)isActive;
-
-/**
  * Get notification type identifier.
  * @return Type identifier (e.g., "playback", "recording")
  */

@@ -16,17 +16,12 @@ class RecordingNotificationManager implements NotificationManager<
   RecordingNotificationEventName
 > {
   private isRegistered_ = false;
-  private isShown_ = false;
 
   constructor() {}
 
   async show(info: RecordingNotificationInfo): Promise<void> {}
 
   async hide(): Promise<void> {}
-
-  async isActive(): Promise<boolean> {
-    return this.isShown_;
-  }
 
   isRegistered(): boolean {
     return this.isRegistered_;
