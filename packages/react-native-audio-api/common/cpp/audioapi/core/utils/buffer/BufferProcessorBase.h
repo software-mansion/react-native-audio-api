@@ -30,12 +30,16 @@ class BufferProcessorBase {
   /// @param framesLeft The number of frames left to process in this block.
   /// @param rate The playback rate, which may affect processing direction and interpolation.
   /// @param interpolate Whether to apply interpolation when processing.
+  /// @param outputSampleRate Rate the output is rendered at. Source buffers with a
+  /// different rate are resampled to it.
+  /// @note Audio Thread only
   void process(
-      const std::shared_ptr<DSPAudioBuffer> &output,
+      DSPAudioBuffer &output,
       size_t writeIndex,
       size_t framesLeft,
       double rate,
-      bool interpolate);
+      bool interpolate,
+      float outputSampleRate);
 
   /// @brief Get the current position of the buffer cursor.
   /// @return The current position in frames.
@@ -58,6 +62,11 @@ class BufferProcessorBase {
   virtual void consume(size_t frames) = 0;
   [[nodiscard]] virtual size_t remainingInContiguousBlock() const = 0;
   [[nodiscard]] virtual size_t currentIndex() const = 0;
+  /// True when the read cursor sits between two frames (block copies would truncate it).
+  /// @note Audio Thread only
+  [[nodiscard]] virtual bool hasFractionalPosition() const {
+    return false;
+  }
   [[nodiscard]] virtual std::shared_ptr<const AudioBuffer> getBuffer() const = 0;
   [[nodiscard]] virtual std::shared_ptr<const AudioBuffer> getNextBuffer() const = 0;
   virtual void handleBoundary() = 0;
@@ -68,17 +77,12 @@ class BufferProcessorBase {
  private:
   void setProcessingDirection(double rate);
 
-  void renderBlock(
-      const std::shared_ptr<DSPAudioBuffer> &output,
-      size_t writeIndex,
-      size_t framesLeft,
-      double rate);
+  /// @note Audio Thread only
+  void renderBlock(DSPAudioBuffer &output, size_t &writeIndex, size_t &framesLeft);
 
-  void renderInterpolated(
-      const std::shared_ptr<DSPAudioBuffer> &output,
-      size_t writeIndex,
-      size_t framesLeft,
-      double rate);
+  /// @note Audio Thread only
+  void
+  renderInterpolated(DSPAudioBuffer &output, size_t &writeIndex, size_t &framesLeft, double rate);
 
   [[nodiscard]] bool shouldProcessFurther();
 };

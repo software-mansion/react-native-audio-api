@@ -18,38 +18,38 @@ import type {
 } from '../types';
 
 declare global {
-  var createAudioContext: (
+  var __createAudioContext: (
     sampleRate: number,
     latencyHint?: AudioContextLatencyCategory,
     androidOutputProfile?: AndroidOutputProfile
   ) => IAudioContext;
-  var createOfflineAudioContext: (
+  var __createOfflineAudioContext: (
     numberOfChannels: number,
     length: number,
     sampleRate: number
   ) => IOfflineAudioContext;
 
-  var createAudioRecorder: (options: AudioRecorderOptions) => IAudioRecorder;
+  var __createAudioRecorder: (options: AudioRecorderOptions) => IAudioRecorder;
 
-  var createAudioReadyConsumer: (
+  var __createAudioReadyConsumer: (
     options: IAudioRecorderCallbackOptions
   ) => IAudioConsumer;
 
-  var isRecordingOngoing: (() => boolean) | undefined;
+  var __isRecordingOngoing: (() => boolean) | undefined;
 
-  var consumeLastRecordingResult: (() => FileInfo | null) | undefined;
+  var __consumeLastRecordingResult: (() => FileInfo | null) | undefined;
 
-  var createAudioBuffer: (
+  var __createAudioBuffer: (
     numberOfChannels: number,
     length: number,
     sampleRate: number
   ) => IAudioBuffer;
 
-  var createAudioDecoder: () => IAudioDecoder;
+  var __createAudioDecoder: () => IAudioDecoder;
 
-  var createAudioEncoder: () => IAudioEncoder;
+  var __createAudioEncoder: () => IAudioEncoder;
 
-  var createAudioFileUtils: () => IAudioFileUtils;
+  var __createAudioFileUtils: () => IAudioFileUtils;
 
-  var AudioEventEmitter: IAudioEventEmitter;
+  var __AudioEventEmitter: IAudioEventEmitter;
 }

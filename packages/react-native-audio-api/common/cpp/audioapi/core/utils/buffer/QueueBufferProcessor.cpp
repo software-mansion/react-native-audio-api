@@ -34,7 +34,7 @@ CursorState QueueBufferProcessor::advance(double rate) {
       isCrossBuffer = true;
     } else {
       nextIndex = index;
-      atEnd = (currentPos + rate) >= static_cast<double>(bufferSize);
+      atEnd = currentPos >= static_cast<double>(bufferSize);
     }
   }
 
@@ -63,6 +63,10 @@ size_t QueueBufferProcessor::remainingInContiguousBlock() const {
 
 size_t QueueBufferProcessor::currentIndex() const {
   return static_cast<size_t>(position_);
+}
+
+bool QueueBufferProcessor::hasFractionalPosition() const {
+  return position_ != static_cast<double>(static_cast<size_t>(position_));
 }
 
 std::shared_ptr<const AudioBuffer> QueueBufferProcessor::getBuffer() const {
@@ -106,6 +110,7 @@ void QueueBufferProcessor::handleBoundary() {
   consumedBuffers_.splice(consumedBuffers_.end(), *buffers_, buffers_->begin());
   auto bufferId = consumedBuffers_.back().first;
   const auto &buffer = consumedBuffers_.back().second;
+  const float consumedSampleRate = buffer->getSampleRate();
   position_ -= static_cast<double>(buffer->getSize());
 
   bool queueEmptyAfterPop = buffers_->empty();
@@ -121,6 +126,18 @@ void QueueBufferProcessor::handleBoundary() {
     buffers_->emplace_back(bufferId, std::move(pendingTailBuffer_));
     pendingTailBuffer_ = nullptr;
     tailConsumed_ = true;
+  }
+
+  if (!buffers_->empty()) {
+    const float nextSampleRate = buffers_->front().second->getSampleRate();
+    if (consumedSampleRate > 0.0f && nextSampleRate > 0.0f &&
+        nextSampleRate != consumedSampleRate) {
+      position_ *= static_cast<double>(nextSampleRate) / static_cast<double>(consumedSampleRate);
+    }
+  } else {
+    // The resample step can land past the last frame. That overhang only belongs
+    // to a buffer already queued; a later enqueue must start at frame 0.
+    position_ = 0;
   }
 }
 

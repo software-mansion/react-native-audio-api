@@ -63,7 +63,7 @@ export default class BaseAudioContext {
   protected _state: ContextState = 'suspended';
 
   protected readonly audioEventEmitter = new AudioEventEmitter(
-    globalThis.AudioEventEmitter
+    globalThis.__AudioEventEmitter
   );
 
   private stateChangeSubscription: ReturnType<

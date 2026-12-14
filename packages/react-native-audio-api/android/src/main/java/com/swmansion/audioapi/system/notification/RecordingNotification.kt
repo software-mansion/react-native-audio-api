@@ -6,7 +6,6 @@ import android.content.Intent
 import android.graphics.drawable.Icon
 import android.net.Uri
 import androidx.core.app.NotificationCompat
-import com.facebook.react.bridge.ReadableMap
 import com.swmansion.audioapi.system.notification.state.RecordingNotificationState
 
 class RecordingNotification(
@@ -42,8 +41,8 @@ class RecordingNotification(
     )
   }
 
-  override fun show(options: ReadableMap?): Notification {
-    parseMapFromRN(options)
+  override fun show(options: Map<String, Any?>?): Notification {
+    applyOptions(options)
     return buildNotification()
   }
 
@@ -65,10 +64,10 @@ class RecordingNotification(
         .setContentTitle(state.title)
         .setContentText(state.contentText)
         .setSmallIcon(
-          resolveDrawable(state.smallIconResourceName) ?: android.R.drawable.ic_btn_speak_now,
+          state.smallIconResourceName?.let(context::drawableResourceId) ?: android.R.drawable.ic_btn_speak_now,
         )
 
-    resolveDrawable(state.largeIconResourceName)?.let {
+    state.largeIconResourceName?.let(context::drawableResourceId)?.let {
       builder.setLargeIcon(Icon.createWithResource(context, it))
     }
     state.backgroundColor?.let { builder.setColor(it) }
@@ -146,15 +145,7 @@ class RecordingNotification(
     }
   }
 
-  private fun resolveDrawable(resourceName: String?): Int? {
-    if (resourceName == null) {
-      return null
-    }
-    val resourceId = context.resources.getIdentifier(resourceName, "drawable", context.packageName)
-    return if (resourceId != 0) resourceId else null
-  }
-
-  private fun parseMapFromRN(options: ReadableMap?) {
+  private fun applyOptions(options: Map<String, Any?>?) {
     state.title = options.stringOr("title", state.title ?: "Recording Audio")
     state.contentText = options.stringOr("contentText", state.contentText ?: "Audio recording is in progress/paused")
     state.smallIconResourceName = options.stringOr("smallIconResourceName", state.smallIconResourceName)
@@ -171,20 +162,20 @@ class RecordingNotification(
     state.paused = options.boolOr("paused", state.paused)
   }
 
-  private fun ReadableMap?.stringOr(
+  private fun Map<String, Any?>?.stringOr(
     key: String,
     fallback: String?,
-  ): String? = if (this?.hasKey(key) == true) getString(key) else fallback
+  ): String? = if (this != null && key in this) this[key] as String? else fallback
 
-  private fun ReadableMap?.boolOr(
+  private fun Map<String, Any?>?.boolOr(
     key: String,
     fallback: Boolean,
-  ): Boolean = if (this?.hasKey(key) == true) getBoolean(key) else fallback
+  ): Boolean = if (this != null && key in this) this[key] as Boolean else fallback
 
-  private fun ReadableMap?.intOr(
+  private fun Map<String, Any?>?.intOr(
     key: String,
     fallback: Int?,
-  ): Int? = if (this?.hasKey(key) == true) getInt(key) else fallback
+  ): Int? = if (this != null && key in this) (this[key] as Number).toInt() else fallback
 
   /** [AudioNotifications] has already cancelled the notification. */
   override fun hide() {

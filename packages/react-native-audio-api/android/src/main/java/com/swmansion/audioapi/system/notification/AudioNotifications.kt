@@ -8,7 +8,6 @@ import android.content.IntentFilter
 import android.util.Log
 import androidx.annotation.RequiresPermission
 import androidx.core.app.NotificationManagerCompat
-import com.facebook.react.bridge.ReadableMap
 import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.AudioEventEmitter
 import com.swmansion.audioapi.system.BroadcastSubscription
@@ -80,7 +79,7 @@ class AudioNotifications(
   fun show(
     type: String,
     key: String,
-    options: ReadableMap?,
+    options: Map<String, Any?>?,
   ) {
     val notification = notifications.getOrPut(key) { createNotification(type, key) }
     displayNotification(notification.notificationId, notification.show(options))

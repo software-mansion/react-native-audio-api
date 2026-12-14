@@ -87,8 +87,6 @@ function(add_rnaudioapi_libraries suffix)
   target_include_directories(${engine} PUBLIC
     ${ROOT}/packages/react-native-audio-api/common/cpp
     ${JSI_DIR}
-    "${REACT_NATIVE_DIR}/ReactCommon"
-    "${REACT_NATIVE_DIR}/ReactCommon/callinvoker"
   )
 
   if(GTest_FOUND)
