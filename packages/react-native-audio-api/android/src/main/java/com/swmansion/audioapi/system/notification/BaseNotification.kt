@@ -3,7 +3,7 @@ package com.swmansion.audioapi.system.notification
 import android.app.Notification
 import com.facebook.react.bridge.ReadableMap
 
-/** A notification the registry posts, cancels, and keeps the foreground service up for. */
+/** A notification [AudioNotifications] posts, cancels, and keeps the foreground service up for. */
 interface BaseNotification {
   /** The ID it is posted under. */
   val notificationId: Int
@@ -11,6 +11,6 @@ interface BaseNotification {
   /** Builds it from [options] (null keeps the previous ones), creating what it needs on the first call. */
   fun show(options: ReadableMap?): Notification
 
-  /** Releases what [show] created; the registry has already cancelled the notification. */
+  /** Releases what [show] created; [AudioNotifications] has already cancelled the notification. */
   fun hide()
 }

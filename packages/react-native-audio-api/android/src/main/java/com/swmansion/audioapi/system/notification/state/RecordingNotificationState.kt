@@ -1,14 +1,10 @@
 package com.swmansion.audioapi.system.notification.state
 
-import com.swmansion.audioapi.system.notification.RecordingNotificationReceiver
-
 /**
  * Options are sticky: a `show()` call keeps every value the previous call set unless the
  * new options override it.
  */
 class RecordingNotificationState(
-  /** Registered while the notification is shown. */
-  var receiver: RecordingNotificationReceiver? = null,
   var title: String? = null,
   var contentText: String? = null,
   var paused: Boolean = false,

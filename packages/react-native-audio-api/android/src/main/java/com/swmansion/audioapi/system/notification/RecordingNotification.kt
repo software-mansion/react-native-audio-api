@@ -3,18 +3,14 @@ package com.swmansion.audioapi.system.notification
 import android.app.Notification
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.graphics.drawable.Icon
 import android.net.Uri
 import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
 import com.facebook.react.bridge.ReadableMap
-import com.swmansion.audioapi.system.AudioEventEmitter
 import com.swmansion.audioapi.system.notification.state.RecordingNotificationState
 
 class RecordingNotification(
   private val context: Context,
-  private val emitter: AudioEventEmitter,
 ) : BaseNotification {
   override val notificationId = ID
 
@@ -29,15 +25,14 @@ class RecordingNotification(
     private const val REQUEST_CODE_DISMISSED = 2004
   }
 
-  /** Replaced whole by [hide]; the receiver reads it through `this`, so it always sees the current one. */
+  /** Replaced whole by [hide]. */
   @Volatile
   private var state = RecordingNotificationState()
 
-  private fun initializeNotification() {
-    if (state.receiver != null) {
-      return
-    }
+  /** Read by [RecordingNotificationReceiver] on the main thread. */
+  val nativePauseControl: Boolean get() = state.nativePauseControl
 
+  init {
     NotificationChannels.create(
       context,
       CHANNEL_ID,
@@ -45,26 +40,9 @@ class RecordingNotification(
       description = "Notifications for ongoing audio recordings",
       showBadge = true,
     )
-    val receiver = RecordingNotificationReceiver(emitter) { state.nativePauseControl }
-    val filter =
-      IntentFilter().apply {
-        addAction(RecordingNotificationReceiver.ACTION_PAUSE)
-        addAction(RecordingNotificationReceiver.ACTION_RESUME)
-        addAction(RecordingNotificationReceiver.ACTION_STOP)
-        addAction(RecordingNotificationReceiver.ACTION_DISMISSED)
-      }
-    ContextCompat.registerReceiver(
-      context,
-      receiver,
-      filter,
-      ContextCompat.RECEIVER_NOT_EXPORTED,
-    )
-    // Published only once registered: a non-null receiver is what skips registration next time.
-    state.receiver = receiver
   }
 
   override fun show(options: ReadableMap?): Notification {
-    initializeNotification()
     parseMapFromRN(options)
     return buildNotification()
   }
@@ -208,12 +186,8 @@ class RecordingNotification(
     fallback: Int?,
   ): Int? = if (this?.hasKey(key) == true) getInt(key) else fallback
 
-  /** The registry has already cancelled the notification. */
+  /** [AudioNotifications] has already cancelled the notification. */
   override fun hide() {
-    try {
-      state.receiver?.let(context::unregisterReceiver)
-    } finally {
-      state = RecordingNotificationState()
-    }
+    state = RecordingNotificationState()
   }
 }

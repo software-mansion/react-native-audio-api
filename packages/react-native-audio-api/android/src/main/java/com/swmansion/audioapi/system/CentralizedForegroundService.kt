@@ -12,8 +12,8 @@ import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import com.swmansion.audioapi.LogTag
+import com.swmansion.audioapi.system.notification.AudioNotifications
 import com.swmansion.audioapi.system.notification.NotificationChannels
-import com.swmansion.audioapi.system.notification.NotificationRegistry
 import com.swmansion.audioapi.system.notification.PlaybackNotification
 import com.swmansion.audioapi.system.notification.RecordingNotification
 
@@ -149,7 +149,7 @@ class CentralizedForegroundService : Service() {
     return playback or microphone
   }
 
-  private fun isBuilt(notificationId: Int) = NotificationRegistry.getBuiltNotification(notificationId) != null
+  private fun isBuilt(notificationId: Int) = AudioNotifications.getBuiltNotification(notificationId) != null
 
   @RequiresApi(Build.VERSION_CODES.Q)
   private fun manifestDeclaredServiceTypes(): Int =
@@ -165,7 +165,7 @@ class CentralizedForegroundService : Service() {
   /** Playback wins over recording. */
   private fun findExistingNotification(): Pair<Int, Notification>? =
     listOf(PlaybackNotification.ID, RecordingNotification.ID)
-      .firstNotNullOfOrNull { id -> NotificationRegistry.getBuiltNotification(id)?.let { id to it } }
+      .firstNotNullOfOrNull { id -> AudioNotifications.getBuiltNotification(id)?.let { id to it } }
 
   override fun onDestroy() {
     Log.d(TAG, "Centralized foreground service destroyed")
