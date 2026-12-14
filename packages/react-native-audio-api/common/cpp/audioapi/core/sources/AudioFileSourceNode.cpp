@@ -10,37 +10,12 @@
 #include <audioapi/utils/SpscChannel.hpp>
 #include <algorithm>
 #include <atomic>
-#include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <memory>
 #include <utility>
 
 namespace audioapi {
-
-namespace {
-
-/// @brief Picks the source @p options describe: a remote URL, else a local file, else encoded
-/// bytes. Takes the chosen fields out of @p options.
-decoding::DecoderSource makeDecoderSource(AudioFileSourceOptions &options, int sampleRate) {
-  // In release builds the empty memory source fails to open, so the node renders silence.
-  assert(
-      (!options.sourceUrl.empty() || !options.filePath.empty() || !options.data.empty()) &&
-      "AudioFileSourceNode requires a file path, remote URL, or memory data to initialize");
-
-  if (!options.sourceUrl.empty()) {
-    return decoding::RemoteUrlSource{
-        .url = std::move(options.sourceUrl),
-        .httpHeaders = std::move(options.httpHeaders),
-        .sampleRate = sampleRate};
-  }
-  if (!options.filePath.empty()) {
-    return decoding::LocalFileSource{.path = std::move(options.filePath), .sampleRate = sampleRate};
-  }
-  return decoding::EncodedMemorySource{.data = std::move(options.data), .sampleRate = sampleRate};
-}
-
-} // namespace
 
 AudioFileSourceNode::AudioFileSourceNode(
     const std::shared_ptr<BaseAudioContext> &context,
@@ -78,6 +53,12 @@ void AudioFileSourceNode::assignOnBufferingStateChangeCallbackId(uint64_t callba
 void AudioFileSourceNode::initDecoder(
     const std::shared_ptr<BaseAudioContext> &context,
     AudioFileSourceOptions &options) {
+  std::visit(
+      [rate = static_cast<int>(context->getSampleRate())](auto &source) {
+        source.sampleRate = rate;
+      },
+      options.source);
+
   auto [frameSender, frameReceiver] =
       channels::spsc::channel<DecoderData, FRAME_OVERFLOW_STRATEGY, FRAME_WAIT_STRATEGY>(
           FRAME_CHANNEL_CAPACITY);
@@ -86,7 +67,7 @@ void AudioFileSourceNode::initDecoder(
 
   seekDecoderDaemon_ = std::make_unique<SeekDecoderDaemon>(
       SeekDecoderDaemonOptions{
-          .source = makeDecoderSource(options, static_cast<int>(context->getSampleRate())),
+          .source = std::move(options.source),
           .contextSampleRate = context->getSampleRate(),
           .loop = options.loop},
       std::move(frameSender),
@@ -380,9 +361,9 @@ bool AudioFileSourceNode::renderPreflight(int framesToProcess) {
     return true;
   }
 
-  // Only a seek that landed drops what is left of the chunk being read; after a rejected one
+  // Only a seek that succeeded drops what is left of the chunk being read; after a rejected one
   // playback continues from where it was.
-  if (seekDecoderDaemon_->takeLandedSeek()) {
+  if (seekDecoderDaemon_->consumeSeekSucceeded()) {
     frameReader_->discard();
   }
 

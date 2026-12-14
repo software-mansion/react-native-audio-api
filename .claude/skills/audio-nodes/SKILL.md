@@ -59,5 +59,5 @@ description: >
   chunk or end of stream waits at the head for the next `processNode`. Pulling chunks elsewhere
   lost frames at every loop restart.
 - Seeks are asynchronous: leave the reader alone while `isSeekPending()` (the daemon drains the
-  same channel), then reset it only if `takeLandedSeek()` succeeded. Decoder `seekToTime` must
+  same channel), then reset it only if `consumeSeekSucceeded()` says so. Decoder `seekToTime` must
   reject a non-finite target before clamping: `std::clamp` passes NaN through.

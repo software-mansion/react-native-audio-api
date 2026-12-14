@@ -57,7 +57,7 @@ class AudioFileSourceNodeTest : public ::testing::Test {
     }
     test::writeFloatWavFile(path, samples, SAMPLE_RATE, 1);
 
-    options.filePath = path;
+    options.source = decoding::LocalFileSource{.path = path};
     auto *hostNode = graph->addNode(std::make_unique<AudioFileSourceNode>(context, options));
     EXPECT_TRUE(graph->addEdge(hostNode, destinationHostNode).is_ok());
     return static_cast<AudioFileSourceNode *>(hostNode->handle->audioNode->asAudioNode());

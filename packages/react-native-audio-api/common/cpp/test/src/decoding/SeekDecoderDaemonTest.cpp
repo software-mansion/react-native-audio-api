@@ -136,7 +136,7 @@ TEST(SeekDecoderDaemonTest, SeekBurstReleasesTheGateAndLandsOnTheLastTarget) {
   harness.seek(lastTarget);
 
   ASSERT_TRUE(eventually([&] { return !harness.daemon->isSeekPending(); }));
-  ASSERT_TRUE(harness.daemon->takeLandedSeek());
+  ASSERT_TRUE(harness.daemon->consumeSeekSucceeded());
 
   std::vector<DecoderData> chunks;
   ASSERT_TRUE(eventually([&] {

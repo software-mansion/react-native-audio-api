@@ -28,9 +28,6 @@ struct DecodedStreamInfo {
   bool isHlsStreaming = false;
 };
 
-/// @brief Target position of a seek, in seconds.
-using SeekRequest = double;
-
 enum class StreamState : std::uint8_t { PLAYING, DISCONTINUOUS, END_OF_STREAM };
 
 struct DecoderData {
@@ -85,10 +82,10 @@ class SeekDecoderDaemon final {
   /// @brief True from requestSeek until the daemon has performed the latest request.
   [[nodiscard]] bool isSeekPending() const;
 
-  /// @brief Whether a seek landed since the last call. The frames read before it are stale
-  /// then; after a rejected seek they are still the ones to play.
+  /// @brief Whether a seek succeeded since the last call, clearing the flag. The frames read
+  /// before it are stale then; after a rejected seek they are still the ones to play.
   /// @note Audio thread only, and only once isSeekPending() is false.
-  [[nodiscard]] bool takeLandedSeek();
+  [[nodiscard]] bool consumeSeekSucceeded();
 
   /// @brief Whether to loop back to the start at end of file.
   void setLoop(bool loop);
@@ -124,8 +121,8 @@ class SeekDecoderDaemon final {
   std::atomic<uint64_t> requestedSeekSeq_{0};
   /// @brief The request the daemon last performed, published after its stale frames are drained.
   std::atomic<uint64_t> resolvedSeekSeq_{0};
-  /// @brief Set by the daemon when a seek succeeds, taken by takeLandedSeek().
-  std::atomic<bool> seekLanded_{false};
+  /// @brief Set by the daemon when a seek succeeds, taken by consumeSeekSucceeded().
+  std::atomic<bool> seekSucceeded_{false};
 
   std::atomic<bool> loop_;
   std::atomic<bool> idle_{true};
@@ -140,13 +137,15 @@ class SeekDecoderDaemon final {
   std::thread daemonThread_;
 
   /// @brief Performs the latest seek request, if one arrived since the last call.
-  /// @return The seek if it succeeded; @c std::nullopt if none was pending or it failed.
-  std::optional<SeekRequest> processPendingSeek();
+  /// @return The seek target in seconds if it succeeded; @c std::nullopt if none was pending or it
+  /// failed.
+  std::optional<double> processPendingSeek();
 
   /// @brief Reads one quantum of frames from the decoder into @p data, handling EOF and loop-back.
-  /// @param seekRequest if present, marks the chunk as @c StreamState::DISCONTINUOUS with that target.
+  /// @param seekTarget if present, marks the chunk as @c StreamState::DISCONTINUOUS with that target
+  /// (seconds).
   /// @return true if @p data is filled and ready to send; false if the decoder is not open or not initialized.
-  bool decodeNextChunk(DecoderData &data, const std::optional<SeekRequest> &seekRequest);
+  bool decodeNextChunk(DecoderData &data, std::optional<double> seekTarget);
 };
 
 } // namespace audioapi

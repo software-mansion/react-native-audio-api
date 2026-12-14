@@ -55,8 +55,8 @@ bool SeekDecoderDaemon::isSeekPending() const {
   return requestedSeekSeq_.load() != resolvedSeekSeq_.load();
 }
 
-bool SeekDecoderDaemon::takeLandedSeek() {
-  return seekLanded_.exchange(false);
+bool SeekDecoderDaemon::consumeSeekSucceeded() {
+  return seekSucceeded_.exchange(false);
 }
 
 void SeekDecoderDaemon::setLoop(bool loop) {
@@ -78,43 +78,40 @@ void SeekDecoderDaemon::wake() {
   wakeSequence_.notify_one();
 }
 
-std::optional<SeekRequest> SeekDecoderDaemon::processPendingSeek() {
+std::optional<double> SeekDecoderDaemon::processPendingSeek() {
   const auto requestedSeq = requestedSeekSeq_.load();
   if (requestedSeq == resolvedSeekSeq_.load()) {
     return std::nullopt;
   }
   // A request landing after the sequence number was read may already have replaced the target: this
   // seek then goes to the newer target, and the gate stays set until the next pass repeats it.
-  const SeekRequest latestReq = seekTarget_.load();
+  const double latestTarget = seekTarget_.load();
 
-  const bool seekSucceeded = decoder_->isOpen() && decoder_->seekToTime(latestReq).is_ok();
+  const bool seekSucceeded = decoder_->isOpen() && decoder_->seekToTime(latestTarget).is_ok();
 
   if (seekSucceeded) {
     // Drain stale pre-seek frames out of the pipe so old audio doesn't play
     DecoderData drop;
     while (frameReceiverForDrain_->try_receive(drop) == ResponseStatus::SUCCESS) {}
-    seekLanded_.store(true);
+    seekSucceeded_.store(true);
   }
 
   // Released whatever the seek outcome, but only after the drain: the gate is what keeps the
   // audio thread off the frame receiver meanwhile.
   resolvedSeekSeq_.store(requestedSeq);
 
-  return seekSucceeded ? std::optional{latestReq} : std::nullopt;
+  return seekSucceeded ? std::optional{latestTarget} : std::nullopt;
 }
 
-bool SeekDecoderDaemon::decodeNextChunk(
-    DecoderData &data,
-    const std::optional<SeekRequest> &seekRequest) {
+bool SeekDecoderDaemon::decodeNextChunk(DecoderData &data, std::optional<double> seekTarget) {
   if (!decoder_ || !decoder_->isOpen()) {
     return false;
   }
 
-  const auto markChunk = [&data, &seekRequest](double timestamp) {
+  const auto markChunk = [&data, seekTarget](double timestamp) {
     // After seeks mark the chunk as discontinuous with the target seek time
-    const auto seekRequestAvailable = seekRequest.has_value();
-    data.state = seekRequestAvailable ? StreamState::DISCONTINUOUS : StreamState::PLAYING;
-    data.timestamp = seekRequestAvailable ? *seekRequest : timestamp;
+    data.state = seekTarget.has_value() ? StreamState::DISCONTINUOUS : StreamState::PLAYING;
+    data.timestamp = seekTarget.value_or(timestamp);
   };
 
   // Decode at a fixed rate into the pipeline. Playback speed is applied later by WSOLA/resampling
@@ -151,7 +148,7 @@ void SeekDecoderDaemon::threadFunction() {
   DecoderData localData;
   bool hasPendingChunk = false;
   // Kept until a chunk carries it: an HLS read can come back empty right after the seek.
-  std::optional<SeekRequest> unmarkedSeek;
+  std::optional<double> unmarkedSeek;
 
   while (true) {
     // Read before the running check and the seek check, so a stop, seek or start whose wake

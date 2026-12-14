@@ -103,7 +103,7 @@ class MediaElementAudioSourceNodeTest : public ::testing::Test {
 
   HostVertex *addFileSource(size_t frameCount) {
     AudioFileSourceOptions options;
-    options.data = makeTestWavPcm16Mono(frameCount);
+    options.source = decoding::EncodedMemorySource{.data = makeTestWavPcm16Mono(frameCount)};
     return graph->addNode(std::make_unique<AudioFileSourceNode>(context, options));
   }
 
