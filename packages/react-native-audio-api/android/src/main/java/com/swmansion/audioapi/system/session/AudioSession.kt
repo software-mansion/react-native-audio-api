@@ -58,14 +58,9 @@ class AudioSession(
 
   fun setActivity(
     enabled: Boolean,
-    onComplete: (String?) -> Unit,
+    onComplete: (Result<Unit>) -> Unit,
   ) = runOnMain {
-    if (enabled) {
-      onComplete(communicationSession.activate())
-    } else {
-      communicationSession.deactivate()
-      onComplete(null)
-    }
+    onComplete(runCatching { if (enabled) communicationSession.activate() else communicationSession.deactivate() })
   }
 
   /** Ignored while a communication session holds its own focus. */
@@ -85,9 +80,9 @@ class AudioSession(
 
   fun setCommunicationDevice(
     device: CommunicationDevice,
-    onComplete: (String?) -> Unit,
+    onComplete: (Result<Unit>) -> Unit,
   ) = runOnMain {
-    onComplete(communicationSession.requestDevice(device))
+    onComplete(runCatching { communicationSession.requestDevice(device) })
   }
 
   fun getCommunicationDevice(onComplete: (AudioDeviceInfo?) -> Unit) =

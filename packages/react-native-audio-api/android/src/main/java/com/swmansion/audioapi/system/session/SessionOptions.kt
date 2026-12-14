@@ -2,6 +2,7 @@ package com.swmansion.audioapi.system.session
 
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import com.swmansion.audioapi.system.AudioAPIError
 
 /** Mirrors `AudioFocusType` in `src/system/types.ts`. */
 enum class AudioFocusType(
@@ -46,9 +47,8 @@ enum class CommunicationDevice(
   ;
 
   companion object {
-    fun fromJs(name: String): CommunicationDevice? = entries.firstOrNull { it.jsName == name }
-
-    /** Why [name] was refused, in the words JS sees. */
-    fun unsupportedMessage(name: String) = "Unsupported communication device: $name"
+    /** Throws an [AudioAPIError] for a name JS does not define. */
+    fun fromJs(name: String): CommunicationDevice =
+      entries.firstOrNull { it.jsName == name } ?: throw AudioAPIError.communicationDeviceUnknown(name)
   }
 }

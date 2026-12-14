@@ -57,6 +57,9 @@ object AudioSystem {
   internal val routing: AudioRouting? get() = components?.routing
 
   /**
+   * Runs [cleanup] first when the previous install never did: a second React host, or a host
+   * without a teardown hook.
+   *
    * [applicationContext] is held for the process's lifetime. [artworkLoader] comes from the host
    * because it loads through React Native's image pipeline; nothing else here needs React Native.
    */
@@ -65,6 +68,8 @@ object AudioSystem {
     applicationContext: Context,
     artworkLoader: ArtworkLoader,
   ) {
+    cleanup()
+
     val emitter = AudioEventEmitter(audioAPIModule)
     val audioManager = applicationContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
@@ -115,7 +120,7 @@ object AudioSystem {
     onComplete: (Result<Unit>) -> Unit,
   ) {
     val session = components?.session ?: return onComplete(Result.failure(AudioAPIError.notInitialized()))
-    session.setActivity(active) { reason -> onComplete(completion(reason?.let(AudioAPIError::sessionActivityChangeFailed))) }
+    session.setActivity(active, onComplete)
   }
 
   /** An unknown [communicationDevice] is reported by the next activation, the first to use it. */
@@ -123,11 +128,7 @@ object AudioSystem {
     mode: String?,
     communicationDevice: String?,
   ) {
-    val device =
-      communicationDevice?.takeIf { it.isNotEmpty() }?.let { name ->
-        CommunicationDevice.fromJs(name)?.let { Result.success(it) }
-          ?: Result.failure(IllegalArgumentException(CommunicationDevice.unsupportedMessage(name)))
-      }
+    val device = communicationDevice?.takeIf { it.isNotEmpty() }?.let { runCatching { CommunicationDevice.fromJs(it) } }
     components?.session?.setSystemOptions(AndroidAudioMode.fromJs(mode), device)
   }
 
@@ -169,13 +170,9 @@ object AudioSystem {
     if (name == null) {
       return onComplete(Result.failure(AudioAPIError.communicationDeviceMissing()))
     }
-    val device =
-      CommunicationDevice.fromJs(name)
-        ?: return onComplete(Result.failure(AudioAPIError.communicationDeviceRejected(CommunicationDevice.unsupportedMessage(name))))
+    val device = runCatching { CommunicationDevice.fromJs(name) }.getOrElse { return onComplete(Result.failure(it)) }
     val session = components?.session ?: return onComplete(Result.failure(AudioAPIError.notInitialized()))
-    session.setCommunicationDevice(device) { reason ->
-      onComplete(completion(reason?.let(AudioAPIError::communicationDeviceRejected)))
-    }
+    session.setCommunicationDevice(device, onComplete)
   }
 
   /** Null when none is set. Calls [onResult] on the main thread, or in place when not initialized. */
@@ -220,6 +217,4 @@ object AudioSystem {
   }
 
   private fun initialized(): Components = components ?: throw AudioAPIError.notInitialized()
-
-  private fun completion(error: AudioAPIError?): Result<Unit> = if (error == null) Result.success(Unit) else Result.failure(error)
 }
