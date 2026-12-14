@@ -33,13 +33,13 @@ export default class RecorderWorklet extends AudioConsumer {
     const workletsModule = AudioWorkletsModule.workletsModule;
     const shareableWorklet = workletsModule.createSerializable(callback);
 
-    if (globalThis.createRecorderWorklet == null) {
+    if (globalThis.__createRecorderWorklet == null) {
       throw new NotSupportedError(
         'react-native-audio-worklets: worklet extensions are not installed.'
       );
     }
 
-    const native = globalThis.createRecorderWorklet(
+    const native = globalThis.__createRecorderWorklet(
       shareableWorklet,
       resolved.domain,
       resolved.bufferLength,

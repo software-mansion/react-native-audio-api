@@ -9,7 +9,7 @@ class AudioEncoder {
   protected readonly encoder: IAudioEncoder;
 
   private constructor() {
-    this.encoder = globalThis.createAudioEncoder();
+    this.encoder = globalThis.__createAudioEncoder();
   }
 
   public static getInstance(): AudioEncoder {
