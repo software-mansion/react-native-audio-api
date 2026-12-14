@@ -14,9 +14,6 @@ export interface NotificationManager<
   /// Hide the notification.
   hide(): Promise<void>;
 
-  /// Check if the notification is currently active.
-  isActive(): Promise<boolean>;
-
   /// Add an event listener for notification events.
   addEventListener<T extends TEventName>(
     eventName: T,

@@ -53,7 +53,6 @@ interface Spec extends TurboModule {
     options: OptionsMap
   ): Promise<void>;
   hideNotification(key: string): Promise<void>;
-  isNotificationActive(key: string): Promise<boolean>;
   // Android-only: reads bundled asset bytes and returns a Base64 string.
   readAndroidReleaseAssetBytesAsBase64(assetPath: string): Promise<string>;
 }

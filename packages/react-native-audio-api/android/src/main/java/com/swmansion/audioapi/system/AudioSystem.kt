@@ -21,25 +21,27 @@ import java.lang.ref.WeakReference
 object AudioSystem {
   private val mainHandler = Handler(Looper.getMainLooper())
 
-  /** Shared by the session and routing; see [CommunicationRoute]. */
-  private lateinit var communicationRoute: CommunicationRoute
-
-  /** Every lifetime subscription of the components; [cleanup] unregisters them all. */
-  private val subscriptions = mutableListOf<SystemSubscription>()
-
-  lateinit var notifications: AudioNotifications
-    private set
-  lateinit var session: AudioSession
-    private set
-  lateinit var routing: AudioRouting
-    private set
+  /** Everything [initialize] builds, published in one write and released together. */
+  private class Components(
+    val notifications: AudioNotifications,
+    val session: AudioSession,
+    val routing: AudioRouting,
+    /** Shared by the session and routing; see [CommunicationRoute]. */
+    val communicationRoute: CommunicationRoute,
+    /** Every lifetime subscription of the components; [cleanup] unregisters them all. */
+    val subscriptions: List<SystemSubscription>,
+  )
 
   /**
-   * For callers Android can start before [initialize]: the foreground service and the
-   * notification receivers. Null again after [cleanup].
+   * Null before [initialize] and again after [cleanup]. Android can start the foreground service
+   * and the notification receivers outside that window, so every caller handles null. Any thread.
    */
-  var notificationsIfReady: AudioNotifications? = null
-    private set
+  @Volatile
+  private var components: Components? = null
+
+  val notifications: AudioNotifications? get() = components?.notifications
+  val session: AudioSession? get() = components?.session
+  val routing: AudioRouting? get() = components?.routing
 
   /**
    * [applicationContext] is held for the process's lifetime. [artworkLoader] comes from the host
@@ -51,44 +53,35 @@ object AudioSystem {
     artworkLoader: ArtworkLoader,
   ) {
     val emitter = AudioEventEmitter(audioAPIModule)
-    val context = applicationContext
-    val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    val audioManager = applicationContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
-    NativeFileInfo.initialize(context)
-    communicationRoute = CommunicationRoute(audioManager)
-    notifications = AudioNotifications(context, emitter, artworkLoader)
-    notificationsIfReady = notifications
-    session = AudioSession(audioManager, emitter, mainHandler, context, communicationRoute)
-    routing = AudioRouting(audioManager, context, emitter, communicationRoute)
-    val routeEvents = AudioRouteEvents(audioManager, context, mainHandler, RouteEventDispatch(routing, session))
+    NativeFileInfo.initialize(applicationContext)
+    val communicationRoute = CommunicationRoute(audioManager)
+    val notifications = AudioNotifications(applicationContext, emitter, artworkLoader)
+    val session = AudioSession(audioManager, emitter, mainHandler, applicationContext, communicationRoute)
+    val routing = AudioRouting(audioManager, applicationContext, emitter, communicationRoute)
+    val routeEvents = AudioRouteEvents(audioManager, applicationContext, mainHandler, RouteEventDispatch(routing, session))
+    val subscriptions = notifications.subscriptions + routeEvents
 
+    components = Components(notifications, session, routing, communicationRoute, subscriptions)
     // Last: route events reach the routing and the session as soon as they are registered.
-    (notifications.subscriptions + routeEvents).forEach { subscription ->
-      subscription.register()
-      subscriptions += subscription
-    }
+    subscriptions.forEach(SystemSubscription::register)
   }
 
   fun cleanup() {
-    notificationsIfReady = null
-    if (::notifications.isInitialized) {
-      notifications.release()
-    }
-    if (::session.isInitialized) {
-      session.release()
-    }
+    val released = components ?: return
+    // First: late callers find nothing rather than a component being released.
+    components = null
 
-    subscriptions.forEach(SystemSubscription::unregister)
-    subscriptions.clear()
-
-    if (::routing.isInitialized) {
-      routing.release()
-    }
+    released.notifications.release()
+    released.session.release()
+    released.subscriptions.forEach(SystemSubscription::unregister)
+    released.routing.release()
 
     // Last: the recording's teardown above can hand the route back to a session request that the
     // session's own release, posted to the main thread, has not withdrawn yet.
-    if (::communicationRoute.isInitialized && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      communicationRoute.release()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      released.communicationRoute.release()
     }
   }
 }

@@ -45,7 +45,6 @@ export interface AudioAPINativeModule {
     options: NotificationOptions
   ): Promise<void>;
   hideNotification(key: string): Promise<void>;
-  isNotificationActive(key: string): Promise<boolean>;
   readAndroidReleaseAssetBytesAsBase64(assetPath: string): Promise<string>;
 }
 

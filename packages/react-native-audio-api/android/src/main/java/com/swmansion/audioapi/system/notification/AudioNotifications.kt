@@ -1,40 +1,51 @@
 package com.swmansion.audioapi.system.notification
 
 import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
+import android.annotation.SuppressLint
+import android.app.Notification
 import android.content.Context
 import android.content.IntentFilter
-import android.os.Build
-import androidx.annotation.RequiresApi
+import android.util.Log
 import androidx.annotation.RequiresPermission
-import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.AudioEventEmitter
 import com.swmansion.audioapi.system.BroadcastSubscription
 import com.swmansion.audioapi.system.ForegroundServiceManager
 import com.swmansion.audioapi.system.SystemSubscription
+import java.util.concurrent.ConcurrentHashMap
 
-/** The playback and recording notifications, their channel, and the foreground service they keep up. */
+/**
+ * Re-posts a notification whose content changed after [BaseNotification.show] returned, such as
+ * artwork that finished loading asynchronously.
+ */
+fun interface NotificationRedisplay {
+  fun redisplay(notification: Notification)
+}
+
+/** The playback and recording notifications and the foreground service they keep up. */
 class AudioNotifications(
-  context: Context,
-  emitter: AudioEventEmitter,
-  artworkLoader: ArtworkLoader,
+  private val context: Context,
+  private val emitter: AudioEventEmitter,
+  private val artworkLoader: ArtworkLoader,
 ) {
   companion object {
-    const val CHANNEL_ID = "react-native-audio-api"
+    private const val TAG = LogTag.PREFIX + "AudioNotifications"
+
+    // Store last built notifications for foreground service access. Concurrent because
+    // CentralizedForegroundService reads it on its main thread, outside the instance monitor.
+    private val builtNotifications = ConcurrentHashMap<Int, Notification>()
+
+    fun getBuiltNotification(notificationId: Int): Notification? = builtNotifications[notificationId]
   }
 
-  private val registry: NotificationRegistry
+  private val notifications = HashMap<String, BaseNotification>()
 
   /** Registered for the module's lifetime by the owner. */
   val subscriptions: List<SystemSubscription>
 
   init {
     ForegroundServiceManager.initialize(context)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      createChannel(context)
-    }
-    registry = NotificationRegistry(context, emitter, artworkLoader)
 
     val playbackFilter =
       IntentFilter(PlaybackNotification.MEDIA_BUTTON).apply {
@@ -42,37 +53,141 @@ class AudioNotifications(
         addAction(PlaybackNotificationReceiver.ACTION_SKIP_FORWARD)
         addAction(PlaybackNotificationReceiver.ACTION_SKIP_BACKWARD)
       }
-    subscriptions = listOf(BroadcastSubscription(context, PlaybackNotificationReceiver(emitter), playbackFilter, exported = false))
+    val recordingFilter =
+      IntentFilter().apply {
+        addAction(RecordingNotificationReceiver.ACTION_PAUSE)
+        addAction(RecordingNotificationReceiver.ACTION_RESUME)
+        addAction(RecordingNotificationReceiver.ACTION_STOP)
+        addAction(RecordingNotificationReceiver.ACTION_DISMISSED)
+      }
+    val recordingReceiver = RecordingNotificationReceiver(emitter, ::recordingNativePauseControl)
+    subscriptions =
+      listOf(
+        BroadcastSubscription(context, PlaybackNotificationReceiver(emitter), playbackFilter, exported = false),
+        BroadcastSubscription(context, recordingReceiver, recordingFilter, exported = false),
+      )
   }
 
+  /**
+   * Shows the notification, creating it when not shown ([type] matters only then), or updates it.
+   * A notification that starts showing also keeps the foreground service up. Throws when the
+   * notification cannot be built, so the caller can report it to JS.
+   */
+  @Synchronized
   @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
   fun show(
     type: String,
     key: String,
     options: Map<String, Any?>?,
-  ) = registry.showNotification(key, type, options)
+  ) {
+    notifications[key]?.let { shown ->
+      displayNotification(shown.notificationId, shown.show(options))
+      return
+    }
 
-  fun hide(key: String) = registry.hideNotification(key)
+    val notification = createNotification(type, key)
+    val built =
+      try {
+        notification.show(options)
+      } catch (e: Exception) {
+        // Never stored, so nothing else would release what the failed build created.
+        runCatching { notification.hide() }.exceptionOrNull()?.let(e::addSuppressed)
+        throw e
+      }
+    notifications[key] = notification
+    displayNotification(notification.notificationId, built)
+    ForegroundServiceManager.subscribe(notification)
+  }
 
-  /** Used by the notification stop action, which also unwinds the foreground service through the registry. */
-  fun hideRecording() = registry.hideNotification(RecordingNotification.ID)
+  @Synchronized
+  fun hide(key: String) {
+    val notification = notifications.remove(key) ?: return
+
+    try {
+      cancelNotification(notification.notificationId)
+      notification.hide()
+    } catch (e: Exception) {
+      Log.e(TAG, "Error hiding notification $key: ${e.message}", e)
+    } finally {
+      ForegroundServiceManager.unsubscribe(notification)
+    }
+  }
+
+  /** Used by the notification stop action, which also unwinds the foreground service through [hide]. */
+  @Synchronized
+  fun hideRecording() {
+    keyOf(RecordingNotification.ID)?.let(::hide)
+  }
 
   /** Used by native-initiated pause/resume, which has no JS to supply options for [show]. */
-  fun setRecordingPaused(paused: Boolean) = registry.updateRecordingNotificationPausedState(paused)
+  @Synchronized
+  @SuppressLint("MissingPermission")
+  fun setRecordingPaused(paused: Boolean) {
+    val recordingNotification = shownRecording() ?: return
+    displayNotification(RecordingNotification.ID, recordingNotification.rebuildWithPausedState(paused))
+  }
 
-  fun isActive(key: String): Boolean = registry.isNotificationActive(key)
+  @Synchronized
+  private fun recordingNativePauseControl(): Boolean? = shownRecording()?.nativePauseControl
 
   /** Also stops the foreground service. */
-  fun release() = registry.cleanup()
+  @Synchronized
+  fun release() {
+    notifications.keys.toList().forEach(::hide)
+    builtNotifications.clear()
 
-  @RequiresApi(Build.VERSION_CODES.O)
-  private fun createChannel(context: Context) {
-    val channel =
-      NotificationChannel(CHANNEL_ID, "Audio manager", NotificationManager.IMPORTANCE_LOW).apply {
-        description = "Audio manager"
-        setShowBadge(false)
-        lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+    ForegroundServiceManager.cleanup()
+  }
+
+  private fun keyOf(notificationId: Int): String? = notifications.entries.firstOrNull { it.value.notificationId == notificationId }?.key
+
+  private fun shownRecording(): RecordingNotification? = notifications.values.firstNotNullOfOrNull { it as? RecordingNotification }
+
+  private fun createNotification(
+    type: String,
+    key: String,
+  ): BaseNotification =
+    when (type) {
+      "playback" -> {
+        lateinit var playback: PlaybackNotification
+        playback = PlaybackNotification(context, emitter, artworkLoader) { redisplayIfShown(key, playback, it) }
+        playback
       }
-    (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
+      "recording" -> RecordingNotification(context)
+      else -> throw IllegalArgumentException("Unknown notification type: $type")
+    }
+
+  /** A hide followed by a show under the same key leaves a new instance there, which [source] must not overwrite. */
+  @Synchronized
+  @SuppressLint("MissingPermission")
+  private fun redisplayIfShown(
+    key: String,
+    source: BaseNotification,
+    notification: Notification,
+  ) {
+    if (notifications[key] !== source) return
+    displayNotification(source.notificationId, notification)
+  }
+
+  /** Also reached from the artwork redisplay on the native-modules thread, so a failure is only logged. */
+  @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
+  private fun displayNotification(
+    id: Int,
+    notification: Notification,
+  ) {
+    try {
+      // Kept for the foreground service, which starts with the last one posted.
+      builtNotifications[id] = notification
+      NotificationManagerCompat.from(context).notify(id, notification)
+    } catch (e: Exception) {
+      Log.e(TAG, "Error posting notification: ${e.message}", e)
+    }
+  }
+
+  private fun cancelNotification(id: Int) {
+    // Drop the stored notification first so the foreground service can no longer pick
+    // it up, even when the released React context prevents the system-side cancel.
+    builtNotifications.remove(id)
+    NotificationManagerCompat.from(context).cancel(id)
   }
 }

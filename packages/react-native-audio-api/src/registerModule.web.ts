@@ -38,7 +38,6 @@ registerAudioAPIModule({
     getCommunicationDevice: mockAsync(null),
     showNotification: mockAsync(undefined),
     hideNotification: mockAsync(undefined),
-    isNotificationActive: mockAsync(false),
     readAndroidReleaseAssetBytesAsBase64: () =>
       Promise.reject(
         new Error(

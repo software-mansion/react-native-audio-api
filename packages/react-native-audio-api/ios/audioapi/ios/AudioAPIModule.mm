@@ -300,15 +300,6 @@ RCT_EXPORT_METHOD(
                    }];
 }
 
-RCT_EXPORT_METHOD(
-    isNotificationActive : (NSString *)key resolve : (RCTPromiseResolveBlock)
-        resolve reject : (RCTPromiseRejectBlock)reject)
-{
-  [self.notificationRegistry
-      isNotificationActiveWithKey:key
-                       completion:^(BOOL isActive) { resolve(@(isActive)); }];
-}
-
 #ifdef RCT_NEW_ARCH_ENABLED
 - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:
     (const facebook::react::ObjCTurboModule::InitParams &)params
