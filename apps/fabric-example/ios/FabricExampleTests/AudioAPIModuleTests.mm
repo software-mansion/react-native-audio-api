@@ -538,8 +538,9 @@ class FakeStoppingInput final : public audioapi::IRecorderInput {
 {
   [AudioSystem cleanup];
   NSMutableArray<NSString *> *codes = [[NSMutableArray alloc] init];
-  AudioSystemCompletion recordCode =
-      ^(NSError *error) { [codes addObject:error == nil ? @"success" : [AudioAPIError codeOf:error]]; };
+  AudioSystemCompletion recordCode = ^(NSError *error) {
+    [codes addObject:error == nil ? @"success" : [AudioAPIError codeOf:error]];
+  };
 
   [AudioSystem showNotificationWithType:@"playback" key:@"key" options:@{} completion:recordCode];
   [AudioSystem hideNotificationWithKey:@"key" completion:recordCode];
