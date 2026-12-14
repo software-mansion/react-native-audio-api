@@ -119,6 +119,10 @@ jobs:
     runs-on: macos-26
     env:
       USE_CCACHE: '1'
+      # RN's ccache-clang.sh points CCACHE_CONFIGPATH at its own ccache.conf, which hides the
+      # cache_dir ccache-action writes to the default config. An env var wins over both.
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 2G
       BUNDLE_VERSION: system
     steps:
       - name: Checkout
@@ -162,6 +166,9 @@ jobs:
         with:
           key: ios-${{ github.job }}
           max-size: 2G
+          # PRs restore main's cache; saving their own would add ~2 GB per PR to the repo's 10 GB.
+          save: ${{ github.event_name != 'pull_request' }}
+          evict-old-files: job
 
       - name: Cache Pods
         uses: actions/cache@v6

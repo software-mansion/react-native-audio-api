@@ -29,8 +29,10 @@ jobs:
       audiodocs: ${{ github.event_name != 'pull_request' || steps.filter.outputs.audiodocs == 'true' }}
       internaldocs: ${{ github.event_name != 'pull_request' || steps.filter.outputs.internaldocs == 'true' }}
       fabric-example: ${{ github.event_name != 'pull_request' || steps.filter.outputs.fabric-example == 'true' }}
-      android: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.native == 'true' || steps.filter.outputs.android == 'true' }}
-      ios: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.native == 'true' || steps.filter.outputs.ios == 'true' }}
+      # Pushes to main build both apps: PRs can only restore caches saved on main or on their own
+      # ref, so without this every PR starts from a cold Gradle, ccache and node_modules.
+      android: ${{ github.event_name != 'pull_request' || steps.filter.outputs.native == 'true' || steps.filter.outputs.android == 'true' }}
+      ios: ${{ github.event_name != 'pull_request' || steps.filter.outputs.native == 'true' || steps.filter.outputs.ios == 'true' }}
       wpt: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.wpt == 'true' }}
     steps:
       - name: Path filter
