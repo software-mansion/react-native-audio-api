@@ -19,8 +19,8 @@ export default class AudioBufferBaseSourceNode extends AudioScheduledSourceNode 
   ) {
     super(context, node, options);
 
-    this.detune = new AudioParam(node.detune, context, this);
-    this.playbackRate = new AudioParam(node.playbackRate, context, this);
+    this.detune = new AudioParam(node.detune, context);
+    this.playbackRate = new AudioParam(node.playbackRate, context);
   }
 
   public get onpositionchanged():

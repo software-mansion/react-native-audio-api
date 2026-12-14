@@ -7,8 +7,6 @@
 
 namespace audioapi {
 
-class BaseAudioContext;
-
 /// @brief The single input of a ChannelSplitterNode.
 ///
 /// Sums every upstream connection into an N-channel bus using discrete
@@ -20,14 +18,14 @@ class BaseAudioContext;
 /// only to enforce processing order.
 class ChannelSplitterInputNode : public AudioNode {
  public:
-  ChannelSplitterInputNode(const std::shared_ptr<BaseAudioContext> &context, int numberOfChannels);
+  ChannelSplitterInputNode(float sampleRate, int numberOfChannels);
 
   [[nodiscard]] const DSPAudioBuffer *getOutput() const override {
     return nullptr;
   }
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 };
 
 } // namespace audioapi

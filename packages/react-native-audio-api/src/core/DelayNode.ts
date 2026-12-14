@@ -11,6 +11,6 @@ export default class DelayNode extends AudioNode {
     DelayOptionsValidator.validate(options);
     const delay = context.context.createDelay(options || {});
     super(context, delay, options);
-    this.delayTime = new AudioParam(delay.delayTime, context, this);
+    this.delayTime = new AudioParam(delay.delayTime, context);
   }
 }

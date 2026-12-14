@@ -132,6 +132,7 @@ void FfmpegDecoder::close() {
   }
   leftover_.clear();
   leftover_offset_ = 0;
+  resamplerFlushed_ = false;
   audio_stream_index_ = -1;
   resetOpenMetadata();
   is_hls_streaming_ = false;
@@ -283,7 +284,14 @@ decoding::DecoderResult FfmpegDecoder::open(const decoding::RemoteUrlSource &sou
 }
 
 void FfmpegDecoder::appendFrameResampled(AVFrame *frame) {
-  int out_samples = swr_get_out_samples(swr_, frame->nb_samples);
+  convertAndAppend(frame->data, frame->nb_samples);
+}
+
+void FfmpegDecoder::convertAndAppend(uint8_t **input, int inputSamples) {
+  int out_samples = swr_get_out_samples(swr_, inputSamples);
+  if (out_samples <= 0) {
+    return;
+  }
   if (out_samples > max_resampled_samples_) {
     av_freep(&resampled_data_[0]);
     av_freep(&resampled_data_);
@@ -302,8 +310,8 @@ void FfmpegDecoder::appendFrameResampled(AVFrame *frame) {
       swr_,
       resampled_data_,
       max_resampled_samples_,
-      const_cast<const uint8_t **>(frame->data),
-      frame->nb_samples);
+      const_cast<const uint8_t **>(input),
+      inputSamples);
   if (converted > 0) {
     size_t n = static_cast<size_t>(converted) * static_cast<size_t>(outputChannels_);
     const float *src = reinterpret_cast<float *>(resampled_data_[0]);
@@ -322,6 +330,12 @@ decoding::DecoderResult FfmpegDecoder::feedPipeline() {
       return Ok(None);
     }
     if (r == AVERROR_EOF) {
+      // The codec is drained; the resampler still holds the last few frames, so they come out
+      // once before the end is reported (HLS has no end).
+      if (!is_hls_streaming_ && !resamplerFlushed_) {
+        resamplerFlushed_ = true;
+        convertAndAppend(nullptr, 0);
+      }
       if (!leftover_.empty()) {
         return Ok(None);
       }
@@ -396,10 +410,18 @@ decoding::DecoderResult FfmpegDecoder::seekToTime(double seconds) {
         parseFFmpegError(seekResult));
   }
   avcodec_flush_buffers(codec_ctx_);
+  // Clears what swr holds before the seek, and readies it to flush again at the end.
+  const int swrInitResult = swr_init(swr_);
+  resamplerFlushed_ = false;
   leftover_.clear();
   leftover_offset_ = 0;
   framePosition_ =
       static_cast<int64_t>(std::llround(seconds * static_cast<double>(outputSampleRate_)));
+  if (swrInitResult < 0) {
+    close();
+    return Err(
+        "FfmpegDecoder::seekToTime failed: swr_init failed: " + parseFFmpegError(swrInitResult));
+  }
   return Ok(None);
 }
 

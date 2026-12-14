@@ -12,4 +12,7 @@ enum class RouteChangeReason(
 
   /** The device a recording captures from changed, or the recording stopped. */
   CONFIGURATION_CHANGE("ConfigurationChange"),
+
+  /** The communication device changed while a communication session is active. */
+  OVERRIDE("Override"),
 }

@@ -1,10 +1,10 @@
 #include <audioapi/core/AudioContext.h>
 #include <audioapi/core/AudioPlayer.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
+#include <audioapi/core/utils/OutputTimestamp.h>
 #include <audioapi/events/AudioEventProducer.h>
 
 #include <memory>
-#include <thread>
 
 namespace audioapi {
 
@@ -18,31 +18,26 @@ AudioContext::AudioContext(
       androidOutputProfile_(androidOutputProfile),
       isInitialized_(false),
       onErrorEvent_(audioEventHandlerRegistry) {
-  // Context starts SUSPENDED with no audio-thread consumer. Let the producer
-  // drain the channels itself until start()/resume() hands draining to the
-  // audio callback (same pattern as OfflineAudioContext before rendering).
-  getGraph()->enableProducerSelfDrain();
-}
-
-AudioContext::~AudioContext() {
-  // No player means construction failed before `initialize()`: no driver was ever started.
-  if (audioPlayer_ != nullptr && getState() != ContextState::CLOSED) {
-    std::scoped_lock lock(driverMutex_);
-    stopDriver();
-  }
-}
-
-void AudioContext::initialize(const AudioDestinationNode *destination) {
-  BaseAudioContext::initialize(destination);
+  // The render callback can hold a raw `this`: it runs only on the stream's I/O thread, and
+  // `~AudioContext` stops the stream and waits in `waitForRenderQuiescence()` for every render to
+  // return before any member is destroyed, so no render outlives the context.
   audioPlayer_ = createPlatformAudioPlayer(
       [this](DSPAudioBuffer *buf, int n) { processGraph(buf, n); },
       getSampleRate(),
-      destination_->getChannelCount(),
-      currentRenders_,
-      std::static_pointer_cast<AudioContext>(shared_from_this()),
       &driverMutex_,
       latencyHint_,
       androidOutputProfile_);
+  // Context starts SUSPENDED with no audio-thread consumer. Let the producer
+  // drain the channels itself until start()/resume() hands draining to the
+  // audio callback (same pattern as OfflineAudioContext before rendering).
+  graph_->enableProducerSelfDrain();
+}
+
+AudioContext::~AudioContext() {
+  if (getState() != ContextState::CLOSED) {
+    std::scoped_lock lock(driverMutex_);
+    stopDriver();
+  }
 }
 
 bool AudioContext::tryStartDriver() {
@@ -56,7 +51,14 @@ bool AudioContext::tryStartDriver() {
     return false;
   }
 
-  getGraph()->disableProducerSelfDrain();
+  if (!isPlayerBound_) {
+    // Once, before the first stream opens. Rebinding after a failure would write the `weak_ptr`
+    // while the failed stream's error thread may still be reading it.
+    audioPlayer_->bindContext(std::static_pointer_cast<AudioContext>(shared_from_this()));
+    isPlayerBound_ = true;
+  }
+
+  graph_->disableProducerSelfDrain();
 
   if (audioPlayer_->start()) {
     isInitialized_.store(true, std::memory_order_release);
@@ -66,11 +68,11 @@ bool AudioContext::tryStartDriver() {
     return true;
   }
 
-  getGraph()->enableProducerSelfDrain();
+  graph_->enableProducerSelfDrain();
   return false;
 }
 
-void AudioContext::close(const std::shared_ptr<ContextStateResolver> &promise) {
+void AudioContext::close(std::unique_ptr<ContextStateResolver> promise) {
   if (getState() == ContextState::CLOSED) {
     promise->reject("Cannot close a closed audio context.");
     return;
@@ -87,14 +89,14 @@ void AudioContext::stopDriver() {
 
   // No audio-thread consumer after stop; allow producer self-drain for any
   // remaining graph mutations (and flush events already queued).
-  getGraph()->enableProducerSelfDrain();
+  graph_->enableProducerSelfDrain();
 
   // safe to call because the caller holds the driver mutex
   processAudioEvents();
   audioPlayer_->cleanup();
 }
 
-bool AudioContext::resume(const std::shared_ptr<ContextStateResolver> &promise) {
+bool AudioContext::resume(std::unique_ptr<ContextStateResolver> promise) {
   if (getState() == ContextState::CLOSED) {
     promise->reject("Cannot resume a closed audio context.");
     return false;
@@ -107,11 +109,11 @@ bool AudioContext::resume(const std::shared_ptr<ContextStateResolver> &promise) 
 
   bool result = false;
   if (isInitialized_.load(std::memory_order_acquire)) {
-    getGraph()->disableProducerSelfDrain();
+    graph_->disableProducerSelfDrain();
     if (audioPlayer_->resume()) {
       result = true;
     } else {
-      getGraph()->enableProducerSelfDrain();
+      graph_->enableProducerSelfDrain();
     }
   } else {
     result = tryStartDriver();
@@ -126,7 +128,7 @@ bool AudioContext::resume(const std::shared_ptr<ContextStateResolver> &promise) 
   return result;
 }
 
-bool AudioContext::suspend(const std::shared_ptr<ContextStateResolver> &promise) {
+bool AudioContext::suspend(std::unique_ptr<ContextStateResolver> promise) {
   // Control-message body: no locking (see `close`).
   if (getState() == ContextState::CLOSED) {
     promise->reject("Cannot suspend a closed audio context.");
@@ -139,7 +141,7 @@ bool AudioContext::suspend(const std::shared_ptr<ContextStateResolver> &promise)
 
     // Audio callback is no longer the consumer; enable self-drain so graph
     // mutations while suspended cannot fill the bounded channel and block.
-    getGraph()->enableProducerSelfDrain();
+    graph_->enableProducerSelfDrain();
     processAudioEvents();
   }
 
@@ -159,28 +161,32 @@ bool AudioContext::start() {
 
 void AudioContext::waitForRenderQuiescence() const {
   assertDriverMutexHeld();
-  while (currentRenders_.load(std::memory_order_acquire) != 0) {
-    std::this_thread::yield();
-  }
+  audioPlayer_->waitForRenderQuiescence();
 }
 
 bool AudioContext::isDriverRunning() const {
-  return audioPlayer_ != nullptr && audioPlayer_->isRunning();
+  return audioPlayer_->isRunning();
 }
 
 double AudioContext::getBaseLatency() const {
-  if (audioPlayer_ == nullptr) {
-    return 0.0;
-  }
-
   return audioPlayer_->getBaseLatency();
 }
 
-double AudioContext::getOutputLatency() const {
-  if (audioPlayer_ == nullptr) {
-    return 0.0;
+AudioTimestamp AudioContext::getOutputTimestamp() const {
+  const auto presentation = audioPlayer_->getOutputPresentation();
+  if (!presentation) {
+    return {};
   }
 
+  return outputTimestampAt(
+      *presentation,
+      getSampleRate(),
+      getCurrentSampleFrame(),
+      audioPlayer_->isRunning(),
+      audioPlayer_->presentationClockNowNs());
+}
+
+double AudioContext::getOutputLatency() const {
   return audioPlayer_->getOutputLatency();
 }
 
@@ -195,7 +201,7 @@ void AudioContext::onStreamFail() {
   waitForRenderQuiescence();
 
   // The failed driver was the only consumer of the graph channels.
-  getGraph()->enableProducerSelfDrain();
+  graph_->enableProducerSelfDrain();
 
   // safe to call because the driver mutex is held
   processAudioEvents();

@@ -2,6 +2,7 @@ import React, { memo } from 'react';
 import Link from '@docusaurus/Link';
 import Admonition from '@theme/Admonition';
 import CodeBlock from '@theme/CodeBlock';
+import MDXComponents from '@theme/MDXComponents';
 
 import { MobileOnly, Optional } from '@site/src/components/Badges';
 
@@ -18,18 +19,62 @@ const requestInitLink =
 const staticResourcesLink =
   'https://reactnative.dev/docs/images#static-non-image-resources';
 
+interface DecodeExample {
+  title: string;
+  code: string;
+}
+
+const examples: Record<DecodeAudioDataDocsVariant, DecodeExample[]> = {
+  standalone: [
+    {
+      title: 'Example decoding bundled asset',
+      code: `import { decodeAudioData } from 'react-native-audio-api';
+
+const buffer = await decodeAudioData(require('./assets/audio.mp3'));`,
+    },
+    {
+      title: 'Example decoding remote URL',
+      code: `import { decodeAudioData } from 'react-native-audio-api';
+
+const buffer = await decodeAudioData(
+  'https://example.com/audio.mp3',
+  undefined,
+  {
+    headers: { Authorization: 'Bearer token' },
+  }
+);`,
+    },
+  ],
+  context: [
+    {
+      title: 'Example decoding bundled asset',
+      code: `import { AudioContext } from 'react-native-audio-api';
+
+const audioContext = new AudioContext();
+const buffer = await audioContext.decodeAudioData(
+  require('./assets/audio.mp3')
+);`,
+    },
+    {
+      title: 'Example decoding remote URL',
+      code: `import { AudioContext } from 'react-native-audio-api';
+
+const audioContext = new AudioContext();
+const buffer = await audioContext.decodeAudioData(
+  'https://example.com/audio.mp3',
+  {
+    headers: { Authorization: 'Bearer token' },
+  }
+);`,
+    },
+  ],
+};
+
+// MDX swaps `<details>` in .mdx pages for the theme's collapsible; a raw tag here would skip it.
+const Details = MDXComponents.details;
+
 const DecodeAudioDataDocs = ({ variant }: DecodeAudioDataDocsProps) => {
   const isStandalone = variant === 'standalone';
-
-  const exampleCode = isStandalone
-    ? `import { decodeAudioData } from 'react-native-audio-api';
-
-const url = ... // url to an audio
-
-const buffer = await decodeAudioData(url);`
-    : `const url = ... // url to an audio
-
-const buffer = await audioContext.decodeAudioData(url);`;
 
   return (
     <>
@@ -44,8 +89,8 @@ const buffer = await audioContext.decodeAudioData(url);`;
           <>
             {' '}
             The optional <code>sampleRate</code> parameter lets you resample the
-            decoded audio; if not provided, the original sample rate from the file
-            is used.
+            decoded audio; if not provided, the original sample rate from the
+            file is used.
           </>
         ) : (
           <>
@@ -140,30 +185,27 @@ const buffer = await audioContext.decodeAudioData(url);`;
       </table>
 
       <Admonition type="caution">
-        If you pass a <code>number</code> as <code>input</code>, decoding resolves
-        the bundled asset through React Native&apos;s{' '}
+        If you pass a <code>number</code> as <code>input</code>, decoding
+        resolves the bundled asset through React Native&apos;s{' '}
         <Link to="https://reactnative.dev/docs/image">
           <code>Image</code>
         </Link>{' '}
         component. By default, only <code>.mp3</code>, <code>.wav</code>,{' '}
         <code>.mp4</code>, <code>.m4a</code>, and <code>.aac</code> assets are
         supported. To use other formats, see{' '}
-        <Link to={staticResourcesLink}>
-          static non-image resources
-        </Link>
-        .
+        <Link to={staticResourcesLink}>static non-image resources</Link>.
       </Admonition>
 
       <p>
         <strong>Returns:</strong> <code>Promise&lt;AudioBuffer&gt;</code>
       </p>
 
-      <details>
-        <summary>
-          Example decoding {isStandalone ? 'remote URL' : 'audio'}
-        </summary>
-        <CodeBlock language="tsx">{exampleCode}</CodeBlock>
-      </details>
+      {examples[variant].map(({ title, code }) => (
+        <Details key={title}>
+          <summary>{title}</summary>
+          <CodeBlock language="tsx">{code}</CodeBlock>
+        </Details>
+      ))}
     </>
   );
 };

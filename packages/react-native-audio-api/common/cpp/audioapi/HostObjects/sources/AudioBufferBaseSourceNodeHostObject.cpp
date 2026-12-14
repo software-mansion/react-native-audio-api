@@ -1,6 +1,7 @@
 #include <audioapi/HostObjects/AudioParamHostObject.h>
 #include <audioapi/HostObjects/TypedAudioNodePtr.hpp>
 #include <audioapi/HostObjects/sources/AudioBufferBaseSourceNodeHostObject.h>
+#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/sources/AudioBufferBaseSourceNode.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/WsolaTimeStretcher.h>
@@ -13,17 +14,17 @@
 namespace audioapi {
 
 AudioBufferBaseSourceNodeHostObject::AudioBufferBaseSourceNodeHostObject(
-    const std::shared_ptr<utils::graph::Graph> &graph,
+    const std::shared_ptr<BaseAudioContext> &context,
     std::unique_ptr<AudioNode> node,
     const BaseAudioBufferSourceOptions &options)
-    : AudioScheduledSourceNodeHostObject(graph, std::move(node), options),
+    : AudioScheduledSourceNodeHostObject(context, std::move(node), options),
       bufferBaseSourceNode_(typedAudioNode<AudioBufferBaseSourceNode>(node_)),
       onpositionchangedInterval_(options.onpositionchangedInterval),
       pitchCorrection_(options.pitchCorrection) {
   detuneParam_ = std::make_shared<AudioParamHostObject>(
-      graph_, node_, bufferBaseSourceNode_->getDetuneParam());
+      context_, node_, bufferBaseSourceNode_->getDetuneParam());
   playbackRateParam_ = std::make_shared<AudioParamHostObject>(
-      graph_, node_, bufferBaseSourceNode_->getPlaybackRateParam());
+      context_, node_, bufferBaseSourceNode_->getPlaybackRateParam());
 
   addGetters(
       JSI_EXPORT_PROPERTY_GETTER(AudioBufferBaseSourceNodeHostObject, detune),
@@ -68,7 +69,7 @@ JSI_PROPERTY_SETTER_IMPL(AudioBufferBaseSourceNodeHostObject, onpositionchangedI
     node->setOnPositionChangedInterval(interval);
   };
 
-  bufferBaseSourceNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
   onpositionchangedInterval_ = interval;
 }
 

@@ -50,6 +50,8 @@ class FfmpegDecoder : public AudioDecoderBackend {
   [[nodiscard]] DecoderResult setupSwr();
   [[nodiscard]] DecoderResult feedPipeline();
   void appendFrameResampled(AVFrame *frame);
+  /// Converts @p inputSamples frames of @p input into leftover_; nullptr flushes what swr holds.
+  void convertAndAppend(uint8_t **input, int inputSamples);
   void detectHlsStreamingMode();
   void cacheDurationFromContainer();
 
@@ -66,6 +68,8 @@ class FfmpegDecoder : public AudioDecoderBackend {
 
   std::vector<float> leftover_;
   size_t leftover_offset_ = 0;
+  /// swr holds back a few frames; set once they were flushed at the end of the stream.
+  bool resamplerFlushed_ = false;
   int audio_stream_index_ = -1;
 };
 

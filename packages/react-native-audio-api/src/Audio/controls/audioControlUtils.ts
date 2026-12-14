@@ -32,6 +32,7 @@ export function useExpandableTrackHeight(
   trackBarHeightPressed: number,
   trackBarAnimMs: number
 ) {
+  // oxlint-disable-next-line react/refs -- one Animated.Value per mount; the Audio tag React Compiler pass is a follow-up
   const height = useRef(new Animated.Value(trackBarHeight)).current;
 
   return useMemo(() => {
@@ -60,6 +61,7 @@ export function useBufferingSweep(
   sweepWidthRatio: number,
   sweepDurationMs: number
 ) {
+  // oxlint-disable-next-line react/refs -- one Animated.Value per mount; the Audio tag React Compiler pass is a follow-up
   const sweepProgress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -89,6 +91,7 @@ export function useBufferingSweep(
     width: sweepWidth,
     transform: [
       {
+        // oxlint-disable-next-line react/refs -- reads the Animated.Value above, not a ref
         translateX: sweepProgress.interpolate({
           inputRange: [0, 1],
           outputRange: [-sweepWidth, trackWidth],

@@ -17,6 +17,7 @@ import com.facebook.imagepipeline.image.CloseableImage
 import com.facebook.imagepipeline.request.ImageRequestBuilder
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.modules.fresco.FrescoModule
+import com.swmansion.audioapi.LogTag
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -34,7 +35,7 @@ class ArtworkLoader(
   }
 
   companion object {
-    private const val TAG = "ArtworkLoader"
+    private const val TAG = LogTag.PREFIX + "ArtworkLoader"
 
     /** Deadline covering connect, download and decode together. */
     private const val ARTWORK_FETCH_TIMEOUT_MS = 10_000L

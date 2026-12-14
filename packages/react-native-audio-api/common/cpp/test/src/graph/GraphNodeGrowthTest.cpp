@@ -11,7 +11,6 @@
 using namespace audioapi::utils::graph;
 using audioapi::test::AudioThreadGuard;
 using audioapi::test::MockGraphProcessor;
-using audioapi::utils::DisposerImpl;
 
 // =========================================================================
 // GraphNodeGrowthTest
@@ -31,9 +30,6 @@ class GraphNodeGrowthTest : public ::testing::Test {
  protected:
   using PNode = ProcessableMockNode;
   using HostVertex = HostGraph::HostVertex;
-
-  static constexpr size_t kPayloadSize = audioapi::DISPOSER_PAYLOAD_SIZE;
-  DisposerImpl<kPayloadSize> disposer_{64};
 };
 
 // ── Test 1: Node grow events must not allocate on the audio thread ─────────
@@ -53,7 +49,7 @@ TEST_F(GraphNodeGrowthTest, NodeGrowEventsDoNotAllocateOnAudioThread) {
   }
 
   // No initial capacity → nodeCapacity_ = 0, every threshold triggers a grow
-  auto graph = std::make_unique<Graph>(4096, &disposer_);
+  auto graph = std::make_unique<Graph>(4096);
 
   MockGraphProcessor<PNode> processor(*graph);
   processor.start();
@@ -102,7 +98,7 @@ TEST_F(GraphNodeGrowthTest, PreReservedCapacityKeepsAudioThreadAllocationFree) {
   // Reserve enough upfront so sendNodeGrowIfNeeded() never fires
   const auto maxNodes = static_cast<std::uint32_t>(kNodeCount + 64);
   const std::uint32_t maxEdges = 64;
-  auto graph = std::make_unique<Graph>(4096, &disposer_, maxNodes, maxEdges);
+  auto graph = std::make_unique<Graph>(4096, maxNodes, maxEdges);
 
   MockGraphProcessor<PNode> processor(*graph);
   processor.start();

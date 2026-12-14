@@ -9,6 +9,7 @@
 
 #ifdef ANDROID
 #include <android/log.h>
+#include <audioapi/utils/AndroidLogTag.h>
 #endif
 
 namespace audioapi::benchmarks {
@@ -52,7 +53,8 @@ double logAvgExecutionTime(const std::string &msg, Func &&func) {
   int64_t avgDuration = static_cast<int64_t>(durationsSum[msg] / durationsCount[msg]);
 
 #ifdef ANDROID
-  __android_log_print(ANDROID_LOG_INFO, "AudioAPI", "%s: %lld ns", msg.c_str(), avgDuration);
+  __android_log_print(
+      ANDROID_LOG_INFO, RN_AUDIO_API_LOG_TAG("Benchmark"), "%s: %lld ns", msg.c_str(), avgDuration);
 #else
   printf("%s: %lld ns\n", msg.c_str(), avgDuration);
 #endif

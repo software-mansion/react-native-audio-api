@@ -20,11 +20,10 @@ ConvolverNodeHostObject::ConvolverNodeHostObject(
     const std::shared_ptr<BaseAudioContext> &context,
     const ConvolverOptions &options)
     : AudioNodeHostObject(
-          context->getGraph(),
-          std::make_unique<ConvolverNode>(context, options),
+          context,
+          std::make_unique<ConvolverNode>(context->getSampleRate(), options),
           options),
       convolverNode_(typedAudioNode<ConvolverNode>(node_)),
-      context_(context),
       normalize_(!options.disableNormalization) {
   if (options.buffer != nullptr) {
     setBuffer(options.buffer);
@@ -65,11 +64,6 @@ void ConvolverNodeHostObject::setBuffer(const std::shared_ptr<const AudioBuffer>
 
   irBytes_ = buffer->getSize() * buffer->getNumberOfChannels() * sizeof(float);
 
-  auto context = context_.lock();
-  if (context == nullptr) {
-    return;
-  }
-
   auto copiedBuffer = std::make_shared<AudioBuffer>(*buffer);
 
   float scaleFactor = 1.0f;
@@ -77,7 +71,7 @@ void ConvolverNodeHostObject::setBuffer(const std::shared_ptr<const AudioBuffer>
     scaleFactor = convolverNode_->calculateNormalizationScale(copiedBuffer);
   }
 
-  auto threadPool = context->getConvolverThreadPool();
+  auto threadPool = context_->getConvolverThreadPool();
   std::vector<std::shared_ptr<Convolver>> convolvers;
   for (size_t i = 0; i < copiedBuffer->getNumberOfChannels(); ++i) {
     AudioArray channelData(*copiedBuffer->getChannel(i));
@@ -120,9 +114,10 @@ void ConvolverNodeHostObject::setBuffer(const std::shared_ptr<const AudioBuffer>
         setupData->threadPool,
         setupData->internalBuffer,
         setupData->intermediateBuffer,
-        setupData->scaleFactor);
+        setupData->scaleFactor,
+        *context.getDisposer());
     context.getDisposer()->dispose(std::move(setupData));
   };
-  convolverNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 }
 } // namespace audioapi

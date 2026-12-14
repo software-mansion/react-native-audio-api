@@ -1,9 +1,12 @@
 import type {
+  IAudioConsumer,
   IAudioContext,
   IAudioDecoder,
+  IAudioEncoder,
   IAudioEventEmitter,
   IAudioFileUtils,
   IAudioRecorder,
+  IAudioRecorderCallbackOptions,
   IAudioBuffer,
   IOfflineAudioContext,
 } from '../jsi-interfaces';
@@ -14,7 +17,6 @@ import type {
   FileInfo,
 } from '../types';
 
-/* eslint-disable no-var */
 declare global {
   var createAudioContext: (
     sampleRate: number,
@@ -29,6 +31,10 @@ declare global {
 
   var createAudioRecorder: (options: AudioRecorderOptions) => IAudioRecorder;
 
+  var createAudioReadyConsumer: (
+    options: IAudioRecorderCallbackOptions
+  ) => IAudioConsumer;
+
   var isRecordingOngoing: (() => boolean) | undefined;
 
   var consumeLastRecordingResult: (() => FileInfo | null) | undefined;
@@ -41,8 +47,9 @@ declare global {
 
   var createAudioDecoder: () => IAudioDecoder;
 
+  var createAudioEncoder: () => IAudioEncoder;
+
   var createAudioFileUtils: () => IAudioFileUtils;
 
   var AudioEventEmitter: IAudioEventEmitter;
 }
-/* eslint-disable no-var */

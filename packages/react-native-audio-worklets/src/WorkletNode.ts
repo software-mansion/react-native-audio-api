@@ -29,13 +29,13 @@ export default class WorkletNode extends AudioNode {
     const workletsModule = AudioWorkletsModule.workletsModule;
     const shareableWorklet = workletsModule.createSerializable(callback);
 
-    if (globalThis.__createWorkletNode == null) {
+    if (globalThis.createWorkletNode == null) {
       throw new NotSupportedError(
         'react-native-audio-worklets: worklet extensions are not installed.'
       );
     }
 
-    const node = globalThis.__createWorkletNode(
+    const node = globalThis.createWorkletNode(
       context.context,
       shareableWorklet,
       resolved.domain,

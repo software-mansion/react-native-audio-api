@@ -1,4 +1,3 @@
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/analysis/AnalyserNode.h>
 #include <audioapi/dsp/AudioUtils.h>
 #include <audioapi/dsp/VectorMath.h>
@@ -9,14 +8,11 @@
 
 namespace audioapi {
 
-AnalyserNode::AnalyserNode(
-    const std::shared_ptr<BaseAudioContext> &context,
-    const AnalyserOptions &options)
-    : AudioNode(context, options),
+AnalyserNode::AnalyserNode(float sampleRate, const AnalyserOptions &options)
+    : AudioNode(sampleRate, options),
       fftSize_(options.fftSize),
       inputArray_(std::make_unique<CircularDSPAudioArray>(MAX_FFT_SIZE * 2)),
-      downMixBuffer_(
-          std::make_unique<DSPAudioBuffer>(RENDER_QUANTUM_SIZE, 1, context->getSampleRate())),
+      downMixBuffer_(std::make_unique<DSPAudioBuffer>(RENDER_QUANTUM_SIZE, 1, sampleRate)),
       minDecibels_(options.minDecibels),
       maxDecibels_(options.maxDecibels),
       smoothingTimeConstant_(options.smoothingTimeConstant),
@@ -86,14 +82,14 @@ void AnalyserNode::getByteTimeDomainData(uint8_t *data, int length) {
   }
 }
 
-void AnalyserNode::processNode(int framesToProcess) {
+void AnalyserNode::processNode(const RenderQuantum &quantum) {
   // Analyser should behave like a sniffer node, it should not modify the
   // audioBuffer_ but instead copy the data to its own input buffer.
 
   // Down mix the input buffer to mono
   downMixBuffer_->copy(*audioBuffer_);
   // Copy the down mixed buffer to the input buffer (circular buffer)
-  inputArray_->push_back(*downMixBuffer_->getChannel(0), framesToProcess, true);
+  inputArray_->push_back(*downMixBuffer_->getChannel(0), quantum.frames, true);
 
   // Snapshot the latest fftSize_ samples into the triple buffer for the JS thread.
   auto *frame = analysisBuffer_.getForWriter();

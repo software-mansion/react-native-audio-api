@@ -59,6 +59,8 @@ AudioContextLatencyHint latencyHintFromString(const std::string &hint) {
 }
 
 AndroidOutputProfile androidOutputProfileFromString(const std::string &profile) {
+  if (profile == "game")
+    return AndroidOutputProfile::Game;
   if (profile == "voiceCommunication")
     return AndroidOutputProfile::VoiceCommunication;
 

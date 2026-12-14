@@ -5,8 +5,10 @@
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/effects/BiquadFilterNode.h>
 #include <audioapi/core/types/BiquadFilterType.h>
+#include <audioapi/jsi/JsiUtils.h>
 #include <audioapi/types/NodeOptions.h>
 
+#include <algorithm>
 #include <memory>
 #include <utility>
 
@@ -16,18 +18,18 @@ BiquadFilterNodeHostObject::BiquadFilterNodeHostObject(
     const std::shared_ptr<BaseAudioContext> &context,
     const BiquadFilterOptions &options)
     : AudioNodeHostObject(
-          context->getGraph(),
-          std::make_unique<BiquadFilterNode>(context, options),
+          context,
+          std::make_unique<BiquadFilterNode>(context->getSampleRate(), options),
           options),
       biquadFilterNode_(typedAudioNode<BiquadFilterNode>(node_)),
       type_(options.type) {
-  frequencyParam_ =
-      std::make_shared<AudioParamHostObject>(graph_, node_, biquadFilterNode_->getFrequencyParam());
+  frequencyParam_ = std::make_shared<AudioParamHostObject>(
+      context_, node_, biquadFilterNode_->getFrequencyParam());
   detuneParam_ =
-      std::make_shared<AudioParamHostObject>(graph_, node_, biquadFilterNode_->getDetuneParam());
-  QParam_ = std::make_shared<AudioParamHostObject>(graph_, node_, biquadFilterNode_->getQParam());
+      std::make_shared<AudioParamHostObject>(context_, node_, biquadFilterNode_->getDetuneParam());
+  QParam_ = std::make_shared<AudioParamHostObject>(context_, node_, biquadFilterNode_->getQParam());
   gainParam_ =
-      std::make_shared<AudioParamHostObject>(graph_, node_, biquadFilterNode_->getGainParam());
+      std::make_shared<AudioParamHostObject>(context_, node_, biquadFilterNode_->getGainParam());
 
   addGetters(
       JSI_EXPORT_PROPERTY_GETTER(BiquadFilterNodeHostObject, frequency),
@@ -76,26 +78,21 @@ JSI_PROPERTY_SETTER_IMPL(BiquadFilterNodeHostObject, type) {
   auto event = [handle, node = biquadFilterNode_, type = parsedType](BaseAudioContext &) {
     node->setType(type);
   };
-  biquadFilterNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
   type_ = parsedType;
 }
 
 JSI_HOST_FUNCTION_IMPL(BiquadFilterNodeHostObject, getFrequencyResponse) {
-  auto arrayBufferFrequency =
-      args[0].getObject(runtime).getPropertyAsObject(runtime, "buffer").getArrayBuffer(runtime);
-  auto *frequencyArray = reinterpret_cast<float *>(arrayBufferFrequency.data(runtime));
-  auto length = static_cast<size_t>(arrayBufferFrequency.size(runtime) / sizeof(float));
-
-  auto arrayBufferMag =
-      args[1].getObject(runtime).getPropertyAsObject(runtime, "buffer").getArrayBuffer(runtime);
-  auto *magResponseOut = reinterpret_cast<float *>(arrayBufferMag.data(runtime));
-
-  auto arrayBufferPhase =
-      args[2].getObject(runtime).getPropertyAsObject(runtime, "buffer").getArrayBuffer(runtime);
-  auto *phaseResponseOut = reinterpret_cast<float *>(arrayBufferPhase.data(runtime));
+  auto frequencies = jsiutils::typedArrayElements<float>(runtime, args[0]);
+  auto magResponseOut = jsiutils::typedArrayElements<float>(runtime, args[1]);
+  auto phaseResponseOut = jsiutils::typedArrayElements<float>(runtime, args[2]);
 
   biquadFilterNode_->getFrequencyResponse(
-      frequencyArray, magResponseOut, phaseResponseOut, length, type_);
+      frequencies.data(),
+      magResponseOut.data(),
+      phaseResponseOut.data(),
+      std::min({frequencies.size(), magResponseOut.size(), phaseResponseOut.size()}),
+      type_);
 
   return jsi::Value::undefined();
 }

@@ -23,10 +23,23 @@ export interface WorkletNodeOptions {
  *
  *   - **Time-domain:** down-mixed mono PCM of length `bufferLength`.
  *   - **Frequency-domain:** linear magnitude spectrum of length `bufferLength`
- *       (internal FFT size is `bufferLength * 2`; same window + FFT path as
- *       `AnalyserNode`, with `smoothingTimeConstant` applied at runtime).
+ *     (internal FFT size is `bufferLength * 2`; same window + FFT path as
+ *     `AnalyserNode`, with `smoothingTimeConstant` applied at runtime).
  */
 export type WorkletNodeCallback = (audioData: Float32Array) => void;
+
+/**
+ * Invoked on the UI worklet runtime once a snapshot of the recorder's input is
+ * ready, like {@link WorkletNodeCallback}, with the same `audioData`.
+ *
+ * @param sampleRate - The input's sample rate for this snapshot. It depends on
+ *   the device and the input route, and changes when the route does, so read it
+ *   here rather than assuming one.
+ */
+export type RecorderWorkletCallback = (
+  audioData: Float32Array,
+  sampleRate: number
+) => void;
 
 /**
  * Invoked synchronously on the audio worklet runtime each render quantum.

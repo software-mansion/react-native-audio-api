@@ -91,7 +91,8 @@ class IIRFilterTest : public ::testing::Test {
 TEST_F(IIRFilterTest, IIRFilterCanBeCreated) {
   const std::vector<float> feedforward = {1.0};
   const std::vector<float> feedback = {1.0};
-  auto node = std::make_shared<IIRFilterNode>(context, IIRFilterOptions(feedforward, feedback));
+  auto node = std::make_shared<IIRFilterNode>(
+      context->getSampleRate(), IIRFilterOptions(feedforward, feedback));
   ASSERT_NE(node, nullptr);
 }
 
@@ -99,7 +100,7 @@ TEST_F(IIRFilterTest, GetFrequencyResponse) {
   const std::vector<float> feedforward = {0.0050662636, 0.0101325272, 0.0050662636};
   const std::vector<float> feedback = {1.0632762845, -1.9797349456, 0.9367237155};
 
-  auto node = IIRFilterNode(context, IIRFilterOptions(feedforward, feedback));
+  auto node = IIRFilterNode(context->getSampleRate(), IIRFilterOptions(feedforward, feedback));
 
   float frequency = 1000.0f;
   float normalizedFrequency = frequency / nyquistFrequency;

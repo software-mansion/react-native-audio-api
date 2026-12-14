@@ -14,7 +14,7 @@ class AudioParamHostObject;
 class AudioBufferBaseSourceNodeHostObject : public AudioScheduledSourceNodeHostObject {
  public:
   explicit AudioBufferBaseSourceNodeHostObject(
-      const std::shared_ptr<utils::graph::Graph> &graph,
+      const std::shared_ptr<BaseAudioContext> &context,
       std::unique_ptr<AudioNode> node,
       const BaseAudioBufferSourceOptions &options);
   ~AudioBufferBaseSourceNodeHostObject() override;

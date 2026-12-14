@@ -17,8 +17,10 @@ ChannelSplitterNodeHostObject::ChannelSplitterNodeHostObject(
     const std::shared_ptr<BaseAudioContext> &context,
     const ChannelSplitterOptions &options)
     : AudioNodeHostObject(
-          context->getGraph(),
-          std::make_unique<ChannelSplitterInputNode>(context, options.numberOfOutputs),
+          context,
+          std::make_unique<ChannelSplitterInputNode>(
+              context->getSampleRate(),
+              options.numberOfOutputs),
           options),
       inputNode_(typedAudioNode<ChannelSplitterInputNode>(node_)) {
   // The input node's buffer is the shared bus that each output reads from.
@@ -26,8 +28,8 @@ ChannelSplitterNodeHostObject::ChannelSplitterNodeHostObject(
 
   outputHostNodes_.reserve(static_cast<size_t>(options.numberOfOutputs));
   for (int i = 0; i < options.numberOfOutputs; ++i) {
-    auto outputNode =
-        std::make_unique<ChannelSplitterOutputNode>(context, bus, static_cast<size_t>(i));
+    auto outputNode = std::make_unique<ChannelSplitterOutputNode>(
+        context->getSampleRate(), bus, static_cast<size_t>(i));
     auto outputHostNode = std::make_shared<utils::graph::HostNode>(graph_, std::move(outputNode));
 
     // Edge input → output, so the input (which fills the bus) is always

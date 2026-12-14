@@ -13,12 +13,12 @@ StereoPannerNodeHostObject::StereoPannerNodeHostObject(
     const std::shared_ptr<BaseAudioContext> &context,
     const StereoPannerOptions &options)
     : AudioNodeHostObject(
-          context->getGraph(),
-          std::make_unique<StereoPannerNode>(context, options),
+          context,
+          std::make_unique<StereoPannerNode>(context->getSampleRate(), options),
           options),
       stereoPannerNode_(typedAudioNode<StereoPannerNode>(node_)) {
   panParam_ =
-      std::make_shared<AudioParamHostObject>(graph_, node_, stereoPannerNode_->getPanParam());
+      std::make_shared<AudioParamHostObject>(context_, node_, stereoPannerNode_->getPanParam());
 
   addGetters(JSI_EXPORT_PROPERTY_GETTER(StereoPannerNodeHostObject, pan));
 }

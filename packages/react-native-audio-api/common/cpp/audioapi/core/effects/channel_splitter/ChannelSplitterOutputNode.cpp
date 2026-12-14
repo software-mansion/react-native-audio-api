@@ -1,4 +1,3 @@
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/effects/channel_splitter/ChannelSplitterOutputNode.h>
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioArray.hpp>
@@ -10,14 +9,14 @@
 namespace audioapi {
 
 ChannelSplitterOutputNode::ChannelSplitterOutputNode(
-    const std::shared_ptr<BaseAudioContext> &context,
+    float sampleRate,
     std::shared_ptr<DSPAudioBuffer> bus,
     size_t channelIndex)
-    : AudioNode(context, ChannelSplitterOutputOptions()),
+    : AudioNode(sampleRate, ChannelSplitterOutputOptions()),
       bus_(std::move(bus)),
       channelIndex_(channelIndex) {}
 
-void ChannelSplitterOutputNode::processNode(int framesToProcess) {
+void ChannelSplitterOutputNode::processNode(const RenderQuantum &quantum) {
   // getInputBuffer() was already zeroed by the base processInputs, so an
   // inactive channel naturally emits silence.
   if (channelIndex_ >= bus_->getNumberOfChannels()) {
@@ -25,7 +24,7 @@ void ChannelSplitterOutputNode::processNode(int framesToProcess) {
   }
 
   getOutputBuffer()->getChannel(0)->copy(
-      *bus_->getChannel(channelIndex_), 0, 0, static_cast<size_t>(framesToProcess));
+      *bus_->getChannel(channelIndex_), 0, 0, static_cast<size_t>(quantum.frames));
 }
 
 } // namespace audioapi

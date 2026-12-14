@@ -71,6 +71,7 @@ const AudioControls: React.FC = () => {
     expand: progressTrackAnim.expand,
     collapse: progressTrackAnim.collapse,
   });
+  /* oxlint-disable react/refs -- latest-value ref read only by gesture handlers; the Audio tag React Compiler pass is a follow-up */
   scrub.current.duration = duration;
   scrub.current.seekToTime = seekToTime;
   scrub.current.expand = progressTrackAnim.expand;
@@ -117,6 +118,7 @@ const AudioControls: React.FC = () => {
       }),
     []
   );
+  /* oxlint-enable react/refs */
 
   const onPlayPausePress = useCallback(() => {
     if (isPlaybackActive(playbackState)) {

@@ -14,12 +14,11 @@ using namespace facebook;
 class WorkletProcessingNodeHostObject : public audioapi::AudioNodeHostObject {
  public:
   WorkletProcessingNodeHostObject(
-      const std::shared_ptr<audioapi::utils::graph::Graph> &graph,
       const std::shared_ptr<audioapi::BaseAudioContext> &context,
       std::weak_ptr<worklets::WorkletRuntime> workletRuntime,
       const std::shared_ptr<worklets::Serializable> &serializableWorklet)
       : audioapi::AudioNodeHostObject(
-            graph,
+            context,
             std::make_unique<WorkletProcessingNode>(
                 context,
                 AudioWorkletsRunner(std::move(workletRuntime), serializableWorklet))) {}

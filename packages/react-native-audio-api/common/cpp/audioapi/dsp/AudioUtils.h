@@ -24,6 +24,11 @@ namespace audioapi::dsp {
   return static_cast<double>(sampleFrame) / sampleRate;
 }
 
+[[nodiscard]] inline float getNyquistFrequency(float sampleRate) {
+  constexpr float kNyquistDivisor = 2.0f;
+  return sampleRate / kNyquistDivisor;
+}
+
 /// Convert little-endian int16 sample bytes to float in [-1, 1].
 [[nodiscard]] inline float uint8ToFloat(uint8_t byte1, uint8_t byte2) {
   return static_cast<float>(static_cast<int16_t>((byte2 << 8) | byte1)) /
