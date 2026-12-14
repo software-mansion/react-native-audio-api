@@ -1,6 +1,6 @@
 import React, { useCallback } from 'react';
 
-import type AudioTagController from './AudioTagController.web';
+import type AudioTagController from '../../Audio/AudioTagController.web';
 
 type AudioElementProps = {
   controller: AudioTagController;

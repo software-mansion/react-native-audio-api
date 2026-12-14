@@ -1,6 +1,6 @@
-import { Image } from 'react-native';
 import AudioContext from '../core/AudioContext';
 import { IndexSizeError } from '../errors';
+import { audioAPIModule } from '../module';
 import { AudioSource, AudioTagPlaybackState } from './types';
 
 export function isPlaybackActive(state: AudioTagPlaybackState): boolean {
@@ -64,7 +64,7 @@ export function resolveSourcePath(source: AudioSource): string {
   }
 
   if (typeof source === 'number') {
-    return Image.resolveAssetSource(source)?.uri ?? '';
+    return audioAPIModule().resolveAssetUri(source) ?? '';
   }
 
   return source.uri ?? '';

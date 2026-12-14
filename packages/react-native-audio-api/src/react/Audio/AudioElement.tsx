@@ -1,6 +1,6 @@
 import React from 'react';
 
-import type AudioTagController from './AudioTagController';
+import type AudioTagController from '../../Audio/AudioTagController';
 import AudioControls from './controls/AudioControls';
 
 type AudioElementProps = {

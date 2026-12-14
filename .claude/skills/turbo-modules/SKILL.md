@@ -13,7 +13,7 @@ description: >
 
 | Need | Goes through |
 | --- | --- |
-| Platform, session, permission, notification API | a method in `src/specs/NativeAudioAPIModule.ts` and in `AudioAPINativeModule` (`src/module/AudioAPIModule.ts`), implemented in the platform `AudioSystem` (`AudioSystem.mm`, `AudioSystem.kt`), which `AudioAPIModule.mm` / `.kt` only adapt to React Native (Android permissions: `AudioPermissions.kt`, owned by the module), and the web mock in `src/registerModule.web.ts` |
+| Platform, session, permission, notification API | a method in `src/react/specs/NativeAudioAPIModule.ts` and in `AudioAPINativeModule` (`src/module/AudioAPIModule.ts`), implemented in the platform `AudioSystem` (`AudioSystem.mm`, `AudioSystem.kt`), which `AudioAPIModule.mm` / `.kt` only adapt to React Native (Android permissions: `AudioPermissions.kt`, owned by the module), and the web mock in `src/react/registerModule.web.ts` |
 | Engine object (context, recorder, buffer, decoder) | a factory global in `AudioAPIModuleInstaller.h`, declared in `src/module/globals.d.ts` |
 
 - Shared TS (`system/`, `core/`, `decoding/`, `encoding/`, `utils/`) never imports the

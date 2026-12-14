@@ -1,6 +1,5 @@
 import { ReactNode } from 'react';
 import type BaseAudioContext from '../core/BaseAudioContext';
-import type AudioNode from '../core/AudioNode';
 
 export interface AudioURISource {
   uri?: string | undefined;
@@ -24,35 +23,6 @@ export type PreloadType = 'auto' | 'metadata' | 'none';
  * `onWaiting`/`onPlaying`.
  */
 export type AudioTagPlaybackState = 'idle' | 'playing' | 'paused' | 'buffering';
-
-export interface AudioTagHandle {
-  /**
-   * As on the web: resolves once playback starts; rejects with `AbortError`
-   * when `pause()` or a new source interrupts it, or with the load error.
-   */
-  play: () => Promise<void>;
-  pause: () => void;
-  seekToTime: (seconds: number) => void;
-  setVolume: (volume: number) => void;
-  setMuted: (muted: boolean) => void;
-  setPlaybackRate: (playbackRate: number) => void;
-  setPreservesPitch: (preservesPitch: boolean) => void;
-}
-
-/**
- * Internal handle surface MediaElementAudioSourceNode uses to take over where
- * the tag plays. Not exported from the package public API.
- */
-export interface InternalAudioTagHandle extends AudioTagHandle {
-  /** The tag's media element node, or `null` until one is created. */
-  getMediaElementSource: () => AudioNode | null;
-  /**
-   * Plays the tag through `mediaElementSource` instead of the context
-   * destination, for good. The choice outlives the stream sources the tag
-   * creates and replaces underneath.
-   */
-  setMediaElementSource: (mediaElementSource: AudioNode) => void;
-}
 
 interface AudioControlProps {
   autoPlay: boolean;

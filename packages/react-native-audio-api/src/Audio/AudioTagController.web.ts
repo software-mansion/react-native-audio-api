@@ -1,6 +1,7 @@
+import type { AudioTagHandle } from '../core/AudioTagHandle';
 import { InvalidStateError } from '../errors';
 import AudioTagControllerBase from './AudioTagControllerBase';
-import type { AudioProps, AudioTagHandle } from './types';
+import type { AudioProps } from './types';
 import { assertValidVolume, clampToTrack, resolveSourcePath } from './utils';
 
 /**

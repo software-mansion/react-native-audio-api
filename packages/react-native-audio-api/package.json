@@ -250,7 +250,7 @@
   "codegenConfig": {
     "name": "rnaudioapi",
     "type": "modules",
-    "jsSrcsDir": "src/specs",
+    "jsSrcsDir": "src/react/specs",
     "android": {
       "javaPackageName": "com.swmansion.audioapi"
     }

@@ -9,10 +9,14 @@ import React, {
 } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import type { AudioTagHandle, AudioProps } from './types';
-import { AudioComponentContext, AudioProgressContext } from './AudioTagContext';
+import type { AudioTagHandle } from '../../core/AudioTagHandle';
+import type { AudioProps } from '../../Audio/types';
+import {
+  AudioComponentContext,
+  AudioProgressContext,
+} from '../../Audio/AudioTagContext';
+import AudioTagController from '../../Audio/AudioTagController';
 import AudioElement from './AudioElement';
-import AudioTagController from './AudioTagController';
 
 type AudioProgressProviderProps = {
   controller: AudioTagController;
