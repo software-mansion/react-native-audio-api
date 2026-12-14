@@ -17,7 +17,6 @@ import com.swmansion.audioapi.system.AudioEventDispatcher
 import com.swmansion.audioapi.system.AudioPermissions
 import com.swmansion.audioapi.system.AudioSystem
 import com.swmansion.audioapi.system.PermissionStatus
-import com.swmansion.audioapi.system.notification.ArtworkLoader
 import java.lang.ref.WeakReference
 import kotlin.concurrent.thread
 
@@ -91,7 +90,7 @@ class AudioAPIModule(
 
     mHybridData = initHybrid(jsContext, jsCallInvokerHolder)
     synchronized(liveModuleLock) {
-      AudioSystem.initialize(createEventDispatcher(), context.applicationContext, ArtworkLoader(reactContext))
+      AudioSystem.initialize(createEventDispatcher(), context.applicationContext, FrescoArtworkLoader(reactContext))
       liveModule = WeakReference(this)
     }
     injectJSIBindings()

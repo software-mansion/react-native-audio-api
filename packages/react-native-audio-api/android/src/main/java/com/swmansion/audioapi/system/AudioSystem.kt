@@ -58,8 +58,8 @@ object AudioSystem {
    * Runs [cleanup] first when the previous install never did: a second React host, or a host
    * without a teardown hook.
    *
-   * [applicationContext] is held for the process's lifetime. [artworkLoader] comes from the host
-   * because it loads through React Native's image pipeline; nothing else here needs React Native.
+   * [applicationContext] is held for the process's lifetime. [artworkLoader] comes from the host,
+   * which may already have an image pipeline and its caches to share.
    */
   fun initialize(
     eventDispatcher: AudioEventDispatcher,
