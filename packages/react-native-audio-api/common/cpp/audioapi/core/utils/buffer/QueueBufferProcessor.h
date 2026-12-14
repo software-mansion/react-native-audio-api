@@ -44,6 +44,8 @@ class QueueBufferProcessor : public BufferProcessorBase {
   void consume(size_t frames) override;
   [[nodiscard]] size_t remainingInContiguousBlock() const override;
   [[nodiscard]] size_t currentIndex() const override;
+  /// @note Audio Thread only
+  [[nodiscard]] bool hasFractionalPosition() const override;
   [[nodiscard]] std::shared_ptr<const AudioBuffer> getBuffer() const override;
   [[nodiscard]] std::shared_ptr<const AudioBuffer> getNextBuffer() const override;
   void handleBoundary() override;

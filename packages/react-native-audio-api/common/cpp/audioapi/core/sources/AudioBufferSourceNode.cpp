@@ -143,41 +143,25 @@ bool AudioBufferSourceNode::isEmpty() const {
   return buffer_ == nullptr;
 }
 
-void AudioBufferSourceNode::runBufferProcessor(
-    const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-    size_t startOffset,
-    size_t offsetLength,
-    float playbackRate,
-    bool interpolate) {
-  if (!processingBuffer) {
-    return;
-  }
-
+BufferProcessorBase &AudioBufferSourceNode::prepareBufferProcessor(float playbackRate) {
   const float bufferSampleRate = buffer_->getSampleRate();
   const double startFrame = getVirtualStartFrame(bufferSampleRate);
   const double endFrame = getVirtualEndFrame(bufferSampleRate);
-  const double resampleRatio = bufferSampleRate / getContextSampleRate();
 
   // start(when, offset=duration) sets vReadIndex_ to endFrame, so clamp it
   if (playbackRate < 0 && vReadIndex_ >= endFrame && endFrame > startFrame) {
     vReadIndex_ = endFrame - 1.0;
   }
 
-  processor_->setPosition(vReadIndex_);
   processor_->setEndFrame(static_cast<size_t>(endFrame));
   processor_->setStartFrame(static_cast<size_t>(startFrame));
-  processor_->process(
-      processingBuffer,
-      startOffset,
-      offsetLength,
-      playbackRate * resampleRatio,
-      interpolate || resampleRatio != 1.0);
+  return *processor_;
+}
 
+void AudioBufferSourceNode::onBufferProcessed() {
   if (processor_->atBoundary() && processor_->shouldStop()) {
     playbackState_ = PlaybackState::STOP_SCHEDULED;
   }
-
-  vReadIndex_ = processor_->getPosition();
 }
 
 double AudioBufferSourceNode::getVirtualStartFrame(float sampleRate) const {

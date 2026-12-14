@@ -604,6 +604,21 @@ TEST_F(AudioBufferSourceNodeTest, LoopPointsUseBufferSampleRate) {
       node->getCurrentPosition(), static_cast<double>(EXPECTED_FRAMES) / BUFFER_SAMPLE_RATE);
 }
 
+/// A loop range outside the buffer (loopStart past its end) must not hang the render thread.
+TEST_F(AudioBufferSourceNodeTest, LoopWithLoopStartPastBufferEndRendersWithoutHanging) {
+  auto *node = addNode(makeNodeWithoutBuffer());
+  node->setLoop(true);
+  node->setLoopStart(10.0);
+  node->setLoopEnd(11.0);
+  node->setBuffer(
+      std::make_shared<AudioBuffer>(8 * QUANTUM, 1, static_cast<float>(SAMPLE_RATE)),
+      makeOutputBuffer());
+  node->start(0.0);
+
+  processGraph();
+  SUCCEED();
+}
+
 /// Spec: start() keeps `offset` for a buffer assigned later, and counts it in that buffer's time.
 TEST_F(AudioBufferSourceNodeTest, StartOffsetAppliesToBufferAssignedAfterStart) {
   static constexpr int BUFFER_SAMPLE_RATE = SAMPLE_RATE / 2;

@@ -2,6 +2,7 @@
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/sources/AudioBufferBaseSourceNode.h>
 #include <audioapi/core/utils/Constants.h>
+#include <audioapi/core/utils/buffer/BufferProcessorBase.h>
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioArray.hpp>
 
@@ -146,7 +147,7 @@ void AudioBufferBaseSourceNode::processWithPitchCorrection(
 
   const bool stopTimeReached = isStopScheduled();
   // WSOLA applies the speed, so the source reads forward at its natural rate.
-  runBufferProcessor(playbackRateBuffer_, startOffset, offsetLength, 1.0f, false);
+  runBufferProcessor(*playbackRateBuffer_, startOffset, offsetLength, 1.0f, false);
 
   // The source ran dry (as opposed to stop() time arriving), but the stretcher still
   // holds audio. The processor has already zero-filled the rest of the input, so keep
@@ -199,15 +200,27 @@ void AudioBufferBaseSourceNode::processWithoutPitchCorrection(
     return;
   }
 
-  if (std::fabs(computedPlaybackRate) == 1.0) {
-    runBufferProcessor(processingBuffer, startOffset, offsetLength, computedPlaybackRate, false);
-  } else {
-    runBufferProcessor(processingBuffer, startOffset, offsetLength, computedPlaybackRate, true);
-  }
+  const bool interpolate = std::fabs(computedPlaybackRate) != 1.0f;
+  runBufferProcessor(
+      *processingBuffer, startOffset, offsetLength, computedPlaybackRate, interpolate);
 
   if (isPlaying()) {
     positionChanged_.advance(RENDER_QUANTUM_SIZE, getCurrentPosition());
   }
+}
+
+void AudioBufferBaseSourceNode::runBufferProcessor(
+    DSPAudioBuffer &output,
+    size_t startOffset,
+    size_t offsetLength,
+    float playbackRate,
+    bool interpolate) {
+  BufferProcessorBase &processor = prepareBufferProcessor(playbackRate);
+  processor.setPosition(vReadIndex_);
+  processor.process(
+      output, startOffset, offsetLength, playbackRate, interpolate, getContextSampleRate());
+  vReadIndex_ = processor.getPosition();
+  onBufferProcessed();
 }
 
 } // namespace audioapi

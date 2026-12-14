@@ -54,12 +54,9 @@ class AudioBufferQueueSourceNode : public AudioBufferBaseSourceNode {
 
   bool endsWhenStartedEmpty() const final;
 
-  void runBufferProcessor(
-      const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-      size_t startOffset,
-      size_t offsetLength,
-      float playbackRate,
-      bool interpolate) final;
+  BufferProcessorBase &prepareBufferProcessor(float playbackRate) final;
+
+  void onBufferProcessed() final;
 
  private:
   // User provided buffers

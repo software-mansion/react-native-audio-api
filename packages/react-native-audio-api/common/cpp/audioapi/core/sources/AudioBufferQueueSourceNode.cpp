@@ -130,8 +130,9 @@ void AudioBufferQueueSourceNode::resizeOutputBuffer(int outputChannelNumber) {
 }
 
 double AudioBufferQueueSourceNode::getCurrentPosition() const {
-  return dsp::sampleFrameToTime(static_cast<int>(vReadIndex_), getContextSampleRate()) +
-      playedBuffersDuration_;
+  const float sampleRate =
+      buffers_.empty() ? getContextSampleRate() : buffers_.front().second->getSampleRate();
+  return dsp::sampleFrameToTime(static_cast<int>(vReadIndex_), sampleRate) + playedBuffersDuration_;
 }
 
 void AudioBufferQueueSourceNode::sendOnBufferEndedEvent(size_t bufferId, bool isLastBufferInQueue) {
@@ -152,33 +153,17 @@ bool AudioBufferQueueSourceNode::endsWhenStartedEmpty() const {
   return false;
 }
 
-void AudioBufferQueueSourceNode::runBufferProcessor(
-    const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
-    size_t startOffset,
-    size_t offsetLength,
-    float playbackRate,
-    bool interpolate) {
-  if (!processingBuffer) {
-    return;
-  }
-
-  if (buffers_.empty()) {
-    processingBuffer->zero(startOffset, offsetLength);
-    return;
-  }
-
+BufferProcessorBase &AudioBufferQueueSourceNode::prepareBufferProcessor(float /*playbackRate*/) {
   if (addExtraTailFrames_ && tailBuffer_ != nullptr) {
     processor_->setPendingTail(tailBuffer_);
   }
+  return *processor_;
+}
 
-  processor_->setPosition(vReadIndex_);
-  processor_->process(processingBuffer, startOffset, offsetLength, playbackRate, interpolate);
-
+void AudioBufferQueueSourceNode::onBufferProcessed() {
   if (processor_->didConsumeTail()) {
     addExtraTailFrames_ = false;
   }
-
-  vReadIndex_ = processor_->getPosition();
 }
 
 } // namespace audioapi
