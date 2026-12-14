@@ -5,7 +5,11 @@
   "bin": {
     "setup-rn-audio-api-web": "./scripts/setup-rn-audio-api-web.js"
   },
-  "sideEffects": false,
+  "sideEffects": [
+    "./src/index.ts",
+    "./lib/*/index.js",
+    "**/react/registerModule*"
+  ],
   "exports": {
     ".": {
       "react-native": {
