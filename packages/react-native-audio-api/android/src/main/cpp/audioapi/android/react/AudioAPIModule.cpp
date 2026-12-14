@@ -1,4 +1,4 @@
-#include <audioapi/android/AudioAPIModule.h>
+#include <audioapi/android/react/AudioAPIModule.h>
 #include <audioapi/android/system/NativeFileInfo.hpp>
 #include <audioapi/jsi/react/RNInvoker.h>
 #include <memory>

@@ -8,10 +8,10 @@ import android.content.IntentFilter
 import android.util.Log
 import androidx.annotation.RequiresPermission
 import androidx.core.app.NotificationManagerCompat
-import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.AudioEventDispatcher
 import com.swmansion.audioapi.system.BroadcastSubscription
 import com.swmansion.audioapi.system.ForegroundServiceManager
+import com.swmansion.audioapi.system.LogTag
 import com.swmansion.audioapi.system.SystemSubscription
 import java.util.concurrent.ConcurrentHashMap
 

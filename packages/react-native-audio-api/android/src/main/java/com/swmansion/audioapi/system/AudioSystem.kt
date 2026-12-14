@@ -17,6 +17,7 @@ import com.swmansion.audioapi.system.session.AndroidAudioMode
 import com.swmansion.audioapi.system.session.AudioFocusType
 import com.swmansion.audioapi.system.session.AudioSession
 import com.swmansion.audioapi.system.session.CommunicationDevice
+import java.util.concurrent.Executors
 
 /**
  * The library's Android system integration, the one entry point a host module calls. Process-wide:
@@ -29,6 +30,9 @@ import com.swmansion.audioapi.system.session.CommunicationDevice
  */
 object AudioSystem {
   private val mainHandler = Handler(Looper.getMainLooper())
+
+  /** Runs [setInputDevice]'s selections one at a time, in the order JS made them. */
+  private val inputSelectionExecutor = Executors.newSingleThreadExecutor()
 
   /** Everything [initialize] builds, published in one write and released together. */
   private class Components(
@@ -145,14 +149,27 @@ object AudioSystem {
   fun devicesInfo(): AudioRouting.DevicesInfo = initialized().routing.devicesInfo()
 
   /**
-   * A null [deviceId] lets the system choose. Blocks while a running recording moves to the new
-   * input; never call it on the main thread.
+   * A null [deviceId] lets the system choose. Calls [onComplete] on a background thread once a
+   * running recording has moved to the new input, or in place when not initialized.
    */
-  fun setInputDevice(deviceId: String?) {
-    val routing = initialized().routing
-    val device = deviceId?.let { routing.findInputDevice(it) ?: throw AudioAPIError.inputDeviceNotFound(it) }
-    if (!routing.setPreferredInputDevice(device)) {
-      throw AudioAPIError.preferredInputRejected()
+  fun setInputDevice(
+    deviceId: String?,
+    onComplete: (Result<Unit>) -> Unit,
+  ) {
+    val routing = components?.routing ?: return onComplete(Result.failure(AudioAPIError.notInitialized()))
+    inputSelectionExecutor.execute {
+      onComplete(
+        runCatching {
+          // A call queued before a cleanup must not move a recording the next install started.
+          if (components?.routing !== routing) {
+            throw AudioAPIError.notInitialized()
+          }
+          val device = deviceId?.let { routing.findInputDevice(it) ?: throw AudioAPIError.inputDeviceNotFound(it) }
+          if (!routing.setPreferredInputDevice(device)) {
+            throw AudioAPIError.preferredInputRejected()
+          }
+        },
+      )
     }
   }
 
