@@ -22,3 +22,13 @@ jobs:
           GH_REPO: ${{ github.repository }}
           REF: refs/pull/${{ github.event.pull_request.number }}/merge
         run: gh cache delete --all --ref "$REF" --succeed-on-no-caches
+
+      # Every native build on main saves a new ccache entry and only the newest is restored.
+      - name: Delete main's superseded ccache entries
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh cache list --key ccache-ios- --ref refs/heads/main --sort created_at --order desc \
+            --json id --jq '.[1:][].id' |
+            xargs -r -n1 gh cache delete
