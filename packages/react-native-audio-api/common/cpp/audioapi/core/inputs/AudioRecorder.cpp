@@ -1,460 +1,458 @@
 #include <audioapi/core/inputs/AudioRecorder.h>
 
-#include <audioapi/core/sources/RecorderAdapterNode.h>
+#include <audioapi/core/inputs/IRecorderInput.h>
+#include <audioapi/core/inputs/RecorderInputEvents.h>
+#include <audioapi/core/inputs/RecorderInputGate.h>
+#include <audioapi/core/inputs/RecordingSessionManager.h>
 #include <audioapi/core/utils/AudioFileWriter.h>
-#include <audioapi/core/utils/AudioRecorderCallback.h>
-#include <audioapi/core/utils/Locker.h>
-#include <audioapi/encoding/EncoderCapabilities.h>
-#include <audioapi/events/IAudioEventHandlerRegistry.h>
-#include <audioapi/utils/AudioFileProperties.h>
+#include <audioapi/events/EventCaller.hpp>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 
 namespace audioapi {
 
-void AudioRecorder::onAudioFrames(const float *const *channels, int numFrames) {
-  if (channels == nullptr || numFrames <= 0) {
+AudioRecorder::AudioRecorder(
+    const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
+    std::shared_ptr<IRecorderInput> input,
+    std::shared_ptr<RecordingSessionManager> sessionManager,
+    const std::shared_ptr<const PlatformFileBackend> &fileBackend)
+    : input_(std::move(input)),
+      inputGate_(
+          std::make_shared<RecorderInputGate>(
+              [this](const float *const *channels, int channelCount, int numFrames) {
+                onInputFrames(channels, channelCount, numFrames);
+              })),
+      errorEvent_(
+          std::make_shared<EventCaller<AudioEvent::RECORDER_ERROR>>(audioEventHandlerRegistry)),
+      consumers_(errorEvent_, fileBackend != nullptr ? fileBackend : osFileBackend()),
+      sessionManager_(std::move(sessionManager)) {}
+
+/// The platform input can outlive the recorder and keeps calling the gate, whose sink holds a raw
+/// pointer to it: disarm before any teardown, whatever state the recorder is in.
+AudioRecorder::~AudioRecorder() {
+  inputGate_->disarmAndWait();
+  stop();
+}
+
+Result<NoneType, std::string> AudioRecorder::start() {
+  uint64_t startingSession = 0;
+  uint64_t routedGeneration = 0;
+
+  {
+    std::scoped_lock controlLock(controlMutex_);
+
+    if (!isIdle()) {
+      return Err("Recorder is already recording");
+    }
+
+    auto claimResult = sessionManager_->claim(shared_from_this());
+    if (claimResult.is_err()) {
+      return Err(claimResult.unwrap_err());
+    }
+    startingSession = session_.id = claimResult.unwrap();
+    routedGeneration = session_.inputGeneration;
+    setSessionState({.phase = Phase::Starting});
+  }
+
+  Result<NoneType, std::string> startResult = Ok(None);
+  std::shared_ptr<AudioFileWriter> abandoned;
+  auto purpose = InputOpenPurpose::StartSession;
+
+  while (true) {
+    // With the control mutex released, because it can wait seconds for a Bluetooth link, and every other
+    // control path would wait behind it.
+    auto route = input_->acquireRoute();
+
+    std::scoped_lock controlLock(controlMutex_);
+
+    // Stopped, or stopped and started again, while the route was on its way.
+    if (getSessionState().phase != Phase::Starting || session_.id != startingSession) {
+      return Err("Recorder was stopped before it started");
+    }
+
+    // A reroute arrived meanwhile: this route was settled before the device changed.
+    if (session_.inputGeneration != routedGeneration) {
+      routedGeneration = session_.inputGeneration;
+      purpose = InputOpenPurpose::ContinueSession;
+      continue;
+    }
+
+    startResult = openInput(std::move(route), purpose);
+    if (startResult.is_ok()) {
+      return Ok(None);
+    }
+
+    abandoned = endSession();
+    break;
+  }
+
+  RecorderConsumers::finalize(abandoned);
+  return startResult;
+}
+
+Result<FileInfo, std::string> AudioRecorder::stop(std::optional<uint64_t> openedGeneration) {
+  uint64_t stoppedSession = 0;
+  std::shared_ptr<AudioFileWriter> detached;
+
+  {
+    std::scoped_lock controlLock(controlMutex_);
+
+    if (isIdle()) {
+      return Err("Recorder is not in recording state.");
+    }
+    if (openedGeneration.has_value() && *openedGeneration != session_.inputGeneration) {
+      return Err("Recorder input was reopened since.");
+    }
+
+    stoppedSession = session_.id;
+    detached = endSession();
+  }
+
+  return RecorderConsumers::finalize(detached).map([&](FileInfo recording) {
+    sessionManager_->saveRecording(stoppedSession, recording);
+    return recording;
+  });
+}
+
+Result<NoneType, std::string> AudioRecorder::resume() {
+  std::scoped_lock controlLock(controlMutex_);
+
+  const auto stateBefore = getSessionState();
+  switch (stateBefore.phase) {
+    case Phase::Idle:
+      return Err("Recorder is not in recording state.");
+    case Phase::Starting:
+    case Phase::Rerouting:
+      // The input opens started once its route is in.
+      setSessionState({.phase = stateBefore.phase, .isPaused = false});
+      return Ok(None);
+    case Phase::Open:
+      if (!stateBefore.isPaused && input_->isRunning()) {
+        return Ok(None);
+      }
+      // Paused, or the system stopped the input under a recording session.
+      break;
+  }
+
+  // The input may come back in another format, so nothing is delivered until the consumers
+  // follow it.
+  setSessionState({.phase = Phase::Open, .isPaused = true});
+
+  auto resumeResult = input_->resume();
+  auto formatResult = input_->getCurrentFormat();
+
+  if (formatResult.is_ok()) {
+    // Also after a refused resume: the call may still have reconfigured the input (iOS rebuilds
+    // its graph before it tries to start it), and capture can come back later with no
+    // notification.
+    if (auto repointResult = repointOutputsAt(formatResult.unwrap()); repointResult.is_err()) {
+      reportError(repointResult.unwrap_err());
+    }
+  } else if (resumeResult.is_ok()) {
+    // A running input whose format cannot be read would leave the session reading as recording
+    // while nothing reaches the consumers, so the resume is undone instead.
+    input_->pause();
+  }
+
+  const bool isCapturing = resumeResult.is_ok() && formatResult.is_ok();
+  setSessionState(isCapturing ? SessionState{.phase = Phase::Open} : stateBefore);
+
+  if (resumeResult.is_err()) {
+    return resumeResult;
+  }
+  return std::move(formatResult)
+      .map([](const StreamFormat &) { return None; })
+      .map_err([](const std::string &error) {
+        return "Recorder input format is unavailable after resuming: " + error;
+      });
+}
+
+void AudioRecorder::pause() {
+  std::scoped_lock controlLock(controlMutex_);
+
+  const auto stateBefore = getSessionState();
+  if (stateBefore.isPaused) {
     return;
   }
 
-  lastCallbackFrameCount_.store(numFrames, std::memory_order_release);
-
-  if (usesFileOutput()) {
-    auto fileWriterLock = Locker::tryLock(fileWriterMutex_);
-    if (fileWriterLock && fileWriter_) {
-      fileWriter_->writeAudioData(channels, numFrames);
-    }
-  }
-
-  if (usesCallback()) {
-    auto callbackLock = Locker::tryLock(callbackMutex_);
-    if (callbackLock && dataCallback_) {
-      dataCallback_->receiveAudioData(channels, numFrames);
-    }
-  }
-
-  if (isConnected()) {
-    auto adapterLock = Locker::tryLock(adapterNodeMutex_);
-    if (!adapterLock) {
+  switch (stateBefore.phase) {
+    case Phase::Idle:
       return;
-    }
-    if (auto *adapterNode = adapterNodeOf(adapterNodeHandle_)) {
-      adapterNode->writeFrames(channels, static_cast<size_t>(numFrames));
-    }
+    case Phase::Starting:
+    case Phase::Rerouting:
+      setSessionState({.phase = stateBefore.phase, .isPaused = true});
+      return;
+    case Phase::Open:
+      setSessionState({.phase = Phase::Open, .isPaused = true});
+      input_->pause();
+      return;
   }
 }
 
-/// JS thread only. The file itself is created by the next start(). An
-/// active (recording or paused) session keeps the output it started with, so calling this during
-/// a session fails and changes nothing.
-Result<NoneType, std::string> AudioRecorder::enableFileOutput(
-    std::shared_ptr<AudioFileProperties> properties) {
-  if (properties == nullptr) {
-    return Err("File output requires file properties");
+Result<NoneType, std::string> AudioRecorder::rerouteInput(
+    std::optional<uint64_t> openedGeneration) {
+  uint64_t failedGeneration = 0;
+  auto reopenResult = reopenInput(openedGeneration, failedGeneration);
+
+  if (reopenResult.is_err()) {
+    // Bound to the failed opening: the control mutex was released on the way here, and a later
+    // reroute may have reopened the input since.
+    stop(failedGeneration);
+    reportError("Recorder input could not be reopened: " + reopenResult.unwrap_err());
   }
-  auto validationResult = properties->validate();
-  if (validationResult.is_err()) {
-    return validationResult;
-  }
-  auto outputSpecResult = encoder_capabilities::resolveOutputSpec(properties->encoding.format);
-  if (outputSpecResult.is_err()) {
-    return Err(outputSpecResult.unwrap_err());
+  return reopenResult;
+}
+
+void AudioRecorder::onInputFormatChanged(uint64_t openedGeneration) {
+  std::scoped_lock controlLock(controlMutex_);
+
+  if (isIdle() || openedGeneration != session_.inputGeneration) {
+    return;
   }
 
-  std::scoped_lock fileWriterLock(fileWriterMutex_, errorCallbackMutex_);
+  // Unreadable while the platform rebuilds its input graph. The gate is left as it is: arming it
+  // would feed frames of an unknown format to the consumers, and disarming it would silence the
+  // session for good if no later notification arrives.
+  auto formatResult = input_->getCurrentFormat();
+  if (formatResult.is_err()) {
+    return;
+  }
+
+  if (auto repointResult = repointOutputsAt(formatResult.unwrap()); repointResult.is_err()) {
+    reportError(repointResult.unwrap_err());
+  }
+}
+
+void AudioRecorder::onInputFailed(uint64_t openedGeneration, const std::string &reason) {
+  {
+    std::scoped_lock controlLock(controlMutex_);
+    if (isIdle() || openedGeneration != session_.inputGeneration) {
+      return;
+    }
+  }
+
+  reportError("Recorder input could not be recovered: " + reason);
+}
+
+Result<NoneType, std::string> AudioRecorder::enableFileOutput(
+    std::shared_ptr<AudioFileProperties> properties) {
+  std::scoped_lock controlLock(controlMutex_);
 
   if (!isIdle()) {
     return Err("File output cannot be changed while a recording session is active");
   }
 
-  fileProperties_ = std::move(properties);
-  fileOutputState_.store(OutputState::Requested, std::memory_order_release);
-
-  return Ok(None);
+  return consumers_.enableFile(std::move(properties));
 }
 
-/// Control lane only. Closes the file immediately when called mid-recording, which joins
-/// the writer thread; that is why it is queued behind start()/stop() instead of run on JS.
 void AudioRecorder::disableFileOutput() {
-  std::shared_ptr<AudioFileWriter> fileWriter;
+  std::shared_ptr<AudioFileWriter> detached;
 
   {
-    std::scoped_lock fileWriterLock(fileWriterMutex_);
-    fileOutputState_.store(OutputState::Disabled, std::memory_order_release);
-    fileWriter = std::move(fileWriter_);
+    std::scoped_lock controlLock(controlMutex_);
+    detached = consumers_.disableFile();
   }
 
-  if (fileWriter != nullptr) {
-    fileWriter->closeFile();
-  }
+  RecorderConsumers::finalize(detached);
 }
 
-Result<NoneType, std::string> AudioRecorder::setupFileWriter(
-    const std::shared_ptr<AudioFileProperties> &properties) {
-  auto formatResult = resolveStreamFormat();
-
-  if (!formatResult.is_ok()) {
-    return Err("Failed to open file for writing: " + formatResult.unwrap_err());
-  }
-
-  fileWriter_ = std::make_shared<AudioFileWriter>(audioEventHandlerRegistry_, properties);
-  fileWriter_->setOnErrorCallback(errorCallbackId_.load(std::memory_order_acquire));
-
-  const auto format = formatResult.unwrap();
-  auto fileResult = fileWriter_->openFile(format);
-
-  if (!fileResult.is_ok()) {
-    deactivate(fileOutputState_);
-    fileWriter_ = nullptr;
-    return Err("Failed to open file for writing: " + fileResult.unwrap_err());
-  }
-
-  fileOutputState_.store(OutputState::Active, std::memory_order_release);
-  return Ok(None);
+Result<NoneType, std::string> AudioRecorder::addConsumer(
+    const std::shared_ptr<AudioConsumer> &consumer) {
+  std::scoped_lock controlLock(controlMutex_);
+  return consumers_.add(consumer, session_.format);
 }
 
-/// JS thread only. Prepares the callback immediately when called mid-recording.
-Result<NoneType, std::string> AudioRecorder::setOnAudioReadyCallback(
-    float sampleRate,
-    size_t bufferLength,
-    int channelCount,
-    uint64_t callbackId) {
-  std::scoped_lock callbackLock(callbackMutex_, errorCallbackMutex_);
-  dataCallback_ = std::make_shared<AudioRecorderCallback>(
-      audioEventHandlerRegistry_, sampleRate, bufferLength, channelCount, callbackId);
-  dataCallback_->setOnErrorCallback(errorCallbackId_.load(std::memory_order_acquire));
-  callbackOutputState_.store(OutputState::Requested, std::memory_order_release);
-
-  if (isIdle()) {
-    return Ok(None);
-  }
-
-  auto formatResult = resolveStreamFormat();
-
-  // The input is unavailable only transiently, so keep the callback registered: the next
-  // start() prepares it against whatever format the input comes back with.
-  if (!formatResult.is_ok()) {
-    return Err(formatResult.unwrap_err());
-  }
-
-  const auto format = formatResult.unwrap();
-  auto prepareResult = dataCallback_->prepare(format);
-
-  if (!prepareResult.is_ok()) {
-    callbackOutputState_.store(OutputState::Disabled, std::memory_order_release);
-    dataCallback_ = nullptr;
-    return Err(prepareResult.unwrap_err());
-  }
-
-  callbackOutputState_.store(OutputState::Active, std::memory_order_release);
-  return Ok(None);
+void AudioRecorder::removeConsumer(const std::shared_ptr<AudioConsumer> &consumer) {
+  std::scoped_lock controlLock(controlMutex_);
+  consumers_.remove(consumer);
 }
 
-/// JS thread only.
-void AudioRecorder::clearOnAudioReadyCallback() {
-  std::scoped_lock callbackLock(callbackMutex_);
-  callbackOutputState_.store(OutputState::Disabled, std::memory_order_release);
-  dataCallback_ = nullptr;
-}
-
-/// JS thread only. Prepares the node immediately when called mid-recording.
-void AudioRecorder::connect(const std::shared_ptr<utils::graph::NodeHandle> &node) {
-  std::scoped_lock adapterLock(adapterNodeMutex_);
-  adapterNodeHandle_ = node;
-  connectionState_.store(OutputState::Requested, std::memory_order_release);
-
-  if (isIdle()) {
-    return;
-  }
-
-  auto formatResult = resolveStreamFormat();
-
-  if (!formatResult.is_ok()) {
-    return;
-  }
-
-  prepareAdapterNode(formatResult.unwrap());
-}
-
-/// JS thread only.
-void AudioRecorder::disconnect() {
-  std::shared_ptr<utils::graph::NodeHandle> adapterNodeHandle;
-  bool hadConnection = false;
-
-  {
-    std::scoped_lock adapterLock(adapterNodeMutex_);
-    hadConnection = isConnected();
-    connectionState_.store(OutputState::Disabled, std::memory_order_release);
-    adapterNodeHandle = std::move(adapterNodeHandle_);
-  }
-
-  if (auto *adapterNode = hadConnection ? adapterNodeOf(adapterNodeHandle) : nullptr) {
-    adapterNode->adapterCleanup();
-  }
-}
-
-Result<NoneType, std::string> AudioRecorder::prepareAdapterNode(const StreamFormat &format) {
-  auto *adapterNode = adapterNodeOf(adapterNodeHandle_);
-  if (adapterNode == nullptr) {
-    deactivate(connectionState_);
-    return Err("Recorder adapter node is unavailable.");
-  }
-
-  adapterNode->init(format);
-  connectionState_.store(OutputState::Active, std::memory_order_release);
-  return Ok(None);
-}
-
-Result<NoneType, std::string> AudioRecorder::prepareOutputs(const StreamFormat &format) {
-  if (wantsFileOutput()) {
-    auto writerResult = setupFileWriter(fileProperties_);
-    if (!writerResult.is_ok()) {
-      return writerResult;
-    }
-  }
-
-  if (wantsCallback()) {
-    auto callbackResult = prepareCallback(format);
-    if (!callbackResult.is_ok()) {
-      return callbackResult;
-    }
-  }
-
-  if (wantsConnection()) {
-    auto adapterResult = prepareAdapterNode(format);
-    if (!adapterResult.is_ok()) {
-      return adapterResult;
-    }
-  }
-
-  return Ok(None);
-}
-
-Result<NoneType, std::string> AudioRecorder::reprepareOutputs(const StreamFormat &format) {
-  if (usesFileOutput()) {
-    auto fileResult = reprepareFileWriter(format);
-    if (!fileResult.is_ok()) {
-      return fileResult;
-    }
-  }
-
-  if (usesCallback()) {
-    auto callbackResult = prepareCallback(format);
-    if (!callbackResult.is_ok()) {
-      return callbackResult;
-    }
-  }
-
-  if (isConnected()) {
-    auto adapterResult = reprepareAdapterNode(format);
-    if (!adapterResult.is_ok()) {
-      return adapterResult;
-    }
-  }
-
-  return Ok(None);
-}
-
-Result<NoneType, std::string> AudioRecorder::prepareCallback(const StreamFormat &format) {
-  if (dataCallback_ == nullptr) {
-    return Err("Callback output is unavailable.");
-  }
-  if (usesCallback()) {
-    dataCallback_->cleanup();
-  }
-
-  dataCallback_->setOnErrorCallback(errorCallbackId_.load(std::memory_order_acquire));
-  auto callbackResult = dataCallback_->prepare(format);
-
-  if (!callbackResult.is_ok()) {
-    deactivate(callbackOutputState_);
-    return Err("Failed to prepare callback: " + callbackResult.unwrap_err());
-  }
-
-  callbackOutputState_.store(OutputState::Active, std::memory_order_release);
-  return Ok(None);
-}
-
-Result<NoneType, std::string> AudioRecorder::reprepareFileWriter(const StreamFormat &format) {
-  if (fileWriter_ == nullptr) {
-    return Err("File writer is unavailable");
-  }
-
-  auto result = fileWriter_->reprepareStreamFormat(format);
-  if (result.is_err()) {
-    deactivate(fileOutputState_);
-    return Err("Failed to continue the recording in the new input format: " + result.unwrap_err());
-  }
-
-  fileOutputState_.store(OutputState::Active, std::memory_order_release);
-  return Ok(None);
-}
-
-Result<NoneType, std::string> AudioRecorder::reprepareAdapterNode(const StreamFormat &format) {
-  // init() is a no-op on an initialized adapter, so the old format has to be torn down first.
-  if (auto *adapterNode = adapterNodeOf(adapterNodeHandle_)) {
-    adapterNode->adapterCleanup();
-  }
-  return prepareAdapterNode(format);
-}
-
-RecorderAdapterNode *AudioRecorder::adapterNodeOf(
-    const std::shared_ptr<utils::graph::NodeHandle> &handle) {
-  if (handle == nullptr || handle->audioNode == nullptr) {
-    return nullptr;
-  }
-  // NOLINTBEGIN (cppcoreguidelines-pro-type-static-cast-downcast)
-  return static_cast<RecorderAdapterNode *>(handle->audioNode->asAudioNode());
-  // NOLINTEND (cppcoreguidelines-pro-type-static-cast-downcast)
-}
-
-AudioRecorder::DetachedSideEffects AudioRecorder::detachSideEffects() {
-  DetachedSideEffects sideEffects;
-
-  if (usesFileOutput()) {
-    deactivate(fileOutputState_);
-    sideEffects.fileWriter = std::move(fileWriter_);
-  }
-
-  if (usesCallback()) {
-    deactivate(callbackOutputState_);
-    // Kept registered rather than moved out, so a later start() can re-prepare it.
-    sideEffects.dataCallback = dataCallback_;
-  }
-
-  if (isConnected()) {
-    deactivate(connectionState_);
-    sideEffects.adapterNodeHandle = std::move(adapterNodeHandle_);
-  }
-
-  return sideEffects;
-}
-
-Result<FileInfo, std::string> AudioRecorder::finalizeSideEffects(DetachedSideEffects sideEffects) {
-  double outputFileSize = 0.0;
-  double outputDuration = 0.0;
-
-  if (sideEffects.fileWriter != nullptr) {
-    auto fileResult = sideEffects.fileWriter->closeFile();
-
-    if (!fileResult.is_ok()) {
-      return Err("Failed to close file: " + fileResult.unwrap_err());
-    }
-
-    const auto &session = fileResult.unwrap();
-    outputFileSize = session.sizeMB;
-    outputDuration = session.durationSec;
-    for (const auto &filePath : session.filePaths) {
-      sideEffects.fileUris.push_back("file://" + filePath);
-    }
-  }
-
-  if (sideEffects.dataCallback != nullptr) {
-    sideEffects.dataCallback->cleanup();
-  }
-
-  if (auto *adapterNode = adapterNodeOf(sideEffects.adapterNodeHandle)) {
-    adapterNode->adapterCleanup();
-  }
-
-  return Ok(
-      FileInfo{
-          .paths = std::move(sideEffects.fileUris),
-          .size = outputFileSize,
-          .duration = outputDuration,
-      });
-}
-
-/// JS thread only.
 void AudioRecorder::setOnErrorCallback(uint64_t callbackId) {
-  std::scoped_lock lock(callbackMutex_, fileWriterMutex_, errorCallbackMutex_);
-
-  if (usesFileOutput() && fileWriter_ != nullptr) {
-    fileWriter_->setOnErrorCallback(callbackId);
-  }
-
-  if (usesCallback() && dataCallback_ != nullptr) {
-    dataCallback_->setOnErrorCallback(callbackId);
-  }
-
-  errorCallbackId_.store(callbackId, std::memory_order_release);
+  errorEvent_->assignCallbackId(callbackId);
 }
 
-/// JS thread only.
 void AudioRecorder::clearOnErrorCallback() {
-  std::scoped_lock lock(callbackMutex_, fileWriterMutex_, errorCallbackMutex_);
-
-  if (usesFileOutput() && fileWriter_ != nullptr) {
-    fileWriter_->clearOnErrorCallback();
-  }
-
-  if (usesCallback() && dataCallback_ != nullptr) {
-    dataCallback_->clearOnErrorCallback();
-  }
-
-  errorCallbackId_.store(0, std::memory_order_release);
+  errorEvent_->assignCallbackId(0);
 }
 
-/// JS thread. Locked because stop() and disableFileOutput() reset fileWriter_ from the control
-/// lane; the lock is held only while the writer pointer is swapped, never across a file close.
-double AudioRecorder::getCurrentDuration() const {
-  std::scoped_lock fileWriterLock(fileWriterMutex_);
-
-  if (usesFileOutput() && fileWriter_ != nullptr) {
-    return fileWriter_->getCurrentDuration();
-  }
-
-  return 0.0;
+bool AudioRecorder::isIdle() const {
+  return getSessionState().phase == Phase::Idle;
 }
 
-void AudioRecorder::reportError(const std::string &message) {
-  const uint64_t callbackId = errorCallbackId_.load(std::memory_order_acquire);
+bool AudioRecorder::isRecording() const {
+  return getState() == RecorderState::Recording;
+}
 
-  if (audioEventHandlerRegistry_ == nullptr || callbackId == 0) {
-    return;
-  }
-
-  audioEventHandlerRegistry_->dispatchEvent(
-      AudioEvent::RECORDER_ERROR, callbackId, StringPayload{.name = "message", .reason = message});
+bool AudioRecorder::isPaused() const {
+  return getState() == RecorderState::Paused;
 }
 
 RecorderState AudioRecorder::getState() const {
-  if (isIdle()) {
+  const auto current = getSessionState();
+  if (current.phase == Phase::Idle) {
     return RecorderState::Idle;
   }
-
-  return isPaused() ? RecorderState::Paused : RecorderState::Recording;
+  if (current.isPaused) {
+    return RecorderState::Paused;
+  }
+  // An open input the system stopped (an interrupted iOS session) reads as paused.
+  if (current.phase == Phase::Open && !input_->isRunning()) {
+    return RecorderState::Paused;
+  }
+  return RecorderState::Recording;
 }
 
-bool AudioRecorder::usesCallback() const {
-  return callbackOutputState_.load(std::memory_order_acquire) == OutputState::Active;
+double AudioRecorder::getInputLatency() const {
+  if (isIdle()) {
+    return 0.0;
+  }
+
+  return input_->latency(session_.lastBufferSeconds.load(std::memory_order_relaxed));
 }
 
-bool AudioRecorder::usesFileOutput() const {
-  return fileOutputState_.load(std::memory_order_acquire) == OutputState::Active;
+void AudioRecorder::onInputFrames(const float *const *channels, int channelCount, int numFrames) {
+  if (channels == nullptr || numFrames <= 0 ||
+      channelCount != session_.format->layout.channelCount) {
+    return;
+  }
+
+  const double bufferSeconds = static_cast<double>(numFrames) / session_.format->layout.sampleRate;
+  session_.lastBufferSeconds.store(bufferSeconds, std::memory_order_relaxed);
+  session_.recordedSeconds->fetch_add(bufferSeconds, std::memory_order_relaxed);
+
+  consumers_.write(channels, numFrames);
 }
 
-bool AudioRecorder::isConnected() const {
-  return connectionState_.load(std::memory_order_acquire) == OutputState::Active;
+AudioRecorder::SessionState AudioRecorder::getSessionState() const {
+  return session_.state.load(std::memory_order_acquire);
 }
 
-bool AudioRecorder::wantsCallback() const {
-  return callbackOutputState_.load(std::memory_order_acquire) != OutputState::Disabled;
+void AudioRecorder::setSessionState(SessionState next) {
+  if (!next.feedsOutputs()) {
+    inputGate_->disarmAndWait();
+  }
+
+  session_.state.store(next, std::memory_order_release);
+
+  if (next.feedsOutputs()) {
+    inputGate_->arm();
+  }
 }
 
-bool AudioRecorder::wantsFileOutput() const {
-  return fileOutputState_.load(std::memory_order_acquire) != OutputState::Disabled;
+Result<NoneType, std::string> AudioRecorder::repointOutputsAt(const StreamFormat &format) {
+  if (format == *session_.format) {
+    return Ok(None);
+  }
+
+  // Nothing may deliver frames in the old format once the consumers are reprepared for the new one.
+  inputGate_->disarmAndWait();
+  session_.format = format;
+  auto reprepareResult = consumers_.reprepare(format);
+
+  if (getSessionState().feedsOutputs()) {
+    inputGate_->arm();
+  }
+  return reprepareResult;
 }
 
-bool AudioRecorder::wantsConnection() const {
-  return connectionState_.load(std::memory_order_acquire) != OutputState::Disabled;
+Result<NoneType, std::string> AudioRecorder::reopenInput(
+    std::optional<uint64_t> openedGeneration,
+    uint64_t &reopenedGeneration) {
+  uint64_t closedGeneration = 0;
+
+  {
+    std::scoped_lock controlLock(controlMutex_);
+
+    const auto current = getSessionState();
+    const bool isStaleOpening =
+        openedGeneration.has_value() && *openedGeneration != session_.inputGeneration;
+    if (current.phase == Phase::Idle || isStaleOpening) {
+      return Ok(None);
+    }
+    // No input is open yet: the start acquires its route again once this one is in.
+    if (current.phase == Phase::Starting) {
+      ++session_.inputGeneration;
+      return Ok(None);
+    }
+
+    // A reroute that arrives while another waits for its route takes over from it.
+    if (current.phase == Phase::Open) {
+      setSessionState({.phase = Phase::Rerouting, .isPaused = current.isPaused});
+    }
+
+    input_->close();
+    closedGeneration = ++session_.inputGeneration;
+  }
+  reopenedGeneration = closedGeneration;
+
+  // With the control mutex released, for the same reason as in start().
+  auto route = input_->acquireRoute();
+
+  std::scoped_lock controlLock(controlMutex_);
+
+  // Stopped, or taken over by a later reroute, while the route was on its way.
+  if (getSessionState().phase != Phase::Rerouting || session_.inputGeneration != closedGeneration) {
+    return Ok(None);
+  }
+
+  return openInput(std::move(route), InputOpenPurpose::ContinueSession);
 }
 
-void AudioRecorder::deactivate(std::atomic<OutputState> &state) {
-  auto expected = OutputState::Active;
-  state.compare_exchange_strong(expected, OutputState::Requested, std::memory_order_acq_rel);
+Result<NoneType, std::string> AudioRecorder::openInput(RouteLease route, InputOpenPurpose purpose) {
+  const bool isPaused = getSessionState().isPaused;
+
+  return input_
+      ->open(
+          std::move(route),
+          purpose,
+          inputGate_,
+          RecorderInputEvents(weak_from_this(), session_.inputGeneration))
+      .and_then([this, isPaused](NoneType) {
+        // Paused while the route was on its way: the input opens stopped.
+        return isPaused ? Result<NoneType, std::string>::Ok(None) : input_->start();
+      })
+      .and_then([this](NoneType) {
+        // Read only now: starting can reconfigure the input.
+        return input_->getCurrentFormat().map_err([](const std::string &error) {
+          return "Recorder input format is unavailable: " + error;
+        });
+      })
+      .and_then([this](const StreamFormat &format) {
+        // The session's first opening has no consumers prepared yet; a later one carries them over.
+        if (!session_.format.has_value()) {
+          session_.format = format;
+          return consumers_.prepare(format);
+        }
+        // A later opening reports a failed repoint but stays open.
+        return repointOutputsAt(format).or_else([this](const std::string &error) {
+          reportError(error);
+          return Result<NoneType, std::string>::Ok(None);
+        });
+      })
+      .map([this, isPaused](NoneType) {
+        setSessionState({.phase = Phase::Open, .isPaused = isPaused});
+        return None;
+      });
+}
+
+std::shared_ptr<AudioFileWriter> AudioRecorder::endSession() {
+  setSessionState({.phase = Phase::Idle});
+  input_->close();
+  ++session_.inputGeneration;
+  session_.format.reset();
+  session_.lastBufferSeconds.store(0.0, std::memory_order_relaxed);
+  session_.recordedSeconds->store(0.0, std::memory_order_relaxed);
+
+  auto detached = consumers_.detach();
+  sessionManager_->release(weak_from_this());
+  return detached;
+}
+
+void AudioRecorder::reportError(const std::string &message) {
+  errorEvent_->dispatch(StringPayload{.name = "message", .reason = message});
 }
 
 } // namespace audioapi

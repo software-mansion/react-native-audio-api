@@ -3,13 +3,12 @@
 #include <audioapi/core/effects/BiquadFilterNode.h>
 #include <audioapi/core/effects/ConvolverNode.h>
 #include <audioapi/core/effects/DelayNode.h>
-#include <audioapi/core/effects/delay/DelayLine.h>
-#include <audioapi/core/effects/delay/DelayWriter.h>
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
 #include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/RenderQuantumTestUtils.h>
 
 #include <memory>
 #include <vector>
@@ -49,8 +48,8 @@ class TailHarness : public NodeT {
   // Hand-built equivalent of `process(inputs, n)` that does not require a
   // full graph: forwards a vector of raw buffer pointers straight into the
   // base-class `processInputs`. The mixing path uses these as inputs.
-  void runQuantum(const std::vector<const DSPAudioBuffer *> &inputs) {
-    this->processInputs(inputs, kQuantum);
+  void runQuantum(const RenderQuantum &quantum, const std::vector<const DSPAudioBuffer *> &inputs) {
+    this->processInputs(quantum, inputs);
   }
 
   AudioNode::TailState tailState() const {
@@ -75,8 +74,7 @@ class TailProcessingTest : public ::testing::Test {
   void SetUp() override {
     eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
     context = std::make_shared<OfflineAudioContext>(2, 5 * kSampleRate, kSampleRate, eventRegistry);
-    destination = std::make_shared<AudioDestinationNode>(context);
-    context->initialize(destination.get());
+    destination = std::make_shared<AudioDestinationNode>(context->getSampleRate());
   }
 };
 
@@ -86,12 +84,12 @@ TEST_F(TailProcessingTest, BiquadFilterDeclaresTailProcessing) {
   BiquadFilterOptions opts{};
   EXPECT_TRUE(opts.requiresTailProcessing);
 
-  auto biquad = std::make_shared<BiquadFilterNode>(context, opts);
+  auto biquad = std::make_shared<BiquadFilterNode>(context->getSampleRate(), opts);
   EXPECT_TRUE(biquad->requiresTailProcessing());
 }
 
 TEST_F(TailProcessingTest, BiquadFilterStartsActiveAndStaysSoUnderInput) {
-  TailHarness<BiquadFilterNode> biquad(context, BiquadFilterOptions());
+  TailHarness<BiquadFilterNode> biquad(context->getSampleRate(), BiquadFilterOptions());
 
   auto nonSilent = makeBuffer(/*nonZero=*/true);
   std::vector<const DSPAudioBuffer *> inputs{nonSilent.get()};
@@ -99,7 +97,7 @@ TEST_F(TailProcessingTest, BiquadFilterStartsActiveAndStaysSoUnderInput) {
   EXPECT_EQ(biquad.tailState(), AudioNode::TailState::FINISHED);
 
   for (int q = 0; q < 4; ++q) {
-    biquad.runQuantum(inputs);
+    biquad.runQuantum(test::nextQuantumOf(*context, RENDER_QUANTUM_SIZE), inputs);
   }
 
   EXPECT_EQ(biquad.tailState(), AudioNode::TailState::ACTIVE);
@@ -108,30 +106,30 @@ TEST_F(TailProcessingTest, BiquadFilterStartsActiveAndStaysSoUnderInput) {
 }
 
 TEST_F(TailProcessingTest, BiquadFilterDrainsTailAfterInputGoesSilent) {
-  TailHarness<BiquadFilterNode> biquad(context, BiquadFilterOptions());
+  TailHarness<BiquadFilterNode> biquad(context->getSampleRate(), BiquadFilterOptions());
 
   auto nonSilent = makeBuffer(/*nonZero=*/true);
   auto silent = makeBuffer(/*nonZero=*/false);
 
   // One non-silent quantum primes the filter coefficients (lastA2_).
-  biquad.runQuantum({nonSilent.get()});
+  biquad.runQuantum(test::nextQuantumOf(*context, RENDER_QUANTUM_SIZE), {nonSilent.get()});
   ASSERT_EQ(biquad.tailState(), AudioNode::TailState::ACTIVE);
 
   // First silent quantum signals stop and seeds the countdown.
-  biquad.runQuantum({silent.get()});
+  biquad.runQuantum(test::nextQuantumOf(*context, RENDER_QUANTUM_SIZE), {silent.get()});
   EXPECT_EQ(biquad.tailState(), AudioNode::TailState::SIGNALLED_TO_STOP);
   const int initialTail = biquad.tailFramesRemaining();
   EXPECT_GT(initialTail, 0);
 
   // The countdown decreases by `kQuantum` per silent quantum.
-  biquad.runQuantum({silent.get()});
+  biquad.runQuantum(test::nextQuantumOf(*context, RENDER_QUANTUM_SIZE), {silent.get()});
   if (biquad.tailState() == AudioNode::TailState::SIGNALLED_TO_STOP) {
     EXPECT_LE(biquad.tailFramesRemaining(), initialTail - kQuantum);
   }
 
   // Drain the rest until FINISHED.
   for (int q = 0; q < 1000 && biquad.tailState() != AudioNode::TailState::FINISHED; ++q) {
-    biquad.runQuantum({silent.get()});
+    biquad.runQuantum(test::nextQuantumOf(*context, RENDER_QUANTUM_SIZE), {silent.get()});
   }
   EXPECT_EQ(biquad.tailState(), AudioNode::TailState::FINISHED);
   EXPECT_TRUE(biquad.canBeDestructed());
@@ -141,23 +139,23 @@ TEST_F(TailProcessingTest, BiquadFilterDrainsTailAfterInputGoesSilent) {
 }
 
 TEST_F(TailProcessingTest, BiquadFilterReArmsOnNewInput) {
-  TailHarness<BiquadFilterNode> biquad(context, BiquadFilterOptions());
+  TailHarness<BiquadFilterNode> biquad(context->getSampleRate(), BiquadFilterOptions());
 
   auto nonSilent = makeBuffer(/*nonZero=*/true);
   auto silent = makeBuffer(/*nonZero=*/false);
 
-  biquad.runQuantum({nonSilent.get()});
-  biquad.runQuantum({silent.get()});
+  biquad.runQuantum(test::nextQuantumOf(*context, RENDER_QUANTUM_SIZE), {nonSilent.get()});
+  biquad.runQuantum(test::nextQuantumOf(*context, RENDER_QUANTUM_SIZE), {silent.get()});
   ASSERT_EQ(biquad.tailState(), AudioNode::TailState::SIGNALLED_TO_STOP);
 
   // A non-silent quantum should restore ACTIVE and reset the counter.
-  biquad.runQuantum({nonSilent.get()});
+  biquad.runQuantum(test::nextQuantumOf(*context, RENDER_QUANTUM_SIZE), {nonSilent.get()});
   EXPECT_EQ(biquad.tailState(), AudioNode::TailState::ACTIVE);
   EXPECT_EQ(biquad.tailFramesRemaining(), 0);
 }
 
 TEST_F(TailProcessingTest, BiquadFilterTailLengthFollowsCoefficients) {
-  TailHarness<BiquadFilterNode> biquad(context, BiquadFilterOptions());
+  TailHarness<BiquadFilterNode> biquad(context->getSampleRate(), BiquadFilterOptions());
 
   // Without ever running processNode, lastA2_ is 0 → tail is 0 frames.
   EXPECT_EQ(biquad.computeTail(), 0);
@@ -166,57 +164,45 @@ TEST_F(TailProcessingTest, BiquadFilterTailLengthFollowsCoefficients) {
   // the tail length should be a positive, finite number of frames bounded
   // by the 0.5-second cap.
   auto nonSilent = makeBuffer(/*nonZero=*/true);
-  biquad.runQuantum({nonSilent.get()});
+  biquad.runQuantum(test::nextQuantumOf(*context, RENDER_QUANTUM_SIZE), {nonSilent.get()});
 
   const int tail = biquad.computeTail();
   EXPECT_GE(tail, 0);
   EXPECT_LE(tail, static_cast<int>(0.5f * kSampleRate));
 }
 
-// ─── DelayWriter ──────────────────────────────────────────────────────────
+// ─── DelayNode ────────────────────────────────────────────────────────────
 
-TEST_F(TailProcessingTest, DelayWriterTailEqualsMaxDelayInFrames) {
+TEST_F(TailProcessingTest, DelayDeclaresTailProcessing) {
   DelayOptions opts{};
   opts.maxDelayTime = 0.25f;
-  auto delayNode = std::make_shared<DelayNode>(context, opts);
+  auto delayNode = std::make_shared<DelayNode>(context->getSampleRate(), opts);
 
-  // The DelayNode's writer is tail-bearing; query computeTailFrames via the
-  // public AudioNode contract by reaching through `delayWriter_`.
-  auto *writer = static_cast<DelayWriter *>(delayNode->delayWriter_.get());
-
-  // We can't call computeTailFrames directly (protected), but we can verify
-  // requiresTailProcessing is on and exercise the state machine via the
-  // base-class hooks instead. The numerical equivalence of the tail length
-  // is covered by the DrainsTail test below.
-  EXPECT_TRUE(writer->requiresTailProcessing());
+  EXPECT_TRUE(delayNode->requiresTailProcessing());
 }
 
-TEST_F(TailProcessingTest, DelayWriterDrainsTailAfterInputSilences) {
+TEST_F(TailProcessingTest, DelayDrainsTailAfterInputSilences) {
   DelayOptions opts{};
   opts.maxDelayTime = (10.0f * kQuantum) / kSampleRate; // 10 quanta of tail
-  auto delayNode = std::make_shared<DelayNode>(context, opts);
-
-  // Re-create the writer as a TailHarness so we can poke its private state.
-  // The writer just needs the same DelayLine; share it.
-  TailHarness<DelayWriter> writer(context, opts, delayNode->delayLine_);
+  TailHarness<DelayNode> delay(context->getSampleRate(), opts);
 
   auto nonSilent = makeBuffer(/*nonZero=*/true);
   auto silent = makeBuffer(/*nonZero=*/false);
 
-  writer.runQuantum({nonSilent.get()});
-  ASSERT_EQ(writer.tailState(), AudioNode::TailState::ACTIVE);
+  delay.runQuantum(test::nextQuantumOf(*context, RENDER_QUANTUM_SIZE), {nonSilent.get()});
+  ASSERT_EQ(delay.tailState(), AudioNode::TailState::ACTIVE);
 
   // First silent quantum starts the countdown of ~10 quanta.
-  writer.runQuantum({silent.get()});
-  ASSERT_EQ(writer.tailState(), AudioNode::TailState::SIGNALLED_TO_STOP);
-  EXPECT_GT(writer.tailFramesRemaining(), 0);
-  EXPECT_LE(writer.tailFramesRemaining(), 10 * kQuantum);
+  delay.runQuantum(test::nextQuantumOf(*context, RENDER_QUANTUM_SIZE), {silent.get()});
+  ASSERT_EQ(delay.tailState(), AudioNode::TailState::SIGNALLED_TO_STOP);
+  EXPECT_GT(delay.tailFramesRemaining(), 0);
+  EXPECT_LE(delay.tailFramesRemaining(), 10 * kQuantum);
 
-  for (int q = 0; q < 64 && writer.tailState() != AudioNode::TailState::FINISHED; ++q) {
-    writer.runQuantum({silent.get()});
+  for (int q = 0; q < 64 && delay.tailState() != AudioNode::TailState::FINISHED; ++q) {
+    delay.runQuantum(test::nextQuantumOf(*context, RENDER_QUANTUM_SIZE), {silent.get()});
   }
-  EXPECT_EQ(writer.tailState(), AudioNode::TailState::FINISHED);
-  EXPECT_TRUE(writer.canBeDestructed());
+  EXPECT_EQ(delay.tailState(), AudioNode::TailState::FINISHED);
+  EXPECT_TRUE(delay.canBeDestructed());
 }
 
 // ─── ConvolverNode ────────────────────────────────────────────────────────
@@ -225,20 +211,20 @@ TEST_F(TailProcessingTest, ConvolverDeclaresTailProcessing) {
   ConvolverOptions opts{};
   EXPECT_TRUE(opts.requiresTailProcessing);
 
-  auto conv = std::make_shared<ConvolverNode>(context, opts);
+  auto conv = std::make_shared<ConvolverNode>(context->getSampleRate(), opts);
   EXPECT_TRUE(conv->requiresTailProcessing());
 }
 
 TEST_F(TailProcessingTest, ConvolverWithoutBufferHasZeroTail) {
-  TailHarness<ConvolverNode> conv(context, ConvolverOptions());
+  TailHarness<ConvolverNode> conv(context->getSampleRate(), ConvolverOptions());
 
   // No IR loaded yet → no tail, regardless of input history.
   EXPECT_EQ(conv.computeTail(), 0);
 
   auto nonSilent = makeBuffer(/*nonZero=*/true);
   auto silent = makeBuffer(/*nonZero=*/false);
-  conv.runQuantum({nonSilent.get()});
-  conv.runQuantum({silent.get()});
+  conv.runQuantum(test::nextQuantumOf(*context, RENDER_QUANTUM_SIZE), {nonSilent.get()});
+  conv.runQuantum(test::nextQuantumOf(*context, RENDER_QUANTUM_SIZE), {silent.get()});
 
   // SIGNALLED_TO_STOP with a 0-frame countdown collapses to FINISHED in the
   // same quantum.
@@ -247,7 +233,7 @@ TEST_F(TailProcessingTest, ConvolverWithoutBufferHasZeroTail) {
 }
 
 TEST_F(TailProcessingTest, ConvolverTailLengthEqualsIRLength) {
-  TailHarness<ConvolverNode> conv(context, ConvolverOptions());
+  TailHarness<ConvolverNode> conv(context->getSampleRate(), ConvolverOptions());
 
   // Build a minimal IR buffer. We deliberately avoid constructing real
   // convolvers/threadpool/internal buffers: setBuffer only reads the IR's
@@ -262,7 +248,8 @@ TEST_F(TailProcessingTest, ConvolverTailLengthEqualsIRLength) {
       /*threadPool=*/nullptr,
       /*internalBuffer=*/nullptr,
       /*intermediateBuffer=*/nullptr,
-      /*scaleFactor=*/1.0f);
+      /*scaleFactor=*/1.0f,
+      *context->getDisposer());
 
   EXPECT_EQ(conv.computeTail(), static_cast<int>(kIrFrames));
 
@@ -274,7 +261,7 @@ TEST_F(TailProcessingTest, ConvolverTailLengthEqualsIRLength) {
   // Swapping to a shorter IR updates the tail length on next silence.
   constexpr size_t kShorterFrames = 512;
   auto shorterIr = std::make_shared<AudioBuffer>(kShorterFrames, 1, kSampleRate);
-  conv.setBuffer(shorterIr, {}, nullptr, nullptr, nullptr, 1.0f);
+  conv.setBuffer(shorterIr, {}, nullptr, nullptr, nullptr, 1.0f, *context->getDisposer());
   EXPECT_EQ(conv.computeTail(), static_cast<int>(kShorterFrames));
 }
 

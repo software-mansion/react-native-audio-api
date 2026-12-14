@@ -1,3 +1,5 @@
+import './registerModule';
+
 export { default as AudioBuffer } from './web-core/AudioBuffer.web';
 export { default as AudioBufferSourceNode } from './web-core/AudioBufferSourceNode.web';
 export { default as AudioContext } from './web-core/AudioContext.web';
@@ -29,11 +31,9 @@ export {
   decodeAudioData,
   decodePCMInBase64,
   getAudioDuration,
+  openAudioDecodeStream,
 } from './web-core/AudioDecoder.web';
-
-export function isFfmpegEnabled(): boolean {
-  return true;
-}
+export { default as AudioDecodeStream } from './web-core/AudioDecodeStream.web';
 
 export * from './web-core/custom';
 
@@ -49,11 +49,19 @@ export function concatAudioFiles(
   return Promise.reject(new Error('concatAudioFiles is not supported on web.'));
 }
 
+export function encodeAudioData(
+  _input: unknown,
+  _options?: unknown
+): Promise<never> {
+  return Promise.reject(new Error('encodeAudioData is not supported on web.'));
+}
+
 export type {
   OscillatorType,
   ChannelCountMode,
   ChannelInterpretation,
   ContextState,
+  AudioTimestamp,
 } from './types';
 
 export type {
@@ -68,10 +76,10 @@ export * from './system/notification/types';
 export type { default as AudioEventSubscription } from './events/AudioEventSubscription';
 
 export {
+  default as AudioManager,
   PlaybackNotificationManager,
   RecordingNotificationManager,
-  AudioManager,
-} from './web-system';
+} from './system';
 
 export {
   IndexSizeError,

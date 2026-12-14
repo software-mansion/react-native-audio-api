@@ -21,7 +21,7 @@ class AudioContextHostObject : public BaseAudioContextHostObject {
       AndroidOutputProfile androidOutputProfile,
       const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
       jsi::Runtime *runtime,
-      const std::shared_ptr<react::CallInvoker> &callInvoker,
+      const std::shared_ptr<JsCallInvoker> &jsInvoker,
       AudioContextLatencyHint latencyHint);
   ~AudioContextHostObject() override;
 
@@ -31,6 +31,7 @@ class AudioContextHostObject : public BaseAudioContextHostObject {
   JSI_HOST_FUNCTION_DECL(createMediaElementSource);
 
   JSI_PROPERTY_GETTER_DECL(outputLatency);
+  JSI_HOST_FUNCTION_DECL(getOutputTimestamp);
   JSI_PROPERTY_GETTER_DECL(baseLatency);
   JSI_PROPERTY_SETTER_DECL(onerror);
 };

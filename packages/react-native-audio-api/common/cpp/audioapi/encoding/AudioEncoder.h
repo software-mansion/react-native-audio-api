@@ -2,6 +2,7 @@
 
 #include <audioapi/encoding/EncoderOutputSpec.h>
 #include <audioapi/encoding/StreamFormat.h>
+#include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/AudioFileProperties.h>
 #include <audioapi/utils/AudioLayout.h>
 #include <audioapi/utils/Macros.h>
@@ -42,14 +43,16 @@ class AudioEncoder {
   virtual ~AudioEncoder() = default;
   DELETE_COPY_AND_MOVE(AudioEncoder);
 
+  /// @p filePath names no existing file (openFileEncoder picks a free one), so a failed open
+  /// removes whatever it created there.
   virtual OpenEncoderResult open(
       const StreamFormat &inputFormat,
       const EncoderOutputSpec &outputSpec,
       const std::string &filePath) = 0;
 
-  /// @p channels holds inputFormat.channelCount pointers, each to numFrames float32 samples,
-  /// valid only for the duration of the call.
-  virtual EncodeResult encode(const float *const *channels, int numFrames) = 0;
+  /// Consumes the first @p numFrames frames of @p input, a buffer with inputFormat.channelCount
+  /// channels that is valid only for the duration of the call.
+  virtual EncodeResult encode(const AudioBuffer &input, int numFrames) = 0;
 
   /// Flushes and closes the output file. Returns {sizeMB, durationSeconds}.
   virtual CloseEncoderResult close() = 0;
@@ -74,6 +77,13 @@ class AudioEncoder {
     return filePath_;
   }
   [[nodiscard]] virtual size_t getFileSizeBytes() const = 0;
+
+  /// Why a format change could not write what the old conversion still held back, so the file
+  /// misses that audio; empty when nothing was lost. Encoders are made per file, so it is never
+  /// reset.
+  [[nodiscard]] const std::string &getFormatChangeLoss() const {
+    return formatChangeLoss_;
+  }
 
   /// Of the input encoded so far, each frame measured at the sample rate it arrived in.
   [[nodiscard]] double getEncodedDurationSeconds() const {
@@ -103,6 +113,13 @@ class AudioEncoder {
     earlierFormatsDurationSec_ = 0.0;
   }
 
+  /// For reprepareInput(), when flushing the old conversion fails. Keeps the first loss.
+  void noteFormatChangeLoss(const std::string &error) {
+    if (formatChangeLoss_.empty()) {
+      formatChangeLoss_ = error;
+    }
+  }
+
   /// @p inputFrames as handed to encode(), before any resampling.
   void addEncodedFrames(size_t inputFrames) {
     framesEncoded_.fetch_add(inputFrames, std::memory_order_acq_rel);
@@ -118,6 +135,7 @@ class AudioEncoder {
   /// Written on the JS thread, read from the file-writer worker under the writer's mutex.
   std::atomic<size_t> framesEncoded_{0};
   double earlierFormatsDurationSec_{0.0};
+  std::string formatChangeLoss_;
 };
 
 } // namespace audioapi

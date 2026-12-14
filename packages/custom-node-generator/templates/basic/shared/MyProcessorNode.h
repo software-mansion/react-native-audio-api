@@ -9,7 +9,7 @@ class MyProcessorNode : public AudioNode {
   explicit MyProcessorNode(const std::shared_ptr<BaseAudioContext> &context);
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 };
 
 } // namespace audioapi

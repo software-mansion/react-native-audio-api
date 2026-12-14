@@ -17,7 +17,7 @@ AudioBufferSourceNodeHostObject::AudioBufferSourceNodeHostObject(
     const std::shared_ptr<BaseAudioContext> &context,
     const AudioBufferSourceOptions &options)
     : AudioBufferBaseSourceNodeHostObject(
-          context->getGraph(),
+          context,
           std::make_unique<AudioBufferSourceNode>(context, options),
           options),
       audioBufferSourceNode_(typedAudioNode<AudioBufferSourceNode>(node_)),
@@ -77,7 +77,7 @@ JSI_PROPERTY_SETTER_IMPL(AudioBufferSourceNodeHostObject, loop) {
     node->setLoop(loop);
   };
 
-  audioBufferSourceNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
   loop_ = loop;
 }
 
@@ -89,7 +89,7 @@ JSI_PROPERTY_SETTER_IMPL(AudioBufferSourceNodeHostObject, loopSkip) {
     node->setLoopSkip(loopSkip);
   };
 
-  audioBufferSourceNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
   loopSkip_ = loopSkip;
 }
 
@@ -101,7 +101,7 @@ JSI_PROPERTY_SETTER_IMPL(AudioBufferSourceNodeHostObject, loopStart) {
     node->setLoopStart(loopStart);
   };
 
-  audioBufferSourceNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
   loopStart_ = loopStart;
 }
 
@@ -113,7 +113,7 @@ JSI_PROPERTY_SETTER_IMPL(AudioBufferSourceNodeHostObject, loopEnd) {
     node->setLoopEnd(loopEnd);
   };
 
-  audioBufferSourceNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
   loopEnd_ = loopEnd;
 }
 
@@ -134,7 +134,7 @@ JSI_HOST_FUNCTION_IMPL(AudioBufferSourceNodeHostObject, start) {
                 duration = args[2].isUndefined() ? -1 : args[2].getNumber()](BaseAudioContext &) {
     node->start(when, offset, duration);
   };
-  audioBufferSourceNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 
   return jsi::Value::undefined();
 }
@@ -143,10 +143,10 @@ void AudioBufferSourceNodeHostObject::acquireBufferContent() {
   auto buffers =
       prepareNodeBuffers(assignedBuffer_ == nullptr ? nullptr : assignedBuffer_->acquireContent());
   auto event =
-      [handle = node_->handle, node = audioBufferSourceNode_, buffers](BaseAudioContext &) {
-        node->setBuffer(buffers.nodeBuffer, buffers.audioBuffer);
+      [handle = node_->handle, node = audioBufferSourceNode_, buffers](BaseAudioContext &context) {
+        node->setBuffer(buffers.nodeBuffer, buffers.audioBuffer, *context.getDisposer());
       };
-  audioBufferSourceNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioBufferSourceNodeHostObject, setBuffer) {
@@ -169,22 +169,19 @@ AudioBufferSourceNodeHostObject::NodeBuffers AudioBufferSourceNodeHostObject::pr
     buffers.audioBuffer = std::make_shared<DSPAudioBuffer>(
         RENDER_QUANTUM_SIZE,
         AudioBufferSourceOptions::kDefaultOutputChannelNumber,
-        audioBufferSourceNode_->getContextSampleRate());
+        context_->getSampleRate());
     return buffers;
   }
 
   if (pitchCorrection_) {
     initStretch(
-        static_cast<int>(acquiredContent->getNumberOfChannels()),
-        audioBufferSourceNode_->getContextSampleRate());
+        static_cast<int>(acquiredContent->getNumberOfChannels()), context_->getSampleRate());
   }
 
   buffers.nodeBuffer = acquiredContent;
 
   buffers.audioBuffer = std::make_shared<DSPAudioBuffer>(
-      RENDER_QUANTUM_SIZE,
-      buffers.nodeBuffer->getNumberOfChannels(),
-      audioBufferSourceNode_->getContextSampleRate());
+      RENDER_QUANTUM_SIZE, buffers.nodeBuffer->getNumberOfChannels(), context_->getSampleRate());
   return buffers;
 }
 

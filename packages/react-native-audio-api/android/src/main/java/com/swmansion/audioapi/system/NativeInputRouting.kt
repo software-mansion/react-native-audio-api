@@ -1,11 +1,11 @@
 package com.swmansion.audioapi.system
 
-import android.os.Build
 import android.util.Log
+import com.swmansion.audioapi.LogTag
 
 /** Both directions of the input-routing bridge to the native recorder, see `NativeInputRouting.h`. */
 object NativeInputRouting {
-  private const val TAG = "NativeInputRouting"
+  private const val TAG = LogTag.PREFIX + "NativeInputRouting"
 
   init {
     System.loadLibrary("react-native-audio-api")
@@ -31,20 +31,15 @@ object NativeInputRouting {
    * [SYSTEM_DEFAULT_DEVICE_ID] to let the platform pick, or [ROUTING_FAILED].
    */
   @JvmStatic
-  fun acquireInputRoute(): Int {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-      return SYSTEM_DEFAULT_DEVICE_ID
-    }
-
-    return try {
-      val route = MediaSessionManager.inputRouter.acquireInputRoute()
+  fun acquireInputRoute(): Int =
+    try {
+      val route = AudioSystem.routing.acquireInputRoute()
 
       if (route.routed) route.deviceId ?: SYSTEM_DEFAULT_DEVICE_ID else ROUTING_FAILED
     } catch (exception: RuntimeException) {
       Log.w(TAG, "Could not prepare the input route", exception)
       ROUTING_FAILED
     }
-  }
 
   /**
    * Called by the recorder once its capture stream is open.
@@ -52,12 +47,8 @@ object NativeInputRouting {
    */
   @JvmStatic
   fun captureStreamOpened(deviceId: Int) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-      return
-    }
-
     try {
-      MediaSessionManager.inputRouter.captureStreamOpened(deviceId.takeIf { it != SYSTEM_DEFAULT_DEVICE_ID })
+      AudioSystem.routing.captureStreamOpened(deviceId.takeIf { it != SYSTEM_DEFAULT_DEVICE_ID })
     } catch (exception: RuntimeException) {
       Log.w(TAG, "Could not report the capture device", exception)
     }
@@ -65,12 +56,8 @@ object NativeInputRouting {
 
   @JvmStatic
   fun releaseInputRoute() {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-      return
-    }
-
     try {
-      MediaSessionManager.inputRouter.releaseInputRoute()
+      AudioSystem.routing.releaseInputRoute()
     } catch (exception: RuntimeException) {
       Log.w(TAG, "Could not release the input route", exception)
     }

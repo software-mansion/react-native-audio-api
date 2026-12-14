@@ -14,7 +14,8 @@ import android.os.IBinder
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
-import com.swmansion.audioapi.system.MediaSessionManager.CHANNEL_ID
+import com.swmansion.audioapi.LogTag
+import com.swmansion.audioapi.system.notification.AudioNotifications.Companion.CHANNEL_ID
 import com.swmansion.audioapi.system.notification.NotificationRegistry
 import com.swmansion.audioapi.system.notification.PlaybackNotification
 import com.swmansion.audioapi.system.notification.RecordingNotification
@@ -24,7 +25,7 @@ import com.swmansion.audioapi.system.notification.RecordingNotification
  */
 class CentralizedForegroundService : Service() {
   companion object {
-    private const val TAG = "CentralizedForegroundService"
+    private const val TAG = LogTag.PREFIX + "CentralizedForegroundService"
     const val ACTION_START = "START_FOREGROUND"
     const val ACTION_STOP = "STOP_FOREGROUND"
 
@@ -236,7 +237,7 @@ class CentralizedForegroundService : Service() {
   private fun finalizeRecordingOnSystemDestroy() {
     try {
       if (NativeRecorderControl.stop() == RecorderState.IDLE) {
-        MediaSessionManager.hideRecordingNotification()
+        AudioSystem.notificationsIfReady?.hideRecording()
       }
     } catch (e: LinkageError) {
       Log.w(TAG, "Native library unavailable, cannot finalize the recording: ${e.message}")

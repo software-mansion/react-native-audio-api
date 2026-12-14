@@ -14,7 +14,7 @@ class MockAudioEventHandlerRegistry : public IAudioEventHandlerRegistry {
   MOCK_METHOD(
       uint64_t,
       registerHandler,
-      (AudioEvent eventName, const std::shared_ptr<facebook::jsi::Function> &handler),
+      (AudioEvent eventName, RuntimeBound<facebook::jsi::Function> handler),
       (override));
   MOCK_METHOD(void, unregisterHandler, (AudioEvent eventName, uint64_t listenerId), (override));
   MOCK_METHOD(

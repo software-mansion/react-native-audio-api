@@ -14,7 +14,7 @@ class AudioScheduledSourceNode;
 class AudioScheduledSourceNodeHostObject : public AudioNodeHostObject {
  public:
   explicit AudioScheduledSourceNodeHostObject(
-      const std::shared_ptr<utils::graph::Graph> &graph,
+      const std::shared_ptr<BaseAudioContext> &context,
       std::unique_ptr<AudioNode> node,
       const AudioScheduledSourceNodeOptions &options = AudioScheduledSourceNodeOptions());
 

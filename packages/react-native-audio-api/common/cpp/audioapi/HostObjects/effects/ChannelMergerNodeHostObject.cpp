@@ -17,8 +17,10 @@ ChannelMergerNodeHostObject::ChannelMergerNodeHostObject(
     const std::shared_ptr<BaseAudioContext> &context,
     const ChannelMergerOptions &options)
     : AudioNodeHostObject(
-          context->getGraph(),
-          std::make_unique<ChannelMergerOutputNode>(context, options.numberOfInputs),
+          context,
+          std::make_unique<ChannelMergerOutputNode>(
+              context->getSampleRate(),
+              options.numberOfInputs),
           options),
       outputNode_(typedAudioNode<ChannelMergerOutputNode>(node_)) {
   // The output node's buffer is the shared bus that every input writes into.
@@ -26,7 +28,8 @@ ChannelMergerNodeHostObject::ChannelMergerNodeHostObject(
 
   inputHostNodes_.reserve(static_cast<size_t>(options.numberOfInputs));
   for (int i = 0; i < options.numberOfInputs; ++i) {
-    auto inputNode = std::make_unique<ChannelMergerInputNode>(context, bus, static_cast<size_t>(i));
+    auto inputNode = std::make_unique<ChannelMergerInputNode>(
+        context->getSampleRate(), bus, static_cast<size_t>(i));
     auto inputHostNode = std::make_shared<utils::graph::HostNode>(graph_, std::move(inputNode));
 
     // Edge input → output, so the inputs are always processed before the

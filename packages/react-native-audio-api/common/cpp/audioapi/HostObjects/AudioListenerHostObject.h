@@ -36,12 +36,12 @@ class AudioListenerHostObject : public HostObject, public utils::graph::HostNode
   JSI_PROPERTY_GETTER_DECL(upY);
   JSI_PROPERTY_GETTER_DECL(upZ);
 
-  [[nodiscard]] AudioListener *audioListener() const {
-    return listener_.get();
+  [[nodiscard]] const std::shared_ptr<AudioListener> &audioListener() const {
+    return listener_;
   }
 
  private:
-  std::unique_ptr<AudioListener> listener_;
+  std::shared_ptr<AudioListener> listener_;
 
   std::shared_ptr<AudioParamHostObject> positionXParam_;
   std::shared_ptr<AudioParamHostObject> positionYParam_;

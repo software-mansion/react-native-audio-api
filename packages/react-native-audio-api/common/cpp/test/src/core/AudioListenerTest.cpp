@@ -21,7 +21,7 @@ class AudioListenerTest : public ::testing::Test {
   }
 
   std::shared_ptr<AudioListener> makeListener() {
-    return std::make_shared<AudioListener>(context);
+    return std::make_shared<AudioListener>(context->getSampleRate());
   }
 };
 

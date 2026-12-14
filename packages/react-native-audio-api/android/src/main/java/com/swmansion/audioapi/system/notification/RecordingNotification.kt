@@ -13,20 +13,18 @@ import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import com.facebook.react.bridge.ReactApplicationContext
-import com.facebook.react.bridge.ReadableMap
-import com.swmansion.audioapi.AudioAPIModule
+import com.swmansion.audioapi.LogTag
+import com.swmansion.audioapi.system.AudioEventEmitter
 import com.swmansion.audioapi.system.notification.state.RecordingNotificationState
-import java.lang.ref.WeakReference
 
 class RecordingNotification(
-  private val reactContext: WeakReference<ReactApplicationContext>,
-  private val audioAPIModule: WeakReference<AudioAPIModule>,
+  private val context: Context,
+  private val emitter: AudioEventEmitter,
   private val notificationId: Int,
   private val channelId: String,
 ) : BaseNotification {
   companion object {
-    private const val TAG = "RecordingNotification"
+    private const val TAG = LogTag.PREFIX + "RecordingNotification"
     const val ID = 200
 
     private const val REQUEST_CODE_CONTENT = 2000
@@ -39,13 +37,12 @@ class RecordingNotification(
   private val state = RecordingNotificationState()
 
   private fun initializeNotification() {
-    val context = reactContext.get() ?: throw IllegalStateException("React context is null")
     if (state.initialized) {
       return
     }
 
     createNotificationChannel(context)
-    state.receiver = RecordingNotificationReceiver(audioAPIModule.get()!!)
+    state.receiver = RecordingNotificationReceiver(emitter) { state.nativePauseControl }
     val filter =
       IntentFilter().apply {
         addAction(RecordingNotificationReceiver.ACTION_PAUSE)
@@ -62,12 +59,11 @@ class RecordingNotification(
     state.initialized = true
   }
 
-  override fun show(options: ReadableMap?): Notification {
+  override fun show(options: Map<String, Any?>?): Notification {
     initializeNotification()
-    val context = reactContext.get() ?: throw IllegalStateException("React context is null")
-    if (options !== state.cachedRNOptions) {
-      state.cachedRNOptions = options
-      parseMapFromRN(options)
+    if (options !== state.appliedOptions) {
+      state.appliedOptions = options
+      applyOptions(options)
     }
     return buildNotification(context)
   }
@@ -76,12 +72,11 @@ class RecordingNotification(
    * Rebuilds with an updated paused flag, leaving the sticky RN options untouched.
    */
   fun rebuildWithPausedState(paused: Boolean): Notification {
-    val context = reactContext.get() ?: throw IllegalStateException("React context is null")
     state.paused = paused
     return buildNotification(context)
   }
 
-  private fun buildNotification(context: ReactApplicationContext): Notification {
+  private fun buildNotification(context: Context): Notification {
     val builder =
       NotificationCompat
         .Builder(context, channelId)
@@ -91,10 +86,10 @@ class RecordingNotification(
         .setContentTitle(state.title)
         .setContentText(state.contentText)
         .setSmallIcon(
-          resolveDrawable(context, state.smallIconResourceName) ?: android.R.drawable.ic_btn_speak_now,
+          state.smallIconResourceName?.let(context::drawableResourceId) ?: android.R.drawable.ic_btn_speak_now,
         )
 
-    resolveDrawable(context, state.largeIconResourceName)?.let {
+    state.largeIconResourceName?.let(context::drawableResourceId)?.let {
       builder.setLargeIcon(Icon.createWithResource(context, it))
     }
     state.backgroundColor?.let { builder.setColor(it) }
@@ -219,18 +214,7 @@ class RecordingNotification(
     }
   }
 
-  private fun resolveDrawable(
-    context: Context,
-    resourceName: String?,
-  ): Int? {
-    if (resourceName == null) {
-      return null
-    }
-    val resourceId = context.resources.getIdentifier(resourceName, "drawable", context.packageName)
-    return if (resourceId != 0) resourceId else null
-  }
-
-  private fun parseMapFromRN(options: ReadableMap?) {
+  private fun applyOptions(options: Map<String, Any?>?) {
     state.title = options.stringOr("title", state.title ?: "Recording Audio")
     state.contentText = options.stringOr("contentText", state.contentText ?: "Audio recording is in progress/paused")
     state.smallIconResourceName = options.stringOr("smallIconResourceName", state.smallIconResourceName)
@@ -243,25 +227,26 @@ class RecordingNotification(
     state.stopActionTitle = options.stringOr("stopActionTitle", state.stopActionTitle)
     state.deepLinkUri = options.stringOr("deepLinkUri", state.deepLinkUri)
     state.usesChronometer = options.boolOr("usesChronometer", state.usesChronometer)
+    state.nativePauseControl = options.boolOr("nativePauseControl", state.nativePauseControl)
     state.paused = options.boolOr("paused", state.paused)
   }
 
-  private fun ReadableMap?.stringOr(
+  private fun Map<String, Any?>?.stringOr(
     key: String,
     fallback: String?,
-  ): String? = if (this?.hasKey(key) == true) getString(key) else fallback
+  ): String? = if (this != null && key in this) this[key] as String? else fallback
 
-  private fun ReadableMap?.boolOr(
+  private fun Map<String, Any?>?.boolOr(
     key: String,
     fallback: Boolean,
-  ): Boolean = if (this?.hasKey(key) == true) getBoolean(key) else fallback
+  ): Boolean = if (this != null && key in this) this[key] as Boolean else fallback
 
-  private fun ReadableMap?.intOr(
+  private fun Map<String, Any?>?.intOr(
     key: String,
     fallback: Int?,
-  ): Int? = if (this?.hasKey(key) == true) getInt(key) else fallback
+  ): Int? = if (this != null && key in this) (this[key] as Number).toInt() else fallback
 
-  private fun createNotificationChannel(context: ReactApplicationContext) {
+  private fun createNotificationChannel(context: Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val channel =
         NotificationChannel(
@@ -281,7 +266,6 @@ class RecordingNotification(
 
   override fun hide() {
     try {
-      val context = reactContext.get() ?: throw IllegalStateException("React context is null")
       state.receiver?.let {
         context.unregisterReceiver(it)
         state.receiver = null
@@ -290,7 +274,7 @@ class RecordingNotification(
       notificationManager.cancel(notificationId)
     } finally {
       state.initialized = false
-      state.cachedRNOptions = null
+      state.appliedOptions = null
       state.title = null
       state.contentText = null
       state.smallIconResourceName = null
@@ -303,6 +287,7 @@ class RecordingNotification(
       state.stopActionTitle = null
       state.deepLinkUri = null
       state.usesChronometer = false
+      state.nativePauseControl = true
       state.startedAtMs = null
       state.pausedAtMs = null
       state.paused = false

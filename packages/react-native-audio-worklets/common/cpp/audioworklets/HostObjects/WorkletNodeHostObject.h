@@ -14,7 +14,6 @@ using namespace facebook;
 class WorkletNodeHostObject : public audioapi::AudioNodeHostObject {
  public:
   WorkletNodeHostObject(
-      const std::shared_ptr<audioapi::utils::graph::Graph> &graph,
       const std::shared_ptr<audioapi::BaseAudioContext> &context,
       const std::shared_ptr<worklets::WorkletRuntime> &uiRuntime,
       const std::shared_ptr<worklets::UIScheduler> &uiScheduler,

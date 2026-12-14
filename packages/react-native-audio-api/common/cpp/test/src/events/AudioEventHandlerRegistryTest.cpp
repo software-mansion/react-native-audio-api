@@ -1,7 +1,7 @@
-#include <ReactCommon/CallInvoker.h>
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/events/AudioEventHandlerRegistry.h>
 #include <audioapi/events/AudioEventProducer.h>
+#include <audioapi/jsi/JsCallInvoker.h>
 #include <gtest/gtest.h>
 #include <latch>
 #include <memory>
@@ -13,10 +13,9 @@ using namespace audioapi;
 namespace {
 
 /// Drops every hop to the JS thread: these tests only care whether the queue accepts events.
-class DiscardingCallInvoker : public facebook::react::CallInvoker {
+class DiscardingJsInvoker : public JsCallInvoker {
  public:
-  void invokeAsync(facebook::react::CallFunc && /*func*/) noexcept override {}
-  void invokeSync(facebook::react::CallFunc && /*func*/) override {}
+  void invokeAsync(JsCall && /*call*/) noexcept override {}
 };
 
 // More than the queue's preallocated block count, so a leak of one block per producer or
@@ -30,14 +29,8 @@ constexpr int kMoreProducersThanPreallocatedBlocks = 64;
 
 class AudioEventHandlerRegistryTest : public ::testing::Test {
  protected:
-  // The registry refuses to dispatch without a runtime, but only dereferences it to call a
-  // registered handler, and these tests register none and never reach the JS thread.
-  facebook::jsi::Runtime *const unusedRuntime_ =
-      reinterpret_cast<facebook::jsi::Runtime *>(alignof(facebook::jsi::Runtime));
   std::shared_ptr<AudioEventHandlerRegistry> registry_ =
-      std::make_shared<AudioEventHandlerRegistry>(
-          unusedRuntime_,
-          std::make_shared<DiscardingCallInvoker>());
+      std::make_shared<AudioEventHandlerRegistry>(std::make_shared<DiscardingJsInvoker>());
 
   bool dispatchFromAudioThread(AudioEventProducer &producer) {
     return registry_->dispatchEventFromAudioThread(
@@ -88,7 +81,6 @@ TEST_F(AudioEventHandlerRegistryTest, ReleasedProducerRefusesEvents) {
 
 TEST_F(AudioEventHandlerRegistryTest, DestroyedContextReleasesItsProducer) {
   auto context = std::make_shared<OfflineAudioContext>(1, 128, 44100.0F, registry_);
-  // Held the way a node outliving its context holds it.
   auto producer = context->getAudioEventProducer();
   context.reset();
 

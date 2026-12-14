@@ -5,6 +5,7 @@ namespace audioapi {
 
 enum class AndroidOutputProfile : std::uint8_t {
   Media,
+  Game,
   VoiceCommunication,
 };
 

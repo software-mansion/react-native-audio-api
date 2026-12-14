@@ -5,6 +5,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -72,6 +73,32 @@ TEST(SerialTaskExecutorTest, DestructorDrainsQueuedTasks) {
   }
 
   EXPECT_EQ(counter.load(std::memory_order_relaxed), 4);
+}
+
+TEST(SerialTaskExecutorTest, DetachedLaneRunsQueuedTasksWithoutBlockingItsDestructor) {
+  // Owned by the tasks: the detached worker outlives the lane.
+  auto counter = std::make_shared<std::atomic<int>>(0);
+  auto mayRun = std::make_shared<std::atomic<bool>>(false);
+  auto latch = std::make_shared<CompletionLatch>();
+  {
+    SerialTaskExecutor lane(8, task_offloader::ShutdownPolicy::Detach);
+    for (int i = 0; i < 4; ++i) {
+      lane.schedule([counter, mayRun, latch] {
+        while (!mayRun->load(std::memory_order_acquire)) {
+          std::this_thread::yield();
+        }
+        counter->fetch_add(1, std::memory_order_relaxed);
+        latch->arrive();
+      });
+    }
+  }
+
+  // The lane is gone and no task has run: its destructor did not wait for them.
+  EXPECT_EQ(counter->load(std::memory_order_relaxed), 0);
+
+  mayRun->store(true, std::memory_order_release);
+  latch->waitFor(4);
+  EXPECT_EQ(counter->load(std::memory_order_relaxed), 4);
 }
 
 TEST(PooledTaskExecutorTest, RunsScheduledTasks) {

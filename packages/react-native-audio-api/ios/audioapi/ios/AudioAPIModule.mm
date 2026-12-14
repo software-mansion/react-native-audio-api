@@ -5,13 +5,17 @@
 #import <React/RCTCallInvoker.h>
 #endif // RCT_NEW_ARCH_ENABLED
 #import <audioapi/AudioAPIModuleInstaller.h>
+#import <audioapi/ios/system/AudioAPIError.h>
 #import <audioapi/ios/system/AudioEngine.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
 #import <audioapi/ios/system/SystemNotificationManager.h>
 #import <audioapi/ios/system/notification/NotificationRegistry.h>
+#define LOG_MODULE AudioAPIModule
+#import <audioapi/ios/utils/Log.h>
 
 #import <audioapi/core/inputs/ActiveRecorderHandle.h>
 #import <audioapi/events/AudioEventHandlerRegistry.h>
+#import <audioapi/react/RNCallInvoker.h>
 
 using namespace audioapi;
 using namespace facebook::react;
@@ -80,11 +84,12 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(install)
 
   assert(jsiRuntime != nullptr);
 
-  _eventHandler = std::make_shared<AudioEventHandlerRegistry>(jsiRuntime, jsCallInvoker);
+  auto jsInvoker = std::make_shared<audioapi::RNCallInvoker>(jsCallInvoker);
+  _eventHandler = std::make_shared<AudioEventHandlerRegistry>(jsInvoker);
 
-  audioapi::AudioAPIModuleInstaller::injectJSIBindings(jsiRuntime, jsCallInvoker, _eventHandler);
+  audioapi::AudioAPIModuleInstaller::injectJSIBindings(jsiRuntime, jsInvoker, _eventHandler);
 
-  NSLog(@"Successfully installed JSI bindings for react-native-audio-api!");
+  AUDIO_LOG_DEBUG("Installed JSI bindings");
   return @YES;
 }
 
@@ -136,21 +141,8 @@ RCT_EXPORT_METHOD(
     auto success = [self.audioSessionManager setActive:enabled error:&error];
 
     if (!success) {
-      NSDictionary *meta = @{
-        @"nativeCode" : @(error.code),
-        @"nativeDomain" : error.domain ?: @"",
-        @"nativeDesc" : error.description ?: @"",
-      };
-
-      NSError *jsError =
-          [NSError errorWithDomain:@"AudioAPIModule"
-                              code:error.code
-                          userInfo:@{
-                            NSLocalizedDescriptionKey : @"Failed to set audio session active state",
-                            @"meta" : meta,
-                          }];
-
-      reject(@"E_AUDIO_SESSION", @"Failed to set audio session active state", jsError);
+      NSError *failure = [AudioAPIError sessionActivityChangeFailed:error];
+      reject(@"SessionActivationError", [AudioAPIError messageOf:failure], failure);
       return;
     }
 
@@ -286,9 +278,9 @@ RCT_EXPORT_METHOD(
                        options:options
                     completion:^(BOOL success) {
                       if (success) {
-                        resolve(@{@"success" : @true});
+                        resolve(nil);
                       } else {
-                        resolve(@{@"success" : @false, @"error" : @"Failed to show notification"});
+                        reject(@"E_NOTIFICATION", @"Failed to show notification", nil);
                       }
                     }];
 }
@@ -301,9 +293,9 @@ RCT_EXPORT_METHOD(
       hideNotificationWithKey:key
                    completion:^(BOOL success) {
                      if (success) {
-                       resolve(@{@"success" : @true});
+                       resolve(nil);
                      } else {
-                       resolve(@{@"success" : @false, @"error" : @"Failed to hide notification"});
+                       reject(@"E_NOTIFICATION", @"Failed to hide notification", nil);
                      }
                    }];
 }

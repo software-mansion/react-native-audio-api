@@ -14,15 +14,10 @@ import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
 import androidx.core.net.toUri
 import androidx.media.app.NotificationCompat.MediaStyle
-import com.facebook.react.bridge.ReactApplicationContext
-import com.facebook.react.bridge.ReadableMap
-import com.facebook.react.bridge.ReadableType
-import com.facebook.react.views.imagehelper.ResourceDrawableIdHelper
-import com.swmansion.audioapi.AudioAPIModule
 import com.swmansion.audioapi.R
 import com.swmansion.audioapi.system.AudioEvent
+import com.swmansion.audioapi.system.AudioEventEmitter
 import java.io.File
-import java.lang.ref.WeakReference
 
 /**
  * PlaybackNotification
@@ -34,13 +29,13 @@ import java.lang.ref.WeakReference
  * - Is persistent and cannot be swiped away when playing
  * - Notifies its dismissal via PlaybackNotificationReceiver
  *
- * Every mutable field below is confined to the React NativeModules queue thread.
- * Artwork arrives asynchronously and is therefore delivered back onto the
- * same queue rather than onto the JS or main thread.
+ * Every mutable field below is confined to the thread the host calls the notification methods on
+ * (React Native: its NativeModules queue). Artwork arrives asynchronously, so the [ArtworkLoader]
+ * delivers it back onto that thread rather than onto the JS or main thread.
  */
 class PlaybackNotification(
-  private val reactContext: WeakReference<ReactApplicationContext>,
-  private val audioAPIModule: WeakReference<AudioAPIModule>,
+  private val context: Context,
+  private val emitter: AudioEventEmitter,
   private val notificationId: Int,
   private val channelId: String,
   private val artworkLoader: ArtworkLoader,
@@ -92,7 +87,6 @@ class PlaybackNotification(
 
   private fun initializeIfNeeded() {
     if (isInitialized) return
-    val context = reactContext.get() ?: return
 
     createNotificationChannel()
 
@@ -101,38 +95,38 @@ class PlaybackNotification(
     mediaSession?.setCallback(
       object : MediaSessionCompat.Callback() {
         override fun onPlay() {
-          audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.PLAYBACK_NOTIFICATION_PLAY.ordinal, mapOf())
+          emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_PLAY)
         }
 
         override fun onPause() {
-          audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.PLAYBACK_NOTIFICATION_PAUSE.ordinal, mapOf())
+          emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_PAUSE)
         }
 
         override fun onStop() {
-          audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.PLAYBACK_NOTIFICATION_STOP.ordinal, mapOf())
+          emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_STOP)
         }
 
         override fun onSkipToNext() {
-          audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.PLAYBACK_NOTIFICATION_NEXT_TRACK.ordinal, mapOf())
+          emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_NEXT_TRACK)
         }
 
         override fun onSkipToPrevious() {
-          audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.PLAYBACK_NOTIFICATION_PREVIOUS_TRACK.ordinal, mapOf())
+          emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_PREVIOUS_TRACK)
         }
 
         override fun onFastForward() {
           val body = HashMap<String, Any>().apply { put("value", skipIntervalSeconds) }
-          audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_FORWARD.ordinal, body)
+          emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_FORWARD, body)
         }
 
         override fun onRewind() {
           val body = HashMap<String, Any>().apply { put("value", skipIntervalSeconds) }
-          audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_BACKWARD.ordinal, body)
+          emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_BACKWARD, body)
         }
 
         override fun onSeekTo(pos: Long) {
           val body = HashMap<String, Any>().apply { put("value", pos / 1000.0) }
-          audioAPIModule.get()?.invokeHandlerWithEventNameAndEventBody(AudioEvent.PLAYBACK_NOTIFICATION_SEEK_TO.ordinal, body)
+          emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_SEEK_TO, body)
         }
 
         override fun onCustomAction(
@@ -185,7 +179,7 @@ class PlaybackNotification(
     isInitialized = true
   }
 
-  override fun show(options: ReadableMap?): Notification {
+  override fun show(options: Map<String, Any?>?): Notification {
     initializeIfNeeded()
     if (options != null) {
       updateInternal(options)
@@ -218,9 +212,9 @@ class PlaybackNotification(
   override fun getChannelId(): String = channelId
 
   /** @return whether the interval changed. JS sends it with every update. */
-  private fun applySkipInterval(info: ReadableMap): Boolean {
-    if (!info.hasKey("skipInterval")) return false
-    val interval = info.getDouble("skipInterval").toInt()
+  private fun applySkipInterval(info: Map<String, Any?>): Boolean {
+    if ("skipInterval" !in info) return false
+    val interval = (info["skipInterval"] as Number).toInt()
     if (interval == skipIntervalSeconds) return false
     skipIntervalSeconds = interval
     return true
@@ -240,31 +234,30 @@ class PlaybackNotification(
       R.drawable.skip_backward
     }
 
-  private fun updateInternal(info: ReadableMap) {
+  private fun updateInternal(info: Map<String, Any?>) {
     if (applySkipInterval(info)) {
       // Only rebuild the skip icons here. Publishing the playback state now would show the
       // previous position before this update's elapsedTime is read below.
       updatePlaybackActionState()
     }
 
-    if (info.hasKey("control") && info.hasKey("enabled")) {
-      enableControl(info.getString("control"), info.getBoolean("enabled"))
+    if ("control" in info && "enabled" in info) {
+      enableControl(info["control"] as String?, info["enabled"] as Boolean)
       return
     }
 
-    if (info.hasKey("title")) title = info.getString("title")
-    if (info.hasKey("artist")) artist = info.getString("artist")
-    if (info.hasKey("album")) album = info.getString("album")
-    if (info.hasKey("duration")) duration = (info.getDouble("duration") * 1000).toLong()
+    if ("title" in info) title = info["title"] as String?
+    if ("artist" in info) artist = info["artist"] as String?
+    if ("album" in info) album = info["album"] as String?
+    if ("duration" in info) duration = ((info["duration"] as Number).toDouble() * 1000).toLong()
 
-    if (info.hasKey("androidSmallIcon")) {
-      val smallIcon = resolveSmallIconResource(info)
-      if (smallIcon != 0) {
-        notificationBuilder?.setSmallIcon(smallIcon)
-      }
+    if ("androidSmallIcon" in info) {
+      imageSource(info["androidSmallIcon"])
+        ?.let(context::drawableResourceId)
+        ?.let { notificationBuilder?.setSmallIcon(it) }
     }
 
-    if (info.hasKey("artwork")) {
+    if ("artwork" in info) {
       val artworkUri = resolveArtworkUri(info)
       if (artworkUri != null && artworkUri != displayedArtworkUri) {
         artworkRequest?.cancel()
@@ -278,24 +271,24 @@ class PlaybackNotification(
       }
     }
 
-    if (info.hasKey("speed")) {
-      speed = info.getDouble("speed").toFloat()
+    if ("speed" in info) {
+      speed = (info["speed"] as Number).toFloat()
     }
 
     if (isPlaying && speed == 0F) {
       speed = 1F
     }
 
-    if (info.hasKey("elapsedTime")) {
-      elapsedTime = (info.getDouble("elapsedTime") * 1000).toLong()
+    if ("elapsedTime" in info) {
+      elapsedTime = ((info["elapsedTime"] as Number).toDouble() * 1000).toLong()
     } else {
       if (state.position != PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN) {
         elapsedTime = state.position
       }
     }
 
-    if (info.hasKey("state")) {
-      when (info.getString("state")) {
+    if ("state" in info) {
+      when (info["state"] as String?) {
         "playing", "state_playing" -> playbackStateVal = PlaybackStateCompat.STATE_PLAYING
         "paused", "state_paused" -> playbackStateVal = PlaybackStateCompat.STATE_PAUSED
       }
@@ -419,8 +412,6 @@ class PlaybackNotification(
     val style = MediaStyle()
     style.setMediaSession(mediaSession?.sessionToken)
 
-    val context = reactContext.get() ?: return
-
     var actionCount = 0
 
     fun addActionIfEnabled(
@@ -458,7 +449,6 @@ class PlaybackNotification(
     title: String,
     mediaAction: Long,
   ): NotificationCompat.Action {
-    val context = reactContext.get()!!
     val pendingIntent: PendingIntent
 
     if (name == "skip_forward" || name == "skip_backward") {
@@ -511,39 +501,19 @@ class PlaybackNotification(
 
   private fun hasControl(control: Long): Boolean = (controls and control) == control
 
-  private fun resolveSmallIconResource(info: ReadableMap): Int {
-    val context = reactContext.get() ?: return 0
-
-    val name =
-      if (info.getType("androidSmallIcon") == ReadableType.Map) {
-        info.getMap("androidSmallIcon")?.getString("uri")
-      } else {
-        info.getString("androidSmallIcon")
-      }
-    if (name.isNullOrEmpty()) return 0
-
-    return ResourceDrawableIdHelper
-      .getResourceDrawableId(context, name)
-  }
-
-  private fun resolveArtworkUri(info: ReadableMap): Uri? {
-    val context = reactContext.get() ?: return null
-
-    val isBundledAsset = info.getType("artwork") == ReadableType.Map
-    val source =
-      if (isBundledAsset) {
-        info.getMap("artwork")?.getString("uri")
-      } else {
-        info.getString("artwork")
-      }
+  private fun resolveArtworkUri(info: Map<String, Any?>): Uri? {
+    val artwork = info["artwork"]
+    val source = imageSource(artwork)
     if (source.isNullOrEmpty()) return null
 
-    if (isBundledAsset && !source.startsWith("http")) {
-      // Yields Uri.EMPTY, never null, when the drawable cannot be resolved.
-      val drawableUri =
-        ResourceDrawableIdHelper
-          .getResourceDrawableUri(context, source)
-      if (drawableUri != Uri.EMPTY) return drawableUri
+    if (artwork is Map<*, *> && !source.startsWith("http")) {
+      context.drawableResourceId(source)?.let { drawableId ->
+        return Uri
+          .Builder()
+          .scheme("res")
+          .path(drawableId.toString())
+          .build()
+      }
     }
 
     return if (source.startsWith("/")) Uri.fromFile(File(source)) else source.toUri()
@@ -551,7 +521,6 @@ class PlaybackNotification(
 
   private fun createNotificationChannel() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      val context = reactContext.get() ?: return
       val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
       val channel =
         android.app.NotificationChannel(

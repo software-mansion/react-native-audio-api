@@ -55,7 +55,14 @@ std::unordered_map<napi_env, std::unique_ptr<JsiInstallState>> gInstallStates;
 void cleanupInstallState(void *data) {
   auto *env = reinterpret_cast<napi_env>(data);
   std::lock_guard<std::mutex> lock(gInstallMutex);
-  gInstallStates.erase(env);
+  auto state = gInstallStates.find(env);
+  if (state == gInstallStates.end()) {
+    return;
+  }
+  // Before the runtime goes: the registry and pending promises outlive this state and keep the
+  // invoker, so it must stop running work first.
+  state->second->callInvoker->setRuntime(nullptr);
+  gInstallStates.erase(state);
 }
 
 /// Advertised GC cost of one audio context HostObject. A context owns worker
@@ -136,40 +143,27 @@ void installOfflineBindings(
     const std::shared_ptr<SyncCallInvoker> &callInvoker) {
   auto createOfflineAudioContext = Function::createFromHostFunction(
       runtime,
-      PropNameID::forAscii(runtime, "createOfflineAudioContext"),
+      PropNameID::forAscii(runtime, "__createOfflineAudioContext"),
       3,
       [eventRegistry, callInvoker](
-          Runtime &rt,
-          const Value & /* thisValue */,
-          const Value *args,
-          size_t count) -> Value {
+          Runtime &rt, const Value & /* thisValue */, const Value *args, size_t count) -> Value {
         int numberOfChannels = 1;
         size_t length = 0;
         float sampleRate = 0.0f;
-        parseOfflineContextArgs(
-            rt, args, count, numberOfChannels, length, sampleRate);
+        parseOfflineContextArgs(rt, args, count, numberOfChannels, length, sampleRate);
 
         auto hostObject = std::make_shared<OfflineAudioContextHostObject>(
-            numberOfChannels,
-            length,
-            sampleRate,
-            eventRegistry,
-            &rt,
-            callInvoker);
+            numberOfChannels, length, sampleRate, eventRegistry, &rt, callInvoker);
 
         return makeContextObject(rt, hostObject);
       });
-  runtime.global().setProperty(runtime, "createOfflineAudioContext", createOfflineAudioContext);
+  runtime.global().setProperty(runtime, "__createOfflineAudioContext", createOfflineAudioContext);
 
   auto createAudioBuffer = Function::createFromHostFunction(
       runtime,
-      PropNameID::forAscii(runtime, "createAudioBuffer"),
+      PropNameID::forAscii(runtime, "__createAudioBuffer"),
       3,
-      [](
-          Runtime &rt,
-          const Value & /* thisValue */,
-          const Value *args,
-          size_t count) -> Value {
+      [](Runtime &rt, const Value & /* thisValue */, const Value *args, size_t count) -> Value {
         if (count < 3 || !args[0].isNumber() || !args[1].isNumber() || !args[2].isNumber()) {
           throwTypeError(
               rt,
@@ -184,7 +178,7 @@ void installOfflineBindings(
         auto audioBufferHostObject = std::make_shared<AudioBufferHostObject>(audioBuffer);
         return Object::createFromHostObject(rt, audioBufferHostObject);
       });
-  runtime.global().setProperty(runtime, "createAudioBuffer", createAudioBuffer);
+  runtime.global().setProperty(runtime, "__createAudioBuffer", createAudioBuffer);
 }
 
 void installAudioContextBinding(
@@ -193,13 +187,10 @@ void installAudioContextBinding(
     const std::shared_ptr<SyncCallInvoker> &callInvoker) {
   auto createAudioContext = Function::createFromHostFunction(
       runtime,
-      PropNameID::forAscii(runtime, "createAudioContext"),
+      PropNameID::forAscii(runtime, "__createAudioContext"),
       2,
       [eventRegistry, callInvoker](
-          Runtime &rt,
-          const Value & /* thisValue */,
-          const Value *args,
-          size_t count) -> Value {
+          Runtime &rt, const Value & /* thisValue */, const Value *args, size_t count) -> Value {
         if (count < 1 || !args[0].isNumber()) {
           throwTypeError(rt, "createAudioContext(sampleRate) requires a numeric sampleRate.");
         }
@@ -208,22 +199,17 @@ void installAudioContextBinding(
 
         auto latencyHint = AudioContextLatencyHint::INTERACTIVE;
         if (count > 1 && args[1].isString()) {
-          latencyHint = audioapi::js_enum_parser::latencyHintFromString(
-              args[1].getString(rt).utf8(rt));
+          latencyHint =
+              audioapi::js_enum_parser::latencyHintFromString(args[1].getString(rt).utf8(rt));
         }
 
         auto hostObject = std::make_shared<AudioContextHostObject>(
-            sampleRate,
-            AndroidOutputProfile::Media,
-            eventRegistry,
-            &rt,
-            callInvoker,
-            latencyHint);
+            sampleRate, AndroidOutputProfile::Media, eventRegistry, &rt, callInvoker, latencyHint);
 
         return makeContextObject(rt, hostObject);
       });
 
-  runtime.global().setProperty(runtime, "createAudioContext", createAudioContext);
+  runtime.global().setProperty(runtime, "__createAudioContext", createAudioContext);
 }
 
 void installUnsupportedGlobal(Runtime &runtime, const char *name) {
@@ -242,9 +228,7 @@ void installAudioEventEmitter(
     const std::shared_ptr<IAudioEventHandlerRegistry> &eventRegistry) {
   auto eventEmitter = std::make_shared<AudioEventHandlerRegistryHostObject>(eventRegistry);
   runtime.global().setProperty(
-      runtime,
-      "AudioEventEmitter",
-      Object::createFromHostObject(runtime, eventEmitter));
+      runtime, "__AudioEventEmitter", Object::createFromHostObject(runtime, eventEmitter));
 }
 
 } // namespace
@@ -264,15 +248,14 @@ napi_value installUsingJsiBindings(napi_env env) {
     state->callInvoker = std::make_shared<SyncCallInvoker>();
     state->callInvoker->initialize(env);
     state->callInvoker->setRuntime(state->runtime.get());
-    state->eventRegistry =
-        std::make_shared<AudioEventHandlerRegistry>(state->runtime.get(), state->callInvoker);
+    state->eventRegistry = std::make_shared<AudioEventHandlerRegistry>(state->callInvoker);
 
     installOfflineBindings(*state->runtime, state->eventRegistry, state->callInvoker);
     installAudioContextBinding(*state->runtime, state->eventRegistry, state->callInvoker);
-    installUnsupportedGlobal(*state->runtime, "createAudioRecorder");
-    installUnsupportedGlobal(*state->runtime, "createAudioDecoder");
-    installUnsupportedGlobal(*state->runtime, "createAudioFileUtils");
-    installUnsupportedGlobal(*state->runtime, "createAudioStretcher");
+    installUnsupportedGlobal(*state->runtime, "__createAudioRecorder");
+    installUnsupportedGlobal(*state->runtime, "__createAudioDecoder");
+    installUnsupportedGlobal(*state->runtime, "__createAudioFileUtils");
+    installUnsupportedGlobal(*state->runtime, "__createAudioStretcher");
     installAudioEventEmitter(*state->runtime, state->eventRegistry);
 
     napi_add_env_cleanup_hook(env, cleanupInstallState, env);

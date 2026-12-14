@@ -16,15 +16,15 @@ OscillatorNodeHostObject::OscillatorNodeHostObject(
     const std::shared_ptr<BaseAudioContext> &context,
     const OscillatorOptions &options)
     : AudioScheduledSourceNodeHostObject(
-          context->getGraph(),
+          context,
           std::make_unique<OscillatorNode>(context, options),
           options),
       oscillatorNode_(typedAudioNode<OscillatorNode>(node_)),
       type_(options.type) {
   frequencyParam_ =
-      std::make_shared<AudioParamHostObject>(graph_, node_, oscillatorNode_->getFrequencyParam());
+      std::make_shared<AudioParamHostObject>(context_, node_, oscillatorNode_->getFrequencyParam());
   detuneParam_ =
-      std::make_shared<AudioParamHostObject>(graph_, node_, oscillatorNode_->getDetuneParam());
+      std::make_shared<AudioParamHostObject>(context_, node_, oscillatorNode_->getDetuneParam());
 
   addGetters(
       JSI_EXPORT_PROPERTY_GETTER(OscillatorNodeHostObject, frequency),
@@ -53,10 +53,10 @@ JSI_HOST_FUNCTION_IMPL(OscillatorNodeHostObject, setPeriodicWave) {
   auto periodicWave = args[0].getObject(runtime).getHostObject<PeriodicWaveHostObject>(runtime);
 
   auto event = [handle, node = oscillatorNode_, periodicWave = periodicWave->periodicWave_](
-                   BaseAudioContext &) {
-    node->setPeriodicWave(periodicWave);
+                   BaseAudioContext &context) mutable {
+    node->setPeriodicWave(std::move(periodicWave), *context.getDisposer());
   };
-  oscillatorNode_->scheduleAudioEvent(std::move(event));
+  context_->scheduleAudioEvent(std::move(event));
 
   return jsi::Value::undefined();
 }
@@ -65,12 +65,13 @@ JSI_PROPERTY_SETTER_IMPL(OscillatorNodeHostObject, type) {
   auto handle = node_->handle;
   auto type = js_enum_parser::oscillatorTypeFromString(value.asString(runtime).utf8(runtime));
 
-  auto event = [handle, node = oscillatorNode_, type](BaseAudioContext &) {
-    node->setType(type);
-  };
   type_ = type;
 
-  oscillatorNode_->scheduleAudioEvent(std::move(event));
+  auto event = [handle, node = oscillatorNode_, type, wave = context_->getBasicWaveForm(type)](
+                   BaseAudioContext &context) mutable {
+    node->setType(type, std::move(wave), *context.getDisposer());
+  };
+  context_->scheduleAudioEvent(std::move(event));
 }
 
 } // namespace audioapi

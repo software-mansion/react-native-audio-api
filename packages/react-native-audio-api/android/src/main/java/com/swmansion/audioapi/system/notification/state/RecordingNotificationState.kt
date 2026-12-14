@@ -1,6 +1,5 @@
 package com.swmansion.audioapi.system.notification.state
 
-import com.facebook.react.bridge.ReadableMap
 import com.swmansion.audioapi.system.notification.RecordingNotificationReceiver
 
 /**
@@ -11,7 +10,7 @@ class RecordingNotificationState(
   var receiver: RecordingNotificationReceiver? = null,
   var initialized: Boolean = false,
   /** Last options map handed to `show()`, so an unchanged one can skip re-parsing. */
-  var cachedRNOptions: ReadableMap? = null,
+  var appliedOptions: Map<String, Any?>? = null,
   var title: String? = null,
   var contentText: String? = null,
   var paused: Boolean = false,
@@ -25,6 +24,8 @@ class RecordingNotificationState(
   var stopActionTitle: String? = null,
   var deepLinkUri: String? = null,
   var usesChronometer: Boolean = false,
+  /** Whether the pause and resume actions act on the recorder, or only notify JS and leave it to the app. */
+  @Volatile var nativePauseControl: Boolean = true,
   var startedAtMs: Long? = null,
   var pausedAtMs: Long? = null,
 )

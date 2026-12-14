@@ -1,4 +1,5 @@
 #include <audioapi/HostObjects/sources/AudioBufferHostObject.h>
+#include <audioapi/jsi/JsiUtils.h>
 
 #include <audioapi/utils/AudioArrayBuffer.hpp>
 
@@ -60,11 +61,10 @@ JSI_HOST_FUNCTION_IMPL(AudioBufferHostObject, getChannelData) {
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioBufferHostObject, copyFromChannel) {
-  auto arrayBuffer =
-      args[0].getObject(runtime).getPropertyAsObject(runtime, "buffer").getArrayBuffer(runtime);
+  auto destination = jsiutils::typedArrayElements<float>(runtime, args[0]);
   sharedBuffer_->copyFromChannel(
-      reinterpret_cast<float *>(arrayBuffer.data(runtime)),
-      arrayBuffer.size(runtime) / sizeof(float),
+      destination.data(),
+      destination.size(),
       static_cast<size_t>(args[1].getNumber()),
       args[2].getNumber());
 
@@ -72,13 +72,9 @@ JSI_HOST_FUNCTION_IMPL(AudioBufferHostObject, copyFromChannel) {
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioBufferHostObject, copyToChannel) {
-  auto arrayBuffer =
-      args[0].getObject(runtime).getPropertyAsObject(runtime, "buffer").getArrayBuffer(runtime);
+  auto source = jsiutils::typedArrayElements<const float>(runtime, args[0]);
   sharedBuffer_->copyToChannel(
-      reinterpret_cast<const float *>(arrayBuffer.data(runtime)),
-      arrayBuffer.size(runtime) / sizeof(float),
-      static_cast<size_t>(args[1].getNumber()),
-      args[2].getNumber());
+      source.data(), source.size(), static_cast<size_t>(args[1].getNumber()), args[2].getNumber());
 
   return jsi::Value::undefined();
 }

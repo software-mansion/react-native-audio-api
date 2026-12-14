@@ -28,7 +28,7 @@ export default class OfflineAudioContext extends BaseAudioContext {
       const { numberOfChannels, length, sampleRate } = arg0;
       assertSupportedSampleRate(sampleRate);
       super(
-        globalThis.createOfflineAudioContext(
+        globalThis.__createOfflineAudioContext(
           numberOfChannels,
           length,
           sampleRate
@@ -42,7 +42,7 @@ export default class OfflineAudioContext extends BaseAudioContext {
       typeof arg2 === 'number'
     ) {
       assertSupportedSampleRate(arg2);
-      super(globalThis.createOfflineAudioContext(arg0, arg1, arg2));
+      super(globalThis.__createOfflineAudioContext(arg0, arg1, arg2));
       this.duration = arg1 / arg2;
     } else {
       throw new NotSupportedError('Invalid constructor arguments');
