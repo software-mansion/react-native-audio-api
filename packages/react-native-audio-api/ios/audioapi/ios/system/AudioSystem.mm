@@ -237,7 +237,7 @@ static dispatch_queue_t sessionQueue()
 {
   NotificationRegistry *notifications = self.notifications;
   if (notifications == nil) {
-    completion([AudioAPIError errorWithCode:AudioAPIErrorCodeNotificationShowFailed detail:key]);
+    completion([AudioAPIError errorWithCode:AudioAPIErrorCodeNotInitialized]);
     return;
   }
   [notifications showNotificationWithType:type key:key options:options completion:completion];
@@ -247,7 +247,7 @@ static dispatch_queue_t sessionQueue()
 {
   NotificationRegistry *notifications = self.notifications;
   if (notifications == nil) {
-    completion(nil);
+    completion([AudioAPIError errorWithCode:AudioAPIErrorCodeNotInitialized]);
     return;
   }
   [notifications hideNotificationWithKey:key completion:completion];
