@@ -1,11 +1,11 @@
-import { AudioEventEmitter, AudioEventSubscription } from '../events';
-import type { EventEmptyType } from '../events/types';
+import { AudioEventEmitter, AudioEventSubscription } from '../../events';
+import type { EventEmptyType } from '../../events/types';
 import type {
   IAudioFileSourceNode,
   IAudioScheduledSourceNode,
-} from '../jsi-interfaces';
-import type AudioNode from '../core/AudioNode';
-import AudioScheduledSourceNode from '../core/AudioScheduledSourceNode';
+} from '../../jsi-interfaces';
+import type AudioNode from '../../core/AudioNode';
+import AudioScheduledSourceNode from '../../core/AudioScheduledSourceNode';
 
 type AttachFileSourceOptions = {
   loop: boolean;

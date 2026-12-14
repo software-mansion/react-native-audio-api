@@ -8,11 +8,8 @@ import React, {
 } from 'react';
 import { View } from 'react-native';
 
-import type {
-  AudioTagHandle,
-  AudioProps,
-  AudioTagPlaybackState,
-} from './types';
+import type { AudioTagHandle } from '../../core/AudioTagHandle';
+import type { AudioProps, AudioTagPlaybackState } from './types';
 import { AudioComponentContext } from './AudioTagContext';
 import { useStableAudioProps } from './utils';
 

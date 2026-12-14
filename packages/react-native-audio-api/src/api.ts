@@ -38,6 +38,7 @@ export * from './errors';
 export * from './system/types';
 export * from './types';
 
+export type { AudioTagHandle } from './core/AudioTagHandle';
 export type { MediaElementAudioSourceOptions } from './core/MediaElementAudioSourceNode';
 export type { default as AudioEventSubscription } from './events/AudioEventSubscription';
 export { default as FilePreset } from './utils/filePresets';

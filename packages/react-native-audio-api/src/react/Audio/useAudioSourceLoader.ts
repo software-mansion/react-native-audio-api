@@ -8,17 +8,17 @@ import {
   useState,
 } from 'react';
 
-import type AudioNode from '../core/AudioNode';
-import type BaseAudioContext from '../core/BaseAudioContext';
-import { probeDuration } from '../core/AudioFileUtils';
-import { NotSupportedError } from '../errors';
-import { audioAPIModule } from '../module';
-import { isFfmpegEnabled } from '../utils/flags';
-import { base64ToArrayBuffer } from '../utils';
+import type AudioNode from '../../core/AudioNode';
+import type BaseAudioContext from '../../core/BaseAudioContext';
+import { probeDuration } from '../../core/AudioFileUtils';
+import { NotSupportedError } from '../../errors';
+import { audioAPIModule } from '../../module';
+import { isFfmpegEnabled } from '../../utils/flags';
+import { base64ToArrayBuffer } from '../../utils';
 import {
   isRemoteHttpUrl,
   loadRemoteHttpSource,
-} from '../utils/remoteHttpSource';
+} from '../../utils/remoteHttpSource';
 import { AudioFileSourceNode } from './AudioFileSourceNode';
 import type { AudioSource, PreloadType } from './types';
 import { getSourceHeaders } from './utils';
