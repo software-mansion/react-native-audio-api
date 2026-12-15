@@ -32,6 +32,8 @@ jobs:
       fabric-example: ${{ github.event_name != 'pull_request' || steps.filter.outputs.fabric-example == 'true' }}
       android: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.native == 'true' || steps.filter.outputs.android == 'true' }}
       ios: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.native == 'true' || steps.filter.outputs.ios == 'true' }}
+      nitro-android: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.nitro-native == 'true' || steps.filter.outputs.nitro-android == 'true' }}
+      nitro-ios: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.nitro-native == 'true' || steps.filter.outputs.nitro-ios == 'true' }}
       wpt: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && steps.filter.outputs.wpt == 'true') }}
     steps:
       - name: Checkout
@@ -106,6 +108,18 @@ jobs:
               - 'apps/fabric-example/ios/**'
               - 'apps/fabric-example/Gemfile'
               - 'apps/fabric-example/Gemfile.lock'
+            nitro-native:
+              - *toolchain
+              - 'packages/react-native-audio-api/common/**'
+              - 'packages/react-native-audio-api/scripts/**'
+              - 'packages/react-native-audio-api/package.json'
+              - 'packages/nitro-audio-api/**'
+              - 'apps/nitro-example/**'
+              - '.github/workflows/nitro-build.yml'
+            nitro-android:
+              - 'packages/react-native-audio-api/android/**'
+            nitro-ios:
+              - 'packages/react-native-audio-api/ios/**'
             wpt:
               - *toolchain
               - 'package.json'
@@ -173,6 +187,15 @@ jobs:
       android: ${{ needs.changes.outputs.android == 'true' }}
       ios: ${{ needs.changes.outputs.ios == 'true' }}
 
+  nitro-build:
+    name: Nitro example app
+    needs: changes
+    if: needs.changes.outputs.nitro-android == 'true' || needs.changes.outputs.nitro-ios == 'true'
+    uses: ./.github/workflows/nitro-build.yml
+    with:
+      android: ${{ needs.changes.outputs.nitro-android == 'true' }}
+      ios: ${{ needs.changes.outputs.nitro-ios == 'true' }}
+
   wpt:
     name: WPT
     needs: changes
@@ -200,6 +223,7 @@ jobs:
       - internaldocs
       - fabric-example
       - native-build
+      - nitro-build
       - wpt
       - cpp-coverage
     runs-on: ubuntu-24.04
