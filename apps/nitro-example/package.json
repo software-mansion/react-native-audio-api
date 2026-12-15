@@ -1,0 +1,27 @@
+{
+  "name": "nitro-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "nitro-ui prepare && nitro-ui start",
+    "ios": "nitro-ui ios",
+    "android": "nitro-ui android",
+    "check": "bash ../../scripts/run-steps.sh lint typecheck",
+    "lint": "oxlint src",
+    "typecheck": "tsc --noEmit",
+    "test": "exit 0"
+  },
+  "dependencies": {
+    "app-shaderbackdrop": "workspace:*",
+    "nitro-audio-api": "workspace:*",
+    "nitro-ui-cli": "0.6.1",
+    "nitro-ui-core": "0.6.1",
+    "nitro-ui-navigation": "0.6.1",
+    "nitro-ui-renderer": "0.6.1",
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "typescript": "catalog:"
+  }
+}
