@@ -1,0 +1,77 @@
+{
+  "name": "nitro-audio-api",
+  "version": "1.0.0",
+  "description": "react-native-audio-api's Web Audio API engine for NitroUI apps",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./lib/typescript/src/index.d.ts",
+      "default": "./src/index.ts"
+    },
+    "./package.json": "./package.json"
+  },
+  "imports": {
+    "#nitro/*": "./nitrogen/generated/shared/javascript/*.cjs"
+  },
+  "files": [
+    "src",
+    "shared",
+    "lib",
+    "cpp",
+    "!cpp/clangd",
+    "apple",
+    "android/nitro-ui.cmake",
+    "android/nitro-ui.gradle",
+    "android/src",
+    "nitrogen/generated",
+    "nitro.json",
+    "Package.swift"
+  ],
+  "scripts": {
+    "check": "bash ../../scripts/run-steps.sh format:check lint typecheck",
+    "test": "exit 0",
+    "lint": "pnpm lint:js && pnpm lint:cpp",
+    "lint:js": "oxlint src",
+    "lint:cpp": "cpplint --linelength=100 --filter=-legal/copyright,-readability/todo,-readability/nolint,-build/namespaces,-build/include_order,-whitespace,-build/c++17,-build/c++20,-runtime/references,-runtime/string,-readability/braces --quiet cpp/*.*pp android/src/main/cpp/*",
+    "format:check": "oxfmt --check src && ktlint 'android/src/main/java/**/*.kt' && clang-format --dry-run --Werror cpp/*.*pp apple/* android/src/main/cpp/*",
+    "format": "oxfmt src && ktlint -F 'android/src/main/java/**/*.kt' && clang-format -i cpp/*.*pp apple/* android/src/main/cpp/*",
+    "typecheck": "tsc --noEmit",
+    "build": "rm -rf lib && tsc",
+    "prepare": "./scripts/prepare.sh",
+    "create:package": "../../scripts/create-package.sh",
+    "postpack": "rm ./LICENSE && node scripts/shared-sources.mjs link"
+  },
+  "ci": {
+    "tools": [
+      "cpplint",
+      "ktlint",
+      "clang-format"
+    ]
+  },
+  "nitroUI": {
+    "android": {
+      "activityInitializer": "com.margelo.nitro.nitroaudioapi.NitroAudioAPIHost"
+    }
+  },
+  "dependencies": {
+    "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8"
+  },
+  "peerDependencies": {
+    "react": "*"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "nitrogen": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+    "react": "catalog:",
+    "typescript": "catalog:"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/software-mansion/react-native-audio-api.git",
+    "directory": "packages/nitro-audio-api"
+  },
+  "license": "MIT",
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/"
+  }
+}

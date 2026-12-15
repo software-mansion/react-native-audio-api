@@ -7,7 +7,7 @@ Usage: ./scripts/validate.sh [tiers…]
 Local-only validation (not run in CI). Combine flags as needed.
 
 Tiers:
-  --fast           CI parity: the library's and worklets' check and test scripts
+  --fast           CI parity: the library's, worklets' and Nitro's check and test scripts
                    (C++ suites only for what your changes touch)
   --cpp            C++ smoke only
   --cpp-extended   C++ extended (all registered categories)
@@ -45,7 +45,7 @@ RUN_FULL=false
 
 # The packages whose check and test scripts --fast runs, the same ones CI checks for
 # a library change. The docs builds are left out to keep it fast.
-FAST_PACKAGES=(--filter react-native-audio-api --filter react-native-audio-worklets)
+FAST_PACKAGES=(--filter react-native-audio-api --filter react-native-audio-worklets --filter nitro-audio-api)
 
 PREBUILD_CORE_DONE=false
 

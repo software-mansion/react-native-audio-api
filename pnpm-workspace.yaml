@@ -1,5 +1,6 @@
 packages:
   - packages/react-native-audio-api
+  - packages/nitro-audio-api
   - packages/react-native-audio-worklets
   - packages/custom-node-generator
   - packages/audiodocs
@@ -8,11 +9,21 @@ packages:
   - packages/test-app-screen
   - apps/common-app
   - apps/fabric-example
+  - apps/nitro-example
 
 workspaceConcurrency: 16
 
 # 1 Week gate
 minimumReleaseAge: 10080
+# NitroUI (apps/nitro-example, packages/nitro-audio-api) releases its SDK and bundler toolchain
+# in lockstep, usually within the gate.
+minimumReleaseAgeExclude:
+  - 'nitro-ui-*'
+  - 'nitro-hermes*'
+  - 'nitro-networking'
+  - 'rolldown'
+  - '@rolldown/binding-*'
+  - 'vite'
 
 # Command shims don't add pnpm's hidden hoisting folder to NODE_PATH, so pnpm-run tools
 # resolve like Xcode and Gradle do: a package must declare everything it requires.

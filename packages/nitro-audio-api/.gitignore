@@ -1,0 +1,6 @@
+# All created by `pnpm install`, through this package's `prepare`.
+shared/
+nitrogen/generated/
+lib/
+
+*.tgz

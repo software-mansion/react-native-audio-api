@@ -153,7 +153,7 @@ static NSString *nameOfSessionErrorCode(NSInteger code)
     case AudioAPIErrorCodeVoiceProcessingChangeFailed:
       return @"Voice processing on the audio input could not be changed";
     case AudioAPIErrorCodeRecordingDisabled:
-      return @"Recording is unavailable: react-native-audio-api was built with \"disableAudioRecorder\": true.";
+      return @"Recording is unavailable: the app was built with \"disableAudioRecorder\": true.";
     case AudioAPIErrorCodeMicrophoneUsageDescriptionMissing:
       return @"There is no NSMicrophoneUsageDescription entry in info.plist file. App cannot access microphone without it.";
     case AudioAPIErrorCodeInputDeviceNotFound:

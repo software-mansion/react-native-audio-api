@@ -26,7 +26,7 @@ class AudioAPIError private constructor(
     fun recordingDisabled() =
       AudioAPIError(
         "E_RECORDER_DISABLED",
-        "Recording is unavailable: react-native-audio-api was built with \"disableAudioRecorder\": true.",
+        "Recording is unavailable: the app was built with \"disableAudioRecorder\": true.",
       )
 
     /** The permission dialog could not be shown, e.g. with no foreground activity. */
