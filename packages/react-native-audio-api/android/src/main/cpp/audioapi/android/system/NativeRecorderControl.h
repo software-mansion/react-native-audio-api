@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <mutex>
 
 namespace audioapi {
 
@@ -40,7 +41,9 @@ class NativeRecorderControl : public jni::JavaClass<NativeRecorderControl> {
   /// @brief Set from Kotlin when the system starts or stops silencing the capture with
   /// @p sessionId. Keyed by session, so a report about a stream that is gone never applies to
   /// the one that replaced it.
-  static void
+  /// @returns Whether the report changed the state of the published capture. An interruption event
+  /// goes out only then, or it would describe a stream that was replaced meanwhile.
+  static jboolean
   publishCaptureSilenced(jni::alias_ref<jni::JClass>, jint sessionId, jboolean silenced);
 
   /// @brief Whether @p sessionId is the capture the system silences. Lets Kotlin read the
@@ -54,8 +57,12 @@ class NativeRecorderControl : public jni::JavaClass<NativeRecorderControl> {
  private:
   // A plain atomic rather than a read through ActiveRecorderHandle: the main thread reads it,
   // and the handle's mutex is held while a stop finalizes the file.
+  // The audio thread reads both without the lock; relaxed, as no other data is published by them.
   static std::atomic<int32_t> captureSessionId_;
   static std::atomic<int32_t> silencedSessionId_;
+  // Leaf lock for every write of the two ids: a stream reopening on another thread must not land
+  // between a report's check and its write. Never taken on the audio thread.
+  static std::mutex captureSessionMutex_;
 };
 
 } // namespace audioapi

@@ -71,6 +71,10 @@ class RecordingSilenceListener(
 
   @RequiresApi(Build.VERSION_CODES.Q)
   private fun onRecordingConfigurations(configs: List<AudioRecordingConfiguration>) {
+    // A callback already queued when unregister() ran is still delivered.
+    if (!isRegistered) {
+      return
+    }
     val sessionId = NativeRecorderControl.captureSessionId()
     if (sessionId == 0) {
       return
@@ -78,12 +82,8 @@ class RecordingSilenceListener(
     val config = configs.firstOrNull { it.clientAudioSessionId == sessionId } ?: return
     val isSilenced = config.isClientSilenced
     // The native state, not a copy: it follows a reopened stream and starts clear for a new recording.
-    if (isSilenced == NativeRecorderControl.isCaptureSilenced(sessionId)) {
-      return
-    }
-
-    NativeRecorderControl.setCaptureSilenced(sessionId, isSilenced)
-    if (!isEmitting) {
+    val hasChanged = NativeRecorderControl.setCaptureSilenced(sessionId, isSilenced)
+    if (!hasChanged || !isEmitting) {
       return
     }
     if (isSilenced) {

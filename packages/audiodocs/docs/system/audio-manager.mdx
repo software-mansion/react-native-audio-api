@@ -141,9 +141,9 @@ On iOS, passing `true` or `false` only enables or disables interruption event em
 Emits the `interruption` event while an [`AudioRecorder`](../inputs/audio-recorder.mdx) is capturing, when the system takes the microphone from it (a phone or VoIP call, the assistant, another app recording, the microphone privacy toggle) and when it gives it back:
 
 - `began` (`shouldResume: false`) once per interruption, including a recording that starts already interrupted.
-- `ended` (`shouldResume: true`) as soon as the system gives the microphone back, even while another app's call is still in progress.
+- `ended` as soon as the system gives the microphone back, even while another app's call is still in progress. `shouldResume` is `true`, except on iOS when playback is also active and the system says it should not resume: the shared engine then stays paused, and so does the recording, until you call `resume()` on the recorder.
 
-While the recording is interrupted, the recorder keeps running but writes nothing, whether or not you observe these events. The recording continues on its own once the interruption ends. Don't pause the recorder on `began`: a paused recorder is not resumed when the interruption ends.
+While the recording is interrupted, the recorder keeps running but writes nothing, whether or not you observe these events. The recording continues on its own once the interruption ends when `ended` reports `shouldResume: true`. Don't pause the recorder on `began`: a paused recorder is not resumed when the interruption ends.
 
 
 :::tip Android
@@ -152,7 +152,7 @@ Unlike [`observeAudioInterruptions`](#observeaudiointerruptions), it requests no
 On iOS both observers listen for the same audio session interruption.
 :::
 
-Events report only changes. To learn whether a recording is interrupted right now, for example one that started while another app already held the microphone, read [`AudioRecorder.isRecordingInterrupted()`](../inputs/audio-recorder.mdx#isrecordinginterrupted) after [`start()`](../inputs/audio-recorder.mdx#start).
+Events report only changes. To learn whether a recording is interrupted right now, for example one that started while another app already held the microphone, read [`AudioRecorder.isRecordingInterrupted()`](../inputs/audio-recorder.mdx#isrecordinginterrupted) after [`start()`](../inputs/audio-recorder.mdx#start). On Android the value can lag behind `start()` until the system lists the new recording; a recording that starts already interrupted still gets its `began` event.
 
 #### Returns `undefined`.
 

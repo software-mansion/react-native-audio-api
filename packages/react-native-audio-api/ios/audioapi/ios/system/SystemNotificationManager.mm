@@ -169,19 +169,25 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
   if (self.audioInterruptionsObserved) {
     [self emitInterruption:"began" shouldResume:false source:"audio"];
   }
-  if ([self isRecordingInterruptionObserved]) {
+  self.recordingInterruptionBegan = [self isRecordingInterruptionObserved];
+  if (self.recordingInterruptionBegan) {
     [self emitInterruption:"began" shouldResume:false source:"recording"];
   }
 }
 
-- (void)emitInterruptionEnded:(bool)shouldResume
+- (void)emitInterruptionEnded:(bool)shouldResume outcome:(AudioEngineInterruptionEndOutcome)outcome
 {
   if (self.audioInterruptionsObserved) {
     [self emitInterruption:"ended" shouldResume:shouldResume source:"audio"];
   }
-  // Apple's hint is about playback; the recording resumes on its own.
-  if ([self isRecordingInterruptionObserved]) {
-    [self emitInterruption:"ended" shouldResume:true source:"recording"];
+  // Keyed on `began`, not on the input now: a recorder paused during the interruption has no
+  // active input. Apple's hint is about playback, so the recording resumes on its own, unless
+  // playback shares the engine and the hint left it paused with the input still active.
+  if (self.recordingInterruptionBegan && self.recordingInterruptionsObserved) {
+    self.recordingInterruptionBegan = false;
+    const bool recordingResumes = outcome != AudioEngineInterruptionEndOutcomePaused ||
+        ![self.audioAPIModule.audioEngine isInputActive];
+    [self emitInterruption:"ended" shouldResume:recordingResumes source:"recording"];
   }
 }
 
@@ -219,7 +225,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
     bool emitted = outcome == AudioEngineInterruptionEndOutcomeRunning ||
         outcome == AudioEngineInterruptionEndOutcomePaused;
     if (emitted) {
-      [self emitInterruptionEnded:shouldResume];
+      [self emitInterruptionEnded:shouldResume outcome:outcome];
     }
     AUDIO_LOG_DEBUG(
         "handleInterruptionEnd outcome=%{public}s emittedToJs=%{public}s engineState=%{public}s",

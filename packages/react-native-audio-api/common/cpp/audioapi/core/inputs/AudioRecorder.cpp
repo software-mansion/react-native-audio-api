@@ -161,6 +161,9 @@ Result<NoneType, std::string> AudioRecorder::resume() {
   setSessionState(isCapturing ? SessionState{.phase = Phase::Open} : stateBefore);
 
   if (resumeResult.is_err()) {
+    if (stateBefore.isPaused) {
+      input_->pause();
+    }
     return resumeResult;
   }
   return std::move(formatResult)

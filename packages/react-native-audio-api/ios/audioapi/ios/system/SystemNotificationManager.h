@@ -17,6 +17,9 @@
 /// `observeRecordingInterruptions`: the same session interruptions, emitted only while a recorder
 /// captures and always with `shouldResume`, since recording resumes on its own.
 @property (nonatomic, assign) bool recordingInterruptionsObserved;
+/// Main queue. Whether the current interruption's `began` went out as a recording interruption:
+/// its `ended` follows even if the recorder was paused meanwhile.
+@property (nonatomic, assign) bool recordingInterruptionBegan;
 /// Main queue. Set when AVAudioSession posts InterruptionEnded (or the secondary-audio
 /// equivalent), cleared by the next begin. A foreground retry runs only while it is set.
 @property (nonatomic, assign) bool interruptionEndedDelivered;

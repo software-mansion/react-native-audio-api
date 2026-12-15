@@ -28,11 +28,15 @@ object NativeRecorderControl {
   /** Audio session id of the open capture stream; 0 when there is none. Non-blocking. */
   fun captureSessionId(): Int = activeCaptureSessionId()
 
-  /** While true, the capture callback drops its audio, so the recording skips the time the system silences it. */
+  /**
+   * While true, the capture callback drops its audio, so the recording skips the time the system silences it.
+   *
+   * @return whether this changed the open capture stream's state; false when [sessionId] is no longer that stream.
+   */
   fun setCaptureSilenced(
     sessionId: Int,
     silenced: Boolean,
-  ) = publishCaptureSilenced(sessionId, silenced)
+  ): Boolean = publishCaptureSilenced(sessionId, silenced)
 
   fun isCaptureSilenced(sessionId: Int): Boolean = isSessionSilenced(sessionId)
 
@@ -58,5 +62,5 @@ object NativeRecorderControl {
   private external fun publishCaptureSilenced(
     sessionId: Int,
     silenced: Boolean,
-  )
+  ): Boolean
 }
