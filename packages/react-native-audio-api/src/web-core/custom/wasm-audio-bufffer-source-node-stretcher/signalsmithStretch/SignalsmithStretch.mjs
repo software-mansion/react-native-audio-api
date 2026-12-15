@@ -498,8 +498,21 @@ function registerWorkletProcessor(Module, audioNodeKey) {
           this.abandoned = true;
         },
         stop: (when) => {
-          if (typeof when !== 'number') when = currentTime;
-          return remoteMethods.schedule({ active: false, output: when });
+          if (
+            typeof when !== 'number' ||
+            Number.isNaN(when) ||
+            when < currentTime
+          ) {
+            when = currentTime;
+          }
+          // Nothing scheduled from `when` on may survive, including a future
+          // start() that process() already promoted to timeMap[0] due to
+          // outputLatencySeconds.
+          const result = remoteMethods.schedule({ active: false, output: when });
+          this.timeMap = this.timeMap.filter(
+            (segment) => segment.output <= when
+          );
+          return result;
         },
         start: (when, offset, duration, rate, semitones) => {
           if (typeof when === 'object') {
