@@ -167,6 +167,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
     if (transitioned) {
       self.interruptionShouldResume = nil;
       [self emitInterruptionBegan];
+      self.interruptionBeganEmitted = self.audioInterruptionsObserved;
     }
   });
 }
@@ -178,8 +179,13 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
   dispatch_async(dispatch_get_main_queue(), ^{
     self.interruptionEndedDelivered = true;
     AudioEngineInterruptionEndOutcome outcome = [audioEngine onInterruptionEnd:shouldResume];
-    if (outcome == AudioEngineInterruptionEndOutcomeRunning ||
-        outcome == AudioEngineInterruptionEndOutcomePaused) {
+    bool settled = outcome == AudioEngineInterruptionEndOutcomeRunning ||
+        outcome == AudioEngineInterruptionEndOutcomePaused;
+    // A recorder stopped during the interruption leaves the engine Idle (NoOp); JS still needs the end.
+    bool owedToJs =
+        outcome == AudioEngineInterruptionEndOutcomeNoOp && self.interruptionBeganEmitted;
+    if (settled || owedToJs) {
+      self.interruptionBeganEmitted = false;
       [self emitInterruptionEnded:shouldResume];
     }
   });
