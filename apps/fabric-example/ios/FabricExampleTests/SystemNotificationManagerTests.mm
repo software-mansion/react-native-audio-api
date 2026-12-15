@@ -505,18 +505,47 @@ static void ClearFakeSharedAudioSession(void)
   XCTAssertEqual(self.module.eventInvocationCount, 0);
 }
 
-- (void)testRecordingObserverReportsResumeRegardlessOfAppleHint
+- (void)interruptRecordingThenEndWithOutcome:(AudioEngineInterruptionEndOutcome)outcome
+                          pausedMeanwhile:(BOOL)pausedMeanwhile
 {
-  [self.manager observeRecordingInterruptions:YES];
   self.fakeAudioEngine.fakeIsInputActive = YES;
-  self.fakeAudioEngine.interruptionEndOutcome = AudioEngineInterruptionEndOutcomePaused;
+  self.fakeAudioEngine.interruptionEndOutcome = outcome;
 
+  [self.manager
+      handleInterruption:[self interruptionNotificationWithType:AVAudioSessionInterruptionTypeBegan
+                                                         option:0]];
+  [self flushMainQueue];
+  self.fakeAudioEngine.fakeIsInputActive = !pausedMeanwhile;
   [self.manager
       handleInterruption:[self interruptionNotificationWithType:AVAudioSessionInterruptionTypeEnded
                                                          option:0]];
   [self flushMainQueue];
+}
 
-  NSArray *expected = @[ @{@"type" : @"ended", @"shouldResume" : @YES, @"source" : @"recording"} ];
+- (void)testRecordingObserverReportsResumeRegardlessOfAppleHint
+{
+  [self.manager observeRecordingInterruptions:YES];
+
+  [self interruptRecordingThenEndWithOutcome:AudioEngineInterruptionEndOutcomeRunning
+                             pausedMeanwhile:NO];
+
+  NSArray *expected = @[
+    @{@"type" : @"began", @"shouldResume" : @NO, @"source" : @"recording"},
+    @{@"type" : @"ended", @"shouldResume" : @YES, @"source" : @"recording"},
+  ];
+  XCTAssertEqualObjects(self.module.interruptionBodies, expected);
+}
+
+- (void)testRecorderPausedDuringInterruptionDoesNotHearItEnd
+{
+  [self.manager observeRecordingInterruptions:YES];
+
+  [self interruptRecordingThenEndWithOutcome:AudioEngineInterruptionEndOutcomePaused
+                             pausedMeanwhile:YES];
+
+  NSArray *expected = @[
+    @{@"type" : @"began", @"shouldResume" : @NO, @"source" : @"recording"},
+  ];
   XCTAssertEqualObjects(self.module.interruptionBodies, expected);
 }
 
@@ -539,7 +568,8 @@ static void ClearFakeSharedAudioSession(void)
     @{@"type" : @"began", @"shouldResume" : @NO, @"source" : @"audio"},
     @{@"type" : @"began", @"shouldResume" : @NO, @"source" : @"recording"},
     @{@"type" : @"ended", @"shouldResume" : @NO, @"source" : @"audio"},
-    @{@"type" : @"ended", @"shouldResume" : @YES, @"source" : @"recording"},
+    // The engine stayed paused with the input still active, so the recording did not come back.
+    @{@"type" : @"ended", @"shouldResume" : @NO, @"source" : @"recording"},
   ];
   XCTAssertEqualObjects(self.module.interruptionBodies, expected);
 }

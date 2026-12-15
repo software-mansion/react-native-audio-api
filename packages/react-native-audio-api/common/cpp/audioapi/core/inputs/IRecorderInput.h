@@ -51,6 +51,12 @@ class IRecorderInput {
   [[nodiscard]] virtual Result<StreamFormat, std::string> getCurrentFormat() const = 0;
   [[nodiscard]] virtual bool isRunning() const = 0;
   [[nodiscard]] virtual double latency(double callbackSeconds) const = 0;
+
+  /// The system's id of the capture stream, by which Android lists active recordings. Held through
+  /// a reroute until the next stream replaces it; 0 when there is none. Any thread.
+  [[nodiscard]] virtual int32_t captureSessionId() const {
+    return 0;
+  }
 };
 
 std::shared_ptr<IRecorderInput> createPlatformRecorderInput(const AudioRecorderOptions &options);

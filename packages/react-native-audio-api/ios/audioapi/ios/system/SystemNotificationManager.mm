@@ -169,8 +169,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
   if (self.audioInterruptionsObserved) {
     [self emitInterruption:"began" shouldResume:false source:"audio"];
   }
-  self.recordingInterruptionBegan = [self isRecordingInterruptionObserved];
-  if (self.recordingInterruptionBegan) {
+  if ([self isRecordingInterruptionObserved]) {
     [self emitInterruption:"began" shouldResume:false source:"recording"];
   }
 }
@@ -180,13 +179,11 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
   if (self.audioInterruptionsObserved) {
     [self emitInterruption:"ended" shouldResume:shouldResume source:"audio"];
   }
-  // Keyed on `began`, not on the input now: a recorder paused during the interruption has no
-  // active input. Apple's hint is about playback, so the recording resumes on its own, unless
-  // playback shares the engine and the hint left it paused with the input still active.
-  if (self.recordingInterruptionBegan && self.recordingInterruptionsObserved) {
-    self.recordingInterruptionBegan = false;
-    const bool recordingResumes = outcome != AudioEngineInterruptionEndOutcomePaused ||
-        ![self.audioAPIModule.audioEngine isInputActive];
+  // Not for a recorder the app paused or stopped meanwhile: it does not get the microphone back.
+  // Apple's hint is about playback, so the recording resumes on its own, unless playback shares
+  // the engine and the hint left it paused.
+  if ([self isRecordingInterruptionObserved]) {
+    const bool recordingResumes = outcome != AudioEngineInterruptionEndOutcomePaused;
     [self emitInterruption:"ended" shouldResume:recordingResumes source:"recording"];
   }
 }

@@ -2,6 +2,7 @@
 
 #include <audioapi/core/inputs/AudioRecorder.h>
 
+#include <cstdint>
 #include <memory>
 #include <string>
 
@@ -15,6 +16,11 @@ ActiveRecorderHandle &ActiveRecorderHandle::global() {
 RecorderState ActiveRecorderHandle::currentState() const {
   auto recorder = sessionManager_->occupant();
   return recorder != nullptr ? recorder->getState() : RecorderState::Idle;
+}
+
+int32_t ActiveRecorderHandle::captureSessionId() const {
+  auto recorder = sessionManager_->occupant();
+  return recorder != nullptr ? recorder->getCaptureSessionId() : 0;
 }
 
 RecorderState ActiveRecorderHandle::pause() {

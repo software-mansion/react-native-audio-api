@@ -45,6 +45,7 @@ class AndroidRecorderInput final : public IRecorderInput,
   [[nodiscard]] Result<StreamFormat, std::string> getCurrentFormat() const override;
   [[nodiscard]] bool isRunning() const override;
   [[nodiscard]] double latency(double callbackSeconds) const override;
+  [[nodiscard]] int32_t captureSessionId() const override;
 
   /// Audio thread. Oboe delivers interleaved float32 and the recorder takes planar, so each
   /// buffer is repacked here once.
@@ -64,9 +65,9 @@ class AndroidRecorderInput final : public IRecorderInput,
 
   /// Held from open() to close(). Control thread.
   RouteLease route_;
-  /// Published through NativeRecorderControl, 0 when none. A reroute keeps it published until the
-  /// next stream replaces it, so an interruption it spans is not reset. Control thread.
-  int32_t captureSessionId_ = 0;
+  /// 0 when none, or when the platform allocated none (OpenSL ES). Written on the control thread;
+  /// close() keeps it, so a reopen tells that the recording goes on.
+  std::atomic<int32_t> captureSessionId_{0};
   /// The open stream's format. Control thread.
   StreamFormat format_{};
 

@@ -1,11 +1,9 @@
 #pragma once
 
 #include <fbjni/fbjni.h>
-#include <oboe/Oboe.h>
 
 #include <atomic>
 #include <cstdint>
-#include <mutex>
 
 namespace audioapi {
 
@@ -28,41 +26,24 @@ class NativeRecorderControl : public jni::JavaClass<NativeRecorderControl> {
   /// Kotlin find that stream among the system's active recording configurations.
   static jint activeCaptureSessionId(jni::alias_ref<jni::JClass>);
 
-  /// @brief Publishes the id of a newly opened capture stream. A stream reopened within the same
-  /// recording (the previous id not cleared) takes over its predecessor's silenced state until
-  /// the system reports on it.
-  /// @returns The id as published: 0 when the platform allocated none (OpenSL ES, API < 28).
-  static int32_t publishCaptureSession(oboe::SessionId sessionId);
+  /// @brief Set from Kotlin when the system starts or stops silencing the open capture. A report
+  /// that races a reopen may describe the previous stream; the new stream's own report, sent once
+  /// it starts, corrects it.
+  /// @returns Whether the state changed.
+  static jboolean publishCaptureInterrupted(jni::alias_ref<jni::JClass>, jboolean interrupted);
 
-  /// @brief Clears the published id only if it is still @p sessionId, so a recorder that ends
-  /// late does not hide the stream that replaced it.
-  static void clearCaptureSession(int32_t sessionId);
+  /// @brief isCaptureInterrupted() for Kotlin.
+  static jboolean isActiveCaptureInterrupted(jni::alias_ref<jni::JClass>);
 
-  /// @brief Set from Kotlin when the system starts or stops silencing the capture with
-  /// @p sessionId. Keyed by session, so a report about a stream that is gone never applies to
-  /// the one that replaced it.
-  /// @returns Whether the report changed the state of the published capture. An interruption event
-  /// goes out only then, or it would describe a stream that was replaced meanwhile.
-  static jboolean
-  publishCaptureSilenced(jni::alias_ref<jni::JClass>, jint sessionId, jboolean silenced);
+  /// @brief Resets the state without an event, for a stream that inherits none.
+  static void clearCaptureInterrupted();
 
-  /// @brief Whether @p sessionId is the capture the system silences. Lets Kotlin read the
-  /// state it compares each report against from the one place that carries it over a reopen.
-  static jboolean isSessionSilenced(jni::alias_ref<jni::JClass>, jint sessionId);
-
-  /// @brief Whether the system silences the published capture, so the capture callback drops
-  /// its audio. Audio thread.
-  [[nodiscard]] static bool isCaptureSilenced();
+  /// @brief Whether the system silences the open capture, so the capture callback drops its
+  /// audio. Any thread.
+  [[nodiscard]] static bool isCaptureInterrupted();
 
  private:
-  // A plain atomic rather than a read through ActiveRecorderHandle: the main thread reads it,
-  // and the handle's mutex is held while a stop finalizes the file.
-  // The audio thread reads both without the lock; relaxed, as no other data is published by them.
-  static std::atomic<int32_t> captureSessionId_;
-  static std::atomic<int32_t> silencedSessionId_;
-  // Leaf lock for every write of the two ids: a stream reopening on another thread must not land
-  // between a report's check and its write. Never taken on the audio thread.
-  static std::mutex captureSessionMutex_;
+  static std::atomic<bool> isInterrupted_;
 };
 
 } // namespace audioapi

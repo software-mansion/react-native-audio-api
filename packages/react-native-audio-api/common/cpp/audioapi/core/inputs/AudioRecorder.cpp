@@ -316,6 +316,10 @@ double AudioRecorder::getInputLatency() const {
   return input_->latency(session_.lastBufferSeconds.load(std::memory_order_relaxed));
 }
 
+int32_t AudioRecorder::getCaptureSessionId() const {
+  return input_->captureSessionId();
+}
+
 void AudioRecorder::onInputFrames(const float *const *channels, int channelCount, int numFrames) {
   if (channels == nullptr || numFrames <= 0 ||
       channelCount != session_.format->layout.channelCount) {

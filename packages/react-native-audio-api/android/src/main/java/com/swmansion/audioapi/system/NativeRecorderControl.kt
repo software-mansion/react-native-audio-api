@@ -31,14 +31,11 @@ object NativeRecorderControl {
   /**
    * While true, the capture callback drops its audio, so the recording skips the time the system silences it.
    *
-   * @return whether this changed the open capture stream's state; false when [sessionId] is no longer that stream.
+   * @return whether the state changed.
    */
-  fun setCaptureSilenced(
-    sessionId: Int,
-    silenced: Boolean,
-  ): Boolean = publishCaptureSilenced(sessionId, silenced)
+  fun setCaptureInterrupted(interrupted: Boolean): Boolean = publishCaptureInterrupted(interrupted)
 
-  fun isCaptureSilenced(sessionId: Int): Boolean = isSessionSilenced(sessionId)
+  fun isCaptureInterrupted(): Boolean = isActiveCaptureInterrupted()
 
   @JvmStatic
   private external fun stopActiveRecording(): Int
@@ -56,11 +53,8 @@ object NativeRecorderControl {
   private external fun activeCaptureSessionId(): Int
 
   @JvmStatic
-  private external fun isSessionSilenced(sessionId: Int): Boolean
+  private external fun isActiveCaptureInterrupted(): Boolean
 
   @JvmStatic
-  private external fun publishCaptureSilenced(
-    sessionId: Int,
-    silenced: Boolean,
-  ): Boolean
+  private external fun publishCaptureInterrupted(interrupted: Boolean): Boolean
 }

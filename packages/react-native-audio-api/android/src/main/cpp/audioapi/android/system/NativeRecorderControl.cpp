@@ -3,14 +3,11 @@
 #include <audioapi/core/inputs/ActiveRecorderHandle.h>
 #include <audioapi/core/inputs/RecorderState.h>
 
-#include <algorithm>
-#include <mutex>
+#include <atomic>
 
 namespace audioapi {
 
-std::atomic<int32_t> NativeRecorderControl::captureSessionId_{0};
-std::atomic<int32_t> NativeRecorderControl::silencedSessionId_{0};
-std::mutex NativeRecorderControl::captureSessionMutex_;
+std::atomic<bool> NativeRecorderControl::isInterrupted_{false};
 
 namespace {
 
@@ -27,8 +24,10 @@ void NativeRecorderControl::registerNatives() {
       makeNativeMethod("resumeActiveRecording", NativeRecorderControl::resumeActiveRecording),
       makeNativeMethod("currentRecorderState", NativeRecorderControl::currentRecorderState),
       makeNativeMethod("activeCaptureSessionId", NativeRecorderControl::activeCaptureSessionId),
-      makeNativeMethod("publishCaptureSilenced", NativeRecorderControl::publishCaptureSilenced),
-      makeNativeMethod("isSessionSilenced", NativeRecorderControl::isSessionSilenced),
+      makeNativeMethod(
+          "publishCaptureInterrupted", NativeRecorderControl::publishCaptureInterrupted),
+      makeNativeMethod(
+          "isActiveCaptureInterrupted", NativeRecorderControl::isActiveCaptureInterrupted),
   });
 }
 
@@ -49,55 +48,27 @@ jint NativeRecorderControl::currentRecorderState(jni::alias_ref<jni::JClass> /*c
 }
 
 jint NativeRecorderControl::activeCaptureSessionId(jni::alias_ref<jni::JClass> /*clazz*/) {
-  return captureSessionId_.load(std::memory_order_relaxed);
+  return ActiveRecorderHandle::global().captureSessionId();
 }
 
-int32_t NativeRecorderControl::publishCaptureSession(oboe::SessionId sessionId) {
-  const int32_t published = std::max(static_cast<int32_t>(sessionId), 0);
-  std::scoped_lock lock(captureSessionMutex_);
-  int32_t previous = captureSessionId_.exchange(published, std::memory_order_relaxed);
-  // mute new session if old one was also muted
-  if (previous != 0) {
-    silencedSessionId_.compare_exchange_strong(previous, published, std::memory_order_relaxed);
-  }
-  return published;
-}
-
-void NativeRecorderControl::clearCaptureSession(int32_t sessionId) {
-  if (sessionId != 0) {
-    std::scoped_lock lock(captureSessionMutex_);
-    captureSessionId_.compare_exchange_strong(sessionId, 0, std::memory_order_relaxed);
-  }
-}
-
-jboolean NativeRecorderControl::publishCaptureSilenced(
+jboolean NativeRecorderControl::publishCaptureInterrupted(
     jni::alias_ref<jni::JClass> /*clazz*/,
-    jint sessionId,
-    jboolean silenced) {
-  const bool isSilenced = silenced != JNI_FALSE;
-
-  std::scoped_lock lock(captureSessionMutex_);
-  if (sessionId == 0 || captureSessionId_.load(std::memory_order_relaxed) != sessionId) {
-    return JNI_FALSE;
-  }
-  const bool wasSilenced = silencedSessionId_.load(std::memory_order_relaxed) == sessionId;
-  if (wasSilenced == isSilenced) {
-    return JNI_FALSE;
-  }
-  silencedSessionId_.store(isSilenced ? sessionId : 0, std::memory_order_relaxed);
-  return JNI_TRUE;
+    jboolean interrupted) {
+  const bool isInterrupted = interrupted != JNI_FALSE;
+  const bool wasInterrupted = isInterrupted_.exchange(isInterrupted, std::memory_order_relaxed);
+  return static_cast<jboolean>(wasInterrupted != isInterrupted);
 }
 
-jboolean NativeRecorderControl::isSessionSilenced(
-    jni::alias_ref<jni::JClass> /*clazz*/,
-    jint sessionId) {
-  return static_cast<jboolean>(
-      sessionId != 0 && silencedSessionId_.load(std::memory_order_relaxed) == sessionId);
+jboolean NativeRecorderControl::isActiveCaptureInterrupted(jni::alias_ref<jni::JClass> /*clazz*/) {
+  return static_cast<jboolean>(isCaptureInterrupted());
 }
 
-bool NativeRecorderControl::isCaptureSilenced() {
-  const auto sessionId = captureSessionId_.load(std::memory_order_relaxed);
-  return sessionId != 0 && silencedSessionId_.load(std::memory_order_relaxed) == sessionId;
+void NativeRecorderControl::clearCaptureInterrupted() {
+  isInterrupted_.store(false, std::memory_order_relaxed);
+}
+
+bool NativeRecorderControl::isCaptureInterrupted() {
+  return isInterrupted_.load(std::memory_order_relaxed);
 }
 
 } // namespace audioapi

@@ -1029,7 +1029,14 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
 - (void)stopIfNecessary
 {
   std::scoped_lock lock(_engineLock);
+  const BOOL wasInterrupted = self.state == AudioEngineState::AudioEngineStateInterrupted;
   [self stopEngine];
+
+  // Callers stop in order to start again. If that start is refused, the end of the interruption
+  // must still find an interrupted engine, or it would not resume the playback that was running.
+  if (wasInterrupted) {
+    self.state = AudioEngineState::AudioEngineStateInterrupted;
+  }
 }
 
 - (void)stopIfPossible
