@@ -190,6 +190,9 @@ void AndroidRecorderInput::pause() {
   if (stream_ != nullptr) {
     stream_->stop();
   }
+  // A resume can come before the system reports the stopped stream. Left set, the state would hide
+  // that the resumed stream is silenced too, and no new `began` would be sent.
+  NativeRecorderControl::clearCaptureInterrupted();
 }
 
 Result<NoneType, std::string> AndroidRecorderInput::resume() {

@@ -36,7 +36,7 @@ class NativeRecorderControl : public jni::JavaClass<NativeRecorderControl> {
   /// pause or a stop until the system reports the stopped stream.
   static jboolean isActiveRecordingInterrupted(jni::alias_ref<jni::JClass>);
 
-  /// @brief Resets the state without an event, for a new recording.
+  /// @brief Resets the state without an event, for a new recording or a pause.
   static void clearCaptureInterrupted();
 
   /// @brief Whether the system silences the open capture, so the capture callback drops its

@@ -70,6 +70,9 @@ class RecordingSilenceListener(
     if (!isRegistered) {
       return
     }
+    // The recorder can replace stream A with stream B between reading the id and publishing the state,
+    // so A's state may land on B and drop its audio for a moment. Harmless: B's start queues another
+    // callback on this same thread, which runs after this one and publishes B's own state.
     val sessionId = NativeRecorderControl.captureSessionId()
     val config = configs.firstOrNull { it.clientAudioSessionId == sessionId }
     if (config == null) {
