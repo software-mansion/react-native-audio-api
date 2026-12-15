@@ -1,0 +1,78 @@
+// Adds to an Android library what the audio engine needs: the build options, the dependencies and
+// the prebuilt binaries. Set `ext.audioApiPackageName` before applying it.
+// Sets `ext.audioApiFFmpegEnabled`.
+
+import org.apache.tools.ant.taskdefs.condition.Os
+
+// Build options come from the section of the app's package.json named after the package:
+// "<package name>": { "enableFFmpeg": true, "disableStaticExternalLibs": false, "disableAudioRecorder": false }.
+// The Gradle root project is the app's android/, so the app root is its parent.
+def readBuildOptions() {
+  def packageJsonFile = new File(rootProject.projectDir.parentFile, "package.json")
+  if (!packageJsonFile.exists()) {
+    return [:]
+  }
+  return new groovy.json.JsonSlurper().parse(packageJsonFile)[audioApiPackageName] ?: [:]
+}
+
+def options = readBuildOptions()
+
+// `false` when the key is absent; anything but a JSON boolean fails the build rather than
+// silently building the wrong configuration.
+def booleanOption = { String key ->
+  if (!options.containsKey(key)) {
+    return false
+  }
+  def value = options[key]
+  if (!(value instanceof Boolean)) {
+    throw new GradleException("[AudioAPI] \"${key}\" in package.json must be true or false, got ${value.inspect()}.")
+  }
+  return value
+}
+
+def ffmpegEnabled = booleanOption("enableFFmpeg")
+def staticExternalLibsDisabled = booleanOption("disableStaticExternalLibs")
+def audioRecorderDisabled = booleanOption("disableAudioRecorder")
+
+ext.audioApiFFmpegEnabled = ffmpegEnabled
+
+android {
+  defaultConfig {
+    buildConfigField "boolean", "RN_AUDIO_API_FFMPEG_ENABLED", "${ffmpegEnabled}"
+    buildConfigField "boolean", "RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED", "${staticExternalLibsDisabled}"
+    buildConfigField "boolean", "RN_AUDIO_API_AUDIO_RECORDER_DISABLED", "${audioRecorderDisabled}"
+
+    externalNativeBuild.cmake.arguments(
+      "-DRN_AUDIO_API_FFMPEG_ENABLED=${ffmpegEnabled}",
+      "-DRN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED=${staticExternalLibsDisabled}",
+      "-DRN_AUDIO_API_AUDIO_RECORDER_DISABLED=${audioRecorderDisabled}"
+    )
+  }
+}
+
+dependencies {
+  implementation 'androidx.core:core-ktx:1.13.1'
+  implementation 'androidx.media:media:1.7.0'
+  implementation 'com.google.oboe:oboe:1.9.3'
+}
+
+def downloadPrebuiltBinaries = tasks.register('downloadPrebuiltBinaries', Exec) {
+  // This file's folder; the script's path stays relative, because bash on Windows takes it as it is.
+  workingDir buildscript.sourceFile.parentFile
+  def script = '../scripts/download-prebuilt-binaries.sh'
+  def ffmpegArgument = ffmpegEnabled ? '' : 'skipffmpeg'
+  if (Os.isFamily(Os.FAMILY_WINDOWS)) {
+    commandLine 'C:\\Program Files\\Git\\usr\\bin\\bash.exe', script, 'android', ffmpegArgument
+    // Git's bash inherits the caller's PATH, which usually lacks the tools in its own usr\bin.
+    def pathKey = System.getenv().keySet().find { it.equalsIgnoreCase('PATH') } ?: 'PATH'
+    environment pathKey, 'C:\\Program Files\\Git\\usr\\bin;' + (System.getenv(pathKey) ?: '')
+  } else {
+    // Invoked through bash on purpose: the script needs no executable bit this way.
+    commandLine 'bash', script, 'android', ffmpegArgument
+  }
+  environment 'DISABLE_AUDIOAPI_STATIC_EXTERNAL_LIBS', staticExternalLibsDisabled ? '1' : '0'
+}
+
+tasks.named('preBuild') {
+  dependsOn downloadPrebuiltBinaries
+}
