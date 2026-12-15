@@ -26,8 +26,7 @@ class DecodedFrameReaderTest : public ::testing::Test {
         channels::spsc::channel<DecoderData, FRAME_OVERFLOW_STRATEGY, FRAME_WAIT_STRATEGY>(
             FRAME_CHANNEL_CAPACITY);
     frameSender = std::make_unique<FrameSender>(std::move(sender));
-    reader =
-        std::make_unique<DecodedFrameReader>(std::make_shared<FrameReceiver>(std::move(receiver)));
+    reader = std::make_unique<DecodedFrameReader>(std::move(receiver));
   }
 
   void sendChunk(
@@ -183,6 +182,18 @@ TEST_F(DecodedFrameReaderTest, DiscardDropsTheRestOfTheCurrentChunkOnly) {
 
   EXPECT_EQ(reader->read(destination, 0, 128), 128U);
   expectFrames(0, 128, 128);
+}
+
+TEST_F(DecodedFrameReaderTest, DrainDropsTheQueuedChunksButNotTheCurrentOne) {
+  sendChunk(0, 100);
+  sendChunk(100, 100);
+  sendChunk(200, 100);
+  ASSERT_EQ(reader->read(destination, 0, 40), 40U);
+
+  reader->drainQueued();
+  EXPECT_EQ(reader->read(destination, 0, 200), 60U);
+  expectFrames(0, 40, 60);
+  EXPECT_EQ(reader->peekState(), std::nullopt);
 }
 
 TEST_F(DecodedFrameReaderTest, DiscardClearsAnEndOfStreamSoASeekCanFollow) {

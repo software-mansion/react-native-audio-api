@@ -1,21 +1,19 @@
 #pragma once
 
-#include <audioapi/decoding/SeekDecoderDaemon.h>
+#include <audioapi/decoding/DecodedFrameChannel.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 
 #include <cstddef>
-#include <memory>
 #include <optional>
 
 namespace audioapi {
 
 /// @brief Audio-thread end of the decoder pipeline: presents the chunks SeekDecoderDaemon sends
 /// as one continuous stream of frames.
-/// @note Audio thread only. Must not be used while SeekDecoderDaemon::isSeekPending(), because
-/// the daemon then drains the same receiver from its own thread.
+/// @note Not thread safe. SeekDecoderDaemon::prepareRead() decides which thread may use it.
 class DecodedFrameReader {
  public:
-  explicit DecodedFrameReader(std::shared_ptr<FrameReceiver> frameReceiver);
+  explicit DecodedFrameReader(FrameReceiver frameReceiver);
 
   /// @brief State of the chunk the next read starts in, taking one from the daemon when the
   /// previous one is fully read.
@@ -39,6 +37,9 @@ class DecodedFrameReader {
   /// discontinuity waiting at the head. Chunks still queued by the daemon are kept.
   void discard();
 
+  /// @brief Drops the chunks still queued by the daemon, keeping the current one.
+  void drainQueued();
+
  private:
   [[nodiscard]] bool isCurrentChunkConsumed() const;
 
@@ -46,7 +47,7 @@ class DecodedFrameReader {
   /// @return false when the current chunk is consumed and the daemon has no other ready.
   bool ensureCurrentChunk();
 
-  std::shared_ptr<FrameReceiver> frameReceiver_;
+  FrameReceiver frameReceiver_;
   DecoderData currentChunk_;
   size_t framesRead_ = 0;
 };

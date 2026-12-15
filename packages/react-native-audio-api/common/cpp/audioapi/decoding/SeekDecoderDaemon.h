@@ -1,17 +1,19 @@
 #pragma once
 
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/decoding/DecodedFrameChannel.h>
+#include <audioapi/decoding/DecodedFrameReader.h>
 #include <audioapi/decoding/DecoderSource.h>
 #include <audioapi/decoding/backends/AudioDecoderBackend.h>
-#include <audioapi/utils/SpscChannel.hpp>
-#include <array>
+#include <audioapi/utils/AudioBuffer.hpp>
+
 #include <atomic>
+#include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <thread>
-
-using namespace audioapi::channels::spsc;
+#include <utility>
 
 struct SeekDecoderDaemonOptions {
   audioapi::decoding::DecoderSource source;
@@ -28,42 +30,16 @@ struct DecodedStreamInfo {
   bool isHlsStreaming = false;
 };
 
-enum class StreamState : std::uint8_t { PLAYING, DISCONTINUOUS, END_OF_STREAM };
-
-struct DecoderData {
-  /// Fixed inline storage — no heap alloc/free when chunks cross the SPSC channel to the audio
-  /// thread. Sized for one decode pull (independent of playback rate; WSOLA consumes at rate).
-  static constexpr size_t MAX_FRAMES = audioapi::RENDER_QUANTUM_SIZE;
-  static constexpr size_t INTERLEAVED_BUFFER_CAPACITY =
-      MAX_FRAMES * static_cast<size_t>(audioapi::MAX_CHANNEL_COUNT);
-
-  std::array<float, INTERLEAVED_BUFFER_CAPACITY> interleavedBuffer{};
-  size_t size{};
-  double timestamp{0.0};
-  StreamState state{StreamState::PLAYING};
-};
-
-inline constexpr auto FRAME_OVERFLOW_STRATEGY = OverflowStrategy::WAIT_ON_FULL;
-inline constexpr auto FRAME_WAIT_STRATEGY = WaitStrategy::ATOMIC_WAIT;
-inline constexpr auto FRAME_CHANNEL_CAPACITY = 64;
-
-using FrameSender = Sender<DecoderData, FRAME_OVERFLOW_STRATEGY, FRAME_WAIT_STRATEGY>;
-using FrameReceiver = Receiver<DecoderData, FRAME_OVERFLOW_STRATEGY, FRAME_WAIT_STRATEGY>;
-
 inline constexpr auto SLEEP_DURATION_ON_FULL = std::chrono::milliseconds(10);
 
 namespace audioapi {
 
 /// @brief SeekDecoderDaemon is a dedicated thread worker that manages an incremental
 /// audio decoder. It takes seek requests from the audio thread, performs seeks on the
-/// decoder, decodes audio frames, and sends them to the audio thread through @p frameSender.
+/// decoder and decodes audio frames, which the audio thread reads back through this class.
 class SeekDecoderDaemon final {
  public:
-  SeekDecoderDaemon(
-      const SeekDecoderDaemonOptions &options,
-      FrameSender frameSender,
-      std::shared_ptr<FrameReceiver> frameReceiver);
-
+  explicit SeekDecoderDaemon(const SeekDecoderDaemonOptions &options);
   ~SeekDecoderDaemon();
   DELETE_COPY_AND_MOVE(SeekDecoderDaemon);
 
@@ -79,13 +55,24 @@ class SeekDecoderDaemon final {
   /// @note Audio thread only (the only writer of the seek target).
   void requestSeek(double seconds);
 
-  /// @brief True from requestSeek until the daemon has performed the latest request.
-  [[nodiscard]] bool isSeekPending() const;
+  /// @brief Call before reading in each quantum. After a seek that succeeded it drops the frames
+  /// left from before it; after a rejected one they are still the ones to play.
+  /// @return false while a seek is pending: the daemon then drains the frame channel from its own
+  /// thread, so peekState(), acknowledgeDiscontinuity() and read() must not be called.
+  /// @note Audio thread only.
+  [[nodiscard]] bool prepareRead();
 
-  /// @brief Whether a seek succeeded since the last call, clearing the flag. The frames read
-  /// before it are stale then; after a rejected seek they are still the ones to play.
-  /// @note Audio thread only, and only once isSeekPending() is false.
-  [[nodiscard]] bool consumeSeekSucceeded();
+  /// @brief See DecodedFrameReader::peekState().
+  /// @note Audio thread only, after prepareRead() returned true.
+  [[nodiscard]] std::optional<StreamState> peekState();
+
+  /// @brief See DecodedFrameReader::acknowledgeDiscontinuity().
+  /// @note Audio thread only, after prepareRead() returned true.
+  double acknowledgeDiscontinuity();
+
+  /// @brief See DecodedFrameReader::read().
+  /// @note Audio thread only, after prepareRead() returned true.
+  size_t read(DSPAudioBuffer &destination, size_t destinationOffset, size_t frameCount);
 
   /// @brief Whether to loop back to the start at end of file.
   void setLoop(bool loop);
@@ -100,6 +87,13 @@ class SeekDecoderDaemon final {
   void requestStop();
 
  private:
+  SeekDecoderDaemon(
+      const SeekDecoderDaemonOptions &options,
+      std::pair<FrameSender, FrameReceiver> frameChannel);
+
+  /// @brief True from requestSeek until the daemon has performed the latest request.
+  [[nodiscard]] bool isSeekPending() const;
+
   /// @brief Main loop of the daemon thread. Takes seek requests, decodes audio frames,
   /// and sends them to the audio thread.
   void threadFunction();
@@ -111,8 +105,8 @@ class SeekDecoderDaemon final {
   DecodedStreamInfo info_;
 
   FrameSender frameSender_;
-  /// @brief The audio thread's receiver — used only during seek to drain stale frames.
-  std::shared_ptr<FrameReceiver> frameReceiverForDrain_;
+  /// @brief The audio thread's, except while a seek is pending: the daemon thread then drains it.
+  DecodedFrameReader frameReader_;
 
   /// @brief Target of the latest seek; written before @ref requestedSeekSeq_ is bumped.
   std::atomic<double> seekTarget_{0.0};
@@ -121,7 +115,7 @@ class SeekDecoderDaemon final {
   std::atomic<uint64_t> requestedSeekSeq_{0};
   /// @brief The request the daemon last performed, published after its stale frames are drained.
   std::atomic<uint64_t> resolvedSeekSeq_{0};
-  /// @brief Set by the daemon when a seek succeeds, taken by consumeSeekSucceeded().
+  /// @brief Set by the daemon when a seek succeeds, taken by prepareRead().
   std::atomic<bool> seekSucceeded_{false};
 
   std::atomic<bool> loop_;

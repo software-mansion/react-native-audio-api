@@ -2,13 +2,12 @@
 
 #include <algorithm>
 #include <cassert>
-#include <memory>
 #include <optional>
 #include <utility>
 
 namespace audioapi {
 
-DecodedFrameReader::DecodedFrameReader(std::shared_ptr<FrameReceiver> frameReceiver)
+DecodedFrameReader::DecodedFrameReader(FrameReceiver frameReceiver)
     : frameReceiver_(std::move(frameReceiver)) {}
 
 std::optional<StreamState> DecodedFrameReader::peekState() {
@@ -50,6 +49,11 @@ void DecodedFrameReader::discard() {
   framesRead_ = 0;
 }
 
+void DecodedFrameReader::drainQueued() {
+  DecoderData dropped;
+  while (frameReceiver_.try_receive(dropped) == ResponseStatus::SUCCESS) {}
+}
+
 bool DecodedFrameReader::isCurrentChunkConsumed() const {
   // A discontinuity or an end of stream stays at the head until the caller has dealt with it,
   // even when it carries no frames.
@@ -60,7 +64,7 @@ bool DecodedFrameReader::ensureCurrentChunk() {
   if (!isCurrentChunkConsumed()) {
     return true;
   }
-  if (frameReceiver_->try_receive(currentChunk_) != ResponseStatus::SUCCESS) {
+  if (frameReceiver_.try_receive(currentChunk_) != ResponseStatus::SUCCESS) {
     return false;
   }
   framesRead_ = 0;

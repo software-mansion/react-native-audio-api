@@ -55,9 +55,9 @@ description: >
 - `AudioFileSourceNode` resumes through `start()`, so its override must keep `stopTime_`.
 - `MediaElementAudioSourceNode` is a plain pass-through edge: never give it a pointer or side
   channel to the file source; the route lives in JS (`useAudioSourceLoader`).
-- `AudioFileSourceNode` reads decoded frames only through `DecodedFrameReader`; a `DISCONTINUOUS`
+- `AudioFileSourceNode` reads decoded frames only through `SeekDecoderDaemon`; a `DISCONTINUOUS`
   chunk or end of stream waits at the head for the next `processNode`. Pulling chunks elsewhere
   lost frames at every loop restart.
-- Seeks are asynchronous: leave the reader alone while `isSeekPending()` (the daemon drains the
-  same channel), then reset it only if `consumeSeekSucceeded()` says so. Decoder `seekToTime` must
-  reject a non-finite target before clamping: `std::clamp` passes NaN through.
+- Seeks are asynchronous: read frames only in a quantum whose `prepareRead()` returned true.
+  Decoder `seekToTime` must reject a non-finite target before clamping: `std::clamp` passes NaN
+  through.

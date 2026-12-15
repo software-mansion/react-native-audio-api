@@ -102,7 +102,7 @@ class AudioFileSourceNodeTest : public ::testing::Test {
   }
 
   static bool holdsDecoder(const AudioFileSourceNode &fileSource) {
-    return fileSource.seekDecoderDaemon_ != nullptr || fileSource.frameReader_ != nullptr;
+    return fileSource.seekDecoderDaemon_ != nullptr;
   }
 };
 

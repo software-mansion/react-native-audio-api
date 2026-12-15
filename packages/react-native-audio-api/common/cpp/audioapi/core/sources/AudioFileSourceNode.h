@@ -3,7 +3,6 @@
 #include <audioapi/core/AudioNode.h>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
 #include <audioapi/core/utils/Disposer.hpp>
-#include <audioapi/decoding/DecodedFrameReader.h>
 #include <audioapi/decoding/SeekDecoderDaemon.h>
 #include <audioapi/decoding/backends/AudioDecoderBackend.h>
 #include <audioapi/dsp/WsolaTimeStretcher.h>
@@ -129,12 +128,11 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
       const std::shared_ptr<BaseAudioContext> &context,
       AudioFileSourceOptions &options);
 
-  /// @brief Hands the decoder daemon and the frame reader to the graph's disposer once the node
-  /// has finished. They share the frame channel, FRAME_CHANNEL_CAPACITY chunks of decoded audio
-  /// (about 4 MB), which would otherwise stay allocated until JS garbage-collects this node; the
-  /// `<Audio>` tag replaces its file source after every end. `~SeekDecoderDaemon` joins the
-  /// decoding thread, so the disposer's thread waits for the decoder's current read to return (a
-  /// network read for a remote source).
+  /// @brief Hands the decoder daemon to the graph's disposer once the node has finished. It owns
+  /// the frame channel, FRAME_CHANNEL_CAPACITY chunks of decoded audio (about 4 MB), which would
+  /// otherwise stay allocated until JS garbage-collects this node; the `<Audio>` tag replaces its
+  /// file source after every end. `~SeekDecoderDaemon` joins the decoding thread, so the disposer's
+  /// thread waits for the decoder's current read to return (a network read for a remote source).
   /// @note Audio thread only.
   void releaseDecoder(utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
@@ -252,15 +250,11 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   /// BufferingStateDispatcher.h for the policy.
   BufferingStateDispatcher bufferingStateDispatcher_;
 
-  /// @brief Owns the decoding thread. `~SeekDecoderDaemon` requests a stop and
-  /// joins, so it must not run on the audio thread: releaseDecoder() hands it to
+  /// @brief Owns the decoding thread and hands out the frames it decodes.
+  /// `~SeekDecoderDaemon` requests a stop and joins, so it must not run on the audio thread: releaseDecoder() hands it to
   /// the disposer, and otherwise it goes with this node, off the audio thread.
   /// Null once releaseDecoder() released it.
   std::unique_ptr<SeekDecoderDaemon> seekDecoderDaemon_;
-
-  /// @brief The frames the daemon decoded, as one continuous stream.
-  /// Null once releaseDecoder() released it.
-  std::unique_ptr<DecodedFrameReader> frameReader_;
 };
 
 } // namespace audioapi

@@ -1,18 +1,25 @@
 #include <audioapi/decoding/DecoderFactory.h>
 #include <audioapi/decoding/SeekDecoderDaemon.h>
 
+#include <cstddef>
 #include <memory>
+#include <optional>
 #include <thread>
 #include <utility>
 
 namespace audioapi {
 
+SeekDecoderDaemon::SeekDecoderDaemon(const SeekDecoderDaemonOptions &options)
+    : SeekDecoderDaemon(
+          options,
+          channels::spsc::channel<DecoderData, FRAME_OVERFLOW_STRATEGY, FRAME_WAIT_STRATEGY>(
+              FRAME_CHANNEL_CAPACITY)) {}
+
 SeekDecoderDaemon::SeekDecoderDaemon(
     const SeekDecoderDaemonOptions &options,
-    FrameSender frameSender,
-    std::shared_ptr<FrameReceiver> frameReceiver)
-    : frameSender_(std::move(frameSender)),
-      frameReceiverForDrain_(std::move(frameReceiver)),
+    std::pair<FrameSender, FrameReceiver> frameChannel)
+    : frameSender_(std::move(frameChannel.first)),
+      frameReader_(std::move(frameChannel.second)),
       loop_(options.loop) {
   auto decoderResult = decoding::createDecoder(options.source);
   if (decoderResult.is_err()) {
@@ -55,8 +62,27 @@ bool SeekDecoderDaemon::isSeekPending() const {
   return requestedSeekSeq_.load() != resolvedSeekSeq_.load();
 }
 
-bool SeekDecoderDaemon::consumeSeekSucceeded() {
-  return seekSucceeded_.exchange(false);
+bool SeekDecoderDaemon::prepareRead() {
+  if (isSeekPending()) {
+    return false;
+  }
+  if (seekSucceeded_.exchange(false)) {
+    frameReader_.discard();
+  }
+  return true;
+}
+
+std::optional<StreamState> SeekDecoderDaemon::peekState() {
+  return frameReader_.peekState();
+}
+
+double SeekDecoderDaemon::acknowledgeDiscontinuity() {
+  return frameReader_.acknowledgeDiscontinuity();
+}
+
+size_t
+SeekDecoderDaemon::read(DSPAudioBuffer &destination, size_t destinationOffset, size_t frameCount) {
+  return frameReader_.read(destination, destinationOffset, frameCount);
 }
 
 void SeekDecoderDaemon::setLoop(bool loop) {
@@ -91,13 +117,12 @@ std::optional<double> SeekDecoderDaemon::processPendingSeek() {
 
   if (seekSucceeded) {
     // Drain stale pre-seek frames out of the pipe so old audio doesn't play
-    DecoderData drop;
-    while (frameReceiverForDrain_->try_receive(drop) == ResponseStatus::SUCCESS) {}
+    frameReader_.drainQueued();
     seekSucceeded_.store(true);
   }
 
   // Released whatever the seek outcome, but only after the drain: the gate is what keeps the
-  // audio thread off the frame receiver meanwhile.
+  // audio thread off the frame reader meanwhile.
   resolvedSeekSeq_.store(requestedSeq);
 
   return seekSucceeded ? std::optional{latestTarget} : std::nullopt;

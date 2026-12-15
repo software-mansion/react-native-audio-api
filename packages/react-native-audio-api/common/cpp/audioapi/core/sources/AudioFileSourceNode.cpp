@@ -3,11 +3,9 @@
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 
-#include <audioapi/decoding/DecodedFrameReader.h>
 #include <audioapi/decoding/DecoderSource.h>
 #include <audioapi/decoding/SeekDecoderDaemon.h>
 #include <audioapi/dsp/AudioUtils.h>
-#include <audioapi/utils/SpscChannel.hpp>
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -59,19 +57,10 @@ void AudioFileSourceNode::initDecoder(
       },
       options.source);
 
-  auto [frameSender, frameReceiver] =
-      channels::spsc::channel<DecoderData, FRAME_OVERFLOW_STRATEGY, FRAME_WAIT_STRATEGY>(
-          FRAME_CHANNEL_CAPACITY);
-  auto sharedFrameReceiver = std::make_shared<FrameReceiver>(std::move(frameReceiver));
-  frameReader_ = std::make_unique<DecodedFrameReader>(sharedFrameReceiver);
-
-  seekDecoderDaemon_ = std::make_unique<SeekDecoderDaemon>(
-      SeekDecoderDaemonOptions{
-          .source = std::move(options.source),
-          .contextSampleRate = context->getSampleRate(),
-          .loop = options.loop},
-      std::move(frameSender),
-      std::move(sharedFrameReceiver));
+  seekDecoderDaemon_ = std::make_unique<SeekDecoderDaemon>(SeekDecoderDaemonOptions{
+      .source = std::move(options.source),
+      .contextSampleRate = context->getSampleRate(),
+      .loop = options.loop});
 
   if (!seekDecoderDaemon_->isOpen()) {
     return;
@@ -243,9 +232,6 @@ void AudioFileSourceNode::releaseDecoder(utils::Disposer<DISPOSER_PAYLOAD_SIZE> 
   if (seekDecoderDaemon_ != nullptr) {
     disposer.dispose(std::move(seekDecoderDaemon_));
   }
-  if (frameReader_ != nullptr) {
-    disposer.dispose(std::move(frameReader_));
-  }
 }
 
 size_t AudioFileSourceNode::renderWithWsolaPitchPreservation(int framesToProcess) {
@@ -272,13 +258,13 @@ size_t AudioFileSourceNode::accumulateStretchInput(size_t framesNeeded, size_t w
   playbackRateBuffer_.zero(writeOffset, capacity);
 
   const size_t appendedFrames =
-      frameReader_->read(playbackRateBuffer_, writeOffset, std::min(framesNeeded, capacity));
+      seekDecoderDaemon_->read(playbackRateBuffer_, writeOffset, std::min(framesNeeded, capacity));
   return appendedFrames;
 }
 
 size_t AudioFileSourceNode::renderPassthrough(int framesToProcess) {
   const auto outputFrames = static_cast<size_t>(framesToProcess);
-  const size_t framesRead = frameReader_->read(*audioBuffer_, 0, outputFrames);
+  const size_t framesRead = seekDecoderDaemon_->read(*audioBuffer_, 0, outputFrames);
   audioBuffer_->zero(framesRead, outputFrames - framesRead);
   return framesRead;
 }
@@ -332,7 +318,7 @@ size_t AudioFileSourceNode::renderWithoutPitchPreservation(int framesToProcess) 
 }
 
 void AudioFileSourceNode::continueFromDiscontinuity() {
-  currentTime_.store(frameReader_->acknowledgeDiscontinuity(), std::memory_order_release);
+  currentTime_.store(seekDecoderDaemon_->acknowledgeDiscontinuity(), std::memory_order_release);
   resetRateConversion();
   positionChanged_.requestFlush();
 }
@@ -356,15 +342,9 @@ bool AudioFileSourceNode::renderPreflight(int framesToProcess) {
     return true;
   }
 
-  if (seekDecoderDaemon_ == nullptr || seekDecoderDaemon_->isSeekPending()) {
+  if (seekDecoderDaemon_ == nullptr || !seekDecoderDaemon_->prepareRead()) {
     audioBuffer_->zero();
     return true;
-  }
-
-  // Only a seek that succeeded drops what is left of the chunk being read; after a rejected one
-  // playback continues from where it was.
-  if (seekDecoderDaemon_->consumeSeekSucceeded()) {
-    frameReader_->discard();
   }
 
   return false;
@@ -406,7 +386,7 @@ void AudioFileSourceNode::render(const RenderQuantum &quantum) {
 
   if (playbackRate_ == 0.0f) {
     // A seek moves the held playhead too; its frames wait for a nonzero rate.
-    if (frameReader_->peekState() == StreamState::DISCONTINUOUS) {
+    if (seekDecoderDaemon_->peekState() == StreamState::DISCONTINUOUS) {
       continueFromDiscontinuity();
       advancePosition(0);
     }
@@ -418,7 +398,7 @@ void AudioFileSourceNode::render(const RenderQuantum &quantum) {
     audioBuffer_->zero(0, startOffset);
   }
 
-  const auto streamState = frameReader_->peekState();
+  const auto streamState = seekDecoderDaemon_->peekState();
   bufferingStateDispatcher_.advance(/* hasData */ streamState.has_value(), framesToProcess);
   if (!streamState.has_value()) {
     audioBuffer_->zero();
