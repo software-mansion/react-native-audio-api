@@ -32,11 +32,9 @@ class NativeRecorderControl : public jni::JavaClass<NativeRecorderControl> {
   /// @returns Whether the state changed.
   static jboolean publishCaptureInterrupted(jni::alias_ref<jni::JClass>, jboolean interrupted);
 
-  /// @brief isCaptureInterrupted() for Kotlin.
-  static jboolean isActiveCaptureInterrupted(jni::alias_ref<jni::JClass>);
-
-  /// @brief Resets the state without an event, for a stream that inherits none.
-  static void clearCaptureInterrupted();
+  /// @brief Whether a recording is running and interrupted. The state alone outlasts a
+  /// pause or a stop until the system reports the stopped stream.
+  static jboolean isActiveRecordingInterrupted(jni::alias_ref<jni::JClass>);
 
   /// @brief Whether the system silences the open capture, so the capture callback drops its
   /// audio. Any thread.

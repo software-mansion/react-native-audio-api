@@ -11,6 +11,7 @@ import com.swmansion.audioapi.system.notification.AudioNotifications
 import com.swmansion.audioapi.system.routing.AudioRouteEvents
 import com.swmansion.audioapi.system.routing.AudioRouting
 import com.swmansion.audioapi.system.session.AudioSession
+import com.swmansion.audioapi.system.session.RecordingSilenceListener
 import java.lang.ref.WeakReference
 
 /**
@@ -26,6 +27,7 @@ object AudioSystem {
     val notifications: AudioNotifications,
     val session: AudioSession,
     val routing: AudioRouting,
+    val recordingSilence: RecordingSilenceListener,
     /** Shared by the session and routing; see [CommunicationRoute]. */
     val communicationRoute: CommunicationRoute,
     /** Every lifetime subscription of the components; [cleanup] unregisters them all. */
@@ -42,6 +44,7 @@ object AudioSystem {
   val notifications: AudioNotifications? get() = components?.notifications
   val session: AudioSession? get() = components?.session
   val routing: AudioRouting? get() = components?.routing
+  val recordingSilence: RecordingSilenceListener? get() = components?.recordingSilence
 
   /**
    * [applicationContext] is held for the process's lifetime. [artworkLoader] comes from the host
@@ -61,9 +64,10 @@ object AudioSystem {
     val session = AudioSession(audioManager, emitter, mainHandler, applicationContext, communicationRoute)
     val routing = AudioRouting(audioManager, applicationContext, emitter, communicationRoute)
     val routeEvents = AudioRouteEvents(audioManager, applicationContext, mainHandler, RouteEventDispatch(routing, session))
-    val subscriptions = notifications.subscriptions + session.subscriptions + routeEvents
+    val recordingSilence = RecordingSilenceListener(audioManager, emitter, mainHandler)
+    val subscriptions = notifications.subscriptions + recordingSilence + routeEvents
 
-    components = Components(notifications, session, routing, communicationRoute, subscriptions)
+    components = Components(notifications, session, routing, recordingSilence, communicationRoute, subscriptions)
     // Last: route events reach the routing and the session as soon as they are registered.
     subscriptions.forEach(SystemSubscription::register)
   }

@@ -27,7 +27,7 @@ void NativeRecorderControl::registerNatives() {
       makeNativeMethod(
           "publishCaptureInterrupted", NativeRecorderControl::publishCaptureInterrupted),
       makeNativeMethod(
-          "isActiveCaptureInterrupted", NativeRecorderControl::isActiveCaptureInterrupted),
+          "isActiveRecordingInterrupted", NativeRecorderControl::isActiveRecordingInterrupted),
   });
 }
 
@@ -59,12 +59,11 @@ jboolean NativeRecorderControl::publishCaptureInterrupted(
   return static_cast<jboolean>(wasInterrupted != isInterrupted);
 }
 
-jboolean NativeRecorderControl::isActiveCaptureInterrupted(jni::alias_ref<jni::JClass> /*clazz*/) {
-  return static_cast<jboolean>(isCaptureInterrupted());
-}
-
-void NativeRecorderControl::clearCaptureInterrupted() {
-  isInterrupted_.store(false, std::memory_order_relaxed);
+jboolean NativeRecorderControl::isActiveRecordingInterrupted(
+    jni::alias_ref<jni::JClass> /*clazz*/) {
+  return static_cast<jboolean>(
+      isCaptureInterrupted() &&
+      ActiveRecorderHandle::global().currentState() == RecorderState::Recording);
 }
 
 bool NativeRecorderControl::isCaptureInterrupted() {

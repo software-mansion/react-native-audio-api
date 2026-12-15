@@ -43,17 +43,12 @@ class IRecorderInput {
   virtual Result<NoneType, std::string> resume() = 0;
   virtual void close() = 0;
 
-  /// The recording session is over, as opposed to a close() whose input is reopened by a reroute.
-  /// Called before that last close(), so whatever the platform reports about the closed stream
-  /// finds the session already over.
-  virtual void onSessionEnded() {}
-
   [[nodiscard]] virtual Result<StreamFormat, std::string> getCurrentFormat() const = 0;
   [[nodiscard]] virtual bool isRunning() const = 0;
   [[nodiscard]] virtual double latency(double callbackSeconds) const = 0;
 
-  /// The system's id of the capture stream, by which Android lists active recordings. Held through
-  /// a reroute until the next stream replaces it; 0 when there is none. Any thread.
+  /// The system's id of the capture stream, by which Android lists active recordings. Kept
+  /// after close() until the next stream replaces it; 0 when there was none. Any thread.
   [[nodiscard]] virtual int32_t captureSessionId() const {
     return 0;
   }

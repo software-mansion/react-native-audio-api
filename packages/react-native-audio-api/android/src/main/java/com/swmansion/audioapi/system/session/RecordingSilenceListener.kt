@@ -21,9 +21,10 @@ import com.swmansion.audioapi.system.SystemSubscription
  * The recorder's configuration is the one whose client audio session id matches the open capture
  * stream, read on every callback because a disconnect reopens the stream with a new id. A callback
  * without that configuration leaves the state as it was: missing is unknown, not unsilenced. Except
- * for a paused recorder: its stopped stream is not listed, so the system would never report the end
- * of the interruption. Pausing drops it without `ended`, which is only for a recorder that gets the
- * microphone back; a resume that is still silenced begins a new one.
+ * when nothing records: a paused or stopped stream is not listed, so the system would never report
+ * the end of its interruption. That drops it without `ended`, which is only for a recorder that gets
+ * the microphone back; a resume or a new recording that is still silenced begins a new one. The same
+ * goes for a stream without an id, which can never be matched.
  */
 class RecordingSilenceListener(
   private val audioManager: AudioManager,
@@ -36,9 +37,12 @@ class RecordingSilenceListener(
         onRecordingConfigurations(configs)
       }
     }
+
+  @Volatile
   private var isRegistered = false
 
-  /** Whether `began` and `ended` reach JS, see `AudioSession.observeRecordingInterruptions`. Main thread. */
+  /** Whether `began` and `ended` reach JS; set by `AudioManager.observeRecordingInterruptions`. Any thread. */
+  @Volatile
   var isEmitting = false
 
   override fun register() {
@@ -60,19 +64,6 @@ class RecordingSilenceListener(
     NativeRecorderControl.setCaptureInterrupted(false)
   }
 
-  /** Reads the recorder's configuration directly, so it does not need observation to be enabled. Any thread. */
-  fun isRecordingSilenced(): Boolean {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-      return false
-    }
-    val sessionId = NativeRecorderControl.captureSessionId()
-    if (sessionId == 0) {
-      return false
-    }
-    val config = audioManager.activeRecordingConfigurations.firstOrNull { it.clientAudioSessionId == sessionId }
-    return config?.isClientSilenced ?: NativeRecorderControl.isCaptureInterrupted()
-  }
-
   @RequiresApi(Build.VERSION_CODES.Q)
   private fun onRecordingConfigurations(configs: List<AudioRecordingConfiguration>) {
     // A callback already queued when unregister() ran is still delivered.
@@ -80,18 +71,15 @@ class RecordingSilenceListener(
       return
     }
     val sessionId = NativeRecorderControl.captureSessionId()
-    if (sessionId == 0) {
-      return
-    }
     val config = configs.firstOrNull { it.clientAudioSessionId == sessionId }
     if (config == null) {
-      if (NativeRecorderControl.currentState() == RecorderState.PAUSED) {
+      if (sessionId == 0 || NativeRecorderControl.currentState() != RecorderState.RECORDING) {
         NativeRecorderControl.setCaptureInterrupted(false)
       }
       return
     }
     val isSilenced = config.isClientSilenced
-    // The native state, not a copy: it follows a reopened stream and starts clear for a new recording.
+    // The native state, not a copy: it follows a reopened stream.
     val hasChanged = NativeRecorderControl.setCaptureInterrupted(isSilenced)
     if (!hasChanged || !isEmitting) {
       return

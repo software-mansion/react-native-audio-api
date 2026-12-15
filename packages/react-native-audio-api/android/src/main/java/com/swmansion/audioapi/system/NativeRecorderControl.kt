@@ -35,7 +35,8 @@ object NativeRecorderControl {
    */
   fun setCaptureInterrupted(interrupted: Boolean): Boolean = publishCaptureInterrupted(interrupted)
 
-  fun isCaptureInterrupted(): Boolean = isActiveCaptureInterrupted()
+  /** Whether a recording is running and the system silences it. Non-blocking. */
+  fun isRecordingInterrupted(): Boolean = isActiveRecordingInterrupted()
 
   @JvmStatic
   private external fun stopActiveRecording(): Int
@@ -53,7 +54,7 @@ object NativeRecorderControl {
   private external fun activeCaptureSessionId(): Int
 
   @JvmStatic
-  private external fun isActiveCaptureInterrupted(): Boolean
+  private external fun isActiveRecordingInterrupted(): Boolean
 
   @JvmStatic
   private external fun publishCaptureInterrupted(interrupted: Boolean): Boolean

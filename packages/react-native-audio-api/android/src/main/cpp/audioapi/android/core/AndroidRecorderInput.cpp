@@ -109,13 +109,8 @@ Result<NoneType, std::string> AndroidRecorderInput::open(
   }
   NativeInputRouting::reportCaptureDevice(stream->getDeviceId());
   // Before start(), so a stream that starts already silenced is matched.
-  const auto sessionId = std::max(static_cast<int32_t>(stream->getSessionId()), 0);
-  // A reopened stream keeps its predecessor's state until the system reports on it. A new
-  // recording starts clear, and so does a stream without an id, which no report could ever clear.
-  if (captureSessionId_.load(std::memory_order_relaxed) == 0 || sessionId == 0) {
-    NativeRecorderControl::clearCaptureInterrupted();
-  }
-  captureSessionId_.store(sessionId, std::memory_order_relaxed);
+  captureSessionId_.store(
+      std::max(static_cast<int32_t>(stream->getSessionId()), 0), std::memory_order_relaxed);
 
   const auto sampleRate = static_cast<float>(stream->getSampleRate());
   channelCount_ = stream->getChannelCount();
@@ -219,10 +214,6 @@ void AndroidRecorderInput::close() {
   }
 
   route_ = nullptr;
-}
-
-void AndroidRecorderInput::onSessionEnded() {
-  captureSessionId_.store(0, std::memory_order_relaxed);
 }
 
 int32_t AndroidRecorderInput::captureSessionId() const {
