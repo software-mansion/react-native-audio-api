@@ -34,7 +34,7 @@ class RecordingSilenceListener(
   private val recordingCallback =
     object : AudioManager.AudioRecordingCallback() {
       override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>) {
-        onRecordingConfigurations(configs)
+        onRecordingConfigurations(audioManager.activeRecordingConfigurations)
       }
     }
 

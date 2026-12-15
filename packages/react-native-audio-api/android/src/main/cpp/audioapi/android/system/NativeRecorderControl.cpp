@@ -66,6 +66,10 @@ jboolean NativeRecorderControl::isActiveRecordingInterrupted(
       ActiveRecorderHandle::global().currentState() == RecorderState::Recording);
 }
 
+void NativeRecorderControl::clearCaptureInterrupted() {
+  isInterrupted_.store(false, std::memory_order_relaxed);
+}
+
 bool NativeRecorderControl::isCaptureInterrupted() {
   return isInterrupted_.load(std::memory_order_relaxed);
 }

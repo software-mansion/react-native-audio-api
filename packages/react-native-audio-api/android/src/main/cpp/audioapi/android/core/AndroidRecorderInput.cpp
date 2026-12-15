@@ -111,6 +111,11 @@ Result<NoneType, std::string> AndroidRecorderInput::open(
   // Before start(), so a stream that starts already silenced is matched.
   captureSessionId_.store(
       std::max(static_cast<int32_t>(stream->getSessionId()), 0), std::memory_order_relaxed);
+  // The previous recording's interruption can outlast it until the system reports its stream gone.
+  // A rerouted recording keeps its own.
+  if (purpose == InputOpenPurpose::StartSession) {
+    NativeRecorderControl::clearCaptureInterrupted();
+  }
 
   const auto sampleRate = static_cast<float>(stream->getSampleRate());
   channelCount_ = stream->getChannelCount();
