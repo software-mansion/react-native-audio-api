@@ -5,7 +5,6 @@
 
 #include <audioapi/decoding/DecodedFrameReader.h>
 #include <audioapi/decoding/DecodingDaemon.h>
-#include <audioapi/dsp/AudioUtils.h>
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -86,7 +85,7 @@ void StreamingSourceNode::initDecoder(
       static_cast<size_t>(outputChannelNumber_), static_cast<float>(sampleRate_));
   // Worst case of one render: a quantum at the maximum rate plus a full WSOLA warm-up.
   const auto maxRateQuantumFrames = static_cast<size_t>(
-      std::ceil(WsolaTimeStretcher::MAX_PLAYBACK_RATE * static_cast<float>(RENDER_QUANTUM_SIZE)));
+      std::ceil(WsolaStretcher::MAX_PLAYBACK_RATE * static_cast<float>(RENDER_QUANTUM_SIZE)));
   playbackRateBuffer_ = DSPAudioBuffer(
       maxRateQuantumFrames + wsolaStretcher_.getRequiredInputFrames(),
       outputChannelNumber_,
@@ -94,14 +93,14 @@ void StreamingSourceNode::initDecoder(
 }
 
 void StreamingSourceNode::setPlaybackRate(float v) {
-  if (!std::isfinite(v) || v < 0.0f || v > WsolaTimeStretcher::MAX_PLAYBACK_RATE) {
+  if (!std::isfinite(v) || v < 0.0f || v > WsolaStretcher::MAX_PLAYBACK_RATE) {
     return;
   }
 
   playbackRate_ = v;
   updateDecoderIdle();
   if (v == 0.0f) {
-    // Held on purpose, like pause(): not a stall.
+    // Held on purpose, so not a stall.
     bufferingStateDispatcher_.reset();
   }
 }
@@ -113,17 +112,17 @@ void StreamingSourceNode::updateDecoderIdle() {
   decodingDaemon_->setIdle(isUnscheduled() || isPaused() || playbackRate_ == 0.0f);
 }
 
-StreamingSourceNode::FillMode StreamingSourceNode::updateFillMode() {
-  FillMode mode = FillMode::Passthrough;
+StreamingSourceNode::RateConversionMode StreamingSourceNode::updateRateConversionMode() {
+  RateConversionMode mode = RateConversionMode::Passthrough;
   if (!preservesPitch_) {
-    mode = FillMode::Resample;
+    mode = RateConversionMode::Resample;
   } else if (playbackRate_ != 1.0f) {
-    mode = FillMode::Wsola;
+    mode = RateConversionMode::Wsola;
   }
 
-  if (mode != lastFillMode_) {
+  if (mode != lastRateConversionMode_) {
     resetRateConversion();
-    lastFillMode_ = mode;
+    lastRateConversionMode_ = mode;
     modeTransitionPending_ = true;
   }
 
@@ -171,12 +170,9 @@ void StreamingSourceNode::handleEndOfStreamPlayback(int framesToProcess) {
   const auto frames = static_cast<size_t>(framesToProcess);
   audioBuffer_->zero();
 
-  // Play out any audio still buffered by the rate conversion. While it keeps
-  // filling whole quanta we are still mid-tail, so keep draining on the next call.
   const size_t drained = drainRateConversion(frames);
   if (drained > 0) {
-    // A partial tail holds its last sample to the end of the quantum, so the fade below starts on
-    // the next call from where the audio stopped instead of dropping what was drained.
+    // Hold a partial tail's last sample, so the next call fades from where the audio stopped.
     for (size_t ch = 0; ch < audioBuffer_->getNumberOfChannels(); ++ch) {
       float *data = audioBuffer_->getChannel(ch)->begin();
       std::fill(data + drained, data + frames, data[drained - 1]);
@@ -185,43 +181,22 @@ void StreamingSourceNode::handleEndOfStreamPlayback(int framesToProcess) {
     return;
   }
 
-  // The tail has run out. Fade the whole final quantum from the last rendered
-  // sample down to silence (a full render quantum ~2.7ms ramp) so the stop is
-  // inaudible. A short partial-tail fade is too abrupt and clicks, so we always
-  // ramp across the full quantum starting from lastOutputFrame_.
+  // Over a whole quantum: fading within the rest of a partial tail is too abrupt and clicks.
   fadeOutQuantum();
   resetRateConversion();
   endOfStreamPhase_ = EndOfStreamPhase::StopPending;
 }
 
 size_t StreamingSourceNode::drainRateConversion(size_t frames) {
-  switch (lastFillMode_) {
-    case FillMode::Passthrough:
+  switch (lastRateConversionMode_) {
+    case RateConversionMode::Passthrough:
       return 0;
-    case FillMode::Resample:
-      return drainResampler(frames);
-    case FillMode::Wsola:
+    case RateConversionMode::Resample:
+      return linearStretcher_.drainOutput(*audioBuffer_, frames, playbackRate_);
+    case RateConversionMode::Wsola:
       return wsolaStretcher_.drainOutput(*audioBuffer_, frames, playbackRate_);
   }
   return 0;
-}
-
-size_t StreamingSourceNode::drainResampler(size_t frames) {
-  constexpr size_t LAST_FRAME = RESAMPLE_HISTORY_FRAMES - 1;
-  const size_t channels = audioBuffer_->getNumberOfChannels();
-
-  size_t rendered = 0;
-  while (rendered < frames && resamplePosition_ <= static_cast<double>(LAST_FRAME)) {
-    const auto index = static_cast<size_t>(resamplePosition_);
-    const auto factor = static_cast<float>(resamplePosition_ - static_cast<double>(index));
-    for (size_t ch = 0; ch < channels; ++ch) {
-      audioBuffer_->getChannel(ch)->begin()[rendered] = dsp::linearInterpolate(
-          resampleHistory_[ch], index, std::min(index + 1, LAST_FRAME), factor);
-    }
-    resamplePosition_ += static_cast<double>(playbackRate_);
-    ++rendered;
-  }
-  return rendered;
 }
 
 void StreamingSourceNode::start(double when) {
@@ -234,8 +209,7 @@ void StreamingSourceNode::start(double when) {
 void StreamingSourceNode::pause() {
   AudioScheduledSourceNode::pause();
   updateDecoderIdle();
-  // A deliberate pause is not a stall — don't leave a stale "buffering" state
-  // observed by JS once processNode() stops decoding below.
+  // A deliberate pause is not a stall.
   bufferingStateDispatcher_.reset();
 }
 
@@ -267,8 +241,7 @@ void StreamingSourceNode::advanceWithoutRender(const RenderQuantum &quantum) {
 
 void StreamingSourceNode::releaseDecoder(utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   if (decodingDaemon_ != nullptr) {
-    // A full queue leaves the daemon here: a finished node gets advanceWithoutRender() every
-    // quantum, which tries again.
+    // When the queue is full, advanceWithoutRender() tries again next quantum.
     (void)disposer.tryDispose(decodingDaemon_);
   }
 }
@@ -284,7 +257,7 @@ size_t StreamingSourceNode::renderWithWsolaPitchPreservation(
       bufferedInputFrames < requiredInputFrames ? requiredInputFrames - bufferedInputFrames : 0;
   const size_t inputFrames =
       readFrames(reader, playbackRateBuffer_, 0, requestedInputFrames + warmupFramesNeeded);
-  // Called even without new input: the stretcher may still hold output from earlier quanta.
+  // Called even without new input: the WSOLA stretcher may still hold output from earlier quanta.
   wsolaStretcher_.process(
       playbackRateBuffer_,
       inputFrames,
@@ -308,50 +281,13 @@ size_t StreamingSourceNode::renderWithoutPitchPreservation(
     DecodedFrameReader &reader,
     int framesToProcess) {
   const auto outputFrames = static_cast<size_t>(framesToProcess);
-  const auto rate = static_cast<double>(playbackRate_);
-  const double startPosition = resamplePosition_;
-  const double lastPosition = startPosition + rate * static_cast<double>(outputFrames - 1);
-  // The last output interpolates frames floor(lastPosition) and floor(lastPosition) + 1; the
-  // first RESAMPLE_HISTORY_FRAMES of them are carried over from the previous quantum.
-  const size_t framesNeeded = static_cast<size_t>(lastPosition) + 2 - RESAMPLE_HISTORY_FRAMES;
-
-  const auto channels = static_cast<size_t>(outputChannelNumber_);
-  for (size_t ch = 0; ch < channels; ++ch) {
-    std::ranges::copy(resampleHistory_[ch], playbackRateBuffer_.getChannel(ch)->begin());
-  }
-
-  const size_t inputFrames =
-      readFrames(reader, playbackRateBuffer_, RESAMPLE_HISTORY_FRAMES, framesNeeded);
-  if (inputFrames == 0 && framesNeeded > 0) {
-    audioBuffer_->zero();
-    return 0;
-  }
-
-  const size_t bufferedFrames = RESAMPLE_HISTORY_FRAMES + inputFrames;
-  for (size_t ch = 0; ch < channels; ++ch) {
-    const auto input = playbackRateBuffer_.getChannel(ch)->span().first(bufferedFrames);
-    float *output = audioBuffer_->getChannel(ch)->begin();
-
-    for (size_t frame = 0; frame < outputFrames; ++frame) {
-      const double position = startPosition + rate * static_cast<double>(frame);
-      const auto index = static_cast<size_t>(position);
-      // Short only when the decoder ran dry (end of stream, a seek landing): hold the last frame.
-      output[frame] = index + 1 < bufferedFrames
-          ? dsp::linearInterpolate(
-                input, index, index + 1, static_cast<float>(position - static_cast<double>(index)))
-          : input[bufferedFrames - 1];
-    }
-
-    std::ranges::copy(input.last(RESAMPLE_HISTORY_FRAMES), resampleHistory_[ch].begin());
-  }
-
-  // Slide by the frames taken this quantum. Capped so a starved quantum cannot push the next one
-  // past what the buffer holds.
-  resamplePosition_ = std::min(
-      startPosition + rate * static_cast<double>(outputFrames) - static_cast<double>(inputFrames),
-      1.0 + rate);
-  audioBuffer_->zero(outputFrames, audioBuffer_->getSize() - outputFrames);
-
+  const size_t inputFrames = readFrames(
+      reader,
+      playbackRateBuffer_,
+      0,
+      linearStretcher_.getRequiredInputFrames(outputFrames, playbackRate_));
+  linearStretcher_.process(
+      playbackRateBuffer_, inputFrames, *audioBuffer_, outputFrames, playbackRate_);
   return inputFrames;
 }
 
@@ -361,8 +297,7 @@ size_t StreamingSourceNode::readFrames(
     size_t destinationOffset,
     size_t frameCount) {
   const ReadResult result = reader.read(destination, destinationOffset, frameCount);
-  // A file shorter than the stretcher's warm-up restarts again before the first restart is heard.
-  // That one is kept: replacing it every time would put the wrap off forever.
+  // Keep a restart not heard yet: a file shorter than the warm-up would put the wrap off forever.
   if (result.framesBeforeLoopStart.has_value() && !framesUntilLoopStart_.has_value()) {
     framesUntilLoopStart_ = framesReadAhead_ + *result.framesBeforeLoopStart;
   }
@@ -378,10 +313,10 @@ void StreamingSourceNode::continueFromSeek(DecodedFrameReader &reader) {
 
 void StreamingSourceNode::resetRateConversion() {
   wsolaStretcher_.reset();
-  resamplePosition_ = RESAMPLE_HISTORY_FRAMES;
+  linearStretcher_.reset();
   framesReadAhead_ = 0;
   if (framesUntilLoopStart_.has_value()) {
-    // The frames up to the restart went with the stretcher's input.
+    // The frames up to the restart went with the WSOLA stretcher's input.
     framesUntilLoopStart_ = 0;
   }
 }
@@ -395,7 +330,7 @@ DecodedFrameReader *StreamingSourceNode::renderPreflight(int framesToProcess) {
     return nullptr;
   }
 
-  // At rate 0 the tail is held like any other audio, and drained once the rate is nonzero again.
+  // At rate 0 the tail is held like any other audio.
   if (endOfStreamPhase_ == EndOfStreamPhase::Draining && playbackRate_ != 0.0f) {
     handleEndOfStreamPlayback(framesToProcess);
     return nullptr;
@@ -478,14 +413,14 @@ void StreamingSourceNode::render(const RenderQuantum &quantum) {
   }
 
   size_t sourceFramesConsumed = 0;
-  switch (updateFillMode()) {
-    case FillMode::Passthrough:
+  switch (updateRateConversionMode()) {
+    case RateConversionMode::Passthrough:
       sourceFramesConsumed = renderPassthrough(*reader, framesToProcess);
       break;
-    case FillMode::Resample:
+    case RateConversionMode::Resample:
       sourceFramesConsumed = renderWithoutPitchPreservation(*reader, framesToProcess);
       break;
-    case FillMode::Wsola:
+    case RateConversionMode::Wsola:
       sourceFramesConsumed = renderWithWsolaPitchPreservation(*reader, framesToProcess);
       break;
   }

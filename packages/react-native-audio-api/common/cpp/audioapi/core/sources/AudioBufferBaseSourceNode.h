@@ -4,7 +4,7 @@
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/core/utils/Disposer.hpp>
-#include <audioapi/dsp/WsolaTimeStretcher.h>
+#include <audioapi/dsp/WsolaStretcher.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/events/PositionChangedDispatcher.h>
 
@@ -83,7 +83,7 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
   // pitch correction parameters
   // late init to avoid unnecessary allocation when pitch correction is not used.
   const bool pitchCorrection_;
-  WsolaTimeStretcher wsolaStretcher_;
+  WsolaStretcher wsolaStretcher_;
   std::shared_ptr<DSPAudioBuffer> playbackRateBuffer_;
   /// Silence still owed to the stretcher after the source runs dry, so the audio it
   /// buffers is played out instead of being cut off with the last real sample. This

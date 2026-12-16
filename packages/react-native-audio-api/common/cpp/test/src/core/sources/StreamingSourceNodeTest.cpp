@@ -156,12 +156,12 @@ TEST_F(StreamingSourceNodeTest, PlaysEveryFrameOfTheFileOnceAndInOrder) {
 }
 
 /// The file is not a whole number of quanta long, so restarts arrive part-way through one. At rate
-/// 1 both the passthrough and the resampler reproduce their input.
+/// 1 both the passthrough and the linear stretcher reproduce their input.
 TEST_F(StreamingSourceNodeTest, LoopRestartFollowsTheLastFrameWithoutAGap) {
   constexpr size_t FILE_FRAMES = 300;
   constexpr size_t QUANTA = 20;
   for (const bool preservesPitch : {true, false}) {
-    SCOPED_TRACE(preservesPitch ? "passthrough" : "resampler");
+    SCOPED_TRACE(preservesPitch ? "passthrough" : "linear stretcher");
     AudioFileSourceOptions options;
     options.loop = true;
     options.preservesPitch = preservesPitch;
@@ -171,7 +171,7 @@ TEST_F(StreamingSourceNodeTest, LoopRestartFollowsTheLastFrameWithoutAGap) {
 
     const auto samples = renderQuanta(QUANTA);
 
-    // The resampler fades in from silence over the first quantum.
+    // The linear stretcher fades in from silence over the first quantum.
     for (size_t frame = RENDER_QUANTUM_SIZE; frame < samples.size(); ++frame) {
       ASSERT_EQ(
           std::lround(samples[frame] * FRAME_NUMBER_SCALE),
@@ -297,8 +297,8 @@ TEST_F(StreamingSourceNodeTest, SeekAtPlaybackRateZeroMovesTheHeldPlayhead) {
   EXPECT_EQ(fileSource->getCurrentTime(), TARGET_TIME);
 }
 
-/// The resampler reads one frame ahead, so the first quantum takes all 129 frames and plays 128.
-TEST_F(StreamingSourceNodeTest, ResamplerPlaysItsPendingFrameAtTheEnd) {
+/// The linear stretcher reads one frame ahead, so the first quantum takes all 129 frames and plays 128.
+TEST_F(StreamingSourceNodeTest, LinearStretcherPlaysItsPendingFrameAtTheEnd) {
   constexpr size_t FILE_FRAMES = RENDER_QUANTUM_SIZE + 1;
   AudioFileSourceOptions options;
   options.preservesPitch = false;

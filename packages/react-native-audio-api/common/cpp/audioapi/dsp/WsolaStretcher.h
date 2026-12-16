@@ -7,9 +7,9 @@
 
 namespace audioapi {
 
-class WsolaTimeStretcher {
+class WsolaStretcher {
  public:
-  WsolaTimeStretcher() = default;
+  WsolaStretcher() = default;
 
   void configure(size_t channels, float sampleRate);
   void reset();
