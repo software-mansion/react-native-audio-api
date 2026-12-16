@@ -450,6 +450,22 @@ TEST_F(AudioContextTest, StreamFailureFiresErrorThenStateChange) {
   lastPlayer->streamFailures()->report([] { return true; });
 }
 
+TEST_F(AudioContextTest, StreamFailureWhileSuspendedFiresOnlyError) {
+  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  auto context = std::make_shared<TestAudioContext>(registry);
+  context->assignOnErrorCallbackId(1);
+  context->assignOnStateChangeCallbackId(2);
+  ASSERT_TRUE(context->lockedResume());
+  ASSERT_TRUE(context->lockedSuspend());
+
+  EXPECT_CALL(*registry, dispatchEvent(AudioEvent::CONTEXT_ERROR, 1, ::testing::_));
+  EXPECT_CALL(*registry, dispatchEvent(AudioEvent::STATE_CHANGE, 2, ::testing::_)).Times(0);
+  lastPlayer->streamFailures()->report([] { return true; });
+
+  EXPECT_EQ(context->getState(), ContextState::SUSPENDED);
+  EXPECT_EQ(lastPlayer->stopCount, 1);
+}
+
 TEST_F(AudioContextTest, RecoveredStreamKeepsTheContextRunning) {
   auto context = std::make_shared<TestAudioContext>();
   ASSERT_TRUE(context->lockedResume());

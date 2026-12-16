@@ -154,7 +154,10 @@ void AudioContext::onStreamFailure(const StreamFailureReporter::IsStillFailed &i
     return;
   }
 
-  stopRendering();
+  if (isRendering()) {
+    stopRendering();
+  }
+
   onErrorEvent_.dispatchEmpty();
   dispatchStateChange(ContextState::SUSPENDED);
 }

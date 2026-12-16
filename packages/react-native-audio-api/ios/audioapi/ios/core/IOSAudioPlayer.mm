@@ -155,10 +155,8 @@ bool IOSAudioPlayer::start()
   if (sourceNodeId_ == nil) {
     std::shared_ptr<StreamFailureReporter> streamFailures = streamFailures_;
     IOSAudioPlayer *player = this;
-    OnOutputRecoveryFailedBlock onStreamFail = ^{
-      streamFailures->report(
-          [player] { return player->renderGate_->isArmed() && !player->isRunning(); });
-    };
+    OnOutputRecoveryFailedBlock onStreamFail =
+        ^{ streamFailures->report([player] { return !player->isRunning(); }); };
     sourceNodeId_ = [audioEngine attachSourceNodeWithRenderBlock:renderBlock_
                                                       sampleRate:sampleRate_
                                                     channelCount:DEFAULT_CHANNEL_COUNT

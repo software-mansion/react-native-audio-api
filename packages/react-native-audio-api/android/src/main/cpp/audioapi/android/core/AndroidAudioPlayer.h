@@ -70,7 +70,7 @@ class AndroidAudioPlayer : public AudioPlayer,
 
   bool openAudioStreamLocked();
   bool rebuildStreamLocked();
-  /// Tries to replace the current stream if it has died. Returns whether playback was lost.
+  /// Tries to replace the current stream if it has died. Returns whether it could not.
   bool recoverFromError();
   bool startStreamLocked();
   void cleanupLocked();

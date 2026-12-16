@@ -250,9 +250,8 @@ bool AndroidAudioPlayer::recoverFromError() {
   }
 
   // A dead stream cannot be restarted: drop it, so the next start() or resume() opens a new one.
-  // If nothing was playing, there is no failure to report.
   cleanupLocked();
-  return wasRunning;
+  return true;
 }
 
 double AndroidAudioPlayer::getBaseLatency() const {
