@@ -36,10 +36,12 @@ export default class AudioContext extends BaseAudioContext<IAudioContext> {
         try {
           this.onerror?.();
         } finally {
-          // Spec: both change after the `error` event. Asks the engine, as a
-          // newer resume() may have restarted it before this event arrived.
-          this.suspendedByUser = false;
-          this.publishedState = this.context.state;
+          // Spec: both change after the `error` event, and only for a running
+          // context.
+          if (this.publishedState === 'running') {
+            this.suspendedByUser = false;
+            this.publishedState = 'suspended';
+          }
         }
       }
     );

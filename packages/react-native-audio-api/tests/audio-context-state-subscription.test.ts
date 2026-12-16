@@ -214,14 +214,18 @@ describe('AudioContext state', () => {
     expect(seen).toEqual(['error: running', 'statechange: suspended']);
   });
 
-  it('stays running when the failure is delivered after a restart', async () => {
+  it('is suspended between a failure and the restart that followed it', async () => {
     nativeContext = createNativeContext({ resume: () => Promise.resolve() });
     const context = new AudioContext({ sampleRate: 44100 });
     await context.resume();
+    // The engine has already restarted, but JS has yet to learn about both.
     nativeContext.state = 'running';
+    const restarting = context.resume();
 
     emitter.dispatch(nativeContext.onerror, {});
+    expect(context.state).toBe('suspended');
 
+    await restarting;
     expect(context.state).toBe('running');
   });
 
@@ -284,17 +288,36 @@ describe('a source start', () => {
     expect(resume).toHaveBeenCalledTimes(2);
   });
 
-  it('may resume again after the stream has failed', async () => {
+  it('may resume again after the stream of a running context has failed', async () => {
     const resume = jest.fn(() => Promise.resolve());
     const suspend = jest.fn(() => Promise.resolve());
     nativeContext = createNativeContext({ resume, suspend });
     const context = new AudioContext({ sampleRate: 44100 });
+    await context.resume();
+
+    const suspending = context.suspend();
+    emitter.dispatch(nativeContext.onerror, {});
+    await suspending;
+    context.markRunningOnSourceStart();
+
+    expect(resume).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves a context the app suspended alone after an error', async () => {
+    const resume = jest.fn(() => Promise.resolve());
+    const suspend = jest.fn(() => Promise.resolve());
+    nativeContext = createNativeContext({ resume, suspend });
+    const context = new AudioContext({ sampleRate: 44100 });
+    const onerror = jest.fn();
+    context.onerror = onerror;
     await context.suspend();
 
     emitter.dispatch(nativeContext.onerror, {});
     context.markRunningOnSourceStart();
 
-    expect(resume).toHaveBeenCalledTimes(1);
+    expect(onerror).toHaveBeenCalledTimes(1);
+    expect(context.state).toBe('suspended');
+    expect(resume).not.toHaveBeenCalled();
   });
 });
 
