@@ -183,6 +183,11 @@ jobs:
           restore-keys: pods-
           path: apps/fabric-example/ios/Pods
 
+      # With Pods restored from cache, `pod install` skips the podspec's prepare_command, and
+      # xcframeworks missing at that point are never linked, even if the build downloads them.
+      - name: Download prebuilt binaries
+        run: packages/react-native-audio-api/scripts/download-prebuilt-binaries.sh ios
+
       - name: Install Pods
         working-directory: apps/fabric-example/ios
         run: bundle exec pod install
