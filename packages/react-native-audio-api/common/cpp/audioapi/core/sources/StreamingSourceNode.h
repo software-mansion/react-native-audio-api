@@ -6,8 +6,7 @@
 #include <audioapi/decoding/DecodedFrameReader.h>
 #include <audioapi/decoding/DecodingDaemon.h>
 #include <audioapi/decoding/backends/AudioDecoderBackend.h>
-#include <audioapi/dsp/LinearStretcher.h>
-#include <audioapi/dsp/WsolaStretcher.h>
+#include <audioapi/dsp/PlaybackRateConverter.h>
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/events/BufferingStateDispatcher.h>
 #include <audioapi/utils/events/PositionChangedDispatcher.h>
@@ -54,7 +53,7 @@ class StreamingSourceNode : public AudioScheduledSourceNode {
     volume_ = v;
   }
 
-  /// Ignores rates outside [0, WsolaStretcher::MAX_PLAYBACK_RATE]. 0 holds the playhead.
+  /// Ignores rates outside [0, PlaybackRateConverter::MAX_PLAYBACK_RATE]. 0 holds the playhead.
   /// @note Audio thread only.
   void setPlaybackRate(float v);
 
@@ -110,9 +109,6 @@ class StreamingSourceNode : public AudioScheduledSourceNode {
  private:
   // Audio thread only, unless noted otherwise.
 
-  //
-  enum class RateConversionMode : std::uint8_t { Passthrough, Resample, Wsola };
-
   /// Draining plays out the rate conversion's tail; StopPending stops on the next render.
   enum class EndOfStreamPhase : std::uint8_t { None, Draining, StopPending };
 
@@ -134,26 +130,16 @@ class StreamingSourceNode : public AudioScheduledSourceNode {
   /// @return The reader for this quantum, or @c nullptr when it is already rendered.
   [[nodiscard]] DecodedFrameReader *renderPreflight(int framesToProcess);
 
-  /// On a change, resets the rate conversion and arms the transition ramp.
-  RateConversionMode updateRateConversionMode();
-
   /// Playback rate 0: fades out and takes no frames, so they play once the rate is nonzero.
   void renderHeldPlayhead();
 
-  /// The three rate conversion modes. Each returns the number of source frames played.
-  size_t renderPassthrough(DecodedFrameReader &reader, int framesToProcess);
-  size_t renderWithWsolaPitchPreservation(DecodedFrameReader &reader, int framesToProcess);
-  size_t renderWithoutPitchPreservation(DecodedFrameReader &reader, int framesToProcess);
-
   void continueFromSeek(DecodedFrameReader &reader);
 
-  void resetRateConversion();
+  /// For when the rate converter dropped the audio it held.
+  void dropReadAhead();
 
   /// Renders the rate conversion's tail while it lasts, then a fade to silence.
   void handleEndOfStreamPlayback(int framesToProcess);
-
-  /// @return Frames rendered; 0 once the tail has run out.
-  size_t drainRateConversion(size_t frames);
 
   /// Hides a jump in the signal by ramping from the last emitted sample over the whole quantum.
   void rampFromLastOutputFrame();
@@ -166,29 +152,23 @@ class StreamingSourceNode : public AudioScheduledSourceNode {
 
   void captureLastOutputFrame();
 
-  /// Also arms @ref framesUntilLoopStart_ when the read runs through a loop restart.
+  /// Fills the rate converter's input. Also arms @ref framesUntilLoopStart_ when the read runs
+  /// through a loop restart.
   /// @return Frames read; fewer than requested at a seek, at the end or when the decoder runs dry.
-  size_t readFrames(
-      DecodedFrameReader &reader,
-      DSPAudioBuffer &destination,
-      size_t destinationOffset,
-      size_t frameCount);
+  size_t readFrames(DecodedFrameReader &reader, size_t frameCount);
 
   /// @param framesPlayed source frames, not output frames.
   void advancePosition(int framesPlayed);
 
   float volume_;
-  WsolaStretcher wsolaStretcher_;
-  LinearStretcher linearStretcher_;
-  /// Input of the rate conversion, sized for the worst case in initDecoder().
-  DSPAudioBuffer playbackRateBuffer_;
+  PlaybackRateConverter rateConverter_;
 
   double duration_{0};
   double sampleRate_{0};
   /// Copied from the daemon: JS reads it after releaseDecoder().
   bool isLive_{false};
   std::atomic<double> currentTime_{0};
-  /// Source frames read but not yet played: the WSOLA stretcher's warm-up.
+  /// Source frames read but not yet played: the rate converter's warm-up.
   size_t framesReadAhead_{0};
   /// Set once a loop restart is read: the position wraps only when the restart is heard.
   std::optional<size_t> framesUntilLoopStart_;
@@ -196,7 +176,6 @@ class StreamingSourceNode : public AudioScheduledSourceNode {
   float playbackRate_{1.0f};
   bool preservesPitch_{true};
 
-  RateConversionMode lastRateConversionMode_{RateConversionMode::Passthrough};
   std::array<float, MAX_CHANNEL_COUNT> lastOutputFrame_{};
   /// The next render ramps in from @ref lastOutputFrame_.
   bool modeTransitionPending_{false};
