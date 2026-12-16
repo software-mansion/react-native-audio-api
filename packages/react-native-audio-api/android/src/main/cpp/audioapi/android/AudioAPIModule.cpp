@@ -14,8 +14,9 @@ AudioAPIModule::AudioAPIModule(
     const std::shared_ptr<facebook::react::CallInvoker> &jsCallInvoker)
     : javaPart_(make_global(jThis)),
       jsiRuntime_(jsiRuntime),
-      jsInvoker_(std::make_shared<RNCallInvoker>(jsCallInvoker)),
-      audioEventHandlerRegistry_(std::make_shared<AudioEventHandlerRegistry>(jsInvoker_)) {}
+      audioEventHandlerRegistry_(
+          std::make_shared<AudioEventHandlerRegistry>(
+              std::make_shared<RNCallInvoker>(jsCallInvoker))) {}
 
 jni::local_ref<AudioAPIModule::jhybriddata> AudioAPIModule::initHybrid(
     jni::alias_ref<jhybridobject> jThis,
@@ -40,7 +41,7 @@ void AudioAPIModule::injectJSIBindings() {
   // cache app directory paths on the attached thread
   NativeFileInfo::warmCache();
 
-  AudioAPIModuleInstaller::injectJSIBindings(jsiRuntime_, jsInvoker_, audioEventHandlerRegistry_);
+  AudioAPIModuleInstaller::injectJSIBindings(jsiRuntime_, audioEventHandlerRegistry_);
 }
 
 void AudioAPIModule::invokeHandlerWithEventNameAndEventBody(

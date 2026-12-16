@@ -3,7 +3,6 @@
 #include <ReactCommon/CallInvokerHolder.h>
 #include <audioapi/AudioAPIModuleInstaller.h>
 #include <audioapi/events/AudioEventHandlerRegistry.h>
-#include <audioapi/jsi/JsCallInvoker.h>
 #include <fbjni/fbjni.h>
 #include <memory>
 
@@ -32,7 +31,6 @@ class AudioAPIModule : public jni::HybridClass<AudioAPIModule> {
 
   jni::global_ref<AudioAPIModule::javaobject> javaPart_;
   jsi::Runtime *jsiRuntime_;
-  std::shared_ptr<JsCallInvoker> jsInvoker_;
   std::shared_ptr<AudioEventHandlerRegistry> audioEventHandlerRegistry_;
 
   explicit AudioAPIModule(

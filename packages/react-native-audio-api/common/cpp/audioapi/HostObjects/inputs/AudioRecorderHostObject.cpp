@@ -24,7 +24,6 @@ namespace audioapi {
 AudioRecorderHostObject::AudioRecorderHostObject(
     const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
     jsi::Runtime *runtime,
-    const std::shared_ptr<JsCallInvoker> &jsInvoker,
     AudioRecorderOptions options) {
   audioRecorder_ = std::make_shared<AudioRecorder>(
       audioEventHandlerRegistry,
@@ -32,7 +31,8 @@ AudioRecorderHostObject::AudioRecorderHostObject(
       RecordingSessionManager::global());
 
   lifecycleLane_ = std::make_shared<SerialTaskExecutor>();
-  promiseVendor_ = std::make_shared<PromiseVendor>(runtime, jsInvoker, lifecycleLane_);
+  promiseVendor_ =
+      std::make_shared<PromiseVendor>(runtime, audioEventHandlerRegistry, lifecycleLane_);
 
   addFunctions(
       JSI_EXPORT_FUNCTION(AudioRecorderHostObject, start),

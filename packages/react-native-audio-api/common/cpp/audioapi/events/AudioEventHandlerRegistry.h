@@ -21,23 +21,23 @@ using namespace facebook;
 
 /// @brief Registry for audio event handlers with built-in dispatcher.
 ///
-/// Events flow from native code to JS listeners through a single lock-free queue:
+/// It is also the one route to JS: host objects settle their promises through it, as a
+/// `JsCallInvoker`. JS gets a context's events and promises in the order they were sent, like the
+/// spec's single task source per context:
 ///
-///   [producers]  -->  dispatchQueue_  -->  workerThread_  -->  jsInvoker_  -->  JS handlers
+/// - dispatchEventFromAudioThread() — real-time audio thread (e.g. `processNode()`), which must
+///   not call jsInvoker_:
 ///
-/// Both entry points enqueue a DispatchEvent and signal itemsAvailable_:
+///     dispatchQueue_  -->  workerThread_  -->  jsInvoker_  -->  JS handlers
 ///
-/// - dispatchEventFromAudioThread() — real-time audio thread (e.g. `processNode()`).
 ///   Enqueues through the caller's own AudioEventProducer so try_enqueue() is wait-free and
 ///   never allocates. Drops the event if the queue is full.
 ///
-/// - dispatchEvent() — any other (non-RT) thread (worker, platform/JNI callbacks, recorder
-///   cleanup, AudioAPIModule, etc.). All of them share one locked producer, never moodycamel's
-///   implicit per-thread ones: with thread-local support off (iOS, ARM) an exited thread's
-///   implicit producer keeps its partly used block forever, starving the audio-thread lanes.
+/// - dispatchEvent() and invokeAsync() — any other (non-RT) thread (worker, platform/JNI
+///   callbacks, recorder cleanup, AudioAPIModule, etc.). Calls jsInvoker_ itself, after sending
+///   what dispatchQueue_ holds, so nothing overtakes an earlier audio-thread event.
 ///
-/// workerThread_ waits on itemsAvailable_, drains dispatchQueue_, and posts each event to the
-/// JS thread via jsInvoker_. Handlers are registered/unregistered on the JS thread, and
+/// Handlers are registered/unregistered on the JS thread, and
 /// handleEventOnJSThread() looks up and invokes the matching jsi::Function.
 ///
 /// Anything that dispatches events keeps the registry alive, so it can outlive its runtime
@@ -56,11 +56,15 @@ class AudioEventHandlerRegistry : public IAudioEventHandlerRegistry,
 
   void unregisterHandler(AudioEvent eventName, uint64_t listenerId) override;
 
-  /// @brief Enqueue an event from a non-audio thread.
+  /// @brief Posts an event from a non-audio thread to the JS thread.
   bool dispatchEvent(
       AudioEvent eventName,
       uint64_t listenerId,
       AudioEventPayload &&payload) noexcept override;
+
+  /// @brief Queues @p call for the JS thread, after every event the audio threads have queued.
+  /// @note Not for the audio thread: may lock and allocate.
+  void invokeAsync(JsCall &&call) noexcept override;
 
   std::shared_ptr<AudioEventProducer> createAudioEventProducer() override;
 
@@ -99,18 +103,21 @@ class AudioEventHandlerRegistry : public IAudioEventHandlerRegistry,
   std::unordered_map<AudioEvent, std::unordered_map<uint64_t, RuntimeBound<jsi::Function>>>
       eventHandlers_;
 
-  // Single producer-to-consumer channel for every thread. Audio threads bind their own
-  // AudioEventProducer to it; every other thread goes through nonAudioProducer_.
+  // Audio threads only: each binds its own AudioEventProducer to it.
   moodycamel::ConcurrentQueue<DispatchEvent> dispatchQueue_;
-  // Declared after dispatchQueue_ so the token can bind to it during construction.
-  std::mutex nonAudioProducerMutex_;
-  moodycamel::ProducerToken nonAudioProducer_;
-  // Counts queued items; workerThread_ waits on it instead of busy-spinning.
+  // Held from taking an event off dispatchQueue_ until jsInvoker_ has it, so nothing sent later
+  // can pass it. Never taken by the audio thread.
+  std::mutex sendMutex_;
+  // Signalled once per queued item; workerThread_ waits on it instead of busy-spinning. The item
+  // may be gone by then, sent by invokeAsync().
   moodycamel::LightweightSemaphore itemsAvailable_;
   std::atomic<bool> isExiting_{false};
   // Drains dispatchQueue_ and posts each event to the JS thread via jsInvoker_.
   std::thread workerThread_;
 
+  /// @note Caller holds sendMutex_.
+  void sendQueuedAudioEvents() noexcept;
+  JsCall toJsCall(DispatchEvent &&item) noexcept;
   void handleEventOnJSThread(
       jsi::Runtime &runtime,
       AudioEvent eventName,

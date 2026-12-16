@@ -139,13 +139,12 @@ void parseOfflineContextArgs(
 
 void installOfflineBindings(
     Runtime &runtime,
-    const std::shared_ptr<IAudioEventHandlerRegistry> &eventRegistry,
-    const std::shared_ptr<SyncCallInvoker> &callInvoker) {
+    const std::shared_ptr<IAudioEventHandlerRegistry> &eventRegistry) {
   auto createOfflineAudioContext = Function::createFromHostFunction(
       runtime,
       PropNameID::forAscii(runtime, "__createOfflineAudioContext"),
       3,
-      [eventRegistry, callInvoker](
+      [eventRegistry](
           Runtime &rt, const Value & /* thisValue */, const Value *args, size_t count) -> Value {
         int numberOfChannels = 1;
         size_t length = 0;
@@ -153,7 +152,7 @@ void installOfflineBindings(
         parseOfflineContextArgs(rt, args, count, numberOfChannels, length, sampleRate);
 
         auto hostObject = std::make_shared<OfflineAudioContextHostObject>(
-            numberOfChannels, length, sampleRate, eventRegistry, &rt, callInvoker);
+            numberOfChannels, length, sampleRate, eventRegistry, &rt);
 
         return makeContextObject(rt, hostObject);
       });
@@ -183,13 +182,12 @@ void installOfflineBindings(
 
 void installAudioContextBinding(
     Runtime &runtime,
-    const std::shared_ptr<IAudioEventHandlerRegistry> &eventRegistry,
-    const std::shared_ptr<SyncCallInvoker> &callInvoker) {
+    const std::shared_ptr<IAudioEventHandlerRegistry> &eventRegistry) {
   auto createAudioContext = Function::createFromHostFunction(
       runtime,
       PropNameID::forAscii(runtime, "__createAudioContext"),
       2,
-      [eventRegistry, callInvoker](
+      [eventRegistry](
           Runtime &rt, const Value & /* thisValue */, const Value *args, size_t count) -> Value {
         if (count < 1 || !args[0].isNumber()) {
           throwTypeError(rt, "createAudioContext(sampleRate) requires a numeric sampleRate.");
@@ -204,7 +202,7 @@ void installAudioContextBinding(
         }
 
         auto hostObject = std::make_shared<AudioContextHostObject>(
-            sampleRate, AndroidOutputProfile::Media, eventRegistry, &rt, callInvoker, latencyHint);
+            sampleRate, AndroidOutputProfile::Media, eventRegistry, &rt, latencyHint);
 
         return makeContextObject(rt, hostObject);
       });
@@ -250,8 +248,8 @@ napi_value installUsingJsiBindings(napi_env env) {
     state->callInvoker->setRuntime(state->runtime.get());
     state->eventRegistry = std::make_shared<AudioEventHandlerRegistry>(state->callInvoker);
 
-    installOfflineBindings(*state->runtime, state->eventRegistry, state->callInvoker);
-    installAudioContextBinding(*state->runtime, state->eventRegistry, state->callInvoker);
+    installOfflineBindings(*state->runtime, state->eventRegistry);
+    installAudioContextBinding(*state->runtime, state->eventRegistry);
     installUnsupportedGlobal(*state->runtime, "__createAudioRecorder");
     installUnsupportedGlobal(*state->runtime, "__createAudioDecoder");
     installUnsupportedGlobal(*state->runtime, "__createAudioFileUtils");

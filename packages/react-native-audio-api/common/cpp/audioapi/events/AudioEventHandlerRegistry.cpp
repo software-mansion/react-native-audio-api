@@ -10,8 +10,8 @@ namespace audioapi {
 
 AudioEventHandlerRegistry::AudioEventHandlerRegistry(
     const std::shared_ptr<JsCallInvoker> &jsInvoker)
-    : jsInvoker_(jsInvoker), dispatchQueue_(kDispatchCapacity), nonAudioProducer_(dispatchQueue_) {
-  // Dispatch worker: wait for an item, dequeue it, then hop to the JS thread.
+    : jsInvoker_(jsInvoker), dispatchQueue_(kDispatchCapacity) {
+  // Dispatch worker: wait for an item, then send whatever is queued to the JS thread.
   workerThread_ = std::thread([this] {
     while (true) {
       itemsAvailable_.wait();
@@ -19,18 +19,8 @@ AudioEventHandlerRegistry::AudioEventHandlerRegistry(
         break;
       }
 
-      DispatchEvent item;
-      if (!dispatchQueue_.try_dequeue(item)) {
-        continue;
-      }
-
-      auto weak = weak_from_this();
-      jsInvoker_->invokeAsync([weak, capturedItem = std::move(item)](jsi::Runtime &runtime) {
-        if (auto self = weak.lock()) {
-          self->handleEventOnJSThread(
-              runtime, capturedItem.event, capturedItem.listenerId, capturedItem.payload);
-        }
-      });
+      std::scoped_lock lock(sendMutex_);
+      sendQueuedAudioEvents();
     }
   });
 }
@@ -66,16 +56,8 @@ bool AudioEventHandlerRegistry::dispatchEvent(
     AudioEvent eventName,
     uint64_t listenerId,
     AudioEventPayload &&payload) noexcept {
-  {
-    std::scoped_lock lock(nonAudioProducerMutex_);
-    if (!dispatchQueue_.enqueue(
-            nonAudioProducer_,
-            DispatchEvent{
-                .event = eventName, .listenerId = listenerId, .payload = std::move(payload)})) {
-      return false;
-    }
-  }
-  itemsAvailable_.signal();
+  invokeAsync(toJsCall(
+      DispatchEvent{.event = eventName, .listenerId = listenerId, .payload = std::move(payload)}));
   return true;
 }
 
@@ -100,6 +82,27 @@ bool AudioEventHandlerRegistry::dispatchEventFromAudioThread(
   }
   itemsAvailable_.signal();
   return true;
+}
+
+void AudioEventHandlerRegistry::invokeAsync(JsCall &&call) noexcept {
+  std::scoped_lock lock(sendMutex_);
+  sendQueuedAudioEvents();
+  jsInvoker_->invokeAsync(std::move(call));
+}
+
+void AudioEventHandlerRegistry::sendQueuedAudioEvents() noexcept {
+  DispatchEvent item;
+  while (dispatchQueue_.try_dequeue(item)) {
+    jsInvoker_->invokeAsync(toJsCall(std::move(item)));
+  }
+}
+
+JsCall AudioEventHandlerRegistry::toJsCall(DispatchEvent &&item) noexcept {
+  return [weak = weak_from_this(), item = std::move(item)](jsi::Runtime &runtime) {
+    if (auto self = weak.lock()) {
+      self->handleEventOnJSThread(runtime, item.event, item.listenerId, item.payload);
+    }
+  };
 }
 
 void AudioEventHandlerRegistry::handleEventOnJSThread(

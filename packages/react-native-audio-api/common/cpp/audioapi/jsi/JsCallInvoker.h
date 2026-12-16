@@ -21,8 +21,9 @@ class JsCallInvoker {
   DELETE_COPY_AND_MOVE(JsCallInvoker);
 
   /// @brief Queues @p call for the JS thread and returns at once. Callable from any thread.
-  /// @note Work queued from one thread must run in the order it was queued: a promise resolution
-  /// and the `statechange` dispatched after it rely on that.
+  /// @note Work must run in the order it was queued, also when two threads queue it one after the
+  /// other under a lock: `AudioEventHandlerRegistry` relies on that to keep events and promises in
+  /// order.
   virtual void invokeAsync(JsCall &&call) noexcept = 0;
 };
 

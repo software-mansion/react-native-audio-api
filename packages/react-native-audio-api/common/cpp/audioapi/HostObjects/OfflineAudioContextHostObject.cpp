@@ -27,8 +27,7 @@ OfflineAudioContextHostObject::OfflineAudioContextHostObject(
     size_t length,
     float sampleRate,
     const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
-    jsi::Runtime *runtime,
-    const std::shared_ptr<JsCallInvoker> &jsInvoker)
+    jsi::Runtime *runtime)
     : BaseAudioContextHostObject(
           std::make_shared<OfflineAudioContext>(
               numberOfChannels,
@@ -36,7 +35,7 @@ OfflineAudioContextHostObject::OfflineAudioContextHostObject(
               sampleRate,
               audioEventHandlerRegistry),
           runtime,
-          jsInvoker,
+          audioEventHandlerRegistry,
           numberOfChannels) {
   addFunctions(
       JSI_EXPORT_FUNCTION(OfflineAudioContextHostObject, resume),

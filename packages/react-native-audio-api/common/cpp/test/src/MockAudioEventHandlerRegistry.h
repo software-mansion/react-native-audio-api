@@ -31,6 +31,8 @@ class MockAudioEventHandlerRegistry : public IAudioEventHandlerRegistry {
        AudioEventPayload &&payload),
       (noexcept, override));
 
+  MOCK_METHOD(void, invokeAsync, (JsCall && call), (noexcept, override));
+
   /// Real producers, not mocked: the expectations above never touch the token, but callers
   /// refuse to dispatch from the audio thread without one.
   std::shared_ptr<AudioEventProducer> createAudioEventProducer() override {

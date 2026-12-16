@@ -2,6 +2,7 @@
 
 #include <audioapi/events/AudioEvent.h>
 #include <audioapi/events/AudioEventPayload.h>
+#include <audioapi/jsi/JsCallInvoker.h>
 #include <audioapi/jsi/RuntimeBound.h>
 #include <audioapi/utils/Macros.h>
 #include <jsi/jsi.h>
@@ -16,10 +17,12 @@ namespace audioapi {
 
 class AudioEventProducer;
 
-class IAudioEventHandlerRegistry {
+/// Also the JS invoker for promises, not the host's own one: a promise sent past the registry could
+/// overtake an event sent before it.
+class IAudioEventHandlerRegistry : public JsCallInvoker {
  public:
   IAudioEventHandlerRegistry() = default;
-  virtual ~IAudioEventHandlerRegistry() = default;
+  ~IAudioEventHandlerRegistry() override = default;
 
   DELETE_COPY_AND_MOVE(IAudioEventHandlerRegistry);
 

@@ -87,7 +87,7 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(install)
   auto jsInvoker = std::make_shared<audioapi::RNCallInvoker>(jsCallInvoker);
   _eventHandler = std::make_shared<AudioEventHandlerRegistry>(jsInvoker);
 
-  audioapi::AudioAPIModuleInstaller::injectJSIBindings(jsiRuntime, jsInvoker, _eventHandler);
+  audioapi::AudioAPIModuleInstaller::injectJSIBindings(jsiRuntime, _eventHandler);
 
   AUDIO_LOG_DEBUG("Installed JSI bindings");
   return @YES;

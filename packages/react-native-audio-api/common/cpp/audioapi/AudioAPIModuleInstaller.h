@@ -36,20 +36,19 @@ class AudioAPIModuleInstaller {
  public:
   static void injectJSIBindings(
       jsi::Runtime *jsiRuntime,
-      const std::shared_ptr<JsCallInvoker> &jsInvoker,
       const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry) {
-    auto createAudioContext =
-        getCreateAudioContextFunction(jsiRuntime, jsInvoker, audioEventHandlerRegistry);
+    auto createAudioContext = getCreateAudioContextFunction(jsiRuntime, audioEventHandlerRegistry);
     auto createAudioRecorder =
-        getCreateAudioRecorderFunction(jsiRuntime, jsInvoker, audioEventHandlerRegistry);
+        getCreateAudioRecorderFunction(jsiRuntime, audioEventHandlerRegistry);
     auto createAudioReadyConsumer =
         getCreateAudioReadyConsumerFunction(jsiRuntime, audioEventHandlerRegistry);
     auto createOfflineAudioContext =
-        getCreateOfflineAudioContextFunction(jsiRuntime, jsInvoker, audioEventHandlerRegistry);
+        getCreateOfflineAudioContextFunction(jsiRuntime, audioEventHandlerRegistry);
     auto createAudioBuffer = getCreateAudioBufferFunction(jsiRuntime);
-    auto createAudioDecoder = getCreateAudioDecoderFunction(jsiRuntime, jsInvoker);
-    auto createAudioEncoder = getCreateAudioEncoderFunction(jsiRuntime, jsInvoker);
-    auto createAudioFileUtils = getCreateAudioFileUtilsFunction(jsiRuntime, jsInvoker);
+    auto createAudioDecoder = getCreateAudioDecoderFunction(jsiRuntime, audioEventHandlerRegistry);
+    auto createAudioEncoder = getCreateAudioEncoderFunction(jsiRuntime, audioEventHandlerRegistry);
+    auto createAudioFileUtils =
+        getCreateAudioFileUtilsFunction(jsiRuntime, audioEventHandlerRegistry);
     auto isRecordingOngoing = getIsRecordingOngoingFunction(jsiRuntime);
     auto consumeLastRecordingResult = getConsumeLastRecordingResultFunction(jsiRuntime);
 
@@ -78,13 +77,12 @@ class AudioAPIModuleInstaller {
  private:
   static jsi::Function getCreateAudioContextFunction(
       jsi::Runtime *jsiRuntime,
-      const std::shared_ptr<JsCallInvoker> &jsInvoker,
       const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry) {
     return jsi::Function::createFromHostFunction(
         *jsiRuntime,
         jsi::PropNameID::forAscii(*jsiRuntime, "__createAudioContext"),
         3,
-        [jsInvoker, audioEventHandlerRegistry](
+        [audioEventHandlerRegistry](
             jsi::Runtime &runtime,
             const jsi::Value &thisValue,
             const jsi::Value *args,
@@ -104,12 +102,7 @@ class AudioAPIModuleInstaller {
           }
 
           auto audioContextHostObject = std::make_shared<AudioContextHostObject>(
-              sampleRate,
-              androidOutputProfile,
-              audioEventHandlerRegistry,
-              &runtime,
-              jsInvoker,
-              latencyHint);
+              sampleRate, androidOutputProfile, audioEventHandlerRegistry, &runtime, latencyHint);
 
           return jsi::Object::createFromHostObject(runtime, audioContextHostObject);
         });
@@ -117,13 +110,12 @@ class AudioAPIModuleInstaller {
 
   static jsi::Function getCreateOfflineAudioContextFunction(
       jsi::Runtime *jsiRuntime,
-      const std::shared_ptr<JsCallInvoker> &jsInvoker,
       const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry) {
     return jsi::Function::createFromHostFunction(
         *jsiRuntime,
         jsi::PropNameID::forAscii(*jsiRuntime, "__createOfflineAudioContext"),
         3,
-        [jsInvoker, audioEventHandlerRegistry](
+        [audioEventHandlerRegistry](
             jsi::Runtime &runtime,
             const jsi::Value &thisValue,
             const jsi::Value *args,
@@ -133,7 +125,7 @@ class AudioAPIModuleInstaller {
           auto sampleRate = static_cast<float>(args[2].getNumber());
 
           auto audioContextHostObject = std::make_shared<OfflineAudioContextHostObject>(
-              numberOfChannels, length, sampleRate, audioEventHandlerRegistry, &runtime, jsInvoker);
+              numberOfChannels, length, sampleRate, audioEventHandlerRegistry, &runtime);
 
           return jsi::Object::createFromHostObject(runtime, audioContextHostObject);
         });
@@ -177,13 +169,12 @@ class AudioAPIModuleInstaller {
 
   static jsi::Function getCreateAudioRecorderFunction(
       jsi::Runtime *jsiRuntime,
-      const std::shared_ptr<JsCallInvoker> &jsInvoker,
       const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry) {
     return jsi::Function::createFromHostFunction(
         *jsiRuntime,
         jsi::PropNameID::forAscii(*jsiRuntime, "__createAudioRecorder"),
         1,
-        [jsInvoker, audioEventHandlerRegistry](
+        [audioEventHandlerRegistry](
             jsi::Runtime &runtime,
             const jsi::Value &thisValue,
             const jsi::Value *args,
@@ -202,7 +193,7 @@ class AudioAPIModuleInstaller {
           }
 
           auto audioRecorderHostObject = std::make_shared<AudioRecorderHostObject>(
-              audioEventHandlerRegistry, &runtime, jsInvoker, std::move(optionsResult).unwrap());
+              audioEventHandlerRegistry, &runtime, std::move(optionsResult).unwrap());
 
           auto jsiObject = jsi::Object::createFromHostObject(runtime, audioRecorderHostObject);
 

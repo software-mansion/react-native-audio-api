@@ -3,24 +3,26 @@
 #include <audioapi/events/AudioEventProducer.h>
 #include <audioapi/jsi/JsCallInvoker.h>
 #include <gtest/gtest.h>
-#include <latch>
+#include <atomic>
 #include <memory>
-#include <thread>
+#include <typeinfo>
 #include <vector>
 
 using namespace audioapi;
 
 namespace {
 
-/// Drops every hop to the JS thread: these tests only care whether the queue accepts events.
-class DiscardingJsInvoker : public JsCallInvoker {
+/// Counts the hops to the JS thread and drops them.
+class CountingJsInvoker : public JsCallInvoker {
  public:
-  void invokeAsync(JsCall && /*call*/) noexcept override {}
-};
+  void invokeAsync(JsCall &&call) noexcept override {
+    lastCallType = &call.target_type();
+    ++callCount;
+  }
 
-// More than the queue's preallocated block count, so a leak of one block per producer or
-// per thread runs the supply out within the loop.
-constexpr int kMoreThanEveryPreallocatedBlock = 300;
+  std::atomic<int> callCount{0};
+  std::atomic<const std::type_info *> lastCallType{nullptr};
+};
 
 // More producers than the queue's 8 preallocated blocks, so a producer that keeps its block
 // after release() runs the supply out; fewer events than its 256 slots, so the test does not
@@ -29,8 +31,9 @@ constexpr int kMoreProducersThanPreallocatedBlocks = 64;
 
 class AudioEventHandlerRegistryTest : public ::testing::Test {
  protected:
+  std::shared_ptr<CountingJsInvoker> jsInvoker_ = std::make_shared<CountingJsInvoker>();
   std::shared_ptr<AudioEventHandlerRegistry> registry_ =
-      std::make_shared<AudioEventHandlerRegistry>(std::make_shared<DiscardingJsInvoker>());
+      std::make_shared<AudioEventHandlerRegistry>(jsInvoker_);
 
   bool dispatchFromAudioThread(AudioEventProducer &producer) {
     return registry_->dispatchEventFromAudioThread(
@@ -40,24 +43,24 @@ class AudioEventHandlerRegistryTest : public ::testing::Test {
 
 } // namespace
 
-TEST_F(AudioEventHandlerRegistryTest, ShortLivedThreadsDoNotStarveAudioThreadProducers) {
-  // Alive at once, like a GCD pool or per-context lane threads: a thread joined before the
-  // next one starts hands its id, and with it its implicit producer, to its successor.
-  std::latch allDispatched(kMoreThanEveryPreallocatedBlock);
-  std::vector<std::thread> threads;
-  threads.reserve(kMoreThanEveryPreallocatedBlock);
-  for (int i = 0; i < kMoreThanEveryPreallocatedBlock; ++i) {
-    threads.emplace_back([this, &allDispatched] {
-      registry_->dispatchEvent(AudioEvent::STATE_CHANGE, kBroadcastListenerId, EmptyPayload{});
-      allDispatched.arrive_and_wait();
-    });
-  }
-  for (auto &thread : threads) {
-    thread.join();
-  }
+// Queued for JS before the call returns, so a promise settled next cannot overtake the event.
+TEST_F(AudioEventHandlerRegistryTest, NonAudioEventIsQueuedForJsAtOnce) {
+  EXPECT_TRUE(
+      registry_->dispatchEvent(AudioEvent::CONTEXT_ERROR, kBroadcastListenerId, EmptyPayload{}));
 
+  EXPECT_EQ(jsInvoker_->callCount, 1);
+}
+
+TEST_F(AudioEventHandlerRegistryTest, AudioEventReachesJsBeforeALaterPromise) {
   auto producer = registry_->createAudioEventProducer();
-  EXPECT_TRUE(dispatchFromAudioThread(*producer));
+  ASSERT_TRUE(dispatchFromAudioThread(*producer));
+
+  auto promise = [](facebook::jsi::Runtime &) {
+  };
+  registry_->invokeAsync(promise);
+
+  EXPECT_EQ(jsInvoker_->callCount, 2);
+  EXPECT_EQ(*jsInvoker_->lastCallType.load(), typeid(promise));
 }
 
 TEST_F(AudioEventHandlerRegistryTest, ReleasedProducerHandsItsBlocksToTheNextOne) {
