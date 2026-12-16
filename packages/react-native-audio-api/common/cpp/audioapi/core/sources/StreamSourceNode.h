@@ -6,12 +6,12 @@
 #include <audioapi/decoding/DecodedFrameReader.h>
 #include <audioapi/decoding/DecodingDaemon.h>
 #include <audioapi/decoding/backends/AudioDecoderBackend.h>
+#include <audioapi/dsp/Declicker.h>
 #include <audioapi/dsp/PlaybackRateConverter.h>
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/events/BufferingStateDispatcher.h>
 #include <audioapi/utils/events/PositionChangedDispatcher.h>
 
-#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -29,11 +29,11 @@ inline constexpr auto ON_POSITION_CHANGED_INTERVAL = 0.25f;
 inline constexpr auto ON_BUFFERING_STATE_DEBOUNCE_INTERVAL = 0.1f;
 
 /// @brief Decodes a file or in-memory buffer and plays it as a scheduled source.
-class StreamingSourceNode : public AudioScheduledSourceNode {
-  friend class StreamingSourceNodeTest;
+class StreamSourceNode : public AudioScheduledSourceNode {
+  friend class StreamSourceNodeTest;
 
  public:
-  explicit StreamingSourceNode(
+  explicit StreamSourceNode(
       const std::shared_ptr<BaseAudioContext> &context,
       AudioFileSourceOptions &options);
 
@@ -109,9 +109,6 @@ class StreamingSourceNode : public AudioScheduledSourceNode {
  private:
   // Audio thread only, unless noted otherwise.
 
-  /// Draining plays out the rate conversion's tail; StopPending stops on the next render.
-  enum class EndOfStreamPhase : std::uint8_t { None, Draining, StopPending };
-
   /// @note JS thread only.
   void initDecoder(
       const std::shared_ptr<BaseAudioContext> &context,
@@ -126,9 +123,8 @@ class StreamingSourceNode : public AudioScheduledSourceNode {
 
   void updateDecoderIdle();
 
-  /// Renders the quanta that need no decoded frames: end of stream, a pending seek, no decoder.
-  /// @return The reader for this quantum, or @c nullptr when it is already rendered.
-  [[nodiscard]] DecodedFrameReader *renderPreflight(int framesToProcess);
+  /// For gaps in playback: fades out, and back in once there is audio again.
+  void renderSilence();
 
   /// Playback rate 0: fades out and takes no frames, so they play once the rate is nonzero.
   void renderHeldPlayhead();
@@ -138,19 +134,16 @@ class StreamingSourceNode : public AudioScheduledSourceNode {
   /// For when the rate converter dropped the audio it held.
   void dropReadAhead();
 
-  /// Renders the rate conversion's tail while it lasts, then a fade to silence.
-  void handleEndOfStreamPlayback(int framesToProcess);
+  void renderFrames(DecodedFrameReader &reader, int framesToProcess);
 
-  /// Hides a jump in the signal by ramping from the last emitted sample over the whole quantum.
-  void rampFromLastOutputFrame();
+  /// Renders a quantum of the end of the stream: what the rate converter still holds, then a fade,
+  /// which schedules the stop. The end stays at the head of the reader, so pausing, rate 0 and
+  /// seeking need no special case.
+  void renderTail(int framesToProcess);
 
   /// Applies the volume after rate conversion, so a change is not delayed by buffered audio, then a
   /// pending transition ramp.
   void finishQuantum();
-
-  void fadeOutQuantum();
-
-  void captureLastOutputFrame();
 
   /// Fills the rate converter's input. Also arms @ref framesUntilLoopStart_ when the read runs
   /// through a loop restart.
@@ -162,6 +155,7 @@ class StreamingSourceNode : public AudioScheduledSourceNode {
 
   float volume_;
   PlaybackRateConverter rateConverter_;
+  Declicker declicker_;
 
   double duration_{0};
   double sampleRate_{0};
@@ -175,12 +169,6 @@ class StreamingSourceNode : public AudioScheduledSourceNode {
 
   float playbackRate_{1.0f};
   bool preservesPitch_{true};
-
-  std::array<float, MAX_CHANNEL_COUNT> lastOutputFrame_{};
-  /// The next render ramps in from @ref lastOutputFrame_.
-  bool modeTransitionPending_{false};
-
-  EndOfStreamPhase endOfStreamPhase_{EndOfStreamPhase::None};
 
   PositionChangedDispatcher positionChanged_;
 

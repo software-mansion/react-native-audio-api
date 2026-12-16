@@ -92,12 +92,12 @@ struct DaemonHarness {
     ASSERT_LE(drained, static_cast<size_t>(FRAME_CHANNEL_CAPACITY));
   }
 
-  /// What StreamingSourceNode::seekToTime does for the daemon.
+  /// What StreamSourceNode::seekToTime does for the daemon.
   void seek(double seconds) {
     daemon->requestSeek(seconds);
   }
 
-  /// What StreamingSourceNode::start does for the daemon.
+  /// What StreamSourceNode::start does for the daemon.
   void start() {
     daemon->setIdle(false);
   }

@@ -8,7 +8,7 @@
 
 import AudioNode from '../src/core/AudioNode';
 import MediaElementAudioSourceNode from '../src/core/MediaElementAudioSourceNode';
-import { StreamingSourceNode } from '../src/Audio/StreamingSourceNode';
+import { StreamSourceNode } from '../src/Audio/StreamSourceNode';
 import { InvalidStateError } from '../src/errors';
 
 /** Stand-in for a native node HostObject that records its outgoing edges. */
@@ -95,10 +95,10 @@ describe('MediaElementAudioSourceNode', () => {
   });
 });
 
-describe('StreamingSourceNode output', () => {
+describe('StreamSourceNode output', () => {
   let context: ReturnType<typeof createContext>;
   let nativeFileSource: ReturnType<typeof createNativeNode>;
-  let fileSource: StreamingSourceNode;
+  let fileSource: StreamSourceNode;
   let mediaElementSourceNative: ReturnType<typeof createNativeNode>;
   let mediaElementSource: AudioNode;
 
@@ -109,7 +109,7 @@ describe('StreamingSourceNode output', () => {
     } as any;
     context = createContext();
     nativeFileSource = createNativeNode();
-    fileSource = new StreamingSourceNode(context, nativeFileSource);
+    fileSource = new StreamSourceNode(context, nativeFileSource);
     mediaElementSourceNative = createNativeNode();
     mediaElementSource = new AudioNode(context, mediaElementSourceNative);
   });

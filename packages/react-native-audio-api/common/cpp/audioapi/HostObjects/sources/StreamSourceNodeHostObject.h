@@ -1,7 +1,7 @@
 #pragma once
 
 #include <audioapi/HostObjects/sources/AudioScheduledSourceNodeHostObject.h>
-#include <audioapi/core/sources/StreamingSourceNode.h>
+#include <audioapi/core/sources/StreamSourceNode.h>
 #include <memory>
 
 namespace audioapi {
@@ -10,13 +10,13 @@ using namespace facebook;
 struct AudioFileSourceOptions;
 class BaseAudioContext;
 
-class StreamingSourceNodeHostObject : public AudioScheduledSourceNodeHostObject {
+class StreamSourceNodeHostObject : public AudioScheduledSourceNodeHostObject {
  public:
-  explicit StreamingSourceNodeHostObject(
+  explicit StreamSourceNodeHostObject(
       const std::shared_ptr<BaseAudioContext> &context,
       AudioFileSourceOptions &options);
-  ~StreamingSourceNodeHostObject() override;
-  DELETE_COPY_AND_MOVE(StreamingSourceNodeHostObject);
+  ~StreamSourceNodeHostObject() override;
+  DELETE_COPY_AND_MOVE(StreamSourceNodeHostObject);
 
   JSI_PROPERTY_GETTER_DECL(volume);
   JSI_PROPERTY_GETTER_DECL(playbackRate);
@@ -44,7 +44,7 @@ class StreamingSourceNodeHostObject : public AudioScheduledSourceNodeHostObject 
   }
 
  private:
-  StreamingSourceNode *const audioFileSourceNode_;
+  StreamSourceNode *const audioFileSourceNode_;
 
   bool loop_;
   double duration_;

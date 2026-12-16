@@ -90,7 +90,7 @@ export interface IBaseAudioContext {
   ) => IChannelSplitterNode;
   createFileSource: (
     audioFileOptions: AudioFileSourceOptions
-  ) => IStreamingSourceNode | null; // null when FFmpeg is not enabled, but needed
+  ) => IStreamSourceNode | null; // null when FFmpeg is not enabled, but needed
 }
 
 export interface IAudioContext extends IBaseAudioContext {
@@ -260,7 +260,7 @@ export interface IAudioBufferQueueSourceNode extends IAudioBufferBaseSourceNode 
   onbufferended: string;
 }
 
-export interface IStreamingSourceNode extends IAudioScheduledSourceNode {
+export interface IStreamSourceNode extends IAudioScheduledSourceNode {
   volume?: number;
   playbackRate: number;
   preservesPitch: boolean;

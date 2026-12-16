@@ -52,10 +52,10 @@ description: >
   (`hasEnded`).
 - A paused source must still reach `updatePlaybackInfo` every quantum, because its stop time
   still applies: no early return.
-- `StreamingSourceNode` resumes through `start()`, so its override must keep `stopTime_`.
+- `StreamSourceNode` resumes through `start()`, so its override must keep `stopTime_`.
 - `MediaElementAudioSourceNode` is a plain pass-through edge: never give it a pointer or side
   channel to the file source; the route lives in JS (`useAudioSourceLoader`).
-- `StreamingSourceNode` reads decoded frames only through the reader `DecodingDaemon` hands
+- `StreamSourceNode` reads decoded frames only through the reader `DecodingDaemon` hands
   out; a `SEEK_START` chunk or end of stream waits at the head for the next `processNode`.
   Pulling chunks elsewhere lost frames at every loop restart.
 - A loop restart (`LOOP_START`) is read straight through with no stretcher reset; `currentTime`

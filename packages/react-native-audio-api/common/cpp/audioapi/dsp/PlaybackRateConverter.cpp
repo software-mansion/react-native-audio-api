@@ -24,7 +24,7 @@ void PlaybackRateConverter::configure(size_t channels, float sampleRate) {
 }
 
 bool PlaybackRateConverter::updateMode(float playbackRate, bool preservesPitch) {
-  Mode mode = Mode::Passthrough;
+  auto mode = Mode::Passthrough;
   if (!preservesPitch) {
     mode = Mode::Linear;
   } else if (playbackRate != 1.0f) {

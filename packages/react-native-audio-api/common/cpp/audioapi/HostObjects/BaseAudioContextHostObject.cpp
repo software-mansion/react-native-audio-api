@@ -19,7 +19,7 @@
 #include <audioapi/HostObjects/sources/ConstantSourceNodeHostObject.h>
 #include <audioapi/HostObjects/sources/OscillatorNodeHostObject.h>
 #include <audioapi/HostObjects/sources/RecorderAdapterNodeHostObject.h>
-#include <audioapi/HostObjects/sources/StreamingSourceNodeHostObject.h>
+#include <audioapi/HostObjects/sources/StreamSourceNodeHostObject.h>
 #include <audioapi/HostObjects/utils/JsEnumParser.h>
 #include <audioapi/HostObjects/utils/NodeOptionsParser.h>
 #include <audioapi/core/BaseAudioContext.h>
@@ -247,7 +247,7 @@ JSI_HOST_FUNCTION_IMPL(BaseAudioContextHostObject, createFileSource) {
   const auto options = args[0].asObject(runtime);
   auto fileSourceOptions = audioapi::option_parser::parseAudioFileSourceOptions(runtime, options);
   auto fileSourceHostObject =
-      std::make_shared<StreamingSourceNodeHostObject>(context_, fileSourceOptions);
+      std::make_shared<StreamSourceNodeHostObject>(context_, fileSourceOptions);
   auto object = jsi::Object::createFromHostObject(runtime, fileSourceHostObject);
   object.setExternalMemoryPressure(runtime, fileSourceHostObject->getMemoryPressure());
   return object;
