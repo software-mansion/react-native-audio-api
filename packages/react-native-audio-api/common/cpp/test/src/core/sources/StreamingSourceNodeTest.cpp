@@ -17,6 +17,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 // NOLINTBEGIN
@@ -57,6 +58,13 @@ class StreamingSourceNodeTest : public ::testing::Test {
     for (size_t frame = 0; frame < frameCount; ++frame) {
       samples[frame] = static_cast<float>(frame + 1) / FRAME_NUMBER_SCALE;
     }
+    return addFileSource(samples, std::move(options));
+  }
+
+  /// A source for a mono file of @p samples, wired to the destination.
+  StreamingSourceNode *addFileSource(
+      const std::vector<float> &samples,
+      AudioFileSourceOptions options) {
     test::writeFloatWavFile(path, samples, SAMPLE_RATE, 1);
 
     options.source = decoding::LocalFileSource{.path = path};
@@ -76,6 +84,23 @@ class StreamingSourceNodeTest : public ::testing::Test {
         frameNumbers.push_back(std::lround(sample * FRAME_NUMBER_SCALE));
       }
     }
+  }
+
+  /// Renders @p quantumCount quanta, silence included. Call after waitForDecoder().
+  std::vector<float> renderQuanta(size_t quantumCount) {
+    std::vector<float> samples;
+    DSPAudioBuffer out(RENDER_QUANTUM_SIZE, 2, static_cast<float>(SAMPLE_RATE));
+    for (size_t quantum = 0; quantum < quantumCount; ++quantum) {
+      context->processGraph(&out, RENDER_QUANTUM_SIZE);
+      const auto channel = out.getChannel(0)->span();
+      samples.insert(samples.end(), channel.begin(), channel.end());
+    }
+    return samples;
+  }
+
+  /// Lets the decoder fill the frame channel, so that many chunks play without a gap.
+  static void waitForDecoder() {
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
   }
 
   /// Renders until @p condition holds for the frame numbers heard so far.
@@ -130,34 +155,88 @@ TEST_F(StreamingSourceNodeTest, PlaysEveryFrameOfTheFileOnceAndInOrder) {
   }
 }
 
-/// At rate 1 without pitch preservation the resampler reproduces its input, and the file is not
-/// a whole number of decoder chunks long, so the restart arrives part-way through a quantum.
-TEST_F(StreamingSourceNodeTest, LoopRestartPlaysTheFileFromItsFirstFrame) {
+/// The file is not a whole number of quanta long, so restarts arrive part-way through one. At rate
+/// 1 both the passthrough and the resampler reproduce their input.
+TEST_F(StreamingSourceNodeTest, LoopRestartFollowsTheLastFrameWithoutAGap) {
   constexpr size_t FILE_FRAMES = 300;
+  constexpr size_t QUANTA = 20;
+  for (const bool preservesPitch : {true, false}) {
+    SCOPED_TRACE(preservesPitch ? "passthrough" : "resampler");
+    AudioFileSourceOptions options;
+    options.loop = true;
+    options.preservesPitch = preservesPitch;
+    auto *fileSource = addNumberedFileSource(FILE_FRAMES, options);
+    waitForDecoder();
+    fileSource->start(0);
+
+    const auto samples = renderQuanta(QUANTA);
+
+    // The resampler fades in from silence over the first quantum.
+    for (size_t frame = RENDER_QUANTUM_SIZE; frame < samples.size(); ++frame) {
+      ASSERT_EQ(
+          std::lround(samples[frame] * FRAME_NUMBER_SCALE),
+          static_cast<long>(frame % FILE_FRAMES + 1))
+          << "at output frame " << frame;
+    }
+    EXPECT_NEAR(fileSource->getCurrentTime() * SAMPLE_RATE, samples.size() % FILE_FRAMES, 1.0);
+    fileSource->stop(0);
+    renderUntilFinished(*fileSource);
+  }
+}
+
+/// A stretcher reset at the restart would fade the constant signal in again.
+TEST_F(StreamingSourceNodeTest, LoopRestartDoesNotResetTheStretcher) {
+  constexpr size_t FILE_FRAMES = 3000;
+  constexpr float LEVEL = 0.5F;
   AudioFileSourceOptions options;
   options.loop = true;
-  options.preservesPitch = false;
-  auto *fileSource = addNumberedFileSource(FILE_FRAMES, options);
+  options.playbackRate = 1.5F;
+  auto *fileSource = addFileSource(std::vector<float>(FILE_FRAMES, LEVEL), options);
+  waitForDecoder();
   fileSource->start(0);
 
-  const auto heard = renderUntilHeard(4 * FILE_FRAMES);
+  renderQuanta(8);
+  const auto samples = renderQuanta(16);
 
-  // The resampler holds its last frame while it waits for the restart; fold those repeats.
-  std::vector<long> played;
-  for (const long frameNumber : heard) {
-    if (played.empty() || played.back() != frameNumber) {
-      played.push_back(frameNumber);
-    }
+  for (size_t frame = 0; frame < samples.size(); ++frame) {
+    ASSERT_NEAR(samples[frame], LEVEL, 1e-3F) << "at frame " << frame;
   }
-  // The first pass fades in from silence, which alters its samples; check the passes after it.
-  size_t restart = 1;
-  while (restart < played.size() && played[restart] > played[restart - 1]) {
-    ++restart;
+}
+
+/// The stretcher reads the restart about 50 ms before it is heard.
+TEST_F(StreamingSourceNodeTest, PositionWrapsWhenTheLoopRestartIsHeard) {
+  constexpr size_t FILE_FRAMES = 3000;
+  constexpr size_t FRAMES_PER_QUANTUM = RENDER_QUANTUM_SIZE / 2;
+  AudioFileSourceOptions options;
+  options.loop = true;
+  options.playbackRate = 0.5F;
+  auto *fileSource = addNumberedFileSource(FILE_FRAMES, options);
+  waitForDecoder();
+  fileSource->start(0);
+
+  for (size_t quantum = 1; quantum <= 80; ++quantum) {
+    renderQuanta(1);
+    ASSERT_NEAR(
+        fileSource->getCurrentTime() * SAMPLE_RATE,
+        static_cast<double>(quantum * FRAMES_PER_QUANTUM % FILE_FRAMES),
+        0.01)
+        << "after quantum " << quantum;
   }
-  ASSERT_GE(played.size(), restart + 2 * FILE_FRAMES);
-  for (size_t frame = 0; frame < 2 * FILE_FRAMES; ++frame) {
-    ASSERT_EQ(played[restart + frame], static_cast<long>(frame % FILE_FRAMES + 1))
-        << "at frame " << frame << " after the first restart";
+}
+
+/// Shorter than the stretcher's warm-up, so it restarts again before a restart is heard.
+TEST_F(StreamingSourceNodeTest, PositionStaysBoundedWhenAVeryShortFileLoops) {
+  constexpr size_t FILE_FRAMES = 1000;
+  AudioFileSourceOptions options;
+  options.loop = true;
+  options.playbackRate = 0.5F;
+  auto *fileSource = addNumberedFileSource(FILE_FRAMES, options);
+  waitForDecoder();
+  fileSource->start(0);
+
+  for (size_t quantum = 0; quantum < 80; ++quantum) {
+    renderQuanta(1);
+    ASSERT_LT(fileSource->getCurrentTime() * SAMPLE_RATE, 5.0 * FILE_FRAMES);
   }
 }
 
@@ -230,6 +309,17 @@ TEST_F(StreamingSourceNodeTest, ResamplerPlaysItsPendingFrameAtTheEnd) {
 
   ASSERT_TRUE(fileSource->isFinished());
   EXPECT_EQ(std::ranges::max(heard), static_cast<long>(FILE_FRAMES));
+}
+
+/// The stretch buffer is sized for the maximum rate, so a faster one would overrun it.
+TEST_F(StreamingSourceNodeTest, InitialRateAboveTheMaximumIsIgnored) {
+  constexpr size_t FILE_FRAMES = 1000;
+  AudioFileSourceOptions options;
+  options.playbackRate = 100.0F;
+  auto *fileSource = addNumberedFileSource(FILE_FRAMES, options);
+  fileSource->start(0);
+
+  EXPECT_EQ(renderUntilFinished(*fileSource).size(), FILE_FRAMES) << "not played at rate 1";
 }
 
 /// Shorter than the stretcher's search window.

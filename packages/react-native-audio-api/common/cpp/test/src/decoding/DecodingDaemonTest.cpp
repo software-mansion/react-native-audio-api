@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 #include <test/src/utils/TestWavFile.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -36,7 +37,7 @@ bool eventually(Condition condition, std::chrono::milliseconds timeout = 2000ms)
 
 struct ReadChunk {
   ChunkType state = ChunkType::CONTINUOUS;
-  double discontinuityTimestamp = 0.0;
+  double seekTimestamp = 0.0;
 };
 
 /// A daemon decoding a 2 s mono WAV.
@@ -61,21 +62,22 @@ struct DaemonHarness {
   /// decoding as fast as they are taken never keeps this going. Nothing while a seek is pending.
   std::vector<ReadChunk> drain() {
     std::vector<ReadChunk> taken;
-    if (!daemon->prepareRead()) {
+    DecodedFrameReader *reader = daemon->tryGetReader();
+    if (reader == nullptr) {
       return taken;
     }
     DSPAudioBuffer destination(DecodedChunk::MAX_FRAMES, 1, sampleRate);
     while (taken.size() < 2 * static_cast<size_t>(FRAME_CHANNEL_CAPACITY)) {
-      const auto state = daemon->peekChunkType();
+      const auto state = reader->peekChunkType();
       if (!state.has_value() || *state == ChunkType::END_OF_STREAM) {
         break;
       }
       ReadChunk chunk{.state = *state};
-      if (*state == ChunkType::DISCONTINUOUS) {
-        chunk.discontinuityTimestamp = daemon->acknowledgeDiscontinuity();
+      if (*state == ChunkType::SEEK_START) {
+        chunk.seekTimestamp = reader->acknowledgeSeek();
       }
       // Every chunk but the file's last is full, so this reads one.
-      daemon->read(destination, 0, DecodedChunk::MAX_FRAMES);
+      reader->read(destination, 0, DecodedChunk::MAX_FRAMES);
       taken.push_back(chunk);
     }
     return taken;
@@ -127,7 +129,7 @@ TEST(DecodingDaemonTest, SeekWakesAPausedDaemon) {
   harness.fillThenDrain();
 
   harness.seek(0.5);
-  EXPECT_TRUE(eventually([&] { return harness.daemon->prepareRead(); }));
+  EXPECT_TRUE(eventually([&] { return harness.daemon->tryGetReader() != nullptr; }));
 }
 
 TEST(DecodingDaemonTest, SeekBurstReleasesTheGateAndLandsOnTheLastTarget) {
@@ -142,29 +144,69 @@ TEST(DecodingDaemonTest, SeekBurstReleasesTheGateAndLandsOnTheLastTarget) {
   }
   harness.seek(lastTarget);
 
-  ASSERT_TRUE(eventually([&] { return harness.daemon->prepareRead(); }));
+  ASSERT_TRUE(eventually([&] { return harness.daemon->tryGetReader() != nullptr; }));
 
   std::vector<ReadChunk> chunks;
   ASSERT_TRUE(eventually([&] {
     chunks = harness.drain();
     return !chunks.empty();
   }));
-  EXPECT_EQ(chunks.front().state, ChunkType::DISCONTINUOUS);
-  EXPECT_DOUBLE_EQ(chunks.front().discontinuityTimestamp, lastTarget);
+  EXPECT_EQ(chunks.front().state, ChunkType::SEEK_START);
+  EXPECT_DOUBLE_EQ(chunks.front().seekTimestamp, lastTarget);
 }
 
 TEST(DecodingDaemonTest, SeekDropsTheFramesLeftOfAPartlyReadChunk) {
   DaemonHarness harness;
   DSPAudioBuffer destination(DecodedChunk::MAX_FRAMES, 1, sampleRate);
-  ASSERT_TRUE(harness.daemon->prepareRead());
-  ASSERT_TRUE(eventually([&] { return harness.daemon->peekChunkType().has_value(); }));
-  ASSERT_EQ(harness.daemon->read(destination, 0, 10), 10U);
+  DecodedFrameReader *reader = harness.daemon->tryGetReader();
+  ASSERT_NE(reader, nullptr);
+  ASSERT_TRUE(eventually([&] { return reader->peekChunkType().has_value(); }));
+  ASSERT_EQ(reader->read(destination, 0, 10).count, 10U);
 
   harness.seek(0.5);
-  ASSERT_TRUE(eventually([&] { return harness.daemon->prepareRead(); }));
-  ASSERT_TRUE(eventually([&] { return harness.daemon->peekChunkType().has_value(); }));
-  EXPECT_EQ(harness.daemon->peekChunkType(), ChunkType::DISCONTINUOUS);
-  EXPECT_DOUBLE_EQ(harness.daemon->acknowledgeDiscontinuity(), 0.5);
+  ASSERT_TRUE(eventually([&] {
+    reader = harness.daemon->tryGetReader();
+    return reader != nullptr;
+  }));
+  ASSERT_TRUE(eventually([&] { return reader->peekChunkType().has_value(); }));
+  EXPECT_EQ(reader->peekChunkType(), ChunkType::SEEK_START);
+  EXPECT_DOUBLE_EQ(reader->acknowledgeSeek(), 0.5);
+}
+
+TEST(DecodingDaemonTest, LoopRestartIsMarkedAsALoopNotASeek) {
+  DaemonHarness harness;
+  harness.daemon->setLoop(true);
+  harness.start();
+
+  std::vector<ReadChunk> chunks;
+  ASSERT_TRUE(eventually([&] {
+    for (const ReadChunk &chunk : harness.drain()) {
+      chunks.push_back(chunk);
+    }
+    return std::ranges::any_of(
+        chunks, [](const ReadChunk &chunk) { return chunk.state == ChunkType::LOOP_START; });
+  }));
+  EXPECT_TRUE(std::ranges::none_of(chunks, [](const ReadChunk &chunk) {
+    return chunk.state == ChunkType::SEEK_START;
+  }));
+}
+
+/// The audio thread must still drop what it holds from before the seek.
+TEST(DecodingDaemonTest, SeekToTheEndOfALoopingFileIsMarkedAsASeekToTheStart) {
+  DaemonHarness harness;
+  harness.daemon->setLoop(true);
+  harness.fillThenDrain();
+
+  harness.seek(2.0);
+  ASSERT_TRUE(eventually([&] { return harness.daemon->tryGetReader() != nullptr; }));
+
+  std::vector<ReadChunk> chunks;
+  ASSERT_TRUE(eventually([&] {
+    chunks = harness.drain();
+    return !chunks.empty();
+  }));
+  EXPECT_EQ(chunks.front().state, ChunkType::SEEK_START);
+  EXPECT_DOUBLE_EQ(chunks.front().seekTimestamp, 0.0);
 }
 
 TEST(DecodingDaemonTest, RejectsASourceWithMoreChannelsThanAChunkHolds) {

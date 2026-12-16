@@ -22,10 +22,6 @@ class WsolaTimeStretcher {
     return inputQueue_.empty() ? 0 : inputQueue_[0].size();
   }
 
-  [[nodiscard]] size_t getBufferedOutputFrames() const {
-    return availableOutputFrames();
-  }
-
   void process(
       const DSPAudioBuffer &input,
       size_t inputFrames,

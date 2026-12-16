@@ -17,30 +17,36 @@ std::optional<ChunkType> DecodedFrameReader::peekChunkType() {
   return currentChunk_.state;
 }
 
-double DecodedFrameReader::acknowledgeDiscontinuity() {
-  assert(currentChunk_.state == ChunkType::DISCONTINUOUS);
+double DecodedFrameReader::acknowledgeSeek() {
+  assert(currentChunk_.state == ChunkType::SEEK_START);
   currentChunk_.state = ChunkType::CONTINUOUS;
-  return currentChunk_.timestamp;
+  return currentChunk_.seekPosition;
 }
 
-size_t
+ReadResult
 DecodedFrameReader::read(DSPAudioBuffer &destination, size_t destinationOffset, size_t frameCount) {
   assert(destinationOffset + frameCount <= destination.getSize());
   const size_t channelCount = destination.getNumberOfChannels();
 
-  size_t framesCopied = 0;
-  while (framesCopied < frameCount && ensureCurrentChunk() &&
-         currentChunk_.state == ChunkType::CONTINUOUS) {
-    const size_t frames = std::min(frameCount - framesCopied, currentChunk_.size - framesRead_);
+  ReadResult result;
+  while (result.count < frameCount && ensureCurrentChunk()) {
+    if (currentChunk_.state == ChunkType::LOOP_START) {
+      result.framesBeforeLoopStart = result.count;
+      currentChunk_.state = ChunkType::CONTINUOUS;
+    }
+    if (currentChunk_.state != ChunkType::CONTINUOUS) {
+      break;
+    }
+    const size_t frames = std::min(frameCount - result.count, currentChunk_.size - framesRead_);
     destination.deinterleaveFrom(
         currentChunk_.interleavedBuffer.data() + framesRead_ * channelCount,
-        destinationOffset + framesCopied,
+        destinationOffset + result.count,
         frames);
     framesRead_ += frames;
-    framesCopied += frames;
+    result.count += frames;
   }
 
-  return framesCopied;
+  return result;
 }
 
 void DecodedFrameReader::dropCurrentChunk() {
@@ -55,8 +61,8 @@ void DecodedFrameReader::dropQueuedChunks() {
 }
 
 bool DecodedFrameReader::isCurrentChunkConsumed() const {
-  // A discontinuity or an end of stream stays at the head until the caller has dealt with it,
-  // even when it carries no frames.
+  // A seek, loop start or end of stream stays at the head until it has been dealt with, even when
+  // it carries no frames.
   return currentChunk_.state == ChunkType::CONTINUOUS && framesRead_ == currentChunk_.size;
 }
 

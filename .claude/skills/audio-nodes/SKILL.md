@@ -38,7 +38,7 @@ description: >
 - A finished source hands what it no longer needs to `RenderQuantum::disposer` from the render
   that finished it (`processNode` / `advanceWithoutRender`; `disable()` has no disposer): the
   node lives until JS collects its HostObject. Every later use of a released member checks for
-  null, and what JS reads from it is copied at construction (`isHlsStreaming_`).
+  null, and what JS reads from it is copied at construction (`isLive_`).
 
 ## AudioParam
 
@@ -55,9 +55,11 @@ description: >
 - `StreamingSourceNode` resumes through `start()`, so its override must keep `stopTime_`.
 - `MediaElementAudioSourceNode` is a plain pass-through edge: never give it a pointer or side
   channel to the file source; the route lives in JS (`useAudioSourceLoader`).
-- `StreamingSourceNode` reads decoded frames only through `DecodingDaemon`; a `DISCONTINUOUS`
-  chunk or end of stream waits at the head for the next `processNode`. Pulling chunks elsewhere
-  lost frames at every loop restart.
-- Seeks are asynchronous: read frames only in a quantum whose `prepareRead()` returned true.
+- `StreamingSourceNode` reads decoded frames only through the reader `DecodingDaemon` hands
+  out; a `SEEK_START` chunk or end of stream waits at the head for the next `processNode`.
+  Pulling chunks elsewhere lost frames at every loop restart.
+- A loop restart (`LOOP_START`) is read straight through with no stretcher reset; `currentTime`
+  wraps when the restart is heard, not when it is read.
+- Seeks are asynchronous: take the reader from `tryGetReader()` in every quantum, never store it.
   Decoder `seekToTime` must reject a non-finite target before clamping: `std::clamp` passes NaN
   through.

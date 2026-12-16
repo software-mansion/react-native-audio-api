@@ -8,9 +8,17 @@
 
 namespace audioapi {
 
+/// @brief Outcome of DecodedFrameReader::read().
+struct ReadResult {
+  size_t count = 0;
+  /// Set when the read ran through a loop restart: how many of the frames come before it. The last
+  /// restart counts if a short file restarted several times.
+  std::optional<size_t> framesBeforeLoopStart;
+};
+
 /// @brief Audio-thread end of the decoder pipeline: presents the chunks DecodingDaemon sends
 /// as one continuous stream of frames.
-/// @note Not thread safe. DecodingDaemon::prepareRead() decides which thread may use it.
+/// @note Not thread safe. DecodingDaemon::tryGetReader() decides when the audio thread may use it.
 class DecodedFrameReader {
  public:
   explicit DecodedFrameReader(FrameReceiver frameReceiver);
@@ -20,21 +28,22 @@ class DecodedFrameReader {
   /// @return @c std::nullopt when the daemon has nothing decoded yet.
   [[nodiscard]] std::optional<ChunkType> peekChunkType();
 
-  /// @brief Makes the frames of the discontinuous chunk at the head readable. Until then reads
-  /// stop in front of it, so frames from before and after a seek or loop restart never mix.
+  /// @brief Makes the frames of the seek's first chunk, waiting at the head, readable. Until then
+  /// reads stop in front of it, so frames from before and after a seek never mix.
   /// @return Stream position, in seconds, the chunk starts at.
-  /// @note Only valid when peekChunkType() returned ChunkType::DISCONTINUOUS.
-  double acknowledgeDiscontinuity();
+  /// @note Only valid when peekChunkType() returned ChunkType::SEEK_START.
+  double acknowledgeSeek();
 
   /// @brief Copies up to @p frameCount frames into @p destination starting at
-  /// @p destinationOffset, taking further chunks from the daemon as needed.
+  /// @p destinationOffset, taking further chunks from the daemon as needed. Reads straight
+  /// through loop restarts.
   /// @param destination Planar buffer with the stream's channel count.
   /// @return Frames copied. Fewer than requested when the daemon has nothing more decoded, or
-  /// when the next chunk is an unacknowledged discontinuity or the end of the stream.
-  size_t read(DSPAudioBuffer &destination, size_t destinationOffset, size_t frameCount);
+  /// when the next chunk is an unacknowledged seek or the end of the stream.
+  ReadResult read(DSPAudioBuffer &destination, size_t destinationOffset, size_t frameCount);
 
   /// @brief Drops the frames not read yet from the current chunk, and an end of stream or
-  /// discontinuity waiting at the head. Chunks still queued by the daemon are kept.
+  /// seek waiting at the head. Chunks still queued by the daemon are kept.
   void dropCurrentChunk();
 
   /// @brief Drops the chunks still queued by the daemon, keeping the current one.

@@ -331,15 +331,15 @@ decoding::DecoderResult FfmpegDecoder::feedPipeline() {
     }
     if (r == AVERROR_EOF) {
       // The codec is drained; the resampler still holds the last few frames, so they come out
-      // once before the end is reported (HLS has no end).
-      if (!is_hls_streaming_ && !resamplerFlushed_) {
+      // once before the end is reported (a live stream has no end).
+      if (!isLive() && !resamplerFlushed_) {
         resamplerFlushed_ = true;
         convertAndAppend(nullptr, 0);
       }
       if (!leftover_.empty()) {
         return Ok(None);
       }
-      if (!is_hls_streaming_) {
+      if (!isLive()) {
         return Err("FfmpegDecoder::feedPipeline reached end of stream");
       }
       // HLS live: need more segment data — fall through to av_read_frame.
@@ -351,7 +351,7 @@ decoding::DecoderResult FfmpegDecoder::feedPipeline() {
 
     r = av_read_frame(fmt_ctx_, packet_);
     if (r == AVERROR_EOF) {
-      if (is_hls_streaming_) {
+      if (isLive()) {
         std::this_thread::sleep_for(HLS_READ_RETRY_DELAY);
         continue;
       }

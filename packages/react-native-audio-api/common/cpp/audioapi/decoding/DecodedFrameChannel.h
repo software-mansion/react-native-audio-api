@@ -9,7 +9,14 @@
 
 using namespace audioapi::channels::spsc;
 
-enum class ChunkType : std::uint8_t { CONTINUOUS, DISCONTINUOUS, END_OF_STREAM };
+enum class ChunkType : std::uint8_t {
+  CONTINUOUS,
+  /// First chunk after a seek: its frames do not follow the ones before it.
+  SEEK_START,
+  /// First chunk after a loop restart: played straight on from the end of the file.
+  LOOP_START,
+  END_OF_STREAM,
+};
 
 struct DecodedChunk {
   /// Fixed inline storage — no heap alloc/free when chunks cross the SPSC channel to the audio
@@ -20,7 +27,8 @@ struct DecodedChunk {
 
   std::array<float, INTERLEAVED_BUFFER_CAPACITY> interleavedBuffer{};
   size_t size{};
-  double timestamp{0.0};
+  /// Stream position, in seconds, of the first frame. Only meaningful on a SEEK_START chunk.
+  double seekPosition{0.0};
   ChunkType state{ChunkType::CONTINUOUS};
 };
 

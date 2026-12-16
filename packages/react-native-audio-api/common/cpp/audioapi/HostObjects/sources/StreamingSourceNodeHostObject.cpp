@@ -24,7 +24,7 @@ StreamingSourceNodeHostObject::StreamingSourceNodeHostObject(
       volume_(options.volume),
       playbackRate_(options.playbackRate),
       preservesPitch_(options.preservesPitch) {
-  if (audioFileSourceNode_->isHlsStreaming()) {
+  if (audioFileSourceNode_->isLive()) {
     playbackRate_ = 1.0f;
   }
 
@@ -71,7 +71,7 @@ JSI_PROPERTY_GETTER_IMPL(StreamingSourceNodeHostObject, playbackRate) {
 }
 
 JSI_PROPERTY_SETTER_IMPL(StreamingSourceNodeHostObject, playbackRate) {
-  if (audioFileSourceNode_->isHlsStreaming()) {
+  if (audioFileSourceNode_->isLive()) {
     return;
   }
 
