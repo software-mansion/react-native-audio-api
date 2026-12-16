@@ -1,0 +1,71 @@
+---
+sidebar_position: 1
+---
+
+# AudioContext and its player
+
+`AudioContext` decides when the graph renders. An `AudioPlayer` is one platform output stream: `AndroidAudioPlayer` (Oboe), `IOSAudioPlayer` (a source node on the shared `AudioEngine`) and `NodeAudioPlayer` (a paced thread for the WPT suite). The player knows nothing about the context, not even its type.
+
+## Who owns what
+
+```mermaid
+flowchart LR
+  HO[HostObjects and queued promises] -->|own| C[AudioContext]
+  C -->|owns| P[AudioPlayer]
+  C --- G[AudioThreadGate]
+  P --- G
+  C --- R[StreamFailureReporter]
+  P --- R
+  E[Error callback] -.->|reports to| R
+  A[Render callback] -.->|enters| G
+```
+
+Two kinds of platform thread call in: the one that renders, and the one that reports a dead stream. Either can arrive after the context is gone. Oboe runs its error callback on a detached thread, and `AudioEngine` calls its recovery block later, on the main queue.
+
+So these threads never own the context and never hold a pointer to it that could dangle. Each reaches it through a small object shared by the context and the player, which the context shuts before it dies:
+
+| | Render callback | Failure report |
+| --- | --- | --- |
+| Shared object | `AudioThreadGate` | `StreamFailureReporter` |
+| Shut by | `disarm()`, then `waitForQuiescence()` | `disconnect()` |
+| May lock | No | Yes |
+
+Both wait for a call in progress, and turn every later call into a no-op. That is why raw `this` pointers are safe inside them.
+
+A `weak_ptr` to the context would not be enough. Locking it makes the platform thread a temporary owner, possibly the last one, and then `~AudioContext` runs on that thread.
+
+## The gate belongs to the context
+
+Only the context arms and disarms the gate. Players take a pass and may read `isArmed()`. The context itself asks `isRendering()`, which [always agrees with the gate](./context-state.mdx#what-changes-together).
+
+| | Order |
+| --- | --- |
+| Resume | give the graph to the audio thread, arm, start the stream |
+| Suspend, close, failure | disarm, stop the stream, wait for the last render, take the graph back |
+
+`resume()`, `suspend()` and `close()` change only the context's state and return a result. `AudioContextHostObject` settles the JS promise with it, so C++ tests can run every transition without a JS runtime. The `suspend()` and `startRendering()` of `OfflineAudioContext` also take a callback, because they finish later, on its render thread.
+
+A player has one `start()` and one `stop()`, with no separate resume or suspend. `start()` continues a stopped stream, or opens one when there is none, so the context does not track whether a stream exists.
+
+A start that fails disarms the gate and takes the graph back too. If it was restarting a lost stream, JS still sees `running`, so `statechange` fires after the promise rejects. "Taking the graph back" means its producer drains its own channels again. Nothing else does while the stream is stopped, so they would fill up and block the JS thread.
+
+Arming comes before the stream starts so that the first callback already plays sound. So while `start()` runs, an armed gate does not mean that this player plays.
+
+This matters on iOS, where all players share one `AudioEngine` and each attaches its own source node to it. Say context A plays and context B resumes for the first time. B's gate is armed and the engine runs, so B's `isRunning()` is already true, but only because of A. `IOSAudioPlayer::start()` therefore also checks that its own node is attached. Without that, B would be `running` but silent.
+
+## When a stream dies
+
+1. The platform thread calls `StreamFailureReporter::report()` with a function that answers "is it still failed?".
+2. The context takes its driver mutex. If it was closed in the meantime, it stops here.
+3. It calls the function. Android tries to rebuild the stream at this point, and answers `false` when that works or when the stream was already replaced.
+4. If it is, a context that was rendering stops, becomes `suspended`, and fires `error` followed by `statechange`, in [the order the spec sets](https://webaudio.github.io/web-audio-api/#error-handling-on-a-running-audio-context). A suspended context only fires `error`. The next `resume()` starts from scratch, and so does a source's `start()` unless the app suspended the context.
+
+Until then the context stays `RUNNING`, and so it does during an iOS interruption, because the stream can come back at any moment. A `suspend()` that gets in before the report disarms the gate, so step 3 may replace the stream but does not start it. [AudioContext state](./context-state.mdx#transitions) lists what every call does in that situation.
+
+Locks are always taken in this order: the reporter's, the context's driver mutex, then the platform's own (`streamMutex_`, `_engineLock`). `~AudioContext` has to disconnect the reporter before it takes the driver mutex, or it would deadlock with a report in progress.
+
+## Device buffers and render quantum
+
+The graph renders whole [render quantum](../fundamentals/rendering-audio.mdx) only, but a device may ask for any number of frames. `AudioPlayer::renderOutput()` keeps what did not fit in `renderBuffer_` and plays it first in the next callback. That holds across a pause too. The graph stands still while nothing renders, so those frames are the next ones due, and dropping them would skip up to 127 frames.
+
+Timestamps are different: one from before a pause is out of date. `beginOutputGeneration()` marks every stream start, so [`getOutputTimestamp()`](https://webaudio.github.io/web-audio-api/#dom-audiocontext-getoutputtimestamp) ignores anchors from an earlier one.
