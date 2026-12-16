@@ -1,14 +1,12 @@
 #import <AVFoundation/AVFoundation.h>
-#include <audioapi/core/AudioPlayer.h>
+#include <audioapi/core/AudioPlayer.hpp>
 #include <audioapi/utils/Macros.h>
 
 #include <mach/mach_time.h>
 
-#include <algorithm>
 #include <cmath>
 #include <cstring>
 
-#include <audioapi/core/AudioContext.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/ios/core/IOSAudioPlayer.h>
 #include <audioapi/ios/system/AudioAPIError.h>
@@ -17,7 +15,7 @@
 #include <audioapi/utils/AudioBuffer.hpp>
 
 #include <memory>
-#include <mutex>
+#include <optional>
 #include <utility>
 
 namespace audioapi {
@@ -50,23 +48,6 @@ int preferredIOBufferFramesFor(AudioContextLatencyHint latencyHint)
   return RENDER_QUANTUM_SIZE;
 }
 
-void reportStreamFailToContext(
-    std::mutex *driverMutex,
-    const std::weak_ptr<AudioContext> &context,
-    const std::function<bool()> &isStillFailed)
-{
-  auto ctx = context.lock();
-  if (driverMutex == nullptr || ctx == nullptr) {
-    return;
-  }
-
-  std::scoped_lock lock(*driverMutex);
-  if (ctx->isClosed() || !isStillFailed()) {
-    return;
-  }
-  ctx->onStreamFail();
-}
-
 void zeroOutput(AudioBufferList *outputData, int numFrames)
 {
   for (UInt32 channel = 0; channel < outputData->mNumberBuffers; ++channel) {
@@ -80,18 +61,16 @@ void zeroOutput(AudioBufferList *outputData, int numFrames)
 IOSAudioPlayer::IOSAudioPlayer(
     const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
     float sampleRate,
-    std::mutex *driverMutex,
+    const std::shared_ptr<AudioThreadGate> &renderGate,
+    const std::shared_ptr<StreamFailureReporter> &streamFailures,
     AudioContextLatencyHint latencyHint)
-    : AudioPlayer(renderAudio, sampleRate, driverMutex, latencyHint),
+    : AudioPlayer(renderAudio, sampleRate, renderGate, streamFailures, latencyHint),
       preferredIOBufferFrames_(preferredIOBufferFramesFor(latencyHint))
 {
-  renderBuffer_ =
-      std::make_unique<DSPAudioBuffer>(RENDER_QUANTUM_SIZE, DEFAULT_CHANNEL_COUNT, sampleRate_);
-
   IOSAudioPlayer *player = this;
   // The engine keeps this block until the node is detached and may call it after the player is
   // gone, so it reaches the player only through a pass from its own copy of `renderGate_`.
-  std::shared_ptr<AudioThreadGate> renderGate = renderGate_;
+  std::shared_ptr<AudioThreadGate> gate = renderGate_;
   renderBlock_ = ^OSStatus(
       BOOL * /*isSilence*/,
       const AudioTimeStamp *timestamp,
@@ -101,7 +80,7 @@ IOSAudioPlayer::IOSAudioPlayer(
       return kAudioServicesBadPropertySizeError;
     }
 
-    const auto pass = renderGate->enter();
+    const auto pass = gate->enter();
     if (!pass.isAdmitted()) {
       zeroOutput(outputData, static_cast<int>(frameCount));
       return kAudioServicesNoError;
@@ -117,89 +96,38 @@ IOSAudioPlayer::~IOSAudioPlayer()
   cleanup();
 }
 
-void IOSAudioPlayer::clearPendingSaved()
-{
-  pendingSavedCount_ = 0;
-  pendingSaved_.zero();
-}
-
 void IOSAudioPlayer::deliverOutputBuffers(
     AudioBufferList *outputData,
     int numFrames,
     const AudioTimeStamp *timestamp)
 {
-  // If requested, clear any saved overflow before continuing normal rendering.
-  if (flushOverflowNextPull_.exchange(false, std::memory_order_acq_rel)) {
-    clearPendingSaved();
-  }
-
+  std::optional<OutputTime> time;
   if (timestamp != nullptr && (timestamp->mFlags & kAudioTimeStampHostTimeValid) != 0) {
-    // Frames left over from the previous quantum play first; they were rendered but not delivered.
-    publishOutputAnchor(
-        {.contextFrame = renderedFrames_ - pendingSavedCount_,
-         .hostTimeNs = machTicksToNs(static_cast<std::int64_t>(timestamp->mHostTime)),
-         .isValid = true});
+    time = OutputTime{.hostTimeNs = machTicksToNs(static_cast<std::int64_t>(timestamp->mHostTime))};
   }
 
-  int outPos = 0;
-  while (outPos < numFrames) {
-    const int need = numFrames - outPos;
-
-    if (pendingSavedCount_ > 0) {
-      const int fromPending = std::min(need, pendingSavedCount_);
-
-      // populate output with pendingSaved
-      for (int ch = 0; ch < DEFAULT_CHANNEL_COUNT; ++ch) {
-        float *dst = static_cast<float *>(outputData->mBuffers[ch].mData) + outPos;
-        const float *src = pendingSaved_[ch].begin();
-        std::memcpy(dst, src, fromPending * sizeof(float));
-
-        // move the remaining samples to the beginning of the pendingSaved buffer
-        const int remain = pendingSavedCount_ - fromPending;
-        if (remain > 0) {
-          float *buf = pendingSaved_[ch].begin();
-          std::memmove(buf, buf + fromPending, remain * sizeof(float));
+  renderOutput(
+      numFrames,
+      time,
+      [outputData](const DSPAudioBuffer &source, int sourceStart, int outputStart, int frames) {
+        for (int ch = 0; ch < DEFAULT_CHANNEL_COUNT; ++ch) {
+          source[ch].copyTo(
+              static_cast<float *>(outputData->mBuffers[ch].mData),
+              sourceStart,
+              outputStart,
+              frames);
         }
-      }
-
-      pendingSavedCount_ -= fromPending;
-      outPos += fromPending;
-      continue;
-    }
-
-    renderNormalizedQuantum(RENDER_QUANTUM_SIZE);
-
-    // normal rendering - take RENDER_QUANTUM_SIZE frames from the graph and copy to output
-    const int stillNeed = numFrames - outPos;
-    if (stillNeed >= RENDER_QUANTUM_SIZE) {
-      for (int ch = 0; ch < DEFAULT_CHANNEL_COUNT; ++ch) {
-        auto *src = (*renderBuffer_)[ch].begin();
-        float *dst = static_cast<float *>(outputData->mBuffers[ch].mData) + outPos;
-        std::memcpy(dst, src, RENDER_QUANTUM_SIZE * sizeof(float));
-      }
-      outPos += RENDER_QUANTUM_SIZE;
-    } else {
-      // when output will be sliced, copy the remaining frames to pendingSaved
-      const int tail = RENDER_QUANTUM_SIZE - stillNeed;
-      for (int ch = 0; ch < DEFAULT_CHANNEL_COUNT; ++ch) {
-        auto *src = (*renderBuffer_)[ch].begin();
-        float *dst = static_cast<float *>(outputData->mBuffers[ch].mData) + outPos;
-        std::memcpy(dst, src, stillNeed * sizeof(float));
-      }
-      pendingSaved_.copy(*renderBuffer_, stillNeed, 0, tail);
-      pendingSavedCount_ = tail;
-      outPos += stillNeed;
-    }
-  }
+      });
 }
 
 bool IOSAudioPlayer::start()
 {
-  if (isRunning()) {
+  // The engine is shared, so it may be running for another player while this one is detached.
+  if (sourceNodeId_ != nil && isRunning()) {
     return true;
   }
 
-  markStarted();
+  beginOutputGeneration();
 
   AudioEngine *audioEngine = [AudioEngine sharedInstance];
   AudioSessionManager *sessionManager = [AudioSessionManager sharedInstance];
@@ -212,7 +140,6 @@ bool IOSAudioPlayer::start()
   if (![sessionManager ensureActive:false error:&activationError]) {
     [sessionManager resetPreferredIOBufferFrames];
     [AudioAPIError fail:nil with:[AudioAPIError sessionActivationFailed:activationError]];
-    renderGate_->disarm();
     return false;
   }
 
@@ -226,13 +153,11 @@ bool IOSAudioPlayer::start()
   // you will need to start and stop player very frequently
   [audioEngine stopIfNecessary];
   if (sourceNodeId_ == nil) {
-    std::mutex *driverMutex = driverMutex_;
-    std::weak_ptr<AudioContext> weakContext = context_;
+    std::shared_ptr<StreamFailureReporter> streamFailures = streamFailures_;
     IOSAudioPlayer *player = this;
     OnOutputRecoveryFailedBlock onStreamFail = ^{
-      reportStreamFailToContext(driverMutex, weakContext, [player] {
-        return player->renderGate_->isArmed() && !player->isRunning();
-      });
+      streamFailures->report(
+          [player] { return player->renderGate_->isArmed() && !player->isRunning(); });
     };
     sourceNodeId_ = [audioEngine attachSourceNodeWithRenderBlock:renderBlock_
                                                       sampleRate:sampleRate_
@@ -246,14 +171,11 @@ bool IOSAudioPlayer::start()
     return false;
   }
 
-  flushOverflowNextPull_.store(true, std::memory_order_release);
-  renderGate_->arm();
   return true;
 }
 
 void IOSAudioPlayer::stop()
 {
-  renderGate_->disarm();
   [[AudioSessionManager sharedInstance] resetPreferredIOBufferFrames];
 
   AudioEngine *audioEngine = [AudioEngine sharedInstance];
@@ -268,16 +190,6 @@ void IOSAudioPlayer::stop()
   [audioEngine stopIfPossible];
 }
 
-bool IOSAudioPlayer::resume()
-{
-  return start();
-}
-
-void IOSAudioPlayer::suspend()
-{
-  stop();
-}
-
 bool IOSAudioPlayer::isRunning() const
 {
   AudioEngine *audioEngine = [AudioEngine sharedInstance];
@@ -290,7 +202,6 @@ void IOSAudioPlayer::cleanup()
 {
   stop();
   renderBlock_ = nil;
-  renderBuffer_ = nullptr;
 }
 
 double IOSAudioPlayer::getBaseLatency() const
@@ -324,7 +235,7 @@ std::optional<OutputPresentation> IOSAudioPlayer::getOutputPresentation()
       static_cast<std::int64_t>(std::llround([sessionManager outputLatencySeconds] * 1e9));
   return OutputPresentation{
       .contextFrame = anchor->contextFrame,
-      .presentationTimeNs = anchor->hostTimeNs + outputLatencyNs};
+      .presentationTimeNs = anchor->time.hostTimeNs + outputLatencyNs};
 }
 
 std::int64_t IOSAudioPlayer::presentationClockNowNs() const
@@ -335,11 +246,13 @@ std::int64_t IOSAudioPlayer::presentationClockNowNs() const
 std::shared_ptr<AudioPlayer> createPlatformAudioPlayer(
     const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
     float sampleRate,
-    std::mutex *driverMutex,
+    const std::shared_ptr<AudioThreadGate> &renderGate,
+    const std::shared_ptr<StreamFailureReporter> &streamFailures,
     AudioContextLatencyHint latencyHint,
     AndroidOutputProfile /*outputProfile*/)
 {
-  return std::make_shared<IOSAudioPlayer>(renderAudio, sampleRate, driverMutex, latencyHint);
+  return std::make_shared<IOSAudioPlayer>(
+      renderAudio, sampleRate, renderGate, streamFailures, latencyHint);
 }
 
 } // namespace audioapi

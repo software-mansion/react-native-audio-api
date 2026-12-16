@@ -1,8 +1,10 @@
 #pragma once
 
-#include <audioapi/core/AudioPlayer.h>
+#include <audioapi/core/AudioPlayer.hpp>
 
 #include <atomic>
+#include <chrono>
+#include <memory>
 #include <optional>
 #include <thread>
 
@@ -13,22 +15,18 @@ class NodeAudioPlayer final : public AudioPlayer {
   NodeAudioPlayer(
       const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
       float sampleRate,
-      std::mutex *driverMutex,
+      const std::shared_ptr<AudioThreadGate> &renderGate,
+      const std::shared_ptr<StreamFailureReporter> &streamFailures,
       AudioContextLatencyHint latencyHint)
-      : AudioPlayer(renderAudio, sampleRate, driverMutex, latencyHint) {
-    renderBuffer_ =
-        std::make_unique<DSPAudioBuffer>(RENDER_QUANTUM_SIZE, DEFAULT_CHANNEL_COUNT, sampleRate);
-  }
+      : AudioPlayer(renderAudio, sampleRate, renderGate, streamFailures, latencyHint) {}
   ~NodeAudioPlayer() override;
 
   DELETE_COPY_AND_MOVE(NodeAudioPlayer);
 
   bool start() override;
-  void stop() override;
-  bool resume() override;
-  void suspend() override;
+  /// Nothing to do: the worker idles while the render gate is disarmed.
+  void stop() override {}
   void cleanup() override;
-  void waitForRenderQuiescence() const override;
 
   [[nodiscard]] bool isRunning() const override;
   [[nodiscard]] double getOutputLatency() const override;
@@ -40,11 +38,9 @@ class NodeAudioPlayer final : public AudioPlayer {
 
  private:
   void run();
-  /// Signal the worker to exit and join it. Safe to call repeatedly.
-  void terminateWorker();
+  /// Renders the quantum that plays at @p playsAt, or returns false when the gate is disarmed.
+  bool renderQuantum(std::chrono::steady_clock::time_point playsAt);
 
-  std::atomic<bool> isInitialized_{false};
-  std::atomic<bool> isPaused_{true};
   std::atomic<bool> shouldStop_{false};
   std::thread worker_;
 };

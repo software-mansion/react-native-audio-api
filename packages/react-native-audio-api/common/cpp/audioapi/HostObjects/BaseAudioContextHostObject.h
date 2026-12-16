@@ -1,16 +1,16 @@
 #pragma once
 
 #include <audioapi/core/BaseAudioContext.h>
-#include <audioapi/core/types/ContextState.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/jsi/ContextPromiseResolver.hpp>
 #include <audioapi/jsi/HostObject.h>
 #include <audioapi/jsi/JsiPromise.h>
+#include <audioapi/utils/Result.hpp>
 
 #include <jsi/jsi.h>
 #include <concepts>
 #include <cstddef>
 #include <memory>
+#include <string>
 #include <utility>
 
 namespace audioapi {
@@ -64,21 +64,20 @@ class BaseAudioContextHostObject : public HostObject {
 
  protected:
   /// @brief Queues a lifecycle operation (resume / suspend / close / startRendering) on the
-  /// vendor's serial lane and returns its JS promise. A successful settle moves the context to
-  /// @p nextState; @p Resolver fixes what the promise resolves with, `undefined` by default.
+  /// vendor's serial lane and returns its JS promise. @p operation settles the promise it is
+  /// handed, or keeps a copy to settle later.
   /// Runs under the context's driver mutex, in the order JS issued the calls, and the captured
   /// context keeps itself alive until its queued operation has run.
-  template <
-      std::derived_from<ContextPromiseResolver> Resolver = ContextStateResolver,
-      LifecycleOperation<std::unique_ptr<Resolver>> Operation>
-  jsi::Value createLifecyclePromise(ContextState nextState, Operation &&operation) {
+  template <std::invocable<BaseAudioContext &, const Promise &> Operation>
+  jsi::Value createLifecyclePromise(Operation &&operation) {
     return promiseVendor_->createAsyncPromise(
-        [context = context_, nextState, operation = std::forward<Operation>(operation)](
-            Promise &&promise) {
-          auto resolver = std::make_unique<Resolver>(std::move(promise), context, nextState);
-          context->runLifecycleOperation(operation, std::move(resolver));
+        [context = context_, operation = std::forward<Operation>(operation)](Promise &&promise) {
+          context->runLifecycleOperation([&] { operation(*context, promise); });
         });
   }
+
+  /// Settles the promise of an operation that finishes before it returns.
+  static void settle(const Promise &promise, const Result<NoneType, std::string> &result);
 
   std::shared_ptr<BaseAudioContext> context_;
   std::shared_ptr<PromiseVendor> promiseVendor_;

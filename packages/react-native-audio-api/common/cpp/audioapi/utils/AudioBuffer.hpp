@@ -337,24 +337,29 @@ class AlignedAudioBuffer {
   }
 
   /// @brief Interleave audio data from this buffer into a destination buffer.
-  void interleaveTo(float *destination, size_t frames) const {
+  /// @param sourceStart first frame of this buffer to copy.
+  void interleaveTo(float *destination, size_t frames, size_t sourceStart = 0) const {
     if (frames == 0) {
       return;
     }
 
     if (numberOfChannels_ == 1) {
-      channels_[0]->copyTo(destination, 0, 0, frames);
+      channels_[0]->copyTo(destination, sourceStart, 0, frames);
       return;
     }
 
     if (numberOfChannels_ == 2) {
-      dsp::interleaveStereo(channels_[0]->begin(), channels_[1]->begin(), destination, frames);
+      dsp::interleaveStereo(
+          channels_[0]->begin() + sourceStart,
+          channels_[1]->begin() + sourceStart,
+          destination,
+          frames);
       return;
     }
 
     float *channelsPtrs[MAX_CHANNEL_COUNT];
     for (size_t i = 0; i < numberOfChannels_; ++i) {
-      channelsPtrs[i] = channels_[i]->begin();
+      channelsPtrs[i] = channels_[i]->begin() + sourceStart;
     }
 
     for (size_t blockStart = 0; blockStart < frames; blockStart += kBlockSize) {

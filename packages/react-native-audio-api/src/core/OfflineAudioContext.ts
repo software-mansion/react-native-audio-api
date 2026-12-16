@@ -11,9 +11,8 @@ export interface OfflineAudioCompletionEvent {
   renderedBuffer: AudioBuffer;
 }
 
-export default class OfflineAudioContext extends BaseAudioContext {
+export default class OfflineAudioContext extends BaseAudioContext<IOfflineAudioContext> {
   private isRendering: boolean;
-  private duration: number;
 
   public oncomplete: ((event: OfflineAudioCompletionEvent) => void) | null;
 
@@ -34,8 +33,6 @@ export default class OfflineAudioContext extends BaseAudioContext {
           sampleRate
         )
       );
-
-      this.duration = length / sampleRate;
     } else if (
       typeof arg0 === 'number' &&
       typeof arg1 === 'number' &&
@@ -43,7 +40,6 @@ export default class OfflineAudioContext extends BaseAudioContext {
     ) {
       assertSupportedSampleRate(arg2);
       super(globalThis.__createOfflineAudioContext(arg0, arg1, arg2));
-      this.duration = arg1 / arg2;
     } else {
       throw new NotSupportedError('Invalid constructor arguments');
     }
@@ -53,50 +49,11 @@ export default class OfflineAudioContext extends BaseAudioContext {
   }
 
   async resume(): Promise<undefined> {
-    if (!this.isRendering) {
-      throw new InvalidStateError(
-        'Cannot resume an OfflineAudioContext while rendering'
-      );
-    }
-
-    if (!(this._state === 'suspended')) {
-      throw new InvalidStateError(
-        'Cannot resume an OfflineAudioContext that is not suspended'
-      );
-    }
-
-    this.setControlState('running');
-    await (this.context as IOfflineAudioContext).resume();
+    return this.transitionTo('running', this.context.resume());
   }
 
   async suspend(suspendTime: number): Promise<undefined> {
-    if (suspendTime < 0) {
-      throw new InvalidStateError('suspendTime must be a non-negative number');
-    }
-
-    if (suspendTime < this.context.currentTime) {
-      throw new InvalidStateError(
-        `suspendTime must be greater than the current time: ${suspendTime}`
-      );
-    }
-
-    if (suspendTime > this.duration) {
-      throw new InvalidStateError(
-        `suspendTime must be less than the duration of the context: ${suspendTime}`
-      );
-    }
-
-    if (this._state === 'closed') {
-      throw new InvalidStateError('the rendering is already finished');
-    }
-
-    // The suspend promise resolves when rendering reaches the suspend point —
-    // the acknowledgment the spec publishes the state change on.
-    const result = await (this.context as IOfflineAudioContext).suspend(
-      suspendTime
-    );
-    this.setControlState('suspended');
-    return result;
+    return this.transitionTo('suspended', this.context.suspend(suspendTime));
   }
 
   async startRendering(): Promise<AudioBuffer> {
@@ -105,11 +62,9 @@ export default class OfflineAudioContext extends BaseAudioContext {
     }
 
     this.isRendering = true;
-    this.setControlState('running');
-    const audioBuffer = await (
-      this.context as IOfflineAudioContext
-    ).startRendering();
-    this.setControlState('closed');
+    this.publishedState = 'running';
+    const audioBuffer = await this.context.startRendering();
+    this.publishedState = 'closed';
 
     const renderedBuffer = new AudioBuffer(audioBuffer);
     this.oncomplete?.({

@@ -23,6 +23,7 @@ jest.mock('react-native', () => ({
 
 import AudioContext from '../src/core/AudioContext';
 import OfflineAudioContext from '../src/core/OfflineAudioContext';
+import { InvalidStateError } from '../src/errors';
 
 type Listener = (event: unknown) => void;
 
@@ -176,6 +177,127 @@ describe('AudioContext stateChange subscription', () => {
   });
 });
 
+describe('AudioContext state', () => {
+  it('changes together with the promise, not with the engine', async () => {
+    let resolveResume = (_: undefined) => {};
+    nativeContext = createNativeContext({
+      resume: () => new Promise((resolve) => (resolveResume = resolve)),
+    });
+    const context = new AudioContext({ sampleRate: 44100 });
+
+    const resuming = context.resume();
+    nativeContext.state = 'running';
+    expect(context.state).toBe('suspended');
+
+    resolveResume(undefined);
+    await resuming;
+    expect(context.state).toBe('running');
+  });
+
+  it('changes after onerror and before onstatechange when the stream fails', async () => {
+    nativeContext = createNativeContext({ resume: () => Promise.resolve() });
+    const context = new AudioContext({ sampleRate: 44100 });
+    await context.resume();
+    const seen: string[] = [];
+    context.onerror = () => {
+      seen.push(`error: ${context.state}`);
+      throw new Error('handler failure');
+    };
+    context.onstatechange = () => seen.push(`statechange: ${context.state}`);
+
+    nativeContext.state = 'suspended';
+    expect(() => emitter.dispatch(nativeContext.onerror, {})).toThrow(
+      'handler failure'
+    );
+    emitter.dispatch(nativeContext.onstatechange, { state: 'suspended' });
+
+    expect(seen).toEqual(['error: running', 'statechange: suspended']);
+  });
+
+  it('stays running when the failure is delivered after a restart', async () => {
+    nativeContext = createNativeContext({ resume: () => Promise.resolve() });
+    const context = new AudioContext({ sampleRate: 44100 });
+    await context.resume();
+    nativeContext.state = 'running';
+
+    emitter.dispatch(nativeContext.onerror, {});
+
+    expect(context.state).toBe('running');
+  });
+
+  it('is suspended after a failed restart', async () => {
+    const resume = jest.fn(() => Promise.resolve());
+    nativeContext = createNativeContext({ resume });
+    const context = new AudioContext({ sampleRate: 44100 });
+    await context.resume();
+
+    resume.mockReturnValueOnce(Promise.reject(new Error('no device')));
+
+    await expect(context.resume()).rejects.toMatchObject({
+      name: 'InvalidStateError',
+      message: 'no device',
+    });
+    expect(context.state).toBe('suspended');
+  });
+
+  it('reads closed after a rejection by a closed engine', async () => {
+    nativeContext = createNativeContext({
+      state: 'closed',
+      resume: () => Promise.reject(new Error('closed')),
+    });
+    const context = new AudioContext({ sampleRate: 44100 });
+
+    await expect(context.resume()).rejects.toThrow(InvalidStateError);
+    expect(context.state).toBe('closed');
+  });
+});
+
+describe('a source start', () => {
+  it('resumes the context only when the engine is suspended', async () => {
+    const resume = jest.fn(() => Promise.resolve());
+    nativeContext = createNativeContext({ resume, state: 'running' });
+    const context = new AudioContext({ sampleRate: 44100 });
+    await context.resume();
+    context.markRunningOnSourceStart();
+    expect(resume).toHaveBeenCalledTimes(1);
+
+    // `state` still reads 'running' in here.
+    context.onerror = () => context.markRunningOnSourceStart();
+    nativeContext.state = 'suspended';
+    emitter.dispatch(nativeContext.onerror, {});
+
+    expect(resume).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves a context the app suspended alone until resume()', async () => {
+    const resume = jest.fn(() => Promise.resolve());
+    const suspend = jest.fn(() => Promise.resolve());
+    nativeContext = createNativeContext({ resume, suspend });
+    const context = new AudioContext({ sampleRate: 44100 });
+
+    await context.suspend();
+    context.markRunningOnSourceStart();
+    expect(resume).not.toHaveBeenCalled();
+
+    await context.resume();
+    context.markRunningOnSourceStart();
+    expect(resume).toHaveBeenCalledTimes(2);
+  });
+
+  it('may resume again after the stream has failed', async () => {
+    const resume = jest.fn(() => Promise.resolve());
+    const suspend = jest.fn(() => Promise.resolve());
+    nativeContext = createNativeContext({ resume, suspend });
+    const context = new AudioContext({ sampleRate: 44100 });
+    await context.suspend();
+
+    emitter.dispatch(nativeContext.onerror, {});
+    context.markRunningOnSourceStart();
+
+    expect(resume).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('OfflineAudioContext stateChange subscription', () => {
   it('releases the listener once rendering finishes and closed is delivered', async () => {
     const renderedBuffer = {
@@ -194,7 +316,10 @@ describe('OfflineAudioContext stateChange subscription', () => {
     const onstatechange = jest.fn();
     context.onstatechange = onstatechange;
 
-    await context.startRendering();
+    const rendering = context.startRendering();
+    expect(context.state).toBe('running');
+    await rendering;
+    expect(context.state).toBe('closed');
     emitter.dispatch('sub-1', { state: 'running' });
     expect(emitter.outstanding('stateChange')).toEqual(['sub-1']);
 
@@ -203,5 +328,51 @@ describe('OfflineAudioContext stateChange subscription', () => {
     expect(onstatechange).toHaveBeenCalledTimes(2);
     expect(emitter.outstanding('stateChange')).toEqual([]);
     expect(nativeContext.onstatechange).toBe('0');
+  });
+});
+
+describe('OfflineAudioContext lifecycle calls', () => {
+  function createOfflineContext(
+    native: Record<string, unknown>
+  ): OfflineAudioContext {
+    nativeContext = createNativeContext(native);
+    globalThis.__createOfflineAudioContext = jest.fn(() => nativeContext);
+    return new OfflineAudioContext(1, 44100, 44100);
+  }
+
+  it('reports every native rejection as an InvalidStateError', async () => {
+    const reject = () => Promise.reject(new Error('rejected'));
+    const context = createOfflineContext({
+      resume: reject,
+      suspend: reject,
+    });
+
+    await expect(context.resume()).rejects.toThrow(InvalidStateError);
+    await expect(context.suspend(0.5)).rejects.toThrow(InvalidStateError);
+  });
+
+  it('keeps running when an earlier suspend is rejected', async () => {
+    const context = createOfflineContext({
+      suspend: () => Promise.reject(new Error('out of range')),
+      startRendering: () => new Promise(() => {}),
+    });
+
+    const suspending = context.suspend(-1);
+    context.startRendering();
+
+    await expect(suspending).rejects.toThrow(InvalidStateError);
+    expect(context.state).toBe('running');
+  });
+
+  it('resumes a context that is already running', async () => {
+    const context = createOfflineContext({
+      startRendering: () => new Promise(() => {}),
+      resume: () => Promise.resolve(undefined),
+    });
+    context.startRendering();
+
+    await expect(context.resume()).resolves.toBeUndefined();
+
+    expect(context.state).toBe('running');
   });
 });

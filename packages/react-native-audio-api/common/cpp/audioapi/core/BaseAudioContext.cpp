@@ -1,4 +1,3 @@
-#include <audioapi/HostObjects/utils/JsEnumParser.h>
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
 #include <audioapi/core/utils/RenderQuantum.h>
@@ -22,22 +21,16 @@ BaseAudioContext::BaseAudioContext(
       sampleRate_(sampleRate),
       audioEventHandlerRegistry_(audioEventHandlerRegistry),
       audioEventProducer_(audioEventHandlerRegistry->createAudioEventProducer()),
-      stateChangeEvent_(audioEventHandlerRegistry),
+      stateChange_(audioEventHandlerRegistry),
       audioEventScheduler_(AUDIO_SCHEDULER_CAPACITY),
-      graph_(std::make_unique<utils::graph::Graph>(AUDIO_SCHEDULER_CAPACITY)) {}
+      graph_(std::make_unique<utils::graph::Graph>(AUDIO_SCHEDULER_CAPACITY)) {
+  // Nothing renders yet, so nothing else would drain the graph's bounded queues: a large graph
+  // built before the first start would fill them and block JS.
+  graph_->enableProducerSelfDrain();
+}
 
 BaseAudioContext::~BaseAudioContext() {
   audioEventProducer_->release();
-}
-
-ContextState BaseAudioContext::getState() const {
-  auto state = state_.load(std::memory_order_acquire);
-
-  if (state == ContextState::CLOSED || isDriverRunning()) {
-    return state;
-  }
-
-  return ContextState::SUSPENDED;
 }
 
 std::size_t BaseAudioContext::getCurrentSampleFrame() const {
@@ -49,16 +42,11 @@ double BaseAudioContext::getCurrentTime() const {
 }
 
 void BaseAudioContext::assignOnStateChangeCallbackId(uint64_t callbackId) {
-  stateChangeEvent_.assignCallbackId(callbackId);
+  stateChange_.assignCallbackId(callbackId);
 }
 
 void BaseAudioContext::dispatchStateChange(ContextState state) {
-  if (lastDispatchedState_.exchange(state, std::memory_order_acq_rel) == state) {
-    return;
-  }
-
-  stateChangeEvent_.dispatch(
-      StringPayload{.name = "state", .reason = js_enum_parser::contextStateToString(state)});
+  stateChange_.dispatch(state);
 }
 
 void BaseAudioContext::setState(ContextState state) {
