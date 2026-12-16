@@ -23,7 +23,7 @@ import {
 } from './utils';
 import AudioControls from './controls/AudioControls';
 import { useAudioSourceLoader } from './useAudioSourceLoader';
-import { assertValidPlaybackRate } from './AudioFileSourceNode';
+import { assertValidPlaybackRate } from './StreamingSourceNode';
 import { RangeError } from '../errors';
 
 /**

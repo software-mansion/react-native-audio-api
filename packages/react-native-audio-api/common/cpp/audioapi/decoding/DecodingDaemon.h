@@ -15,7 +15,7 @@
 #include <thread>
 #include <utility>
 
-struct SeekDecoderDaemonOptions {
+struct DecodingDaemonOptions {
   audioapi::decoding::DecoderSource source;
   float contextSampleRate;
   bool loop;
@@ -34,14 +34,14 @@ inline constexpr auto SLEEP_DURATION_ON_FULL = std::chrono::milliseconds(10);
 
 namespace audioapi {
 
-/// @brief SeekDecoderDaemon is a dedicated thread worker that manages an incremental
+/// @brief DecodingDaemon is a dedicated thread worker that manages an incremental
 /// audio decoder. It takes seek requests from the audio thread, performs seeks on the
 /// decoder and decodes audio frames, which the audio thread reads back through this class.
-class SeekDecoderDaemon final {
+class DecodingDaemon final {
  public:
-  explicit SeekDecoderDaemon(const SeekDecoderDaemonOptions &options);
-  ~SeekDecoderDaemon();
-  DELETE_COPY_AND_MOVE(SeekDecoderDaemon);
+  explicit DecodingDaemon(const DecodingDaemonOptions &options);
+  ~DecodingDaemon();
+  DELETE_COPY_AND_MOVE(DecodingDaemon);
 
   /// @brief Whether the source was opened successfully and has a supported channel count. When
   /// false the daemon thread was never started and no frames will ever be produced.
@@ -58,13 +58,13 @@ class SeekDecoderDaemon final {
   /// @brief Call before reading in each quantum. After a seek that succeeded it drops the frames
   /// left from before it; after a rejected one they are still the ones to play.
   /// @return false while a seek is pending: the daemon then drains the frame channel from its own
-  /// thread, so peekState(), acknowledgeDiscontinuity() and read() must not be called.
+  /// thread, so peekChunkType(), acknowledgeDiscontinuity() and read() must not be called.
   /// @note Audio thread only.
   [[nodiscard]] bool prepareRead();
 
-  /// @brief See DecodedFrameReader::peekState().
+  /// @brief See DecodedFrameReader::peekChunkType().
   /// @note Audio thread only, after prepareRead() returned true.
-  [[nodiscard]] std::optional<StreamState> peekState();
+  [[nodiscard]] std::optional<ChunkType> peekChunkType();
 
   /// @brief See DecodedFrameReader::acknowledgeDiscontinuity().
   /// @note Audio thread only, after prepareRead() returned true.
@@ -87,8 +87,8 @@ class SeekDecoderDaemon final {
   void requestStop();
 
  private:
-  SeekDecoderDaemon(
-      const SeekDecoderDaemonOptions &options,
+  DecodingDaemon(
+      const DecodingDaemonOptions &options,
       std::pair<FrameSender, FrameReceiver> frameChannel);
 
   /// @brief True from requestSeek until the daemon has performed the latest request.
@@ -136,10 +136,10 @@ class SeekDecoderDaemon final {
   std::optional<double> processPendingSeek();
 
   /// @brief Reads one quantum of frames from the decoder into @p data, handling EOF and loop-back.
-  /// @param seekTarget if present, marks the chunk as @c StreamState::DISCONTINUOUS with that target
+  /// @param seekTarget if present, marks the chunk as @c ChunkType::DISCONTINUOUS with that target
   /// (seconds).
   /// @return true if @p data is filled and ready to send; false if the decoder is not open or not initialized.
-  bool decodeNextChunk(DecoderData &data, std::optional<double> seekTarget);
+  bool decodeNextChunk(DecodedChunk &data, std::optional<double> seekTarget);
 };
 
 } // namespace audioapi

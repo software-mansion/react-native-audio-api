@@ -19,7 +19,7 @@ import {
   isRemoteHttpUrl,
   loadRemoteHttpSource,
 } from '../utils/remoteHttpSource';
-import { AudioFileSourceNode } from './AudioFileSourceNode';
+import { StreamingSourceNode } from './StreamingSourceNode';
 import type { AudioSource, PreloadType } from './types';
 import { getSourceHeaders } from './utils';
 
@@ -42,12 +42,12 @@ type UseAudioSourceLoaderParams = {
 };
 
 type UseAudioSourceLoaderResult = {
-  fileSourceRef: RefObject<AudioFileSourceNode | null>;
+  fileSourceRef: RefObject<StreamingSourceNode | null>;
   /**
    * What `fileSourceRef` holds, as state, for effects that have to run again
    * when the source is replaced.
    */
-  fileSource: AudioFileSourceNode | null;
+  fileSource: StreamingSourceNode | null;
   /** The tag's media element node, or `null` until one is created. */
   mediaElementSourceRef: RefObject<AudioNode | null>;
   setMediaElementSource: (mediaElementSource: AudioNode) => void;
@@ -107,9 +107,9 @@ export function useAudioSourceLoader({
     !!path && (loadReport?.path === path ? loadReport.ready : preloadsNothing);
   const [duration, setDuration] = useState(0);
 
-  const fileSourceRef = useRef<AudioFileSourceNode>(null);
+  const fileSourceRef = useRef<StreamingSourceNode>(null);
   const [activeFileSource, setActiveFileSource] =
-    useState<AudioFileSourceNode | null>(null);
+    useState<StreamingSourceNode | null>(null);
   const mediaElementSourceRef = useRef<AudioNode | null>(null);
   const sourceRef = useRef<ArrayBuffer | string | null>(null);
   /**
@@ -182,7 +182,7 @@ export function useAudioSourceLoader({
         return false;
       }
 
-      const fileSource = new AudioFileSourceNode(context, node);
+      const fileSource = new StreamingSourceNode(context, node);
       const { duration: nextDuration } = fileSource.attach({
         loop: loopRef.current,
         onEnded: () => {

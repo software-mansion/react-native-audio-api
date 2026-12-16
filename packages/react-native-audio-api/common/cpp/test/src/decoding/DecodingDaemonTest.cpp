@@ -1,5 +1,5 @@
 #include <audioapi/decoding/DecoderSource.h>
-#include <audioapi/decoding/SeekDecoderDaemon.h>
+#include <audioapi/decoding/DecodingDaemon.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
 #include <test/src/utils/TestWavFile.h>
@@ -35,18 +35,18 @@ bool eventually(Condition condition, std::chrono::milliseconds timeout = 2000ms)
 }
 
 struct ReadChunk {
-  StreamState state = StreamState::PLAYING;
+  ChunkType state = ChunkType::CONTINUOUS;
   double discontinuityTimestamp = 0.0;
 };
 
 /// A daemon decoding a 2 s mono WAV.
 struct DaemonHarness {
   std::string path = test::testFilePath("seek-decoder-daemon.wav");
-  std::unique_ptr<SeekDecoderDaemon> daemon;
+  std::unique_ptr<DecodingDaemon> daemon;
 
   DaemonHarness() {
     test::writeFloatWavFile(path, std::vector<float>(sampleRate * 2, 0.25F), sampleRate, 1);
-    daemon = std::make_unique<SeekDecoderDaemon>(SeekDecoderDaemonOptions{
+    daemon = std::make_unique<DecodingDaemon>(DecodingDaemonOptions{
         .source = decoding::LocalFileSource{.path = path, .sampleRate = 0},
         .contextSampleRate = static_cast<float>(sampleRate),
         .loop = false});
@@ -64,18 +64,18 @@ struct DaemonHarness {
     if (!daemon->prepareRead()) {
       return taken;
     }
-    DSPAudioBuffer destination(DecoderData::MAX_FRAMES, 1, sampleRate);
+    DSPAudioBuffer destination(DecodedChunk::MAX_FRAMES, 1, sampleRate);
     while (taken.size() < 2 * static_cast<size_t>(FRAME_CHANNEL_CAPACITY)) {
-      const auto state = daemon->peekState();
-      if (!state.has_value() || *state == StreamState::END_OF_STREAM) {
+      const auto state = daemon->peekChunkType();
+      if (!state.has_value() || *state == ChunkType::END_OF_STREAM) {
         break;
       }
       ReadChunk chunk{.state = *state};
-      if (*state == StreamState::DISCONTINUOUS) {
+      if (*state == ChunkType::DISCONTINUOUS) {
         chunk.discontinuityTimestamp = daemon->acknowledgeDiscontinuity();
       }
       // Every chunk but the file's last is full, so this reads one.
-      daemon->read(destination, 0, DecoderData::MAX_FRAMES);
+      daemon->read(destination, 0, DecodedChunk::MAX_FRAMES);
       taken.push_back(chunk);
     }
     return taken;
@@ -90,12 +90,12 @@ struct DaemonHarness {
     ASSERT_LE(drained, static_cast<size_t>(FRAME_CHANNEL_CAPACITY));
   }
 
-  /// What AudioFileSourceNode::seekToTime does for the daemon.
+  /// What StreamingSourceNode::seekToTime does for the daemon.
   void seek(double seconds) {
     daemon->requestSeek(seconds);
   }
 
-  /// What AudioFileSourceNode::start does for the daemon.
+  /// What StreamingSourceNode::start does for the daemon.
   void start() {
     daemon->setIdle(false);
   }
@@ -103,7 +103,7 @@ struct DaemonHarness {
 
 } // namespace
 
-TEST(SeekDecoderDaemonTest, PausedDaemonFillsTheChannelThenWaitsInsteadOfPolling) {
+TEST(DecodingDaemonTest, PausedDaemonFillsTheChannelThenWaitsInsteadOfPolling) {
   DaemonHarness harness;
   ASSERT_TRUE(harness.daemon->isOpen());
   harness.fillThenDrain();
@@ -114,7 +114,7 @@ TEST(SeekDecoderDaemonTest, PausedDaemonFillsTheChannelThenWaitsInsteadOfPolling
   EXPECT_TRUE(harness.drain().empty());
 }
 
-TEST(SeekDecoderDaemonTest, StartWakesAPausedDaemon) {
+TEST(DecodingDaemonTest, StartWakesAPausedDaemon) {
   DaemonHarness harness;
   harness.fillThenDrain();
 
@@ -122,7 +122,7 @@ TEST(SeekDecoderDaemonTest, StartWakesAPausedDaemon) {
   EXPECT_TRUE(eventually([&] { return !harness.drain().empty(); }));
 }
 
-TEST(SeekDecoderDaemonTest, SeekWakesAPausedDaemon) {
+TEST(DecodingDaemonTest, SeekWakesAPausedDaemon) {
   DaemonHarness harness;
   harness.fillThenDrain();
 
@@ -130,7 +130,7 @@ TEST(SeekDecoderDaemonTest, SeekWakesAPausedDaemon) {
   EXPECT_TRUE(eventually([&] { return harness.daemon->prepareRead(); }));
 }
 
-TEST(SeekDecoderDaemonTest, SeekBurstReleasesTheGateAndLandsOnTheLastTarget) {
+TEST(DecodingDaemonTest, SeekBurstReleasesTheGateAndLandsOnTheLastTarget) {
   DaemonHarness harness;
   harness.fillThenDrain();
 
@@ -149,32 +149,32 @@ TEST(SeekDecoderDaemonTest, SeekBurstReleasesTheGateAndLandsOnTheLastTarget) {
     chunks = harness.drain();
     return !chunks.empty();
   }));
-  EXPECT_EQ(chunks.front().state, StreamState::DISCONTINUOUS);
+  EXPECT_EQ(chunks.front().state, ChunkType::DISCONTINUOUS);
   EXPECT_DOUBLE_EQ(chunks.front().discontinuityTimestamp, lastTarget);
 }
 
-TEST(SeekDecoderDaemonTest, SeekDropsTheFramesLeftOfAPartlyReadChunk) {
+TEST(DecodingDaemonTest, SeekDropsTheFramesLeftOfAPartlyReadChunk) {
   DaemonHarness harness;
-  DSPAudioBuffer destination(DecoderData::MAX_FRAMES, 1, sampleRate);
+  DSPAudioBuffer destination(DecodedChunk::MAX_FRAMES, 1, sampleRate);
   ASSERT_TRUE(harness.daemon->prepareRead());
-  ASSERT_TRUE(eventually([&] { return harness.daemon->peekState().has_value(); }));
+  ASSERT_TRUE(eventually([&] { return harness.daemon->peekChunkType().has_value(); }));
   ASSERT_EQ(harness.daemon->read(destination, 0, 10), 10U);
 
   harness.seek(0.5);
   ASSERT_TRUE(eventually([&] { return harness.daemon->prepareRead(); }));
-  ASSERT_TRUE(eventually([&] { return harness.daemon->peekState().has_value(); }));
-  EXPECT_EQ(harness.daemon->peekState(), StreamState::DISCONTINUOUS);
+  ASSERT_TRUE(eventually([&] { return harness.daemon->peekChunkType().has_value(); }));
+  EXPECT_EQ(harness.daemon->peekChunkType(), ChunkType::DISCONTINUOUS);
   EXPECT_DOUBLE_EQ(harness.daemon->acknowledgeDiscontinuity(), 0.5);
 }
 
-TEST(SeekDecoderDaemonTest, RejectsASourceWithMoreChannelsThanAChunkHolds) {
+TEST(DecodingDaemonTest, RejectsASourceWithMoreChannelsThanAChunkHolds) {
   constexpr uint16_t channelCount = MAX_CHANNEL_COUNT + 1;
   const std::string path = test::testFilePath("too-many-channels.wav");
   test::writeFloatWavFile(
       path, std::vector<float>(sampleRate * channelCount, 0.25F), sampleRate, channelCount);
 
-  SeekDecoderDaemon daemon(
-      SeekDecoderDaemonOptions{
+  DecodingDaemon daemon(
+      DecodingDaemonOptions{
           .source = decoding::LocalFileSource{.path = path, .sampleRate = 0},
           .contextSampleRate = static_cast<float>(sampleRate),
           .loop = false});
@@ -183,7 +183,7 @@ TEST(SeekDecoderDaemonTest, RejectsASourceWithMoreChannelsThanAChunkHolds) {
   EXPECT_FALSE(daemon.isOpen());
 }
 
-TEST(SeekDecoderDaemonTest, DestroyingAWaitingDaemonDoesNotHang) {
+TEST(DecodingDaemonTest, DestroyingAWaitingDaemonDoesNotHang) {
   // Leaked if the join hangs, so the detached thread never outlives what it uses.
   auto *harness = new DaemonHarness();
   harness->fillThenDrain();

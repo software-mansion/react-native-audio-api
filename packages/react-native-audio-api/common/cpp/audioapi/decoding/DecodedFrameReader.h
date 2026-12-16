@@ -8,9 +8,9 @@
 
 namespace audioapi {
 
-/// @brief Audio-thread end of the decoder pipeline: presents the chunks SeekDecoderDaemon sends
+/// @brief Audio-thread end of the decoder pipeline: presents the chunks DecodingDaemon sends
 /// as one continuous stream of frames.
-/// @note Not thread safe. SeekDecoderDaemon::prepareRead() decides which thread may use it.
+/// @note Not thread safe. DecodingDaemon::prepareRead() decides which thread may use it.
 class DecodedFrameReader {
  public:
   explicit DecodedFrameReader(FrameReceiver frameReceiver);
@@ -18,12 +18,12 @@ class DecodedFrameReader {
   /// @brief State of the chunk the next read starts in, taking one from the daemon when the
   /// previous one is fully read.
   /// @return @c std::nullopt when the daemon has nothing decoded yet.
-  [[nodiscard]] std::optional<StreamState> peekState();
+  [[nodiscard]] std::optional<ChunkType> peekChunkType();
 
   /// @brief Makes the frames of the discontinuous chunk at the head readable. Until then reads
   /// stop in front of it, so frames from before and after a seek or loop restart never mix.
   /// @return Stream position, in seconds, the chunk starts at.
-  /// @note Only valid when peekState() returned StreamState::DISCONTINUOUS.
+  /// @note Only valid when peekChunkType() returned ChunkType::DISCONTINUOUS.
   double acknowledgeDiscontinuity();
 
   /// @brief Copies up to @p frameCount frames into @p destination starting at
@@ -35,10 +35,10 @@ class DecodedFrameReader {
 
   /// @brief Drops the frames not read yet from the current chunk, and an end of stream or
   /// discontinuity waiting at the head. Chunks still queued by the daemon are kept.
-  void discard();
+  void dropCurrentChunk();
 
   /// @brief Drops the chunks still queued by the daemon, keeping the current one.
-  void drainQueued();
+  void dropQueuedChunks();
 
  private:
   [[nodiscard]] bool isCurrentChunkConsumed() const;
@@ -48,7 +48,7 @@ class DecodedFrameReader {
   bool ensureCurrentChunk();
 
   FrameReceiver frameReceiver_;
-  DecoderData currentChunk_;
+  DecodedChunk currentChunk_;
   size_t framesRead_ = 0;
 };
 

@@ -3,7 +3,7 @@
 #include <audioapi/core/AudioNode.h>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
 #include <audioapi/core/utils/Disposer.hpp>
-#include <audioapi/decoding/SeekDecoderDaemon.h>
+#include <audioapi/decoding/DecodingDaemon.h>
 #include <audioapi/decoding/backends/AudioDecoderBackend.h>
 #include <audioapi/dsp/WsolaTimeStretcher.h>
 #include <audioapi/types/NodeOptions.h>
@@ -26,11 +26,11 @@ inline constexpr auto ON_POSITION_CHANGED_INTERVAL = 0.25f;
 inline constexpr auto ON_BUFFERING_STATE_DEBOUNCE_INTERVAL = 0.15f;
 
 /// @brief Decodes a file or in-memory buffer and plays it as a scheduled source.
-class AudioFileSourceNode : public AudioScheduledSourceNode {
-  friend class AudioFileSourceNodeTest;
+class StreamingSourceNode : public AudioScheduledSourceNode {
+  friend class StreamingSourceNodeTest;
 
  public:
-  explicit AudioFileSourceNode(
+  explicit StreamingSourceNode(
       const std::shared_ptr<BaseAudioContext> &context,
       AudioFileSourceOptions &options);
 
@@ -73,8 +73,8 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   /// @brief Enables looping at end-of-file.
   /// @note Audio thread only.
   void setLoop(bool v) {
-    if (seekDecoderDaemon_ != nullptr) {
-      seekDecoderDaemon_->setLoop(v);
+    if (decodingDaemon_ != nullptr) {
+      decodingDaemon_->setLoop(v);
     }
   }
 
@@ -121,7 +121,7 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   /// read position continue across quantum boundaries.
   static constexpr size_t RESAMPLE_HISTORY_FRAMES = 2;
 
-  /// @brief Constructs the SeekDecoderDaemon and initialises metadata from the opened decoder.
+  /// @brief Constructs the DecodingDaemon and initialises metadata from the opened decoder.
   /// The daemon always exists afterwards; it is not open when the source could not be opened.
   /// @note JS Thread only
   void initDecoder(
@@ -131,7 +131,7 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   /// @brief Hands the decoder daemon to the graph's disposer once the node has finished. It owns
   /// the frame channel, FRAME_CHANNEL_CAPACITY chunks of decoded audio (about 4 MB), which would
   /// otherwise stay allocated until JS garbage-collects this node; the `<Audio>` tag replaces its
-  /// file source after every end. `~SeekDecoderDaemon` joins the decoding thread, so the disposer's
+  /// file source after every end. `~DecodingDaemon` joins the decoding thread, so the disposer's
   /// thread waits for the decoder's current read to return (a network read for a remote source).
   /// Keeps the daemon when the disposer's queue is full; call again in the next quantum.
   /// @note Audio thread only.
@@ -262,10 +262,10 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   BufferingStateDispatcher bufferingStateDispatcher_;
 
   /// @brief Owns the decoding thread and hands out the frames it decodes.
-  /// `~SeekDecoderDaemon` requests a stop and joins, so it must not run on the audio thread: releaseDecoder() hands it to
+  /// `~DecodingDaemon` requests a stop and joins, so it must not run on the audio thread: releaseDecoder() hands it to
   /// the disposer, and otherwise it goes with this node, off the audio thread.
   /// Null once releaseDecoder() released it.
-  std::unique_ptr<SeekDecoderDaemon> seekDecoderDaemon_;
+  std::unique_ptr<DecodingDaemon> decodingDaemon_;
 };
 
 } // namespace audioapi

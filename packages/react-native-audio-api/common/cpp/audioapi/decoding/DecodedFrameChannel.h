@@ -9,9 +9,9 @@
 
 using namespace audioapi::channels::spsc;
 
-enum class StreamState : std::uint8_t { PLAYING, DISCONTINUOUS, END_OF_STREAM };
+enum class ChunkType : std::uint8_t { CONTINUOUS, DISCONTINUOUS, END_OF_STREAM };
 
-struct DecoderData {
+struct DecodedChunk {
   /// Fixed inline storage — no heap alloc/free when chunks cross the SPSC channel to the audio
   /// thread. Sized for one decode pull (independent of playback rate; WSOLA consumes at rate).
   static constexpr size_t MAX_FRAMES = audioapi::RENDER_QUANTUM_SIZE;
@@ -21,12 +21,12 @@ struct DecoderData {
   std::array<float, INTERLEAVED_BUFFER_CAPACITY> interleavedBuffer{};
   size_t size{};
   double timestamp{0.0};
-  StreamState state{StreamState::PLAYING};
+  ChunkType state{ChunkType::CONTINUOUS};
 };
 
 inline constexpr auto FRAME_OVERFLOW_STRATEGY = OverflowStrategy::WAIT_ON_FULL;
 inline constexpr auto FRAME_WAIT_STRATEGY = WaitStrategy::ATOMIC_WAIT;
 inline constexpr auto FRAME_CHANNEL_CAPACITY = 64;
 
-using FrameSender = Sender<DecoderData, FRAME_OVERFLOW_STRATEGY, FRAME_WAIT_STRATEGY>;
-using FrameReceiver = Receiver<DecoderData, FRAME_OVERFLOW_STRATEGY, FRAME_WAIT_STRATEGY>;
+using FrameSender = Sender<DecodedChunk, FRAME_OVERFLOW_STRATEGY, FRAME_WAIT_STRATEGY>;
+using FrameReceiver = Receiver<DecodedChunk, FRAME_OVERFLOW_STRATEGY, FRAME_WAIT_STRATEGY>;

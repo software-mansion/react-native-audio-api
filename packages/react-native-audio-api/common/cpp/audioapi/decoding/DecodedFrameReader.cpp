@@ -10,7 +10,7 @@ namespace audioapi {
 DecodedFrameReader::DecodedFrameReader(FrameReceiver frameReceiver)
     : frameReceiver_(std::move(frameReceiver)) {}
 
-std::optional<StreamState> DecodedFrameReader::peekState() {
+std::optional<ChunkType> DecodedFrameReader::peekChunkType() {
   if (!ensureCurrentChunk()) {
     return std::nullopt;
   }
@@ -18,8 +18,8 @@ std::optional<StreamState> DecodedFrameReader::peekState() {
 }
 
 double DecodedFrameReader::acknowledgeDiscontinuity() {
-  assert(currentChunk_.state == StreamState::DISCONTINUOUS);
-  currentChunk_.state = StreamState::PLAYING;
+  assert(currentChunk_.state == ChunkType::DISCONTINUOUS);
+  currentChunk_.state = ChunkType::CONTINUOUS;
   return currentChunk_.timestamp;
 }
 
@@ -30,7 +30,7 @@ DecodedFrameReader::read(DSPAudioBuffer &destination, size_t destinationOffset, 
 
   size_t framesCopied = 0;
   while (framesCopied < frameCount && ensureCurrentChunk() &&
-         currentChunk_.state == StreamState::PLAYING) {
+         currentChunk_.state == ChunkType::CONTINUOUS) {
     const size_t frames = std::min(frameCount - framesCopied, currentChunk_.size - framesRead_);
     destination.deinterleaveFrom(
         currentChunk_.interleavedBuffer.data() + framesRead_ * channelCount,
@@ -43,21 +43,21 @@ DecodedFrameReader::read(DSPAudioBuffer &destination, size_t destinationOffset, 
   return framesCopied;
 }
 
-void DecodedFrameReader::discard() {
-  currentChunk_.state = StreamState::PLAYING;
+void DecodedFrameReader::dropCurrentChunk() {
+  currentChunk_.state = ChunkType::CONTINUOUS;
   currentChunk_.size = 0;
   framesRead_ = 0;
 }
 
-void DecodedFrameReader::drainQueued() {
-  DecoderData dropped;
+void DecodedFrameReader::dropQueuedChunks() {
+  DecodedChunk dropped;
   while (frameReceiver_.try_receive(dropped) == ResponseStatus::SUCCESS) {}
 }
 
 bool DecodedFrameReader::isCurrentChunkConsumed() const {
   // A discontinuity or an end of stream stays at the head until the caller has dealt with it,
   // even when it carries no frames.
-  return currentChunk_.state == StreamState::PLAYING && framesRead_ == currentChunk_.size;
+  return currentChunk_.state == ChunkType::CONTINUOUS && framesRead_ == currentChunk_.size;
 }
 
 bool DecodedFrameReader::ensureCurrentChunk() {

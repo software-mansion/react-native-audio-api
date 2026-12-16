@@ -1,7 +1,7 @@
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
-#include <audioapi/core/sources/AudioFileSourceNode.h>
 #include <audioapi/core/sources/MediaElementAudioSourceNode.h>
+#include <audioapi/core/sources/StreamingSourceNode.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/core/utils/graph/Graph.h>
 #include <audioapi/types/NodeOptions.h>
@@ -104,7 +104,7 @@ class MediaElementAudioSourceNodeTest : public ::testing::Test {
   HostVertex *addFileSource(size_t frameCount) {
     AudioFileSourceOptions options;
     options.source = decoding::EncodedMemorySource{.data = makeTestWavPcm16Mono(frameCount)};
-    return graph->addNode(std::make_unique<AudioFileSourceNode>(context, options));
+    return graph->addNode(std::make_unique<StreamingSourceNode>(context, options));
   }
 
   /// A media element node wired to the destination, as an application would do.
@@ -170,7 +170,7 @@ TEST_F(MediaElementAudioSourceNodeTest, ForwardsItsFileSourceToTheDestination) {
   auto *mediaHostNode = addMediaElementSourceConnectedToDestination();
   ASSERT_TRUE(graph->addEdge(fileSourceHostNode, mediaHostNode).is_ok());
 
-  nodeOf<AudioFileSourceNode>(fileSourceHostNode)->start(0);
+  nodeOf<StreamingSourceNode>(fileSourceHostNode)->start(0);
 
   EXPECT_TRUE(renderUntil(isAudible));
 }
@@ -182,7 +182,7 @@ TEST_F(MediaElementAudioSourceNodeTest, OutlivesItsFileSourceAndForwardsTheRepla
 
   auto *finishedHostNode = addFileSource(SHORT_FILE_FRAMES);
   ASSERT_TRUE(graph->addEdge(finishedHostNode, mediaHostNode).is_ok());
-  auto *finishedFileSource = nodeOf<AudioFileSourceNode>(finishedHostNode);
+  auto *finishedFileSource = nodeOf<StreamingSourceNode>(finishedHostNode);
   std::weak_ptr<utils::graph::NodeHandle> finishedHandle = finishedHostNode->handle;
   finishedFileSource->start(0);
   ASSERT_TRUE(renderUntil([&](float) { return finishedFileSource->isFinished(); }));
@@ -193,7 +193,7 @@ TEST_F(MediaElementAudioSourceNodeTest, OutlivesItsFileSourceAndForwardsTheRepla
 
   auto *replacementHostNode = addFileSource(HALF_SECOND_FILE_FRAMES);
   ASSERT_TRUE(graph->addEdge(replacementHostNode, mediaHostNode).is_ok());
-  nodeOf<AudioFileSourceNode>(replacementHostNode)->start(context->getCurrentTime());
+  nodeOf<StreamingSourceNode>(replacementHostNode)->start(context->getCurrentTime());
 
   EXPECT_TRUE(renderUntil(isAudible));
 }
@@ -202,7 +202,7 @@ TEST_F(MediaElementAudioSourceNodeTest, IsFreedOnceReleasedAfterItsFileSourceFin
   auto *mediaHostNode = addMediaElementSourceConnectedToDestination();
   auto *fileSourceHostNode = addFileSource(SHORT_FILE_FRAMES);
   ASSERT_TRUE(graph->addEdge(fileSourceHostNode, mediaHostNode).is_ok());
-  auto *fileSource = nodeOf<AudioFileSourceNode>(fileSourceHostNode);
+  auto *fileSource = nodeOf<StreamingSourceNode>(fileSourceHostNode);
   std::weak_ptr<utils::graph::NodeHandle> mediaHandle = mediaHostNode->handle;
   std::weak_ptr<utils::graph::NodeHandle> fileSourceHandle = fileSourceHostNode->handle;
   fileSource->start(0);
@@ -222,7 +222,7 @@ TEST_F(MediaElementAudioSourceNodeTest, StaysWhileItsFileSourceIsPlaying) {
   auto *fileSourceHostNode = addFileSource(HALF_SECOND_FILE_FRAMES);
   ASSERT_TRUE(graph->addEdge(fileSourceHostNode, mediaHostNode).is_ok());
   std::weak_ptr<utils::graph::NodeHandle> mediaHandle = mediaHostNode->handle;
-  nodeOf<AudioFileSourceNode>(fileSourceHostNode)->start(0);
+  nodeOf<StreamingSourceNode>(fileSourceHostNode)->start(0);
   ASSERT_TRUE(renderUntil(isAudible));
 
   ASSERT_TRUE(graph->removeNode(mediaHostNode).is_ok());
@@ -240,7 +240,7 @@ TEST_F(MediaElementAudioSourceNodeTest, PausedFileSourceFinishesAtItsStopTime) {
   auto *mediaHostNode = addMediaElementSourceConnectedToDestination();
   auto *fileSourceHostNode = addFileSource(SHORT_FILE_FRAMES);
   ASSERT_TRUE(graph->addEdge(fileSourceHostNode, mediaHostNode).is_ok());
-  auto *fileSource = nodeOf<AudioFileSourceNode>(fileSourceHostNode);
+  auto *fileSource = nodeOf<StreamingSourceNode>(fileSourceHostNode);
 
   fileSource->start(0);
   fileSource->pause();

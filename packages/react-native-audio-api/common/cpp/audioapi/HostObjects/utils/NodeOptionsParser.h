@@ -365,7 +365,7 @@ inline AudioFileSourceOptions parseAudioFileSourceOptions(
   if (remote != nullptr) {
     throw jsi::JSError(
         runtime,
-        "AudioFileSourceNode: remote URL streaming and HLS (.m3u8) require FFmpeg, "
+        "StreamingSourceNode: remote URL streaming and HLS (.m3u8) require FFmpeg, "
         "which is disabled in this build.");
   }
 #endif

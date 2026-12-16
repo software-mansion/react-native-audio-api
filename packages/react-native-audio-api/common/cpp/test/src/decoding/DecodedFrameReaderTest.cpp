@@ -12,7 +12,7 @@ using namespace audioapi;
 namespace {
 
 constexpr float sampleRate = 48000.0F;
-constexpr size_t bufferFrames = 4 * DecoderData::MAX_FRAMES;
+constexpr size_t bufferFrames = 4 * DecodedChunk::MAX_FRAMES;
 
 /// A reader fed by hand-written chunks in place of a decoding daemon. Every sample carries its
 /// frame's index in the stream (negated on the second channel), so a read shows which frames
@@ -23,7 +23,7 @@ class DecodedFrameReaderTest : public ::testing::Test {
       : channelCount(static_cast<size_t>(channelCount)),
         destination(bufferFrames, channelCount, sampleRate) {
     auto [sender, receiver] =
-        channels::spsc::channel<DecoderData, FRAME_OVERFLOW_STRATEGY, FRAME_WAIT_STRATEGY>(
+        channels::spsc::channel<DecodedChunk, FRAME_OVERFLOW_STRATEGY, FRAME_WAIT_STRATEGY>(
             FRAME_CHANNEL_CAPACITY);
     frameSender = std::make_unique<FrameSender>(std::move(sender));
     reader = std::make_unique<DecodedFrameReader>(std::move(receiver));
@@ -32,9 +32,9 @@ class DecodedFrameReaderTest : public ::testing::Test {
   void sendChunk(
       size_t firstFrame,
       size_t frameCount,
-      StreamState state = StreamState::PLAYING,
+      ChunkType state = ChunkType::CONTINUOUS,
       double timestamp = 0.0) {
-    DecoderData chunk;
+    DecodedChunk chunk;
     chunk.size = frameCount;
     chunk.state = state;
     chunk.timestamp = timestamp;
@@ -49,7 +49,7 @@ class DecodedFrameReaderTest : public ::testing::Test {
   }
 
   void sendEndOfStream() {
-    sendChunk(0, 0, StreamState::END_OF_STREAM);
+    sendChunk(0, 0, ChunkType::END_OF_STREAM);
   }
 
   /// Expects @p frameCount frames at @p destinationOffset to be the stream's frames from
@@ -78,7 +78,7 @@ class StereoDecodedFrameReaderTest : public DecodedFrameReaderTest {
 };
 
 TEST_F(DecodedFrameReaderTest, ReportsNothingWhileTheDaemonHasDecodedNothing) {
-  EXPECT_EQ(reader->peekState(), std::nullopt);
+  EXPECT_EQ(reader->peekChunkType(), std::nullopt);
   EXPECT_EQ(reader->read(destination, 0, 64), 0U);
 }
 
@@ -118,42 +118,42 @@ TEST_F(DecodedFrameReaderTest, ShortReadResumesOnceMoreIsDecoded) {
   sendChunk(0, 100);
 
   EXPECT_EQ(reader->read(destination, 0, 128), 100U);
-  EXPECT_EQ(reader->peekState(), std::nullopt);
+  EXPECT_EQ(reader->peekChunkType(), std::nullopt);
 
   sendChunk(100, 128);
-  EXPECT_EQ(reader->peekState(), StreamState::PLAYING);
+  EXPECT_EQ(reader->peekChunkType(), ChunkType::CONTINUOUS);
   EXPECT_EQ(reader->read(destination, 0, 128), 128U);
   expectFrames(0, 100, 128);
 }
 
 TEST_F(DecodedFrameReaderTest, ReadStopsInFrontOfADiscontinuity) {
   sendChunk(0, 128);
-  sendChunk(5000, 128, StreamState::DISCONTINUOUS, 2.5);
+  sendChunk(5000, 128, ChunkType::DISCONTINUOUS, 2.5);
 
   EXPECT_EQ(reader->read(destination, 0, 200), 128U);
   expectFrames(0, 0, 128);
 
-  EXPECT_EQ(reader->peekState(), StreamState::DISCONTINUOUS);
+  EXPECT_EQ(reader->peekChunkType(), ChunkType::DISCONTINUOUS);
   EXPECT_EQ(reader->read(destination, 0, 200), 0U) << "unacknowledged discontinuity was read";
 }
 
 TEST_F(DecodedFrameReaderTest, AcknowledgedDiscontinuityReadsAsOrdinaryFrames) {
-  sendChunk(5000, 128, StreamState::DISCONTINUOUS, 2.5);
+  sendChunk(5000, 128, ChunkType::DISCONTINUOUS, 2.5);
   sendChunk(5128, 128);
 
-  ASSERT_EQ(reader->peekState(), StreamState::DISCONTINUOUS);
+  ASSERT_EQ(reader->peekChunkType(), ChunkType::DISCONTINUOUS);
   EXPECT_DOUBLE_EQ(reader->acknowledgeDiscontinuity(), 2.5);
 
-  EXPECT_EQ(reader->peekState(), StreamState::PLAYING);
+  EXPECT_EQ(reader->peekChunkType(), ChunkType::CONTINUOUS);
   EXPECT_EQ(reader->read(destination, 0, 200), 200U);
   expectFrames(0, 5000, 200);
 }
 
 TEST_F(DecodedFrameReaderTest, EmptyDiscontinuityIsStillReported) {
-  sendChunk(0, 0, StreamState::DISCONTINUOUS, 0.0);
+  sendChunk(0, 0, ChunkType::DISCONTINUOUS, 0.0);
   sendChunk(0, 128);
 
-  ASSERT_EQ(reader->peekState(), StreamState::DISCONTINUOUS);
+  ASSERT_EQ(reader->peekChunkType(), ChunkType::DISCONTINUOUS);
   reader->acknowledgeDiscontinuity();
 
   EXPECT_EQ(reader->read(destination, 0, 128), 128U);
@@ -165,20 +165,20 @@ TEST_F(DecodedFrameReaderTest, EndOfStreamShowsAfterTheLastFramesAndStays) {
   sendEndOfStream();
   sendEndOfStream();
 
-  EXPECT_EQ(reader->peekState(), StreamState::PLAYING);
+  EXPECT_EQ(reader->peekChunkType(), ChunkType::CONTINUOUS);
   EXPECT_EQ(reader->read(destination, 0, 128), 100U);
 
-  EXPECT_EQ(reader->peekState(), StreamState::END_OF_STREAM);
+  EXPECT_EQ(reader->peekChunkType(), ChunkType::END_OF_STREAM);
   EXPECT_EQ(reader->read(destination, 0, 128), 0U);
-  EXPECT_EQ(reader->peekState(), StreamState::END_OF_STREAM);
+  EXPECT_EQ(reader->peekChunkType(), ChunkType::END_OF_STREAM);
 }
 
-TEST_F(DecodedFrameReaderTest, DiscardDropsTheRestOfTheCurrentChunkOnly) {
+TEST_F(DecodedFrameReaderTest, DropCurrentChunkKeepsQueuedChunks) {
   sendChunk(0, 128);
   sendChunk(128, 128);
   ASSERT_EQ(reader->read(destination, 0, 28), 28U);
 
-  reader->discard();
+  reader->dropCurrentChunk();
 
   EXPECT_EQ(reader->read(destination, 0, 128), 128U);
   expectFrames(0, 128, 128);
@@ -190,21 +190,21 @@ TEST_F(DecodedFrameReaderTest, DrainDropsTheQueuedChunksButNotTheCurrentOne) {
   sendChunk(200, 100);
   ASSERT_EQ(reader->read(destination, 0, 40), 40U);
 
-  reader->drainQueued();
+  reader->dropQueuedChunks();
   EXPECT_EQ(reader->read(destination, 0, 200), 60U);
   expectFrames(0, 40, 60);
-  EXPECT_EQ(reader->peekState(), std::nullopt);
+  EXPECT_EQ(reader->peekChunkType(), std::nullopt);
 }
 
-TEST_F(DecodedFrameReaderTest, DiscardClearsAnEndOfStreamSoASeekCanFollow) {
+TEST_F(DecodedFrameReaderTest, DropCurrentChunkClearsAnEndOfStreamSoASeekCanFollow) {
   sendEndOfStream();
-  ASSERT_EQ(reader->peekState(), StreamState::END_OF_STREAM);
+  ASSERT_EQ(reader->peekChunkType(), ChunkType::END_OF_STREAM);
 
-  reader->discard();
-  EXPECT_EQ(reader->peekState(), std::nullopt);
+  reader->dropCurrentChunk();
+  EXPECT_EQ(reader->peekChunkType(), std::nullopt);
 
-  sendChunk(480, 128, StreamState::DISCONTINUOUS, 0.01);
-  EXPECT_EQ(reader->peekState(), StreamState::DISCONTINUOUS);
+  sendChunk(480, 128, ChunkType::DISCONTINUOUS, 0.01);
+  EXPECT_EQ(reader->peekChunkType(), ChunkType::DISCONTINUOUS);
 }
 
 TEST_F(StereoDecodedFrameReaderTest, DeinterleavesAcrossChunkBoundaries) {

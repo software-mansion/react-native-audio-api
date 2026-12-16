@@ -1,7 +1,7 @@
 import { AudioEventEmitter, AudioEventSubscription } from '../events';
 import type { EventEmptyType } from '../events/types';
 import type {
-  IAudioFileSourceNode,
+  IStreamingSourceNode,
   IAudioScheduledSourceNode,
 } from '../jsi-interfaces';
 import type AudioNode from '../core/AudioNode';
@@ -24,7 +24,7 @@ export function assertValidPlaybackRate(value: number): void {
   }
 }
 
-export class AudioFileSourceNode extends AudioScheduledSourceNode {
+export class StreamingSourceNode extends AudioScheduledSourceNode {
   private readonly emitter = new AudioEventEmitter(
     globalThis.__AudioEventEmitter
   );
@@ -46,11 +46,11 @@ export class AudioFileSourceNode extends AudioScheduledSourceNode {
         options.onEnded();
       }
     );
-    (this.node as IAudioFileSourceNode).onended =
+    (this.node as IStreamingSourceNode).onended =
       this.attachedEndedSubscription.subscriptionId;
 
     return {
-      duration: (this.node as IAudioFileSourceNode).duration,
+      duration: (this.node as IStreamingSourceNode).duration,
     };
   }
 
@@ -81,11 +81,11 @@ export class AudioFileSourceNode extends AudioScheduledSourceNode {
   }
 
   pause(): void {
-    (this.node as IAudioFileSourceNode).pause();
+    (this.node as IStreamingSourceNode).pause();
   }
 
   seekToTime(seconds: number): void {
-    const duration = (this.node as IAudioFileSourceNode).duration;
+    const duration = (this.node as IStreamingSourceNode).duration;
     const isDurationKnown = duration > 0;
     if (isDurationKnown && !(seconds >= 0 && seconds <= duration)) {
       throw new RangeError(
@@ -97,32 +97,32 @@ export class AudioFileSourceNode extends AudioScheduledSourceNode {
         'seekToTime must be a finite, non-negative number when the duration of the audio file is unknown.'
       );
     }
-    (this.node as IAudioFileSourceNode).seekToTime(seconds);
+    (this.node as IStreamingSourceNode).seekToTime(seconds);
   }
 
   setVolume(value: number): void {
-    (this.node as IAudioFileSourceNode).volume = value;
+    (this.node as IStreamingSourceNode).volume = value;
   }
 
   setLoop(value: boolean): void {
-    (this.node as IAudioFileSourceNode).loop = value;
+    (this.node as IStreamingSourceNode).loop = value;
   }
 
   setPlaybackRate(value: number): void {
     assertValidPlaybackRate(value);
-    (this.node as IAudioFileSourceNode).playbackRate = value;
+    (this.node as IStreamingSourceNode).playbackRate = value;
   }
 
   setPreservesPitch(value: boolean): void {
-    (this.node as IAudioFileSourceNode).preservesPitch = value;
+    (this.node as IStreamingSourceNode).preservesPitch = value;
   }
 
   getDuration(): number {
-    return (this.node as IAudioFileSourceNode).duration;
+    return (this.node as IStreamingSourceNode).duration;
   }
 
   getCurrentTime(): number {
-    return (this.node as IAudioFileSourceNode).currentTime;
+    return (this.node as IStreamingSourceNode).currentTime;
   }
 
   startPositionTracking(onTime: (seconds: number) => void): void {
@@ -136,7 +136,7 @@ export class AudioFileSourceNode extends AudioScheduledSourceNode {
         onTime(event.value);
       }
     );
-    (this.node as IAudioFileSourceNode).onpositionchanged =
+    (this.node as IStreamingSourceNode).onpositionchanged =
       this.positionSubscription.subscriptionId;
   }
 
@@ -145,7 +145,7 @@ export class AudioFileSourceNode extends AudioScheduledSourceNode {
     this.positionSubscription = null;
 
     if (this.node) {
-      (this.node as IAudioFileSourceNode).onpositionchanged = '0';
+      (this.node as IStreamingSourceNode).onpositionchanged = '0';
     }
   }
 
@@ -162,7 +162,7 @@ export class AudioFileSourceNode extends AudioScheduledSourceNode {
         onBufferingChange(event.value);
       }
     );
-    (this.node as IAudioFileSourceNode).onbufferingstatechanged =
+    (this.node as IStreamingSourceNode).onbufferingstatechanged =
       this.bufferingSubscription.subscriptionId;
   }
 
@@ -171,7 +171,7 @@ export class AudioFileSourceNode extends AudioScheduledSourceNode {
     this.bufferingSubscription = null;
 
     if (this.node) {
-      (this.node as IAudioFileSourceNode).onbufferingstatechanged = '0';
+      (this.node as IStreamingSourceNode).onbufferingstatechanged = '0';
     }
   }
 
@@ -182,7 +182,7 @@ export class AudioFileSourceNode extends AudioScheduledSourceNode {
     this.attachedEndedSubscription = null;
 
     if (this.node) {
-      (this.node as IAudioFileSourceNode).onended = '0';
+      (this.node as IStreamingSourceNode).onended = '0';
       this.disconnectFromOutput();
     }
   }
