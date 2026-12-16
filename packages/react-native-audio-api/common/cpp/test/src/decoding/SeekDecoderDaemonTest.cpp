@@ -41,7 +41,7 @@ struct ReadChunk {
 
 /// A daemon decoding a 2 s mono WAV.
 struct DaemonHarness {
-  std::string path = ::testing::TempDir() + "seek-decoder-daemon.wav";
+  std::string path = test::testFilePath("seek-decoder-daemon.wav");
   std::unique_ptr<SeekDecoderDaemon> daemon;
 
   DaemonHarness() {
@@ -165,6 +165,22 @@ TEST(SeekDecoderDaemonTest, SeekDropsTheFramesLeftOfAPartlyReadChunk) {
   ASSERT_TRUE(eventually([&] { return harness.daemon->peekState().has_value(); }));
   EXPECT_EQ(harness.daemon->peekState(), StreamState::DISCONTINUOUS);
   EXPECT_DOUBLE_EQ(harness.daemon->acknowledgeDiscontinuity(), 0.5);
+}
+
+TEST(SeekDecoderDaemonTest, RejectsASourceWithMoreChannelsThanAChunkHolds) {
+  constexpr uint16_t channelCount = MAX_CHANNEL_COUNT + 1;
+  const std::string path = test::testFilePath("too-many-channels.wav");
+  test::writeFloatWavFile(
+      path, std::vector<float>(sampleRate * channelCount, 0.25F), sampleRate, channelCount);
+
+  SeekDecoderDaemon daemon(
+      SeekDecoderDaemonOptions{
+          .source = decoding::LocalFileSource{.path = path, .sampleRate = 0},
+          .contextSampleRate = static_cast<float>(sampleRate),
+          .loop = false});
+  std::remove(path.c_str());
+
+  EXPECT_FALSE(daemon.isOpen());
 }
 
 TEST(SeekDecoderDaemonTest, DestroyingAWaitingDaemonDoesNotHang) {

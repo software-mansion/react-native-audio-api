@@ -43,6 +43,11 @@ type UseAudioSourceLoaderParams = {
 
 type UseAudioSourceLoaderResult = {
   fileSourceRef: RefObject<AudioFileSourceNode | null>;
+  /**
+   * What `fileSourceRef` holds, as state, for effects that have to run again
+   * when the source is replaced.
+   */
+  fileSource: AudioFileSourceNode | null;
   /** The tag's media element node, or `null` until one is created. */
   mediaElementSourceRef: RefObject<AudioNode | null>;
   setMediaElementSource: (mediaElementSource: AudioNode) => void;
@@ -103,6 +108,8 @@ export function useAudioSourceLoader({
   const [duration, setDuration] = useState(0);
 
   const fileSourceRef = useRef<AudioFileSourceNode>(null);
+  const [activeFileSource, setActiveFileSource] =
+    useState<AudioFileSourceNode | null>(null);
   const mediaElementSourceRef = useRef<AudioNode | null>(null);
   const sourceRef = useRef<ArrayBuffer | string | null>(null);
   /**
@@ -139,6 +146,7 @@ export function useAudioSourceLoader({
     // Cleared so that play() loads the current source instead of restarting
     // the disposed one.
     fileSourceRef.current = null;
+    setActiveFileSource(null);
     sourceRef.current = null;
     setLoadReport(null);
     loadGenerationRef.current += 1;
@@ -190,6 +198,7 @@ export function useAudioSourceLoader({
         mediaElementSourceRef.current ?? context.destination
       );
       fileSourceRef.current = fileSource;
+      setActiveFileSource(fileSource);
       setDuration(nextDuration);
 
       return true;
@@ -375,6 +384,7 @@ export function useAudioSourceLoader({
 
   return {
     fileSourceRef,
+    fileSource: activeFileSource,
     mediaElementSourceRef,
     setMediaElementSource,
     ready,

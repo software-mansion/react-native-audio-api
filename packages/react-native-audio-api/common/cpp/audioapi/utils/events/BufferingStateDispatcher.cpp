@@ -37,7 +37,10 @@ void BufferingStateDispatcher::advance(bool hasData, int framesToProcess) {
 }
 
 void BufferingStateDispatcher::reset() {
-  advance(/* hasData */ true, 0);
+  starvedFrames_ = 0;
+  if (isBuffering_.exchange(false, std::memory_order_acq_rel) && hasCallback()) {
+    dispatchFromAudioThread(BoolValuePayload{.value = false});
+  }
 }
 
 } // namespace audioapi

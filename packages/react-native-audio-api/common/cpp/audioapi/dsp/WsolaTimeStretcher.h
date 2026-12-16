@@ -34,7 +34,9 @@ class WsolaTimeStretcher {
       float playbackRate,
       float pitchFactor = 1.0f);
 
-  /// @brief Renders already-buffered WSOLA output/input without appending new PCM.
+  /// @brief Renders already-buffered WSOLA output/input without appending new PCM, down to the
+  /// last input frame. Blocks reaching past it hold its value, so input too short to fill a search
+  /// window is still rendered.
   /// @return Number of frames written to @p output.
   size_t drainOutput(DSPAudioBuffer &output, size_t outputFrames, float playbackRate);
 
@@ -96,7 +98,9 @@ class WsolaTimeStretcher {
   size_t availableOutputFrames() const;
   size_t writeOutput(DSPAudioBuffer &output, size_t outputOffset, size_t outputFrames);
   void compactOutputQueueIfNeeded();
+  /// @return false when there is not enough input buffered for a full search window.
   bool runOneIteration(float playbackRate);
+  void synthesizeBlock(float playbackRate);
   bool canRunIteration() const;
   bool targetIsWithinSearchRegion() const;
   int findOptimalBlockIndex();

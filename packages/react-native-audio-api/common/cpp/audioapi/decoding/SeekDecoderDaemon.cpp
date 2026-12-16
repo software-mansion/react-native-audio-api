@@ -1,3 +1,4 @@
+#include <audioapi/core/utils/Constants.h>
 #include <audioapi/decoding/DecoderFactory.h>
 #include <audioapi/decoding/SeekDecoderDaemon.h>
 
@@ -27,8 +28,17 @@ SeekDecoderDaemon::SeekDecoderDaemon(
   }
 
   decoder_ = std::move(decoderResult).unwrap();
+  // DecoderData holds at most MAX_CHANNEL_COUNT channels, and the decoder writes as many as the
+  // file has.
+  const int channelCount = decoder_->outputChannels();
+  if (channelCount <= 0 || channelCount > MAX_CHANNEL_COUNT) {
+    decoder_->close();
+    decoder_.reset();
+    return;
+  }
+
   info_ = DecodedStreamInfo{
-      .channelCount = decoder_->outputChannels(),
+      .channelCount = channelCount,
       .sampleRate = static_cast<float>(decoder_->outputSampleRate()),
       .duration = decoder_->getDurationInSeconds(),
       .isHlsStreaming = decoder_->isHlsStreaming()};

@@ -125,20 +125,27 @@ const Audio = React.memo(
 
     /**
      * Position requested by seekToTime() while no source was loaded, applied
-     * when playback starts. `null` when there is none.
+     * when playback of `path` starts. `null` when there is none.
      */
-    const seekTimeAwaitingSourceRef = useRef<number | null>(null);
+    const seekAwaitingSourceRef = useRef<{
+      path: string;
+      seconds: number;
+    } | null>(null);
 
     // Declared before the loader so it runs first: the loader's effect may
     // auto-play the new source synchronously, and that state has to win.
     useEffect(() => {
+      // A parent's layout effect may have requested a seek in this very commit.
+      if (seekAwaitingSourceRef.current?.path !== path) {
+        seekAwaitingSourceRef.current = null;
+      }
       setPlaybackState('idle');
-      setCurrentTime(0);
-      seekTimeAwaitingSourceRef.current = null;
+      setCurrentTime(seekAwaitingSourceRef.current?.seconds ?? 0);
     }, [path]);
 
     const {
       fileSourceRef,
+      fileSource,
       mediaElementSourceRef,
       setMediaElementSource,
       ready,
@@ -187,12 +194,12 @@ const Audio = React.memo(
       }
 
       isPlayPendingRef.current = false;
-      const seekTimeAwaitingSource = seekTimeAwaitingSourceRef.current;
-      if (seekTimeAwaitingSource !== null) {
-        seekTimeAwaitingSourceRef.current = null;
+      const seekAwaitingSource = seekAwaitingSourceRef.current;
+      if (seekAwaitingSource) {
+        seekAwaitingSourceRef.current = null;
         fileSourceRef.current.seekToTime(
           clampToTrack(
-            seekTimeAwaitingSource,
+            seekAwaitingSource.seconds,
             fileSourceRef.current.getDuration()
           )
         );
@@ -231,21 +238,21 @@ const Audio = React.memo(
           throw new RangeError('seekToTime must be a finite number.');
         }
 
-        const fileSource = fileSourceRef.current;
+        const loadedSource = fileSourceRef.current;
         const nextTime = clampToTrack(
           seconds,
-          fileSource?.getDuration() ?? duration
+          loadedSource?.getDuration() ?? duration
         );
-        if (fileSource) {
-          seekTimeAwaitingSourceRef.current = null;
-          fileSource.seekToTime(nextTime);
+        if (loadedSource) {
+          seekAwaitingSourceRef.current = null;
+          loadedSource.seekToTime(nextTime);
         } else {
-          seekTimeAwaitingSourceRef.current = nextTime;
+          seekAwaitingSourceRef.current = { path, seconds: nextTime };
         }
         setCurrentTime(nextTime);
         onPositionChange(nextTime);
       },
-      [duration, setCurrentTime, onPositionChange, fileSourceRef]
+      [duration, setCurrentTime, onPositionChange, fileSourceRef, path]
     );
 
     useEffect(() => {
@@ -272,7 +279,6 @@ const Audio = React.memo(
         return;
       }
 
-      const fileSource = fileSourceRef.current;
       fileSource?.startPositionTracking((seconds) => {
         setCurrentTime(seconds);
         onPositionChange(seconds);
@@ -281,17 +287,16 @@ const Audio = React.memo(
       return () => {
         fileSource?.stopPositionTracking();
       };
-    }, [onPositionChange, playbackState, fileSourceRef]);
+    }, [onPositionChange, playbackState, fileSource]);
 
     useEffect(() => {
+      // Clears a stall that was in progress when playback stopped or when the
+      // source was replaced: neither reports its end.
+      setIsBuffering(false);
       if (playbackState !== 'playing') {
-        // Not an active stall (paused/idle/ended) — clear any stale flag from
-        // a stall that was in progress when playback stopped.
-        setIsBuffering(false);
         return;
       }
 
-      const fileSource = fileSourceRef.current;
       fileSource?.startBufferingTracking((buffering) => {
         setIsBuffering(buffering);
         if (buffering) {
@@ -304,7 +309,7 @@ const Audio = React.memo(
       return () => {
         fileSource?.stopBufferingTracking();
       };
-    }, [onWaiting, onPlaying, playbackState, fileSourceRef]);
+    }, [onWaiting, onPlaying, playbackState, fileSource]);
 
     useImperativeHandle(
       ref,

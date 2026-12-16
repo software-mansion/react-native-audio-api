@@ -34,7 +34,8 @@ class BufferingStateDispatcher : private EventCaller<AudioEvent::BUFFERING_STATE
   void advance(bool hasData, int framesToProcess);
 
   /// @brief Ends a reported stall at once, for when playback stops on purpose (pause, stop)
-  /// and no data will follow to end it.
+  /// and no data will follow to end it. Works without a callback too, so a listener attached
+  /// later does not inherit the stall.
   /// @note Audio thread only.
   void reset();
 

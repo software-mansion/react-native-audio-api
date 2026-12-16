@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstring>
+#include <new>
 #include <thread>
 #include <type_traits>
 #include <utility>
@@ -54,8 +55,20 @@ class Disposer {
   template <typename T>
   bool dispose(T &&value);
 
+  /// @brief Like dispose(), but leaves @p value with the caller when the channel is full. For
+  /// values whose destructor must never run on the calling thread, such as one that joins.
+  /// @tparam T The type of value to dispose. Must be nothrow movable and fit in N bytes.
+  /// @param value Moved from only when this returns true.
+  /// @return true if enqueued for the worker thread, false if the channel was full.
+  template <typename T>
+  [[nodiscard]] bool tryDispose(T &value);
+
  protected:
   virtual bool doDispose(DisposalPayload<N> &&payload) = 0;
+
+  /// @brief Enqueues @p payload for the worker thread.
+  /// @return false if the channel was full; @p payload is then untouched.
+  virtual bool tryEnqueue(DisposalPayload<N> &payload) = 0;
 };
 
 /// @brief Performs destruction on a separate worker thread.
@@ -75,6 +88,7 @@ class DisposerImpl : public Disposer<N> {
 
  protected:
   bool doDispose(DisposalPayload<N> &&payload) override;
+  bool tryEnqueue(DisposalPayload<N> &payload) override;
 
  private:
   Sender sender_;
@@ -131,6 +145,20 @@ bool Disposer<N>::dispose(T &&value) {
   return doDispose(DisposalPayload<N>::template create<T>(std::forward<T>(value)));
 }
 
+template <size_t N>
+template <typename T>
+bool Disposer<N>::tryDispose(T &value) {
+  static_assert(std::is_nothrow_move_constructible_v<T> && std::is_nothrow_move_assignable_v<T>);
+
+  auto payload = DisposalPayload<N>::create(std::move(value));
+  if (tryEnqueue(payload)) {
+    return true;
+  }
+  value = std::move(*std::launder(reinterpret_cast<T *>(payload.data)));
+  payload.destroy();
+  return false;
+}
+
 // ── DisposerImpl ──────────────────────────────────────────────────────────
 
 template <size_t N>
@@ -162,12 +190,17 @@ template <size_t N>
 bool DisposerImpl<N>::doDispose(DisposalPayload<N> &&payload) {
   // Prefer off-thread destruction, but never drop a payload.
   // Falling back to the calling thread if the channel is full.
-  if (sender_.try_send(std::move(payload)) == audioapi::channels::spsc::ResponseStatus::SUCCESS) {
+  if (tryEnqueue(payload)) {
     return true;
   }
   payload.destroy();
   payload.destructor = nullptr;
   return false;
+}
+
+template <size_t N>
+bool DisposerImpl<N>::tryEnqueue(DisposalPayload<N> &payload) {
+  return sender_.try_send(std::move(payload)) == audioapi::channels::spsc::ResponseStatus::SUCCESS;
 }
 
 } // namespace audioapi::utils

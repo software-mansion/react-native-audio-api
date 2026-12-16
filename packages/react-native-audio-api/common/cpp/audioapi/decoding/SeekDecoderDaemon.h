@@ -43,8 +43,8 @@ class SeekDecoderDaemon final {
   ~SeekDecoderDaemon();
   DELETE_COPY_AND_MOVE(SeekDecoderDaemon);
 
-  /// @brief Whether the source was opened successfully. When false the daemon
-  /// thread was never started and no frames will ever be produced.
+  /// @brief Whether the source was opened successfully and has a supported channel count. When
+  /// false the daemon thread was never started and no frames will ever be produced.
   [[nodiscard]] bool isOpen() const;
 
   /// @brief Properties of the opened source; all zero when it failed to open.

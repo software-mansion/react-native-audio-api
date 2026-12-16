@@ -9,9 +9,11 @@
 #include <test/src/MockAudioEventHandlerRegistry.h>
 #include <test/src/utils/TestWavFile.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <future>
 #include <memory>
 #include <string>
 #include <thread>
@@ -30,7 +32,7 @@ class AudioFileSourceNodeTest : public ::testing::Test {
   static constexpr int SAMPLE_RATE = 44100;
   static constexpr float FRAME_NUMBER_SCALE = 32768.0F;
 
-  std::string path = ::testing::TempDir() + "audio-file-source-node.wav";
+  std::string path = test::testFilePath("audio-file-source-node.wav");
   std::shared_ptr<MockAudioEventHandlerRegistry> eventRegistry;
   std::shared_ptr<OfflineAudioContext> context;
   utils::graph::Graph *graph = nullptr;
@@ -103,6 +105,14 @@ class AudioFileSourceNodeTest : public ::testing::Test {
 
   static bool holdsDecoder(const AudioFileSourceNode &fileSource) {
     return fileSource.seekDecoderDaemon_ != nullptr;
+  }
+
+  static bool isDrainingTail(const AudioFileSourceNode &fileSource) {
+    return fileSource.endOfStreamPhase_ == AudioFileSourceNode::EndOfStreamPhase::Draining;
+  }
+
+  static void reportStall(AudioFileSourceNode &fileSource) {
+    fileSource.bufferingStateDispatcher_.advance(/* hasData */ false, SAMPLE_RATE);
   }
 };
 
@@ -208,6 +218,84 @@ TEST_F(AudioFileSourceNodeTest, SeekAtPlaybackRateZeroMovesTheHeldPlayhead) {
   EXPECT_EQ(fileSource->getCurrentTime(), TARGET_TIME);
 }
 
+/// The resampler reads one frame ahead, so the first quantum takes all 129 frames and plays 128.
+TEST_F(AudioFileSourceNodeTest, ResamplerPlaysItsPendingFrameAtTheEnd) {
+  constexpr size_t FILE_FRAMES = RENDER_QUANTUM_SIZE + 1;
+  AudioFileSourceOptions options;
+  options.preservesPitch = false;
+  auto *fileSource = addNumberedFileSource(FILE_FRAMES, options);
+  fileSource->start(0);
+
+  const auto heard = renderUntilFinished(*fileSource);
+
+  ASSERT_TRUE(fileSource->isFinished());
+  EXPECT_EQ(std::ranges::max(heard), static_cast<long>(FILE_FRAMES));
+}
+
+/// Shorter than the stretcher's search window.
+TEST_F(AudioFileSourceNodeTest, ShortClipIsHeardAtANearUnitRate) {
+  constexpr size_t FILE_FRAMES = 1024;
+  AudioFileSourceOptions options;
+  options.playbackRate = 1.005F;
+  auto *fileSource = addNumberedFileSource(FILE_FRAMES, options);
+  fileSource->start(0);
+
+  const auto heard = renderUntilFinished(*fileSource);
+
+  ASSERT_TRUE(fileSource->isFinished());
+  ASSERT_FALSE(heard.empty());
+  EXPECT_GE(heard.size(), static_cast<size_t>(FILE_FRAMES / options.playbackRate));
+  EXPECT_NEAR(std::ranges::max(heard), static_cast<long>(FILE_FRAMES), 1);
+}
+
+TEST_F(AudioFileSourceNodeTest, RateZeroHoldsTheTailUntilTheRateIsNonzero) {
+  AudioFileSourceOptions options;
+  options.playbackRate = 0.5F;
+  auto *fileSource = addNumberedFileSource(4000, options);
+  fileSource->start(0);
+  renderUntil([&](const std::vector<long> &) { return isDrainingTail(*fileSource); });
+  ASSERT_TRUE(isDrainingTail(*fileSource));
+
+  fileSource->setPlaybackRate(0.0F);
+  std::vector<long> heardWhileHeld;
+  for (int quantum = 0; quantum < 8; ++quantum) {
+    renderQuantumInto(heardWhileHeld);
+  }
+  ASSERT_FALSE(fileSource->isFinished());
+  EXPECT_LE(heardWhileHeld.size(), static_cast<size_t>(RENDER_QUANTUM_SIZE)) << "only the fade";
+
+  fileSource->setPlaybackRate(0.5F);
+  const auto tail = renderUntilFinished(*fileSource);
+  EXPECT_TRUE(fileSource->isFinished());
+  EXPECT_GT(tail.size(), static_cast<size_t>(2 * RENDER_QUANTUM_SIZE)) << "more than a fade";
+}
+
+TEST_F(AudioFileSourceNodeTest, StopTakesEffectWhileRateZeroHoldsTheTail) {
+  AudioFileSourceOptions options;
+  options.playbackRate = 0.5F;
+  auto *fileSource = addNumberedFileSource(4000, options);
+  fileSource->start(0);
+  renderUntil([&](const std::vector<long> &) { return isDrainingTail(*fileSource); });
+  ASSERT_TRUE(isDrainingTail(*fileSource));
+
+  fileSource->setPlaybackRate(0.0F);
+  fileSource->stop(0);
+  renderUntilFinished(*fileSource);
+
+  EXPECT_TRUE(fileSource->isFinished());
+}
+
+TEST_F(AudioFileSourceNodeTest, RateZeroEndsAReportedStall) {
+  auto *fileSource = addNumberedFileSource(1000, {});
+  fileSource->assignOnBufferingStateChangeCallbackId(1);
+  reportStall(*fileSource);
+  ASSERT_TRUE(fileSource->isBuffering());
+
+  fileSource->setPlaybackRate(0.0F);
+
+  EXPECT_FALSE(fileSource->isBuffering());
+}
+
 TEST_F(AudioFileSourceNodeTest, StoppingReleasesTheDecoder) {
   auto *fileSource = addNumberedFileSource(1000, {});
   fileSource->start(0);
@@ -229,6 +317,46 @@ TEST_F(AudioFileSourceNodeTest, PlayingToTheEndReleasesTheDecoder) {
   renderUntilFinished(*fileSource);
 
   ASSERT_TRUE(fileSource->isFinished());
+  EXPECT_FALSE(holdsDecoder(*fileSource));
+}
+
+/// Destroying the decoder joins its thread, so a full disposal queue must not make the audio
+/// thread do it.
+TEST_F(AudioFileSourceNodeTest, FinishedSourceKeepsTheDecoderUntilTheDisposerHasRoom) {
+  struct BlocksDisposer {
+    std::promise<void> &entered;
+    std::future<void> released;
+    ~BlocksDisposer() {
+      entered.set_value();
+      released.wait();
+    }
+  };
+
+  auto *fileSource = addNumberedFileSource(1000, {});
+  fileSource->start(0);
+  std::vector<long> heard;
+  renderQuantumInto(heard);
+
+  auto *disposer = context->getDisposer();
+  std::promise<void> entered;
+  std::promise<void> release;
+  disposer->dispose(
+      std::unique_ptr<BlocksDisposer>(new BlocksDisposer{entered, release.get_future()}));
+  entered.get_future().wait();
+  while (disposer->dispose(std::make_unique<int>(0))) {}
+
+  renderUntilFinished(*fileSource);
+  const bool finishedWhileFull = fileSource->isFinished();
+  for (int quantum = 0; quantum < 4; ++quantum) {
+    renderQuantumInto(heard);
+  }
+  const bool keptWhileFull = holdsDecoder(*fileSource);
+  // Before any assertion: the context's teardown waits for the disposer's thread.
+  release.set_value();
+
+  EXPECT_TRUE(finishedWhileFull);
+  EXPECT_TRUE(keptWhileFull);
+  renderUntil([&](const std::vector<long> &) { return !holdsDecoder(*fileSource); });
   EXPECT_FALSE(holdsDecoder(*fileSource));
 }
 

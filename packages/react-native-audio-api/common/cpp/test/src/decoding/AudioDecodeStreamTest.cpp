@@ -22,22 +22,13 @@ constexpr uint32_t sampleRate = 48000;
 constexpr uint16_t channelCount = 2;
 constexpr size_t frameCount = sampleRate / 2;
 
-/// A path of its own for each test of each process: instances of a parameterized test, and
-/// `ctest -j` runs of the same binary, would otherwise write and remove the same file.
-std::string testFilePath(const std::string &name) {
-  const auto *test = ::testing::UnitTest::GetInstance()->current_test_info();
-  std::string scope = std::string(test->test_suite_name()) + "-" + test->name();
-  std::replace(scope.begin(), scope.end(), '/', '-');
-  return ::testing::TempDir() + std::to_string(::getpid()) + "-" + scope + "-" + name;
-}
-
 float leftSampleAt(size_t frame) {
   return static_cast<float>(frame) / static_cast<float>(frameCount);
 }
 
 /// A stereo ramp: every frame is distinguishable, and the right channel mirrors the left.
 std::string writeRampWavFile(const std::string &name) {
-  const std::string path = testFilePath(name);
+  const std::string path = test::testFilePath(name);
   std::remove(path.c_str());
 
   std::vector<float> frames(frameCount * channelCount);

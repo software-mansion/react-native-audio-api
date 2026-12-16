@@ -114,7 +114,7 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
  private:
   enum class FillMode : std::uint8_t { Passthrough, Resample, Wsola };
 
-  /// Draining plays out the stretcher's tail; StopPending stops on the next render.
+  /// Draining plays out the rate conversion's tail; StopPending stops on the next render.
   enum class EndOfStreamPhase : std::uint8_t { None, Draining, StopPending };
 
   /// @brief Frames the resampler carries between quanta, so interpolation and the fractional
@@ -133,6 +133,7 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   /// otherwise stay allocated until JS garbage-collects this node; the `<Audio>` tag replaces its
   /// file source after every end. `~SeekDecoderDaemon` joins the decoding thread, so the disposer's
   /// thread waits for the decoder's current read to return (a network read for a remote source).
+  /// Keeps the daemon when the disposer's queue is full; call again in the next quantum.
   /// @note Audio thread only.
   void releaseDecoder(utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
@@ -192,10 +193,20 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
   /// @note Audio thread only.
   void resetRateConversion();
 
-  /// @brief Renders one quantum of the end of the stream: the stretcher's tail while it lasts,
-  /// then a fade to silence.
+  /// @brief Renders one quantum of the end of the stream: the rate conversion's tail while it
+  /// lasts, then a fade to silence.
   /// @note Audio thread only.
   void handleEndOfStreamPlayback(int framesToProcess);
+
+  /// @brief Renders up to @p frames that the last fill mode still holds into @ref audioBuffer_.
+  /// @return Number of frames rendered; zero once the tail has run out.
+  /// @note Audio thread only.
+  size_t drainRateConversion(size_t frames);
+
+  /// @brief drainRateConversion() for the resampler, which keeps its last input frame in
+  /// @ref resampleHistory_ until it has the next one to interpolate towards.
+  /// @note Audio thread only.
+  size_t drainResampler(size_t frames);
 
   /// @brief Ramps from the last emitted sample into @p buffer over its whole length, so a jump in
   /// the signal (fill-mode switch, end of stream) does not click.

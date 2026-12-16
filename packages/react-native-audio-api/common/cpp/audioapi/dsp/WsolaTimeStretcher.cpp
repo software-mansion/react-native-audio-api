@@ -122,15 +122,19 @@ WsolaTimeStretcher::drainOutput(DSPAudioBuffer &output, size_t outputFrames, flo
     return 0;
   }
 
+  // Recomputed on every pass: compacting the input queue moves both sides by the same amount.
+  const auto isInputSpent = [this] {
+    return synthesisPosition_ * static_cast<double>(pitchFactor_) >=
+        static_cast<double>(getBufferedInputFrames());
+  };
+
   size_t rendered = 0;
   while (rendered < outputFrames) {
     rendered += writeOutput(output, rendered, outputFrames - rendered);
-    if (rendered >= outputFrames) {
+    if (rendered >= outputFrames || isInputSpent()) {
       break;
     }
-    if (!runOneIteration(playbackRate)) {
-      break;
-    }
+    synthesizeBlock(playbackRate);
   }
 
   return rendered;
@@ -211,6 +215,11 @@ bool WsolaTimeStretcher::runOneIteration(float playbackRate) {
     return false;
   }
 
+  synthesizeBlock(playbackRate);
+  return true;
+}
+
+void WsolaTimeStretcher::synthesizeBlock(float playbackRate) {
   const bool transitionNeeded = !targetIsWithinSearchRegion();
   const int optimalIndex = transitionNeeded ? findOptimalBlockIndex() : targetBlockIndex_;
 
@@ -245,8 +254,6 @@ bool WsolaTimeStretcher::runOneIteration(float playbackRate) {
   targetBlockIndex_ = optimalIndex + static_cast<int>(hopSize_);
   updateOutputTime(playbackRate, static_cast<double>(hopSize_));
   removeOldInputFrames(playbackRate);
-
-  return true;
 }
 
 bool WsolaTimeStretcher::canRunIteration() const {

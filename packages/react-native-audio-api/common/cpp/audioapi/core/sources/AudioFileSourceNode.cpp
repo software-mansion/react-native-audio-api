@@ -92,6 +92,10 @@ void AudioFileSourceNode::setPlaybackRate(float v) {
 
   playbackRate_ = v;
   updateDecoderIdle();
+  if (v == 0.0f) {
+    // Held on purpose, like pause(): not a stall.
+    bufferingStateDispatcher_.reset();
+  }
 }
 
 void AudioFileSourceNode::updateDecoderIdle() {
@@ -157,11 +161,9 @@ void AudioFileSourceNode::handleEndOfStreamPlayback(int framesToProcess) {
   const auto frames = static_cast<size_t>(framesToProcess);
   audioBuffer_->zero();
 
-  // Play out any audio still buffered inside the time-stretcher. While it keeps
+  // Play out any audio still buffered by the rate conversion. While it keeps
   // filling whole quanta we are still mid-tail, so keep draining on the next call.
-  const size_t drained = lastFillMode_ == FillMode::Wsola
-      ? wsolaStretcher_.drainOutput(*audioBuffer_, frames, playbackRate_)
-      : 0;
+  const size_t drained = drainRateConversion(frames);
   if (drained > 0) {
     // A partial tail holds its last sample to the end of the quantum, so the fade below starts on
     // the next call from where the audio stopped instead of dropping what was drained.
@@ -170,6 +172,9 @@ void AudioFileSourceNode::handleEndOfStreamPlayback(int framesToProcess) {
       std::fill(data + drained, data + frames, data[drained - 1]);
     }
     applyVolume();
+    if (std::exchange(modeTransitionPending_, false)) {
+      rampFromLastOutputFrame(*audioBuffer_);
+    }
     captureLastOutputFrame();
     return;
   }
@@ -183,6 +188,36 @@ void AudioFileSourceNode::handleEndOfStreamPlayback(int framesToProcess) {
   captureLastOutputFrame();
   resetRateConversion();
   endOfStreamPhase_ = EndOfStreamPhase::StopPending;
+}
+
+size_t AudioFileSourceNode::drainRateConversion(size_t frames) {
+  switch (lastFillMode_) {
+    case FillMode::Passthrough:
+      return 0;
+    case FillMode::Resample:
+      return drainResampler(frames);
+    case FillMode::Wsola:
+      return wsolaStretcher_.drainOutput(*audioBuffer_, frames, playbackRate_);
+  }
+  return 0;
+}
+
+size_t AudioFileSourceNode::drainResampler(size_t frames) {
+  constexpr size_t LAST_FRAME = RESAMPLE_HISTORY_FRAMES - 1;
+  const size_t channels = audioBuffer_->getNumberOfChannels();
+
+  size_t rendered = 0;
+  while (rendered < frames && resamplePosition_ <= static_cast<double>(LAST_FRAME)) {
+    const auto index = static_cast<size_t>(resamplePosition_);
+    const auto factor = static_cast<float>(resamplePosition_ - static_cast<double>(index));
+    for (size_t ch = 0; ch < channels; ++ch) {
+      audioBuffer_->getChannel(ch)->begin()[rendered] = dsp::linearInterpolate(
+          resampleHistory_[ch], index, std::min(index + 1, LAST_FRAME), factor);
+    }
+    resamplePosition_ += static_cast<double>(playbackRate_);
+    ++rendered;
+  }
+  return rendered;
 }
 
 void AudioFileSourceNode::start(double when) {
@@ -230,7 +265,9 @@ void AudioFileSourceNode::advanceWithoutRender(const RenderQuantum &quantum) {
 
 void AudioFileSourceNode::releaseDecoder(utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   if (seekDecoderDaemon_ != nullptr) {
-    disposer.dispose(std::move(seekDecoderDaemon_));
+    // A full queue leaves the daemon here: a finished node gets advanceWithoutRender() every
+    // quantum, which tries again.
+    (void)disposer.tryDispose(seekDecoderDaemon_);
   }
 }
 
@@ -337,7 +374,8 @@ bool AudioFileSourceNode::renderPreflight(int framesToProcess) {
     return true;
   }
 
-  if (endOfStreamPhase_ == EndOfStreamPhase::Draining) {
+  // At rate 0 the tail is held like any other audio, and drained once the rate is nonzero again.
+  if (endOfStreamPhase_ == EndOfStreamPhase::Draining && playbackRate_ != 0.0f) {
     handleEndOfStreamPlayback(framesToProcess);
     return true;
   }
