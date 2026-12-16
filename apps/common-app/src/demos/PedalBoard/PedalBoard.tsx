@@ -99,6 +99,8 @@ export default function PedalBoard() {
       sourceRef.current = null;
       setIsPlaying(false);
     };
+    // Another screen may have suspended the shared context.
+    audioContext.resume();
     source.start();
     sourceRef.current = source;
     setIsPlaying(true);

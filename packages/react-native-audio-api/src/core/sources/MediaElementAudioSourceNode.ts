@@ -1,7 +1,6 @@
 import AudioNode from '../AudioNode';
 import type AudioContext from '../AudioContext';
 import type { AudioTagHandle, InternalAudioTagHandle } from '../AudioTagHandle';
-import { IAudioContext } from '../../jsi-interfaces';
 import { InvalidStateError } from '../../errors';
 
 export interface MediaElementAudioSourceOptions {
@@ -25,10 +24,7 @@ export default class MediaElementAudioSourceNode extends AudioNode {
       );
     }
 
-    super(
-      context,
-      (context.context as IAudioContext).createMediaElementSource()
-    );
+    super(context, context.context.createMediaElementSource());
     this.mediaElement = options.mediaElement;
     audioTag.setMediaElementSource(this);
   }

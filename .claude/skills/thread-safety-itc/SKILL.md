@@ -18,7 +18,7 @@ description: >
 - Besides the CLAUDE.md rule, `processNode()` must not throw.
 - `AudioThreadAllocationGuard::Scope` (`utils/AudioThreadAllocationGuard.h`) counts allocations.
   DEBUG `processGraph` arms it but reports nothing; C++ tests assert on the count.
-- `isDriverRunning()` locks `streamMutex_` on Android: never call it from the audio thread.
+- `AudioPlayer::isRunning()` locks `streamMutex_` on Android: never call it from the audio thread.
 
 ## Choosing a primitive
 
@@ -32,7 +32,7 @@ description: >
 
 - A `scheduleAudioEvent` lambda's captures must fit `FatFunction<72>`; derive large state on the
   audio thread instead of capturing it.
-- `scheduleAudioEvent` takes `driverMutex_` and runs the event inline when the driver is stopped:
+- `scheduleAudioEvent` takes `driverMutex_` and runs the event inline when nothing renders:
   calling it from inside an event deadlocks.
 
 ## Events (audio → JS)

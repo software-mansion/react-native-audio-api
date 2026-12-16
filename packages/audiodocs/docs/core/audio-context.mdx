@@ -95,6 +95,8 @@ Closes the audio context, releasing any system audio resources that it uses.
 Suspends time progression in the audio context.
 It is useful when your application will not use audio for a while.
 
+A new context starts on its own when you [start](../sources/audio-scheduled-source-node.mdx#start) the first source. After `suspend`, it does not: call [`resume`](./audio-context.mdx#resume) to hear sources again, including the ones started in the meantime.
+
 #### Returns `Promise<undefined>`.
 
 ### `resume`
@@ -105,11 +107,13 @@ Resumes a previously suspended audio context.
 
 ## Events
 
-Inherits [`onstatechange`](./base-audio-context.mdx#onstatechange) from [`BaseAudioContext`](./base-audio-context.mdx#events); `close`, `suspend` and `resume` each fire it once their returned promise has resolved.
+Inherits [`onstatechange`](./base-audio-context.mdx#onstatechange) from [`BaseAudioContext`](./base-audio-context.mdx#events); `close`, `suspend` and `resume` each fire it once their returned promise has resolved, and a failed output stream fires it after [`onerror`](#onerror). A `resume` that cannot bring a lost stream back rejects and fires it too, with the state `suspended`.
 
 ### `onerror`
 
 Sets (or removes, when `null` is assigned) a callback fired when the live output stream fails natively and cannot keep rendering — for example after the audio device disconnects or the OS audio service dies while the context is running.
+
+The context is [`suspended`](./base-audio-context.mdx#properties) from then on, and [`onstatechange`](./base-audio-context.mdx#onstatechange) fires right after `onerror`.
 
 Typical recovery is to call [`resume`](./audio-context.mdx#resume) from the handler (or recreate the context). A short delay before `resume` gives the OS audio server time to recover from some errors, e.g. hardware errors, and prevents rapid retry loops.
 
