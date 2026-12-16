@@ -1,0 +1,135 @@
+---
+sidebar_position: 2
+---
+
+# AudioContext state
+
+A realtime `AudioContext` has one state, `state_`, and one fact it does not control: whether the output stream really runs. A device can disappear at any moment, so the two are kept apart. `state_` says what the context is doing, and only the [player](./context-and-player.mdx) knows about the stream.
+
+```mermaid
+stateDiagram-v2
+    state RUNNING {
+        Playing: Stream runs
+        Down: Stream is down
+        Playing --> Down: device lost, interruption
+        Down --> Playing: recovery, or resume()
+    }
+    [*] --> SUSPENDED
+    SUSPENDED --> RUNNING: resume()
+    RUNNING --> SUSPENDED: suspend(), or the stream cannot be restarted
+    SUSPENDED --> CLOSED: close()
+    RUNNING --> CLOSED: close()
+    CLOSED --> [*]
+```
+
+"Stream is down" is not a value of `state_`. The context stays `RUNNING`, because the stream can come back on its own, on another thread.
+
+## What changes together
+
+`isRendering()` means `state_ == RUNNING`. It also answers two other questions, because these always agree:
+
+| `state_` | Render gate | Who drains the queues |
+| --- | --- | --- |
+| `SUSPENDED` | disarmed | the JS side |
+| `RUNNING` | armed | the audio thread |
+| `CLOSED` | disarmed | the JS side |
+
+The queues are the context's event queue (`scheduleAudioEvent()`) and the graph's channels. Each allows one consumer at a time. "The JS side" is whichever thread makes the change, such as the JS thread or the garbage collector's. Locks let only one of them drain at a time.
+
+They agree because:
+
+- **They start out that way.** The `BaseAudioContext` constructor sets `SUSPENDED` and lets the JS side drain the graph. A new gate is disarmed.
+- **Only two functions change them.** `startRendering()` and `stopRendering()` change all three. `close()` calls `stopRendering()` before it sets `CLOSED`.
+- **Both hold `driverMutex_`.** They disagree only in the middle of such a call, and whoever decides based on `state_` holds the same mutex.
+- **The consumer never changes during a render.** `takeGraphBack()` waits for the last render to finish before the JS side may drain.
+
+So the context never has to ask `isArmed()`. The gate is there for threads that cannot take the mutex: the render callback enters it, and players read it.
+
+## State and stream
+
+| `state_` | Stream | When |
+| --- | --- | --- |
+| `SUSPENDED` | stopped | new, or after `suspend()` |
+| `SUSPENDED` | still running | Android is still pausing, or a recorder keeps the shared iOS engine running. The gate rejects every render |
+| `RUNNING` | running | playing |
+| `RUNNING` | down | the device was lost, or iOS interrupted the session |
+| `CLOSED` | any | after `close()` |
+
+`AudioPlayer::isRunning()` is true only in the third row. It requires an armed gate too, so it can never be true while the context is suspended or closed.
+
+## Transitions
+
+| | `SUSPENDED` | `RUNNING`, stream runs | `RUNNING`, stream down |
+| --- | --- | --- | --- |
+| `resume()` | hands the queues over, starts | nothing to do | restarts the stream. The queues are not handed over again |
+| `resume()` fails | stays `SUSPENDED` | – | `SUSPENDED`, fires `statechange` |
+| `suspend()` | nothing to do | stops | stops, so a later recovery stays silent |
+| `close()` | `CLOSED` | stops, then `CLOSED` | stops, then `CLOSED` |
+| `scheduleAudioEvent()` | runs the event now | queues it | queues it |
+| Failure report | Android may open a new stream, without starting it. If it cannot, fires `error` and nothing else changes | ignored, the stream is fine | recovers, or becomes `SUSPENDED` and fires `error`, then `statechange` |
+
+Once the context is `CLOSED`, lifecycle calls are rejected and failure reports are ignored.
+
+The last column is where mistakes are easy to make:
+
+- **`resume()` is the only transition that asks the player.** `isRendering()` cannot tell a dead stream from a live one, and a dead one has to be restarted.
+- **A restart must not hand the queues over again.** The audio thread already drains them and may be back at any moment. `disableProducerSelfDrain()` also empties the graph's channels, so calling it here would add a second consumer.
+- **Events wait, even though nothing plays.** Running them on the JS thread would race the returning stream in the same way. The event queue is bounded, so a long interruption with many changes drops the last ones.
+
+## What JS sees
+
+`ctx.state` returns `publishedState`, a field of the TypeScript context. The spec wants [`state`](https://webaudio.github.io/web-audio-api/#dom-baseaudiocontext-state) to change in the same task that [resolves the promise](https://webaudio.github.io/web-audio-api/#dom-audiocontext-resume), so `ctx.state` does not read `state_` directly: that could change in the middle of running JS code.
+
+`publishedState` changes when:
+
+- **A promise resolves.** TS knows the new state.
+- **A realtime `resume()` is rejected.** TS reads `state_` through the native `state` getter, because the call may have suspended a context that was `RUNNING` with a lost stream. Other rejected calls change nothing. An offline context must not read `state_` here: after `suspend(badTime); startRendering();` it would publish `suspended` over the `running` that `startRendering()` has already set.
+- **An `error` event arrives while it is `running`.** TS runs the `onerror` handler first and then updates `publishedState`, in [the order the spec asks for](https://webaudio.github.io/web-audio-api/#error-handling-on-a-running-audio-context). If a `resume()` has already restarted the context by then, its promise arrives later and publishes `running` again.
+
+It stays in TypeScript because only TypeScript sees all three moments.
+
+This relies on promises and these events reaching JS in the order they happened. Both are sent under `driverMutex_`, by the thread that made the change, and both go through `AudioEventHandlerRegistry`, the one route to JS. Before it sends anything, the registry sends every event the audio thread has already queued, so an `ended` also arrives before a later promise or `statechange`. This gives the order of the spec's single task source per context. Two contexts have no order between their audio-thread events, and an event is dropped when the audio thread's queue is full.
+
+No call on a realtime context decides anything based on `publishedState`, because it lags behind the engine. Only the `error` listener does, to tell whether the context was running when the event was sent. For the calls:
+
+- **Calls on a closed context** are rejected by C++. Calls run in order, so `close(); resume();` is rejected even without `await`. TS only turns the error into an `InvalidStateError`, as it does with every error of these calls.
+- **`source.start()`** resumes the context when `state_` is `SUSPENDED` and the app did not suspend it itself. TS remembers the latter in `suspendedByUser`: `suspend()` sets it, `resume()` and an `error` of a running context clear it. Several starts in a row may each send a `resume()`, and the extra ones do nothing.
+
+Only the C++ contexts send `statechange`, and always after JS could learn the new state, so `ctx.state` is up to date in its handler:
+
+- **After a lifecycle call.** `runLifecycleOperation()` sends it once the HostObject has settled the promise.
+- **After a callback of the offline context.** The callback settles the promise.
+- **After `error`**, when a running context loses its stream.
+
+`StateChangeDispatcher` skips a state that was already sent, so a call that changed nothing fires no event.
+
+## Compared with the spec
+
+The [Web Audio spec](https://webaudio.github.io/web-audio-api/#control-thread-and-rendering-thread) describes the same split between threads, under other names:
+
+| Spec | Here |
+| --- | --- |
+| [`[[rendering thread state]]`](https://webaudio.github.io/web-audio-api/#dom-baseaudiocontext-rendering-thread-state-slot) | `state_` |
+| [`state` attribute](https://webaudio.github.io/web-audio-api/#dom-baseaudiocontext-state) | `publishedState` |
+| [`[[control thread state]]`](https://webaudio.github.io/web-audio-api/#dom-baseaudiocontext-control-thread-state-slot) | nothing. The spec uses it to reject calls on a closed context early, and C++ does that when the call runs |
+| [`[[suspended by user]]`](https://webaudio.github.io/web-audio-api/#dom-audiocontext-suspended-by-user-slot) | `suspendedByUser`, in TS |
+| [control message](https://webaudio.github.io/web-audio-api/#control-message) | a lifecycle call, run in order on a background thread |
+
+## OfflineAudioContext
+
+It shares `state_`, `isRendering()` and the rule about who drains the queues, but it has no player and no gate. Its render thread takes `driverMutex_` for every quantum, so there is no render to wait for. When rendering finishes, the render thread hands the queues back to the JS side, because JS can still change the graph and its nodes are yet to be collected.
+
+`suspend()` and `startRendering()` finish later, on the render thread. They return an error when they are rejected, and otherwise run a callback once the context is in the new state. The HostObject connects both to the JS promise.
+
+`resume()` finishes at once, under `driverMutex_`. It hands the queues over, sets `RUNNING` and wakes the render thread, which waits in the suspend for that state. There is no device that could fail to start, so nothing has to be confirmed by the thread:
+
+- **`RUNNING` is true before the thread wakes up.** Until then, events wait in the queue, and the thread drains them in its next quantum.
+- **`resume()` on a running context does nothing and resolves**, as [the spec asks](https://webaudio.github.io/web-audio-api/#dom-offlineaudiocontext-resume). It is rejected only before `startRendering()` and after the rendering finishes.
+
+While rendering, the `startRendering()` callback owns the context, so a rendering that is suspended and never resumed stays in memory.
+
+## Tests
+
+`AudioContextTest.cpp` covers the transitions above with a fake player that can lose its stream. Run it with `--tsan` after changing who drains the queues: a second consumer shows up there as a data race, and may pass unnoticed in a normal run.
+
+`OfflineAudioContextTest.cpp` does the same for the offline context, and `audio-context-state-subscription.test.ts` covers what JS sees.
