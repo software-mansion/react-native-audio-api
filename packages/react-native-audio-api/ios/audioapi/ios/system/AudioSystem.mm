@@ -116,7 +116,7 @@ static dispatch_queue_t sessionQueue()
 
     // Checked after the stop, which finalizes a file and can outlast a reload.
     if (installToken != token) {
-      completion([AudioAPIError sessionActivityChangeFailed:nil]);
+      completion([AudioAPIError errorWithCode:AudioAPIErrorCodeSessionActivityChangeFailed]);
       return;
     }
 
@@ -137,7 +137,10 @@ static dispatch_queue_t sessionQueue()
       });
     }
 
-    completion(succeeded ? nil : [AudioAPIError sessionActivityChangeFailed:error]);
+    completion(
+        succeeded ? nil
+                  : [AudioAPIError errorWithCode:AudioAPIErrorCodeSessionActivityChangeFailed
+                                     systemError:error]);
   });
 }
 
@@ -208,7 +211,7 @@ static dispatch_queue_t sessionQueue()
 
   dispatch_async(sessionQueue(), ^{
     if (installToken != token) {
-      completion([AudioAPIError preferredInputRejected:nil]);
+      completion([AudioAPIError errorWithCode:AudioAPIErrorCodePreferredInputRejected]);
       return;
     }
 
@@ -227,7 +230,7 @@ static dispatch_queue_t sessionQueue()
 {
   NotificationRegistry *notifications = self.notifications;
   if (notifications == nil) {
-    completion([AudioAPIError notificationShowFailed:key]);
+    completion([AudioAPIError errorWithCode:AudioAPIErrorCodeNotificationShowFailed detail:key]);
     return;
   }
   [notifications showNotificationWithType:type key:key options:options completion:completion];

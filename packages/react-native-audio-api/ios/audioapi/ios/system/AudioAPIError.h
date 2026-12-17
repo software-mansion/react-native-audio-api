@@ -24,51 +24,16 @@ typedef NS_ERROR_ENUM(AudioAPIErrorDomain, AudioAPIErrorCode){
     AudioAPIErrorCodeNotificationHideFailed,
 };
 
-/// @brief Builds the errors the iOS layer reports itself, one constructor per failure, so a code
-/// always comes with the same description.
+/// @brief Builds the errors the iOS layer reports itself. The description comes from the code.
 @interface AudioAPIError : NSObject
 
-+ (NSError *)engineHasNoGraph;
++ (NSError *)errorWithCode:(AudioAPIErrorCode)code;
 
-/// @param systemError The error AVAudioSession returned while activating the session.
-+ (NSError *)sessionActivationFailed:(NSError *)systemError;
+/// @param detail What the failure concerns (a key, a device id), appended to the description.
++ (NSError *)errorWithCode:(AudioAPIErrorCode)code detail:(NSString *)detail;
 
-/// @param systemError The error AVAudioSession returned from `setActive:`, for either direction.
-+ (NSError *)sessionActivityChangeFailed:(NSError *)systemError;
-
-+ (NSError *)inputFormatUnavailable;
-
-/// @param systemError The error AVAudioEngine returned from `startAndReturnError:`.
-+ (NSError *)engineStartFailed:(NSError *)systemError;
-
-/// @param systemError The error AVAudioInputNode returned from `setVoiceProcessingEnabled:error:`.
-+ (NSError *)voiceProcessingChangeFailed:(NSError *)systemError;
-
-/// The library was built with `disableAudioRecorder`.
-+ (NSError *)recordingDisabled;
-
-/// The app's Info.plist has no `NSMicrophoneUsageDescription`.
-+ (NSError *)microphoneUsageDescriptionMissing;
-
-/// @param deviceId The UID no available input has.
-+ (NSError *)inputDeviceNotFound:(NSString *)deviceId;
-
-/// @param systemError The error AVAudioSession returned from `setPreferredInput:error:`.
-+ (NSError *)preferredInputRejected:(NSError *)systemError;
-
-+ (NSError *)notificationKeyMissing;
-
-/// @param key The key of the notification that does not exist yet.
-+ (NSError *)notificationTypeMissing:(NSString *)key;
-
-/// @param type The type no notification class handles.
-+ (NSError *)notificationTypeUnknown:(NSString *)type;
-
-/// @param key The key of the notification that could not be shown.
-+ (NSError *)notificationShowFailed:(NSString *)key;
-
-/// @param key The key of the notification that could not be hidden.
-+ (NSError *)notificationHideFailed:(NSString *)key;
+/// @param systemError The error the system call returned; may be nil. JS gets its code and domain.
++ (NSError *)errorWithCode:(AudioAPIErrorCode)code systemError:(NSError *)systemError;
 
 /// @brief Logs `failure` and hands it to the caller.
 /// @param outError Receives `failure`; may be nil when the caller does not want the error.

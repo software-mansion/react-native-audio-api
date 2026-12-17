@@ -56,7 +56,7 @@
   AUDIOAPI_ASSERT_ON_QUEUE(dispatch_get_main_queue());
 
   if (key == nil) {
-    return [AudioAPIError notificationKeyMissing];
+    return [AudioAPIError errorWithCode:AudioAPIErrorCodeNotificationKeyMissing];
   }
 
   id<BaseNotification> notification = _notifications[key];
@@ -69,24 +69,26 @@
     }
 
     if (type == nil) {
-      return [AudioAPIError notificationTypeMissing:key];
+      return [AudioAPIError errorWithCode:AudioAPIErrorCodeNotificationTypeMissing detail:key];
     }
 
     // Nothing would clean up a notification created now, and the artwork loader is shut down.
     if (_isCleanedUp) {
-      return [AudioAPIError notificationShowFailed:key];
+      return [AudioAPIError errorWithCode:AudioAPIErrorCodeNotificationShowFailed detail:key];
     }
 
     notification = [self createNotificationForType:type];
 
     if (notification == nil) {
-      return [AudioAPIError notificationTypeUnknown:type];
+      return [AudioAPIError errorWithCode:AudioAPIErrorCodeNotificationTypeUnknown detail:type];
     }
 
     _notifications[key] = notification;
   }
 
-  return [notification showWithOptions:options] ? nil : [AudioAPIError notificationShowFailed:key];
+  return [notification showWithOptions:options]
+      ? nil
+      : [AudioAPIError errorWithCode:AudioAPIErrorCodeNotificationShowFailed detail:key];
 }
 
 - (NSError *)hideNotificationOnMainQueueWithKey:(NSString *)key
@@ -100,7 +102,9 @@
     return nil;
   }
 
-  return [notification hide] ? nil : [AudioAPIError notificationHideFailed:key];
+  return [notification hide]
+      ? nil
+      : [AudioAPIError errorWithCode:AudioAPIErrorCodeNotificationHideFailed detail:key];
 }
 
 - (void)cleanupOnMainQueue

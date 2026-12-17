@@ -211,7 +211,9 @@ bool IOSAudioPlayer::start()
   NSError *activationError = nil;
   if (![sessionManager ensureActive:false error:&activationError]) {
     [sessionManager resetPreferredIOBufferFrames];
-    [AudioAPIError fail:nil with:[AudioAPIError sessionActivationFailed:activationError]];
+    [AudioAPIError fail:nil
+                   with:[AudioAPIError errorWithCode:AudioAPIErrorCodeSessionActivationFailed
+                                         systemError:activationError]];
     renderGate_->disarm();
     return false;
   }

@@ -226,8 +226,8 @@ public:
     self.sessionDeactivationInvalidatedGraph = NO;
   } else if (error != nil) {
     // The real engine always sets the error when it fails to start.
-    *error =
-        self.startIfNecessaryError ?: [AudioAPIError engineStartFailed:nil];
+    *error = self.startIfNecessaryError
+        ?: [AudioAPIError errorWithCode:AudioAPIErrorCodeEngineStartFailed];
   }
 
   return self.startIfNecessaryResult;
@@ -596,9 +596,10 @@ static void ClearFakeRecorderSharedAudioSession(void) {
   // background.
   self.audioEngine.startIfNecessaryResult = NO;
   self.audioEngine.startIfNecessaryError = [AudioAPIError
-      sessionActivationFailed:[NSError errorWithDomain:NSOSStatusErrorDomain
-                                                  code:560557684
-                                              userInfo:nil]];
+      errorWithCode:AudioAPIErrorCodeSessionActivationFailed
+        systemError:[NSError errorWithDomain:NSOSStatusErrorDomain
+                                        code:560557684
+                                    userInfo:nil]];
 
   auto result = _recorder->resume();
 
@@ -622,9 +623,10 @@ static void ClearFakeRecorderSharedAudioSession(void) {
 - (void)testRecoveryFailedNotificationReportsThroughRecorderError {
   XCTAssertTrue(_recorder->start().is_ok());
   NSError *activationRefused = [AudioAPIError
-      sessionActivationFailed:[NSError errorWithDomain:NSOSStatusErrorDomain
-                                                  code:560557684
-                                              userInfo:nil]];
+      errorWithCode:AudioAPIErrorCodeSessionActivationFailed
+        systemError:[NSError errorWithDomain:NSOSStatusErrorDomain
+                                        code:560557684
+                                    userInfo:nil]];
 
   self.audioEngine.lastInputNotification(
       AudioEngineInputNotificationRecoveryFailed, activationRefused);
@@ -646,7 +648,7 @@ static void ClearFakeRecorderSharedAudioSession(void) {
 
   staleNotification(AudioEngineInputNotificationHardwareChanged, nil);
   staleNotification(AudioEngineInputNotificationRecoveryFailed,
-                    [AudioAPIError engineStartFailed:nil]);
+                    [AudioAPIError errorWithCode:AudioAPIErrorCodeEngineStartFailed]);
 
   XCTAssertEqual(_registry->dispatched.size(), 0UL);
   XCTAssertTrue(_recorder->isIdle());

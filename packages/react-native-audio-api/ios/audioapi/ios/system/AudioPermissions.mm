@@ -12,12 +12,12 @@ AudioPermissionStatus const AudioPermissionStatusDenied = @"Denied";
 + (void)requestRecordingPermissions:
     (void (^)(AudioPermissionStatus _Nullable status, NSError *_Nullable error))completion
 {
-  completion(nil, [AudioAPIError recordingDisabled]);
+  completion(nil, [AudioAPIError errorWithCode:AudioAPIErrorCodeRecordingDisabled]);
 }
 
 + (AudioPermissionStatus)checkRecordingPermissions:(NSError **)error
 {
-  [AudioAPIError fail:error with:[AudioAPIError recordingDisabled]];
+  [AudioAPIError fail:error with:[AudioAPIError errorWithCode:AudioAPIErrorCodeRecordingDisabled]];
   return nil;
 }
 #else
@@ -25,7 +25,8 @@ AudioPermissionStatus const AudioPermissionStatusDenied = @"Denied";
     (void (^)(AudioPermissionStatus _Nullable status, NSError *_Nullable error))completion
 {
   if ([self microphoneUsageDescription] == nil) {
-    completion(nil, [AudioAPIError microphoneUsageDescriptionMissing]);
+    completion(
+        nil, [AudioAPIError errorWithCode:AudioAPIErrorCodeMicrophoneUsageDescriptionMissing]);
     return;
   }
 

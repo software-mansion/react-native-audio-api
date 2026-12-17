@@ -359,7 +359,9 @@ static dispatch_once_t _sharedInstanceOnce;
     }
 
     if (selectedInput == nil) {
-      [AudioAPIError fail:error with:[AudioAPIError inputDeviceNotFound:deviceId]];
+      [AudioAPIError fail:error
+                     with:[AudioAPIError errorWithCode:AudioAPIErrorCodeInputDeviceNotFound
+                                                detail:deviceId]];
       return NO;
     }
   }
@@ -368,7 +370,9 @@ static dispatch_once_t _sharedInstanceOnce;
   [self.audioSession setPreferredInput:selectedInput error:&systemError];
 
   if (systemError != nil) {
-    [AudioAPIError fail:error with:[AudioAPIError preferredInputRejected:systemError]];
+    [AudioAPIError fail:error
+                   with:[AudioAPIError errorWithCode:AudioAPIErrorCodePreferredInputRejected
+                                         systemError:systemError]];
     return NO;
   }
 

@@ -297,7 +297,9 @@ static dispatch_once_t _sharedInstanceOnce;
   [self applyVoiceProcessing];
   NSError *sessionError = nil;
   if (![self.sessionManager ensureActive:true error:&sessionError]) {
-    [AudioAPIError fail:nil with:[AudioAPIError sessionActivationFailed:sessionError]];
+    [AudioAPIError fail:nil
+                   with:[AudioAPIError errorWithCode:AudioAPIErrorCodeSessionActivationFailed
+                                         systemError:sessionError]];
     return NO;
   }
 
@@ -365,7 +367,9 @@ static dispatch_once_t _sharedInstanceOnce;
   NSError *error = nil;
 
   if (![systemInputNode setVoiceProcessingEnabled:wantsVoiceProcessing error:&error]) {
-    [AudioAPIError fail:nil with:[AudioAPIError voiceProcessingChangeFailed:error]];
+    [AudioAPIError fail:nil
+                   with:[AudioAPIError errorWithCode:AudioAPIErrorCodeVoiceProcessingChangeFailed
+                                         systemError:error]];
     return;
   }
 
@@ -692,7 +696,9 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
 
   NSError *activationError = nil;
   if (![self.sessionManager ensureActive:true error:&activationError]) {
-    [AudioAPIError fail:error with:[AudioAPIError sessionActivationFailed:activationError]];
+    [AudioAPIError fail:error
+                   with:[AudioAPIError errorWithCode:AudioAPIErrorCodeSessionActivationFailed
+                                         systemError:activationError]];
     return AudioEngineInterruptionEndOutcomeStillInterrupted;
   }
 
@@ -700,7 +706,8 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
   [self rebuildAudioEngine];
 
   if ([self hasActiveInput] && self.inputNode == nil) {
-    [AudioAPIError fail:error with:[AudioAPIError inputFormatUnavailable]];
+    [AudioAPIError fail:error
+                   with:[AudioAPIError errorWithCode:AudioAPIErrorCodeInputFormatUnavailable]];
     self.state = AudioEngineState::AudioEngineStateInterrupted;
     return AudioEngineInterruptionEndOutcomeStillInterrupted;
   }
@@ -739,7 +746,9 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
   [self.audioEngine prepare];
 
   if (![self.audioEngine startAndReturnError:&startError]) {
-    [AudioAPIError fail:error with:[AudioAPIError engineStartFailed:startError]];
+    [AudioAPIError fail:error
+                   with:[AudioAPIError errorWithCode:AudioAPIErrorCodeEngineStartFailed
+                                         systemError:startError]];
     return AudioEngineInterruptionEndOutcomeStillInterrupted;
   }
 
@@ -856,7 +865,9 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
 
   NSError *activationError = nil;
   if (![self.sessionManager ensureActive:true error:&activationError]) {
-    [AudioAPIError fail:outError with:[AudioAPIError sessionActivationFailed:activationError]];
+    [AudioAPIError fail:outError
+                   with:[AudioAPIError errorWithCode:AudioAPIErrorCodeSessionActivationFailed
+                                         systemError:activationError]];
     return false;
   }
 
@@ -864,14 +875,17 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
   [self materializeTrackedNodesIfNeeded];
 
   if ([self hasActiveInput] && self.inputNode == nil) {
-    [AudioAPIError fail:outError with:[AudioAPIError inputFormatUnavailable]];
+    [AudioAPIError fail:outError
+                   with:[AudioAPIError errorWithCode:AudioAPIErrorCodeInputFormatUnavailable]];
     return false;
   }
 
   [self.audioEngine prepare];
   NSError *startError = nil;
   if (![self.audioEngine startAndReturnError:&startError]) {
-    [AudioAPIError fail:outError with:[AudioAPIError engineStartFailed:startError]];
+    [AudioAPIError fail:outError
+                   with:[AudioAPIError errorWithCode:AudioAPIErrorCodeEngineStartFailed
+                                         systemError:startError]];
     return false;
   }
 
@@ -919,7 +933,7 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
   }
 
   if (![self hasTrackedGraph]) {
-    [AudioAPIError fail:error with:[AudioAPIError engineHasNoGraph]];
+    [AudioAPIError fail:error with:[AudioAPIError errorWithCode:AudioAPIErrorCodeEngineHasNoGraph]];
     return false;
   }
 

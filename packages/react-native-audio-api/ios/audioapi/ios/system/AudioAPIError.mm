@@ -44,93 +44,19 @@ static NSString *nameOfSessionErrorCode(NSInteger code)
 
 @implementation AudioAPIError
 
-+ (NSError *)engineHasNoGraph
++ (NSError *)errorWithCode:(AudioAPIErrorCode)code
 {
-  return [self createErrorWithCode:AudioAPIErrorCodeEngineHasNoGraph systemError:nil];
+  return [self errorWithCode:code detail:nil systemError:nil];
 }
 
-+ (NSError *)sessionActivationFailed:(NSError *)systemError
++ (NSError *)errorWithCode:(AudioAPIErrorCode)code detail:(NSString *)detail
 {
-  return [self createErrorWithCode:AudioAPIErrorCodeSessionActivationFailed
-                       systemError:systemError];
+  return [self errorWithCode:code detail:detail systemError:nil];
 }
 
-+ (NSError *)sessionActivityChangeFailed:(NSError *)systemError
++ (NSError *)errorWithCode:(AudioAPIErrorCode)code systemError:(NSError *)systemError
 {
-  return [self createErrorWithCode:AudioAPIErrorCodeSessionActivityChangeFailed
-                       systemError:systemError];
-}
-
-+ (NSError *)inputFormatUnavailable
-{
-  return [self createErrorWithCode:AudioAPIErrorCodeInputFormatUnavailable systemError:nil];
-}
-
-+ (NSError *)engineStartFailed:(NSError *)systemError
-{
-  return [self createErrorWithCode:AudioAPIErrorCodeEngineStartFailed systemError:systemError];
-}
-
-+ (NSError *)voiceProcessingChangeFailed:(NSError *)systemError
-{
-  return [self createErrorWithCode:AudioAPIErrorCodeVoiceProcessingChangeFailed
-                       systemError:systemError];
-}
-
-+ (NSError *)recordingDisabled
-{
-  return [self createErrorWithCode:AudioAPIErrorCodeRecordingDisabled systemError:nil];
-}
-
-+ (NSError *)microphoneUsageDescriptionMissing
-{
-  return [self createErrorWithCode:AudioAPIErrorCodeMicrophoneUsageDescriptionMissing
-                       systemError:nil];
-}
-
-+ (NSError *)inputDeviceNotFound:(NSString *)deviceId
-{
-  return [self createErrorWithCode:AudioAPIErrorCodeInputDeviceNotFound
-                            detail:deviceId
-                       systemError:nil];
-}
-
-+ (NSError *)preferredInputRejected:(NSError *)systemError
-{
-  return [self createErrorWithCode:AudioAPIErrorCodePreferredInputRejected systemError:systemError];
-}
-
-+ (NSError *)notificationKeyMissing
-{
-  return [self createErrorWithCode:AudioAPIErrorCodeNotificationKeyMissing systemError:nil];
-}
-
-+ (NSError *)notificationTypeMissing:(NSString *)key
-{
-  return [self createErrorWithCode:AudioAPIErrorCodeNotificationTypeMissing
-                            detail:key
-                       systemError:nil];
-}
-
-+ (NSError *)notificationTypeUnknown:(NSString *)type
-{
-  return [self createErrorWithCode:AudioAPIErrorCodeNotificationTypeUnknown
-                            detail:type
-                       systemError:nil];
-}
-
-+ (NSError *)notificationShowFailed:(NSString *)key
-{
-  return [self createErrorWithCode:AudioAPIErrorCodeNotificationShowFailed
-                            detail:key
-                       systemError:nil];
-}
-
-+ (NSError *)notificationHideFailed:(NSString *)key
-{
-  return [self createErrorWithCode:AudioAPIErrorCodeNotificationHideFailed
-                            detail:key
-                       systemError:nil];
+  return [self errorWithCode:code detail:nil systemError:systemError];
 }
 
 + (void)fail:(NSError **)outError with:(NSError *)failure
@@ -191,15 +117,9 @@ static NSString *nameOfSessionErrorCode(NSInteger code)
   return description;
 }
 
-+ (NSError *)createErrorWithCode:(AudioAPIErrorCode)code systemError:(NSError *)systemError
-{
-  return [self createErrorWithCode:code detail:nil systemError:systemError];
-}
-
-/// @param detail What the failure concerns (a key, a device id), appended to the description.
-+ (NSError *)createErrorWithCode:(AudioAPIErrorCode)code
-                          detail:(NSString *)detail
-                     systemError:(NSError *)systemError
++ (NSError *)errorWithCode:(AudioAPIErrorCode)code
+                    detail:(NSString *)detail
+               systemError:(NSError *)systemError
 {
   NSString *description = [self getDescriptionOf:code];
   if (detail != nil) {
