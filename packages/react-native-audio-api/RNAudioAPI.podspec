@@ -71,10 +71,13 @@ Pod::Spec.new do |s|
 
   s.ios.frameworks = 'Accelerate', 'AVFoundation', 'AudioToolbox', 'CoreGraphics', 'CoreMedia', 'ImageIO', 'MediaPlayer', 'UIKit'
 
-  s.prepare_command = <<-CMD
-    chmod +x scripts/download-prebuilt-binaries.sh
-    #{download_script_env_prefix}scripts/download-prebuilt-binaries.sh ios #{skip_ffmpeg_argument}
-  CMD
+  # Not a prepare_command: CocoaPods skips that for pods it considers unchanged, even when the
+  # binaries are gone (reinstalled node_modules, restored Pods/), and it links only the
+  # vendored_frameworks that exist during `pod install`.
+  download_command = "#{download_script_env_prefix}bash scripts/download-prebuilt-binaries.sh ios #{skip_ffmpeg_argument}"
+  unless system(download_command, :chdir => __dir__, :out => :err)
+    raise '[AudioAPI] Failed to download the prebuilt binaries.'
+  end
 
   external_dir_relative = "common/cpp/audioapi/external"
   xcframeworks_dir = "$(PODS_ROOT)/#{$audio_api_config[:dynamic_frameworks_audio_api_dir]}/#{external_dir_relative}/xcframeworks"
@@ -88,10 +91,8 @@ Pod::Spec.new do |s|
   vendored_xcframeworks.concat(static_external_lib_xcframeworks) unless $RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED
   vendored_xcframeworks.concat(ffmpeg_xcframeworks) if $RN_AUDIO_API_FFMPEG_ENABLED
 
-  # `prepare_command` hydrates binaries on a fresh `pod install` so CocoaPods can
-  # register all vendored `.xcframework`s in `[CP] Copy XCFrameworks`. When `Pods/`
-  # is restored from cache while `node_modules/` is reinstalled, `prepare_command`
-  # does not re-run — the build-time phase below re-hydrates on every build.
+  # Covers a build without a `pod install` before it, after `node_modules/` was reinstalled:
+  # the project already links the xcframeworks, only the files are gone.
   #
   # It must run at `:before_headers` so it lands ahead of CocoaPods' own
   # `[CP] Copy XCFrameworks` phase, which consumes the xcframeworks. If it
