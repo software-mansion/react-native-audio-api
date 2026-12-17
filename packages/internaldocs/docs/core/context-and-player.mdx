@@ -53,6 +53,8 @@ Arming comes before the stream starts so that the first callback already plays s
 
 This matters on iOS, where all players share one `AudioEngine` and each attaches its own source node to it. Say context A plays and context B resumes for the first time. B's gate is armed and the engine runs, so B's `isRunning()` is already true, but only because of A. `IOSAudioPlayer::start()` therefore also checks that its own node is attached. Without that, B would be `running` but silent.
 
+Arming first also means that the audio thread can send an event before the `resume()` promise is settled. A source that ends in the first few renders may fire `ended` while JS still sees `suspended`. In [the spec](https://webaudio.github.io/web-audio-api/#dom-audiocontext-resume) the promise comes first. We accept this: arming after the promise would make the first callbacks silent, and Android's recovery reads `isArmed()` to decide whether to restart a stream. Suspend, close and failure do not have this problem, because they wait for the last render before they send anything.
+
 ## When a stream dies
 
 1. The platform thread calls `StreamFailureReporter::report()` with a function that answers "is it still failed?".
