@@ -11,7 +11,7 @@ async function createProcessor(outputLatencySamples = 0) {
   const code = readFileSync(
     join(
       __dirname,
-      '../src/web-core/custom/wasm-audio-bufffer-source-node-stretcher/signalsmithStretch/SignalsmithStretch.mjs'
+      '../src/web-core/custom/wasm-audio-buffer-source-node-stretcher/signalsmithStretch/SignalsmithStretch.mjs'
     ),
     'utf8'
   );
