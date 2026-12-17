@@ -402,7 +402,11 @@ decoding::DecoderResult FfmpegDecoder::seekToTime(double seconds) {
     seconds = std::max(0.0, seconds);
   }
 
-  auto ts = static_cast<int64_t>(seconds * static_cast<double>(AV_TIME_BASE));
+  const double timestamp = seconds * static_cast<double>(AV_TIME_BASE);
+  if (timestamp >= static_cast<double>(INT64_MAX)) {
+    return Err("FfmpegDecoder::seekToTime failed: seconds is out of range");
+  }
+  const auto ts = static_cast<int64_t>(timestamp);
   const int seekResult = avformat_seek_file(fmt_ctx_, -1, INT64_MIN, ts, INT64_MAX, 0);
   if (seekResult < 0) {
     return Err(

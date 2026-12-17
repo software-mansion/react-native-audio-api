@@ -30,9 +30,10 @@ StreamSourceNode::StreamSourceNode(
           context->getAudioEventHandlerRegistry(),
           context->getAudioEventProducer(),
           static_cast<int>(context->getSampleRate() * ON_BUFFERING_STATE_DEBOUNCE_INTERVAL)) {
-  // Not in the initializer list: the converter supports only the rates the setter accepts.
-  setPlaybackRate(options.playbackRate);
   initDecoder(context, options);
+  // Not in the initializer list: the setter rejects rates the converter or a live source does not
+  // support, and only the opened decoder knows whether the source is live.
+  setPlaybackRate(options.playbackRate);
 }
 
 void StreamSourceNode::advancePosition(int framesPlayed) {
@@ -86,7 +87,7 @@ void StreamSourceNode::initDecoder(
 }
 
 void StreamSourceNode::setPlaybackRate(float v) {
-  if (!std::isfinite(v) || v < 0.0f || v > PlaybackRateConverter::MAX_PLAYBACK_RATE) {
+  if (isLive_ || !std::isfinite(v) || v < 0.0f || v > PlaybackRateConverter::MAX_PLAYBACK_RATE) {
     return;
   }
 

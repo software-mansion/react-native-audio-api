@@ -39,6 +39,11 @@ type UseAudioSourceLoaderParams = {
   onError: (error: Error) => void;
   onEnded: (duration: number) => void;
   onAutoPlay: () => void;
+  /**
+   * Called when another source replaces the current one, before the layout
+   * effects of parent components run.
+   */
+  onSourceReplaced: () => void;
 };
 
 type UseAudioSourceLoaderResult = {
@@ -88,6 +93,7 @@ export function useAudioSourceLoader({
   onError,
   onEnded,
   onAutoPlay,
+  onSourceReplaced,
 }: UseAudioSourceLoaderParams): UseAudioSourceLoaderResult {
   // Probing metadata needs FFmpeg and a remote file (a local one has nothing
   // to fetch); otherwise "metadata" loads nothing up front, like "none".
@@ -344,19 +350,27 @@ export function useAudioSourceLoader({
     return loadForPlayback();
   }, [activateLoadedSource, loadForPlayback, onError, path]);
 
-  // Supersedes the loads of the previous source during the commit, before
-  // the passive cleanup below disposes it, so none of them is applied after
-  // the new source has rendered.
+  // Replaces the previous source during the commit, so that a play() from a
+  // parent's layout effect already loads the new one. Compares instead of
+  // disposing in the cleanup, which also runs when a Suspense boundary hides
+  // the tag, where playback goes on. `loadForPlayback` changes with everything
+  // a source is loaded from.
+  const currentLoaderRef = useRef(loadForPlayback);
   useLayoutEffect(() => {
-    return () => {
-      loadGenerationRef.current += 1;
-    };
-  }, [loadForPlayback, probeMetadataOnly]);
+    if (currentLoaderRef.current !== loadForPlayback) {
+      currentLoaderRef.current = loadForPlayback;
+      disposeSource();
+      onSourceReplaced();
+    }
+  }, [disposeSource, loadForPlayback, onSourceReplaced]);
+
+  useEffect(() => disposeSource, [disposeSource]);
 
   useEffect(() => {
-    fullDataFetched.current = false;
+    const isLoadStarted =
+      fullDataFetched.current || pendingPlaybackLoadRef.current != null;
 
-    if (path && !preloadsNothing) {
+    if (path && !preloadsNothing && !isLoadStarted) {
       if (preloadMode === 'metadata') {
         probeMetadataOnly().then((probe) => {
           if (!probe) {
@@ -371,16 +385,7 @@ export function useAudioSourceLoader({
         loadForPlayback();
       }
     }
-
-    return disposeSource;
-  }, [
-    disposeSource,
-    loadForPlayback,
-    path,
-    preloadMode,
-    preloadsNothing,
-    probeMetadataOnly,
-  ]);
+  }, [loadForPlayback, path, preloadMode, preloadsNothing, probeMetadataOnly]);
 
   return {
     fileSourceRef,

@@ -54,6 +54,7 @@ class StreamSourceNode : public AudioScheduledSourceNode {
   }
 
   /// Ignores rates outside [0, PlaybackRateConverter::MAX_PLAYBACK_RATE]. 0 holds the playhead.
+  /// Ignores every rate on a live source, which always plays at 1.
   /// @note Audio thread only.
   void setPlaybackRate(float v);
 

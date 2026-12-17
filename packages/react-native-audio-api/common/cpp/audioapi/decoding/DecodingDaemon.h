@@ -36,6 +36,8 @@ namespace audioapi {
 /// audio decoder. It takes seek requests from the audio thread, performs seeks on the
 /// decoder and decodes audio frames, which the audio thread reads back through tryGetReader().
 class DecodingDaemon final {
+  friend class StreamSourceNodeTest;
+
  public:
   /// @brief Opens the source at the context's sample rate and starts the decoding thread.
   explicit DecodingDaemon(DecodingDaemonOptions options);

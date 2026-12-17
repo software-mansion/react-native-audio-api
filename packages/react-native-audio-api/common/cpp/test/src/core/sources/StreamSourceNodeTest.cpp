@@ -100,9 +100,20 @@ class StreamSourceNodeTest : public ::testing::Test {
     return samples;
   }
 
-  /// Lets the decoder fill the frame channel, so that many chunks play without a gap.
-  static void waitForDecoder() {
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  /// Waits until the decoder has performed the latest seek and filled the frame channel, so that
+  /// many chunks play without a gap.
+  static void waitForDecoder(const StreamSourceNode &fileSource) {
+    const auto &daemon = *fileSource.decodingDaemon_;
+    const auto isReady = [&] {
+      const auto queuedChunks =
+          daemon.frameSender_.sendCursor() - daemon.frameReader_.frameReceiver_.rcvCursor();
+      return !daemon.isSeekPending() && queuedChunks >= FRAME_CHANNEL_CAPACITY - 1;
+    };
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!isReady() && std::chrono::steady_clock::now() < deadline) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    ASSERT_TRUE(isReady()) << "the decoder did not fill the frame channel";
   }
 
   /// Renders until @p condition holds for the frame numbers heard so far.
@@ -146,7 +157,7 @@ class StreamSourceNodeTest : public ::testing::Test {
 TEST_F(StreamSourceNodeTest, PlaysEveryFrameOfTheFileOnceAndInOrder) {
   constexpr size_t FILE_FRAMES = 1000;
   auto *fileSource = addNumberedFileSource(FILE_FRAMES, {});
-  waitForDecoder();
+  waitForDecoder(*fileSource);
   fileSource->start(0);
 
   const auto heard = renderUntilFinished(*fileSource);
@@ -169,7 +180,7 @@ TEST_F(StreamSourceNodeTest, LoopRestartFollowsTheLastFrameWithoutAGap) {
     options.loop = true;
     options.preservesPitch = preservesPitch;
     auto *fileSource = addNumberedFileSource(FILE_FRAMES, options);
-    waitForDecoder();
+    waitForDecoder(*fileSource);
     fileSource->start(0);
 
     const auto samples = renderQuanta(QUANTA);
@@ -195,7 +206,7 @@ TEST_F(StreamSourceNodeTest, LoopRestartDoesNotResetTheStretcher) {
   options.loop = true;
   options.playbackRate = 1.5F;
   auto *fileSource = addFileSource(std::vector<float>(FILE_FRAMES, LEVEL), options);
-  waitForDecoder();
+  waitForDecoder(*fileSource);
   fileSource->start(0);
 
   renderQuanta(8);
@@ -214,7 +225,7 @@ TEST_F(StreamSourceNodeTest, PositionWrapsWhenTheLoopRestartIsHeard) {
   options.loop = true;
   options.playbackRate = 0.5F;
   auto *fileSource = addNumberedFileSource(FILE_FRAMES, options);
-  waitForDecoder();
+  waitForDecoder(*fileSource);
   fileSource->start(0);
 
   for (size_t quantum = 1; quantum <= 80; ++quantum) {
@@ -234,7 +245,7 @@ TEST_F(StreamSourceNodeTest, PositionStaysBoundedWhenAVeryShortFileLoops) {
   options.loop = true;
   options.playbackRate = 0.5F;
   auto *fileSource = addNumberedFileSource(FILE_FRAMES, options);
-  waitForDecoder();
+  waitForDecoder(*fileSource);
   fileSource->start(0);
 
   for (size_t quantum = 0; quantum < 80; ++quantum) {
@@ -247,12 +258,12 @@ TEST_F(StreamSourceNodeTest, SeekContinuesFromTheTargetFrame) {
   constexpr size_t FILE_FRAMES = 30000;
   constexpr long TARGET_FRAME = SAMPLE_RATE / 4;
   auto *fileSource = addNumberedFileSource(FILE_FRAMES, {});
-  waitForDecoder();
+  waitForDecoder(*fileSource);
   fileSource->start(0);
   ASSERT_GE(renderUntilHeard(300).size(), 300U);
 
   fileSource->seekToTime(static_cast<double>(TARGET_FRAME) / SAMPLE_RATE);
-  waitForDecoder();
+  waitForDecoder(*fileSource);
   const auto heard = renderUntilHeard(1000);
 
   ASSERT_GE(heard.size(), 1000U);
@@ -273,14 +284,14 @@ TEST_F(StreamSourceNodeTest, RejectedSeekContinuesFromThePlayingPosition) {
   options.preservesPitch = false;
   options.playbackRate = 0.5F;
   auto *fileSource = addNumberedFileSource(FILE_FRAMES, options);
-  waitForDecoder();
+  waitForDecoder(*fileSource);
   fileSource->start(0);
   const auto heardBefore = renderUntilHeard(300);
   ASSERT_GE(heardBefore.size(), 300U);
 
   // Every decoder backend rejects a seek to a non-finite time.
   fileSource->seekToTime(std::nan(""));
-  waitForDecoder();
+  waitForDecoder(*fileSource);
   const auto heard = renderUntilHeard(1000);
 
   ASSERT_GE(heard.size(), 1000U);
@@ -313,7 +324,7 @@ TEST_F(StreamSourceNodeTest, GapsInPlaybackDoNotClick) {
   constexpr float LEVEL = 0.5F;
   constexpr float FADE_STEP = LEVEL / static_cast<float>(RENDER_QUANTUM_SIZE);
   auto *fileSource = addFileSource(std::vector<float>(10 * SAMPLE_RATE, LEVEL), {});
-  waitForDecoder();
+  waitForDecoder(*fileSource);
   fileSource->start(0);
   float previous = renderQuanta(2).back();
   ASSERT_EQ(previous, LEVEL);
@@ -328,7 +339,7 @@ TEST_F(StreamSourceNodeTest, GapsInPlaybackDoNotClick) {
 
   fileSource->seekToTime(5.0);
   expectNoClick("seek pending", 1);
-  waitForDecoder();
+  waitForDecoder(*fileSource);
   expectNoClick("seek landing", 8);
 
   fileSource->pause();
@@ -339,7 +350,7 @@ TEST_F(StreamSourceNodeTest, GapsInPlaybackDoNotClick) {
 
   // More than the frame channel holds, faster than the decoder refills it.
   expectNoClick("decoder running dry", 3 * static_cast<size_t>(FRAME_CHANNEL_CAPACITY));
-  waitForDecoder();
+  waitForDecoder(*fileSource);
   expectNoClick("decoder back", 8);
 }
 
@@ -363,7 +374,7 @@ TEST_F(StreamSourceNodeTest, InitialRateAboveTheMaximumIsIgnored) {
   AudioFileSourceOptions options;
   options.playbackRate = 100.0F;
   auto *fileSource = addNumberedFileSource(FILE_FRAMES, options);
-  waitForDecoder();
+  waitForDecoder(*fileSource);
   fileSource->start(0);
 
   EXPECT_EQ(renderUntilFinished(*fileSource).size(), FILE_FRAMES) << "not played at rate 1";

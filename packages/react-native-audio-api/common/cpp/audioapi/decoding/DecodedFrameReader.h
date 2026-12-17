@@ -20,6 +20,8 @@ struct ReadResult {
 /// as one continuous stream of frames.
 /// @note Not thread safe. DecodingDaemon::tryGetReader() decides when the audio thread may use it.
 class DecodedFrameReader {
+  friend class StreamSourceNodeTest;
+
  public:
   explicit DecodedFrameReader(FrameReceiver frameReceiver);
 

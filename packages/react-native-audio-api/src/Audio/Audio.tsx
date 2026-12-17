@@ -124,24 +124,16 @@ const Audio = React.memo(
     );
 
     /**
-     * Position requested by seekToTime() while no source was loaded, applied
-     * when playback of `path` starts. `null` when there is none.
+     * Position in seconds requested by seekToTime() while no source was loaded,
+     * applied when playback starts. `null` when there is none.
      */
-    const seekAwaitingSourceRef = useRef<{
-      path: string;
-      seconds: number;
-    } | null>(null);
+    const seekAwaitingSourceRef = useRef<number | null>(null);
 
-    // Declared before the loader so it runs first: the loader's effect may
-    // auto-play the new source synchronously, and that state has to win.
-    useEffect(() => {
-      // A parent's layout effect may have requested a seek in this very commit.
-      if (seekAwaitingSourceRef.current?.path !== path) {
-        seekAwaitingSourceRef.current = null;
-      }
+    const handleSourceReplaced = useCallback(() => {
+      seekAwaitingSourceRef.current = null;
       setPlaybackState('idle');
-      setCurrentTime(seekAwaitingSourceRef.current?.seconds ?? 0);
-    }, [path]);
+      setCurrentTime(0);
+    }, []);
 
     const {
       fileSourceRef,
@@ -167,6 +159,7 @@ const Audio = React.memo(
       onError,
       onEnded: handleEnded,
       onAutoPlay: handleAutoPlay,
+      onSourceReplaced: handleSourceReplaced,
     });
 
     useLayoutEffect(() => {
@@ -195,13 +188,10 @@ const Audio = React.memo(
 
       isPlayPendingRef.current = false;
       const seekAwaitingSource = seekAwaitingSourceRef.current;
-      if (seekAwaitingSource) {
+      if (seekAwaitingSource != null) {
         seekAwaitingSourceRef.current = null;
         fileSourceRef.current.seekToTime(
-          clampToTrack(
-            seekAwaitingSource.seconds,
-            fileSourceRef.current.getDuration()
-          )
+          clampToTrack(seekAwaitingSource, fileSourceRef.current.getDuration())
         );
       }
       fileSourceRef.current.play();
@@ -247,12 +237,12 @@ const Audio = React.memo(
           seekAwaitingSourceRef.current = null;
           loadedSource.seekToTime(nextTime);
         } else {
-          seekAwaitingSourceRef.current = { path, seconds: nextTime };
+          seekAwaitingSourceRef.current = nextTime;
         }
         setCurrentTime(nextTime);
         onPositionChange(nextTime);
       },
-      [duration, setCurrentTime, onPositionChange, fileSourceRef, path]
+      [duration, setCurrentTime, onPositionChange, fileSourceRef]
     );
 
     useEffect(() => {
