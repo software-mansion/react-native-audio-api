@@ -21,7 +21,7 @@
 namespace audioapi {
 
 class AudioFileProperties;
-class AudioEventDispatcher;
+class EventDispatcher;
 class RecorderInputGate;
 struct PlatformFileBackend;
 template <AudioEvent Event>
@@ -36,7 +36,7 @@ class AudioRecorder final : public std::enable_shared_from_this<AudioRecorder> {
   /// recorders). Writes files through @p fileBackend; nullptr selects the platform's
   /// (osFileBackend()).
   AudioRecorder(
-      const std::shared_ptr<AudioEventDispatcher> &audioEventHandlerRegistry,
+      const std::shared_ptr<EventDispatcher> &eventDispatcher,
       std::shared_ptr<IRecorderInput> input,
       std::shared_ptr<RecordingSessionManager> sessionManager,
       const std::shared_ptr<const PlatformFileBackend> &fileBackend = nullptr);

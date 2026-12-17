@@ -1,4 +1,5 @@
 #import <React/RCTBridge+Private.h>
+#import <ReactCommon/CallInvoker.h>
 #import <audioapi/ios/AudioAPIModule.h>
 
 #ifdef RCT_NEW_ARCH_ENABLED
@@ -10,8 +11,8 @@
 #define LOG_MODULE AudioAPIModule
 #import <audioapi/ios/utils/Log.h>
 
-#import <audioapi/jsi/JsAudioEventHandlerRegistry.h>
-#import <audioapi/react/RNCallInvoker.h>
+#import <audioapi/jsi/JsEventLoop.h>
+#import <audioapi/react/RNInvoker.h>
 
 #include <mutex>
 
@@ -85,16 +86,15 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(install)
 
   assert(jsiRuntime != nullptr);
 
-  auto jsInvoker = std::make_shared<RNCallInvoker>(jsCallInvoker);
-  auto eventRegistry = std::make_shared<JsAudioEventHandlerRegistry>(jsInvoker);
+  auto eventLoop = std::make_shared<JsEventLoop>(std::make_unique<RNInvoker>(jsCallInvoker));
 
   {
     std::scoped_lock lock(liveModuleMutex);
-    [AudioSystem startWithEventDispatcher:eventRegistry];
+    [AudioSystem startWithEventDispatcher:eventLoop];
     liveModule = self;
   }
 
-  AudioAPIModuleInstaller::injectJSIBindings(jsiRuntime, jsInvoker, eventRegistry);
+  AudioAPIModuleInstaller::injectJSIBindings(jsiRuntime, eventLoop);
 
   AUDIO_LOG_DEBUG("Installed JSI bindings");
   return @YES;

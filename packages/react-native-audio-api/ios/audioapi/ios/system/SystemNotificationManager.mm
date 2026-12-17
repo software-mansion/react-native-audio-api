@@ -1,7 +1,7 @@
 #import <UIKit/UIKit.h>
 
 #import <audioapi/events/AudioEvent.h>
-#import <audioapi/events/AudioEventDispatcher.h>
+#import <audioapi/events/EventDispatcher.h>
 #import <audioapi/ios/system/AudioEngine.h>
 #import <audioapi/ios/system/AudioEngineToken.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
@@ -11,17 +11,17 @@
 #import <audioapi/ios/utils/Log.h>
 
 @implementation SystemNotificationManager {
-  std::shared_ptr<audioapi::AudioEventDispatcher> _events;
+  std::shared_ptr<audioapi::EventDispatcher> _eventDispatcher;
   /// Main queue.
   BOOL _isCleanedUp;
 }
 
 static NSString *NotificationManagerContext = @"SystemNotificationManagerContext";
 
-- (instancetype)initWithEventDispatcher:(std::shared_ptr<audioapi::AudioEventDispatcher>)events
+- (instancetype)initWithEventDispatcher:(std::shared_ptr<audioapi::EventDispatcher>)eventDispatcher
 {
   if (self = [super init]) {
-    _events = std::move(events);
+    _eventDispatcher = std::move(eventDispatcher);
     self.notificationCenter = [NSNotificationCenter defaultCenter];
     self.audioInterruptionsObserved = false;
 
@@ -140,7 +140,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
 
   if ([keyPath isEqualToString:@"outputVolume"]) {
     if (self.volumeChangesObserved) {
-      _events->broadcastEvent(
+      _eventDispatcher->broadcastEvent(
           audioapi::AudioEvent::VOLUME_CHANGE,
           audioapi::DoubleValuePayload{.value = [change[@"new"] floatValue]});
     }
@@ -165,7 +165,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
     return;
   }
 
-  _events->broadcastEvent(
+  _eventDispatcher->broadcastEvent(
       audioapi::AudioEvent::INTERRUPTION,
       audioapi::InterruptionPayload{.type = "began", .shouldResume = false});
 }
@@ -176,7 +176,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
     return;
   }
 
-  _events->broadcastEvent(
+  _eventDispatcher->broadcastEvent(
       audioapi::AudioEvent::INTERRUPTION,
       audioapi::InterruptionPayload{.type = "ended", .shouldResume = shouldResume});
 }
@@ -334,7 +334,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
       break;
   }
 
-  _events->broadcastEvent(
+  _eventDispatcher->broadcastEvent(
       audioapi::AudioEvent::ROUTE_CHANGE,
       audioapi::StringPayload{.name = "reason", .reason = [reasonStr UTF8String]});
 

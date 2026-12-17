@@ -18,8 +18,8 @@ namespace audioapi {
 
 AudioFileUtilsHostObject::AudioFileUtilsHostObject(
     jsi::Runtime *runtime,
-    const std::shared_ptr<JsCallInvoker> &jsInvoker) {
-  promiseVendor_ = std::make_shared<PromiseVendor>(runtime, jsInvoker);
+    const std::shared_ptr<JsEventLoop> &eventLoop) {
+  promiseVendor_ = std::make_shared<PromiseVendor>(runtime, eventLoop);
   addFunctions(
       JSI_EXPORT_FUNCTION(AudioFileUtilsHostObject, concatAudioFiles),
       JSI_EXPORT_FUNCTION(AudioFileUtilsHostObject, probeDuration));

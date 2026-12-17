@@ -8,7 +8,7 @@
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventDispatcher.h>
+#include <test/src/MockEventDispatcher.h>
 #include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
 #include <span>
@@ -68,10 +68,10 @@ struct GraphQueueSource {
 };
 
 GraphQueueSource makeGraphQueueSource(
-    const std::shared_ptr<MockAudioEventDispatcher> &eventRegistry,
+    const std::shared_ptr<MockEventDispatcher> &eventDispatcher,
     size_t frames = SAMPLE_RATE) {
   auto context =
-      std::make_shared<OfflineAudioContext>(1, 5 * SAMPLE_RATE, SAMPLE_RATE, eventRegistry);
+      std::make_shared<OfflineAudioContext>(1, 5 * SAMPLE_RATE, SAMPLE_RATE, eventDispatcher);
   auto graph = context->getGraph();
 
   auto *destinationHostNode =
@@ -93,13 +93,14 @@ GraphQueueSource makeGraphQueueSource(
 
 class AudioBufferQueueSourceTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockAudioEventDispatcher> eventRegistry;
+  std::shared_ptr<MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
   std::shared_ptr<AudioDestinationNode> destination;
 
   void SetUp() override {
-    eventRegistry = std::make_shared<MockAudioEventDispatcher>();
-    context = std::make_shared<OfflineAudioContext>(1, 5 * SAMPLE_RATE, SAMPLE_RATE, eventRegistry);
+    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    context =
+        std::make_shared<OfflineAudioContext>(1, 5 * SAMPLE_RATE, SAMPLE_RATE, eventDispatcher);
     destination = std::make_shared<AudioDestinationNode>(context->getSampleRate());
   }
 
@@ -198,7 +199,7 @@ TEST_F(AudioBufferQueueSourceTest, StreamingEnqueueKeepsPaceAndContinuity) {
 /// exactly 1x, and every other sample must stay silent.
 TEST_F(AudioBufferQueueSourceTest, FullGraphRenderPreservesPaceAndSilence) {
   auto stereoContext =
-      std::make_shared<OfflineAudioContext>(2, 5 * SAMPLE_RATE, SAMPLE_RATE, eventRegistry);
+      std::make_shared<OfflineAudioContext>(2, 5 * SAMPLE_RATE, SAMPLE_RATE, eventDispatcher);
 
   auto graph = stereoContext->getGraph();
 
@@ -264,15 +265,15 @@ TEST_F(AudioBufferQueueSourceTest, FullGraphRenderPreservesPaceAndSilence) {
 TEST_F(AudioBufferQueueSourceTest, PauseThenResumeContinuesFromPausedFrame) {
   static constexpr uint64_t ENDED_CALLBACK_ID = 42;
   EXPECT_CALL(
-      *eventRegistry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .Times(0);
-  EXPECT_CALL(*eventRegistry, dispatchEvent(AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
+  EXPECT_CALL(*eventDispatcher, dispatchEvent(AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .Times(0);
-  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, ENDED_CALLBACK_ID))
+  EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, ENDED_CALLBACK_ID))
       .Times(testing::AnyNumber());
 
-  auto source = makeGraphQueueSource(eventRegistry);
+  auto source = makeGraphQueueSource(eventDispatcher);
   source.node->assignOnEndedCallbackId(ENDED_CALLBACK_ID);
   source.node->start(0.0);
 
@@ -302,7 +303,7 @@ TEST_F(AudioBufferQueueSourceTest, PauseThenResumeContinuesFromPausedFrame) {
 /// pause() before the first rendered quantum (JS allows it right after
 /// start()): resume() plays the queue from its first frame.
 TEST_F(AudioBufferQueueSourceTest, PauseBeforeFirstQuantumThenResumePlaysFromStart) {
-  auto source = makeGraphQueueSource(eventRegistry);
+  auto source = makeGraphQueueSource(eventDispatcher);
   source.node->start(0.0);
   source.node->pause();
 
@@ -342,11 +343,11 @@ TEST_F(AudioBufferQueueSourceTest, StopWhilePausedStaysSilentAndEndsOnce) {
       {"stop(0) after pausing a queue that never had a buffer", 56, false, 2, 0.0, 0},
   };
 
-  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, testing::_))
+  EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, testing::_))
       .Times(testing::AnyNumber());
   for (const auto &testCase : cases) {
     EXPECT_CALL(
-        *eventRegistry,
+        *eventDispatcher,
         dispatchEventFromAudioThread(
             testing::_, AudioEvent::ENDED, testCase.endedCallbackId, testing::_))
         .Times(1)
@@ -355,7 +356,7 @@ TEST_F(AudioBufferQueueSourceTest, StopWhilePausedStaysSilentAndEndsOnce) {
 
   for (const auto &testCase : cases) {
     SCOPED_TRACE(testCase.name);
-    auto source = makeGraphQueueSource(eventRegistry, testCase.queuedFrames);
+    auto source = makeGraphQueueSource(eventDispatcher, testCase.queuedFrames);
     source.node->assignOnEndedCallbackId(testCase.endedCallbackId);
     source.node->start(0.0);
     if (testCase.isStartedBeforePause) {
@@ -412,16 +413,16 @@ TEST_F(AudioBufferQueueSourceTest, ResumeBeforeQueuedStopPlaysUntilStopTime) {
     const uint64_t endedCallbackId = isStoppedBeforePause ? 61 : 62;
     int endedCount = 0;
     EXPECT_CALL(
-        *eventRegistry,
+        *eventDispatcher,
         dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, endedCallbackId, testing::_))
         .WillRepeatedly([&endedCount](auto &&...) {
           ++endedCount;
           return true;
         });
-    EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, endedCallbackId))
+    EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, endedCallbackId))
         .Times(testing::AnyNumber());
 
-    auto source = makeGraphQueueSource(eventRegistry);
+    auto source = makeGraphQueueSource(eventDispatcher);
     source.node->assignOnEndedCallbackId(endedCallbackId);
     source.node->start(0.0);
 
@@ -478,7 +479,7 @@ TEST_F(AudioBufferQueueSourceTest, PausedNodeEndsAtQueuedStopTime) {
     AudioBufferQueueSourceNode *endingNode = nullptr;
     bool hasEndedAtDispatch = false;
     EXPECT_CALL(
-        *eventRegistry,
+        *eventDispatcher,
         dispatchEventFromAudioThread(
             testing::_, AudioEvent::ENDED, testCase.endedCallbackId, testing::_))
         .WillRepeatedly([&](auto &&...) {
@@ -486,10 +487,10 @@ TEST_F(AudioBufferQueueSourceTest, PausedNodeEndsAtQueuedStopTime) {
           hasEndedAtDispatch = endingNode->hasEnded();
           return true;
         });
-    EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, testCase.endedCallbackId))
+    EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, testCase.endedCallbackId))
         .Times(testing::AnyNumber());
 
-    auto source = makeGraphQueueSource(eventRegistry);
+    auto source = makeGraphQueueSource(eventDispatcher);
     endingNode = source.node;
     source.node->assignOnEndedCallbackId(testCase.endedCallbackId);
     source.node->start(0.0);
@@ -527,7 +528,7 @@ TEST_F(AudioBufferQueueSourceTest, ResamplesBufferWhenSampleRateDiffersFromConte
   constexpr int BUFFER_SR = 24000;
   constexpr size_t BUFFER_FRAMES = 512;
 
-  auto ctx48 = std::make_shared<OfflineAudioContext>(1, CONTEXT_SR, CONTEXT_SR, eventRegistry);
+  auto ctx48 = std::make_shared<OfflineAudioContext>(1, CONTEXT_SR, CONTEXT_SR, eventDispatcher);
 
   TestableQueueSourceNode node(ctx48);
 
@@ -565,7 +566,7 @@ TEST_F(AudioBufferQueueSourceTest, ResamplesAcrossMixedSampleRateBufferBoundarie
 
   // Case 1: 48 kHz (64 frames, direct block) -> 24 kHz (128 frames, 0.5x resampled) in one quantum.
   {
-    auto ctx48 = std::make_shared<OfflineAudioContext>(1, CONTEXT_SR, CONTEXT_SR, eventRegistry);
+    auto ctx48 = std::make_shared<OfflineAudioContext>(1, CONTEXT_SR, CONTEXT_SR, eventDispatcher);
 
     TestableQueueSourceNode node(ctx48);
     auto buf1 = std::make_shared<AudioBuffer>(64, 1, static_cast<float>(CONTEXT_SR));
@@ -603,7 +604,7 @@ TEST_F(AudioBufferQueueSourceTest, ResamplesAcrossMixedSampleRateBufferBoundarie
 
   // Case 2: 24 kHz (32 frames -> 64 output frames) -> 48 kHz (128 frames, 1:1) in one quantum.
   {
-    auto ctx48 = std::make_shared<OfflineAudioContext>(1, CONTEXT_SR, CONTEXT_SR, eventRegistry);
+    auto ctx48 = std::make_shared<OfflineAudioContext>(1, CONTEXT_SR, CONTEXT_SR, eventDispatcher);
 
     TestableQueueSourceNode node(ctx48);
     auto buf1 = std::make_shared<AudioBuffer>(32, 1, static_cast<float>(HALF_SR));
@@ -649,7 +650,7 @@ TEST_F(AudioBufferQueueSourceTest, ResamplesAcrossMixedSampleRateBufferBoundarie
 TEST_F(AudioBufferQueueSourceTest, ResamplesToContextRateWhateverTheOutputBufferRate) {
   constexpr int CONTEXT_SR = 48000;
   constexpr float HALF_SR = 24000.0f;
-  auto ctx48 = std::make_shared<OfflineAudioContext>(1, CONTEXT_SR, CONTEXT_SR, eventRegistry);
+  auto ctx48 = std::make_shared<OfflineAudioContext>(1, CONTEXT_SR, CONTEXT_SR, eventDispatcher);
 
   TestableQueueSourceNode node(ctx48);
   auto buffer = std::make_shared<AudioBuffer>(128, 1, HALF_SR);
@@ -670,7 +671,7 @@ TEST_F(AudioBufferQueueSourceTest, ResamplesToContextRateWhateverTheOutputBuffer
 
 TEST_F(AudioBufferQueueSourceTest, CrossesSeveralShortBuffersWithinOneStep) {
   constexpr int CONTEXT_SR = 48000;
-  auto ctx48 = std::make_shared<OfflineAudioContext>(1, CONTEXT_SR, CONTEXT_SR, eventRegistry);
+  auto ctx48 = std::make_shared<OfflineAudioContext>(1, CONTEXT_SR, CONTEXT_SR, eventDispatcher);
 
   TestableQueueSourceNode node(ctx48);
   for (size_t length : {1, 1, 1, 128}) {
@@ -693,7 +694,7 @@ TEST_F(AudioBufferQueueSourceTest, CrossesSeveralShortBuffersWithinOneStep) {
 
 TEST_F(AudioBufferQueueSourceTest, KeepsInterpolatingWithFractionalCursorAfterBoundary) {
   constexpr int CONTEXT_SR = 48000;
-  auto ctx48 = std::make_shared<OfflineAudioContext>(1, CONTEXT_SR, CONTEXT_SR, eventRegistry);
+  auto ctx48 = std::make_shared<OfflineAudioContext>(1, CONTEXT_SR, CONTEXT_SR, eventDispatcher);
 
   TestableQueueSourceNode node(ctx48);
   auto first = std::make_shared<AudioBuffer>(1, 1, 32000.0f);
@@ -717,7 +718,7 @@ TEST_F(AudioBufferQueueSourceTest, KeepsInterpolatingWithFractionalCursorAfterBo
 
 TEST_F(AudioBufferQueueSourceTest, RendersTheLastResampledFrameOfTheQueue) {
   constexpr int CONTEXT_SR = 48000;
-  auto ctx48 = std::make_shared<OfflineAudioContext>(1, CONTEXT_SR, CONTEXT_SR, eventRegistry);
+  auto ctx48 = std::make_shared<OfflineAudioContext>(1, CONTEXT_SR, CONTEXT_SR, eventDispatcher);
 
   TestableQueueSourceNode node(ctx48);
   auto buffer = std::make_shared<AudioBuffer>(64, 1, 24000.0f);
@@ -738,7 +739,7 @@ TEST_F(AudioBufferQueueSourceTest, RendersTheLastResampledFrameOfTheQueue) {
 // the queue drains. The next enqueue must start at frame 0 of that buffer.
 TEST_F(AudioBufferQueueSourceTest, StartsAtZeroAfterResampledQueueDrains) {
   constexpr int CONTEXT_SR = 48000;
-  auto ctx48 = std::make_shared<OfflineAudioContext>(1, CONTEXT_SR, CONTEXT_SR, eventRegistry);
+  auto ctx48 = std::make_shared<OfflineAudioContext>(1, CONTEXT_SR, CONTEXT_SR, eventDispatcher);
 
   TestableQueueSourceNode node(ctx48);
   auto first = std::make_shared<AudioBuffer>(1, 1, 96000.0f);

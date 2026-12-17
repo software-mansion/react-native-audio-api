@@ -21,7 +21,7 @@ class AudioContext : public BaseAudioContext {
   explicit AudioContext(
       float sampleRate,
       AndroidOutputProfile androidOutputProfile,
-      const std::shared_ptr<AudioEventDispatcher> &audioEventHandlerRegistry,
+      const std::shared_ptr<EventDispatcher> &eventDispatcher,
       AudioContextLatencyHint latencyHint);
   ~AudioContext() override;
   DELETE_COPY_AND_MOVE(AudioContext);

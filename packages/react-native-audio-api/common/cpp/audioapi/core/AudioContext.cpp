@@ -11,13 +11,13 @@ namespace audioapi {
 AudioContext::AudioContext(
     float sampleRate,
     AndroidOutputProfile androidOutputProfile,
-    const std::shared_ptr<AudioEventDispatcher> &audioEventHandlerRegistry,
+    const std::shared_ptr<EventDispatcher> &eventDispatcher,
     AudioContextLatencyHint latencyHint)
-    : BaseAudioContext(sampleRate, audioEventHandlerRegistry),
+    : BaseAudioContext(sampleRate, eventDispatcher),
       latencyHint_(latencyHint),
       androidOutputProfile_(androidOutputProfile),
       isInitialized_(false),
-      onErrorEvent_(audioEventHandlerRegistry) {
+      onErrorEvent_(eventDispatcher) {
   // The render callback can hold a raw `this`: it runs only on the stream's I/O thread, and
   // `~AudioContext` stops the stream and waits in `waitForRenderQuiescence()` for every render to
   // return before any member is destroyed, so no render outlives the context.

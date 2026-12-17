@@ -7,9 +7,9 @@
 #import <audioapi/core/inputs/ActiveRecorderHandle.h>
 #import <audioapi/core/inputs/AudioRecorder.h>
 #import <audioapi/core/sources/RecorderAdapterNode.h>
-#import <audioapi/events/AudioEventDispatcher.h>
 #import <audioapi/events/AudioEventPayload.h>
 #import <audioapi/events/AudioEventProducer.h>
+#import <audioapi/events/EventDispatcher.h>
 #import <audioapi/ios/core/IOSRecorderInput.h>
 #import <audioapi/ios/system/AudioAPIError.h>
 #import <audioapi/ios/system/AudioEngine+Testing.h>
@@ -32,7 +32,7 @@ static NSString *NSStringFromStdString(const std::string &value)
 namespace audioapi {
 
 /// Records every dispatched event so a test can read what reached JS.
-class RecordingEventDispatcher : public AudioEventDispatcher {
+class RecordingEventDispatcher : public EventDispatcher {
  public:
   struct Dispatched {
     AudioEvent event;
@@ -42,7 +42,7 @@ class RecordingEventDispatcher : public AudioEventDispatcher {
 
   std::vector<Dispatched> dispatched;
 
-  void unregisterHandler(AudioEvent eventName, uint64_t listenerId) override {}
+  void removeListener(AudioEvent eventName, uint64_t listenerId) override {}
 
   bool dispatchEvent(
       AudioEvent eventName,

@@ -24,7 +24,7 @@ class BaseAudioContextHostObject : public HostObject {
   explicit BaseAudioContextHostObject(
       const std::shared_ptr<BaseAudioContext> &context,
       jsi::Runtime *runtime,
-      const std::shared_ptr<JsCallInvoker> &jsInvoker,
+      const std::shared_ptr<JsEventLoop> &eventLoop,
       int destinationChannelCount = DEFAULT_CHANNEL_COUNT);
 
   ~BaseAudioContextHostObject() override;

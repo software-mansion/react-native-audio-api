@@ -10,7 +10,7 @@
 
 namespace audioapi {
 
-// broadcast sentinel — listenerId 0 means dispatch to all registered handlers.
+// broadcast sentinel — listenerId 0 means dispatch to all of the event's listeners.
 static constexpr uint64_t kBroadcastListenerId = 0;
 
 struct EmptyPayload {};

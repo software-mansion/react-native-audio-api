@@ -38,7 +38,7 @@ AudioBufferBaseSourceNode::AudioBufferBaseSourceNode(
               playbackRateParam_,
               detuneParam_)),
       positionChanged_(
-          context->getAudioEventHandlerRegistry(),
+          context->getEventDispatcher(),
           context->getAudioEventProducer(),
           static_cast<int>(context->getSampleRate())) {
   setOnPositionChangedInterval(options.onpositionchangedInterval);

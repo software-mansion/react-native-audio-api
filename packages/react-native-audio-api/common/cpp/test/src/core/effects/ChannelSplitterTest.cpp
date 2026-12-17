@@ -4,7 +4,7 @@
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventDispatcher.h>
+#include <test/src/MockEventDispatcher.h>
 #include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
 #include <vector>
@@ -20,12 +20,13 @@ constexpr int kFrames = 128;
 
 class ChannelSplitterTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockAudioEventDispatcher> eventRegistry;
+  std::shared_ptr<MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
 
   void SetUp() override {
-    eventRegistry = std::make_shared<MockAudioEventDispatcher>();
-    context = std::make_shared<OfflineAudioContext>(2, 5 * kSampleRate, kSampleRate, eventRegistry);
+    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    context =
+        std::make_shared<OfflineAudioContext>(2, 5 * kSampleRate, kSampleRate, eventDispatcher);
   }
 };
 

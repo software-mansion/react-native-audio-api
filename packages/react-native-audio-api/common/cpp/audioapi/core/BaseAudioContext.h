@@ -25,7 +25,7 @@
 
 namespace audioapi {
 
-class AudioEventDispatcher;
+class EventDispatcher;
 class PeriodicWave;
 class AudioDestinationNode;
 class BaseAudioContext;
@@ -54,7 +54,7 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
  public:
   explicit BaseAudioContext(
       float sampleRate,
-      const std::shared_ptr<AudioEventDispatcher> &audioEventHandlerRegistry);
+      const std::shared_ptr<EventDispatcher> &eventDispatcher);
   virtual ~BaseAudioContext();
   DELETE_COPY_AND_MOVE(BaseAudioContext);
 
@@ -103,7 +103,7 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   /// @note Not callable while the context is being constructed or destroyed; the context itself
   /// uses `graph_`.
   std::shared_ptr<utils::graph::Graph> getGraph() const;
-  std::shared_ptr<AudioEventDispatcher> getAudioEventHandlerRegistry() const;
+  std::shared_ptr<EventDispatcher> getEventDispatcher() const;
   utils::DisposerImpl<DISPOSER_PAYLOAD_SIZE> *getDisposer() const;
 
   /// @brief Lazily created pool shared by every ConvolverNode of this context. Nodes render
@@ -174,8 +174,8 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
 
  private:
   const float sampleRate_;
-  std::shared_ptr<AudioEventDispatcher> audioEventHandlerRegistry_;
-  /// context's own lane into the registry's dispatch queue, shared with every node it owns.
+  std::shared_ptr<EventDispatcher> eventDispatcher_;
+  /// context's own lane into the event loop's dispatch queue, shared with every node it owns.
   std::shared_ptr<AudioEventProducer> audioEventProducer_;
 
   EventCaller<AudioEvent::STATE_CHANGE> stateChangeEvent_;

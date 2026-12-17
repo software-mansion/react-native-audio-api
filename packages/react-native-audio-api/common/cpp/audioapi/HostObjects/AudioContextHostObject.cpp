@@ -12,18 +12,13 @@ namespace audioapi {
 AudioContextHostObject::AudioContextHostObject(
     float sampleRate,
     AndroidOutputProfile androidOutputProfile,
-    const std::shared_ptr<AudioEventDispatcher> &audioEventHandlerRegistry,
+    const std::shared_ptr<JsEventLoop> &eventLoop,
     jsi::Runtime *runtime,
-    const std::shared_ptr<JsCallInvoker> &jsInvoker,
     AudioContextLatencyHint latencyHint)
     : BaseAudioContextHostObject(
-          std::make_shared<AudioContext>(
-              sampleRate,
-              androidOutputProfile,
-              audioEventHandlerRegistry,
-              latencyHint),
+          std::make_shared<AudioContext>(sampleRate, androidOutputProfile, eventLoop, latencyHint),
           runtime,
-          jsInvoker) {
+          eventLoop) {
   addGetters(JSI_EXPORT_PROPERTY_GETTER(AudioContextHostObject, outputLatency));
   addGetters(JSI_EXPORT_PROPERTY_GETTER(AudioContextHostObject, baseLatency));
   addSetters(JSI_EXPORT_PROPERTY_SETTER(AudioContextHostObject, onerror));

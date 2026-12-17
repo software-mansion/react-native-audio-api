@@ -8,7 +8,7 @@
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventDispatcher.h>
+#include <test/src/MockEventDispatcher.h>
 #include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
 #include <vector>
@@ -19,14 +19,14 @@ using namespace audioapi;
 
 class DelayTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockAudioEventDispatcher> eventRegistry;
+  std::shared_ptr<MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
   std::shared_ptr<AudioDestinationNode> destination;
   static constexpr int sampleRate = 44100;
 
   void SetUp() override {
-    eventRegistry = std::make_shared<MockAudioEventDispatcher>();
-    context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventRegistry);
+    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventDispatcher);
     destination = std::make_shared<AudioDestinationNode>(context->getSampleRate());
   }
 };
@@ -235,7 +235,7 @@ class DelayGraphTest : public ::testing::Test {
   static constexpr int kQuantum = 128;
   static constexpr float kMaxDelayTime = 1.0f;
 
-  std::shared_ptr<MockAudioEventDispatcher> eventRegistry;
+  std::shared_ptr<MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
   std::shared_ptr<utils::graph::Graph> graph;
   utils::graph::HostGraph::HostVertex *destinationVertex = nullptr;
@@ -243,8 +243,9 @@ class DelayGraphTest : public ::testing::Test {
   DelayNode *delayNode = nullptr;
 
   void SetUp() override {
-    eventRegistry = std::make_shared<MockAudioEventDispatcher>();
-    context = std::make_shared<OfflineAudioContext>(1, 2 * kSampleRate, kSampleRate, eventRegistry);
+    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    context =
+        std::make_shared<OfflineAudioContext>(1, 2 * kSampleRate, kSampleRate, eventDispatcher);
     graph = context->getGraph();
     auto destination = std::make_unique<AudioDestinationNode>(context->getSampleRate());
     destinationVertex = graph->addNode(std::move(destination));

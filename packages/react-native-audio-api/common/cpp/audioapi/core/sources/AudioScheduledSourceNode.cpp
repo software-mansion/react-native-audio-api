@@ -2,7 +2,7 @@
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
 #include <audioapi/dsp/AudioUtils.h>
 #include <audioapi/events/AudioEvent.h>
-#include <audioapi/events/AudioEventDispatcher.h>
+#include <audioapi/events/EventDispatcher.h>
 #include <audioapi/utils/AudioArray.hpp>
 #if !RN_AUDIO_API_TEST
 #include <audioapi/core/AudioContext.h>
@@ -19,7 +19,7 @@ AudioScheduledSourceNode::AudioScheduledSourceNode(
     const AudioScheduledSourceNodeOptions &options)
     : AudioNode(context->getSampleRate(), options),
       playbackState_(PlaybackState::UNSCHEDULED),
-      onEndedEvent_(context->getAudioEventHandlerRegistry(), context->getAudioEventProducer()) {}
+      onEndedEvent_(context->getEventDispatcher(), context->getAudioEventProducer()) {}
 
 void AudioScheduledSourceNode::start(double when) {
   playbackState_ = PlaybackState::SCHEDULED;

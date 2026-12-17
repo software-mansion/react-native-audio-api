@@ -21,8 +21,8 @@ OfflineAudioContext::OfflineAudioContext(
     int numberOfChannels,
     size_t length,
     float sampleRate,
-    const std::shared_ptr<AudioEventDispatcher> &audioEventHandlerRegistry)
-    : BaseAudioContext(sampleRate, audioEventHandlerRegistry),
+    const std::shared_ptr<EventDispatcher> &eventDispatcher)
+    : BaseAudioContext(sampleRate, eventDispatcher),
       length_(length),
       currentSampleFrame_(0),
       audioBuffer_(

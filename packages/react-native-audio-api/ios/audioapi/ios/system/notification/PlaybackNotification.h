@@ -8,7 +8,7 @@
 #include <memory>
 
 namespace audioapi {
-class AudioEventDispatcher;
+class EventDispatcher;
 } // namespace audioapi
 
 /**
@@ -25,8 +25,8 @@ class AudioEventDispatcher;
  */
 @interface PlaybackNotification : NSObject <BaseNotification>
 
-/// @param events Receives the remote commands (play, pause, skips, seeks).
-- (instancetype)initWithEventDispatcher:(std::shared_ptr<audioapi::AudioEventDispatcher>)events
+/// @param eventDispatcher Receives the remote commands (play, pause, skips, seeks).
+- (instancetype)initWithEventDispatcher:(std::shared_ptr<audioapi::EventDispatcher>)eventDispatcher
                           artworkLoader:(ArtworkLoader *)artworkLoader NS_DESIGNATED_INITIALIZER;
 - (instancetype)init NS_UNAVAILABLE;
 

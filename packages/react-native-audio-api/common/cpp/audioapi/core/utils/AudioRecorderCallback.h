@@ -18,14 +18,14 @@
 
 namespace audioapi {
 
-class AudioEventDispatcher;
+class EventDispatcher;
 
 /// Delivers recorded audio to a JS `onAudioReady` callback, resampling and remixing from
 /// the input stream's format to the one JS asked for.
 class AudioRecorderCallback final : public AudioConsumer {
  public:
   AudioRecorderCallback(
-      const std::shared_ptr<AudioEventDispatcher> &audioEventHandlerRegistry,
+      const std::shared_ptr<EventDispatcher> &eventDispatcher,
       float sampleRate,
       size_t bufferLength,
       int channelCount,

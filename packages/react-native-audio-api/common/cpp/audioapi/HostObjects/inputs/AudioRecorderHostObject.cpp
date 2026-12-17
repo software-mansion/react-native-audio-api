@@ -6,7 +6,7 @@
 #include <audioapi/core/inputs/AudioRecorder.h>
 #include <audioapi/core/inputs/IRecorderInput.h>
 #include <audioapi/core/inputs/RecordingSessionManager.h>
-#include <audioapi/events/AudioEventDispatcher.h>
+#include <audioapi/jsi/JsEventLoop.h>
 #include <audioapi/jsi/JsiPromise.h>
 #include <audioapi/jsi/JsiUtils.h>
 #include <audioapi/utils/AudioBuffer.hpp>
@@ -22,17 +22,14 @@
 namespace audioapi {
 
 AudioRecorderHostObject::AudioRecorderHostObject(
-    const std::shared_ptr<AudioEventDispatcher> &audioEventHandlerRegistry,
+    const std::shared_ptr<JsEventLoop> &eventLoop,
     jsi::Runtime *runtime,
-    const std::shared_ptr<JsCallInvoker> &jsInvoker,
     AudioRecorderOptions options) {
   audioRecorder_ = std::make_shared<AudioRecorder>(
-      audioEventHandlerRegistry,
-      createPlatformRecorderInput(options),
-      RecordingSessionManager::global());
+      eventLoop, createPlatformRecorderInput(options), RecordingSessionManager::global());
 
   lifecycleLane_ = std::make_shared<SerialTaskExecutor>();
-  promiseVendor_ = std::make_shared<PromiseVendor>(runtime, jsInvoker, lifecycleLane_);
+  promiseVendor_ = std::make_shared<PromiseVendor>(runtime, eventLoop, lifecycleLane_);
 
   addFunctions(
       JSI_EXPORT_FUNCTION(AudioRecorderHostObject, start),

@@ -71,7 +71,7 @@ export default class BaseAudioContext {
   > | null;
 
   /**
-   * The native event registry is process-global and keeps this listener (and,
+   * The native event loop is process-global and keeps this listener (and,
    * through its closure, the whole context) alive until it is removed, so the
    * subscription is released once the terminal `closed` statechange has been
    * delivered. Removing it right after `close()` resolves would drop that

@@ -9,21 +9,21 @@
 
 // Native code (nodes, recorder, platform system) depends on this interface, which knows nothing
 // about the JS engine, so tests can inject a mock and a non-JS host can deliver the events its
-// own way. The concrete registry is constructed only at platform bootstrap.
+// own way. The concrete event loop is constructed only at platform bootstrap.
 
 namespace audioapi {
 
 class AudioEventProducer;
 
-/// Delivers audio events to the listeners a registry holds; see `AudioEventHandlerRegistry`.
-class AudioEventDispatcher {
+/// Delivers audio events to the listeners an event loop holds; see `EventLoop`.
+class EventDispatcher {
  public:
-  AudioEventDispatcher() = default;
-  virtual ~AudioEventDispatcher() = default;
+  EventDispatcher() = default;
+  virtual ~EventDispatcher() = default;
 
-  DELETE_COPY_AND_MOVE(AudioEventDispatcher);
+  DELETE_COPY_AND_MOVE(EventDispatcher);
 
-  virtual void unregisterHandler(AudioEvent eventName, uint64_t listenerId) = 0;
+  virtual void removeListener(AudioEvent eventName, uint64_t listenerId) = 0;
 
   virtual bool dispatchEvent(
       AudioEvent eventName,

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <audioapi/jsi/HostObject.h>
-#include <audioapi/jsi/JsCallInvoker.h>
+#include <audioapi/jsi/JsEventLoop.h>
 #include <audioapi/jsi/JsiPromise.h>
 #include <audioapi/utils/AudioRecorderOptions.h>
 #include <audioapi/utils/Macros.h>
@@ -14,14 +14,12 @@ namespace audioapi {
 using namespace facebook;
 
 class AudioRecorder;
-class AudioEventDispatcher;
 
 class AudioRecorderHostObject : public HostObject {
  public:
   AudioRecorderHostObject(
-      const std::shared_ptr<AudioEventDispatcher> &audioEventHandlerRegistry,
+      const std::shared_ptr<JsEventLoop> &eventLoop,
       jsi::Runtime *runtime,
-      const std::shared_ptr<JsCallInvoker> &jsInvoker,
       AudioRecorderOptions options);
   ~AudioRecorderHostObject() override;
   DELETE_COPY_AND_MOVE(AudioRecorderHostObject);

@@ -14,7 +14,7 @@ namespace audioapi {
 
 AudioDecodeStreamHostObject::AudioDecodeStreamHostObject(
     jsi::Runtime *runtime,
-    const std::shared_ptr<JsCallInvoker> &jsInvoker,
+    const std::shared_ptr<JsEventLoop> &eventLoop,
     std::shared_ptr<audiodecoding::AudioDecodeStream> stream)
     : stream_(std::move(stream)),
       // Detached: the last owner of the lane can be the garbage collector (this object, or a
@@ -24,7 +24,7 @@ AudioDecodeStreamHostObject::AudioDecodeStreamHostObject(
           std::make_shared<SerialTaskExecutor>(
               SerialTaskExecutor::DEFAULT_CAPACITY,
               task_offloader::ShutdownPolicy::Detach)),
-      promiseVendor_(std::make_shared<PromiseVendor>(runtime, jsInvoker, lane_)) {
+      promiseVendor_(std::make_shared<PromiseVendor>(runtime, eventLoop, lane_)) {
   addGetters(
       JSI_EXPORT_PROPERTY_GETTER(AudioDecodeStreamHostObject, sampleRate),
       JSI_EXPORT_PROPERTY_GETTER(AudioDecodeStreamHostObject, numberOfChannels),

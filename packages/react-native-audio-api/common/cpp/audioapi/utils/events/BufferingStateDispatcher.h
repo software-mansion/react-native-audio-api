@@ -15,7 +15,7 @@ namespace audioapi {
 class BufferingStateDispatcher {
  public:
   BufferingStateDispatcher(
-      const std::shared_ptr<AudioEventDispatcher> &audioEventHandlerRegistry,
+      const std::shared_ptr<EventDispatcher> &eventDispatcher,
       std::shared_ptr<AudioEventProducer> audioEventProducer,
       int startThresholdFrames);
 

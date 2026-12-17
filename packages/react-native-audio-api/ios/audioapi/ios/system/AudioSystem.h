@@ -6,7 +6,7 @@
 #include <memory>
 
 namespace audioapi {
-class AudioEventDispatcher;
+class EventDispatcher;
 } // namespace audioapi
 
 NS_ASSUME_NONNULL_BEGIN
@@ -21,9 +21,9 @@ typedef void (^AudioSystemCompletion)(NSError *_Nullable error);
 /// runs `startWithEventDispatcher:` and `cleanup` one at a time.
 @interface AudioSystem : NSObject
 
-/// Starts observing the system; its events go to @p events. Runs `cleanup` first when the previous
-/// start never did, so a host without a teardown hook (NitroUI) can skip it.
-+ (void)startWithEventDispatcher:(std::shared_ptr<audioapi::AudioEventDispatcher>)events;
+/// Starts observing the system; its events go to @p eventDispatcher. Runs `cleanup` first when the
+/// previous start never did, so a host without a teardown hook (NitroUI) can skip it.
++ (void)startWithEventDispatcher:(std::shared_ptr<audioapi::EventDispatcher>)eventDispatcher;
 /// Stops the recording, the engine and every observer, and restores the session's defaults.
 + (void)cleanup;
 

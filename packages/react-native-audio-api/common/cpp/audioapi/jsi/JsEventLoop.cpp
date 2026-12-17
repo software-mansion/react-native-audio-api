@@ -1,5 +1,5 @@
 #include <audioapi/HostObjects/sources/AudioBufferHostObject.h>
-#include <audioapi/jsi/JsAudioEventHandlerRegistry.h>
+#include <audioapi/jsi/JsEventLoop.h>
 #include <audioapi/jsi/JsiUtils.h>
 #include <cstdio>
 #include <exception>
@@ -56,14 +56,7 @@ jsi::Object toJsiObject(jsi::Runtime &runtime, const AudioReadyPayload &payload)
 
 } // namespace
 
-JsEventInvoker::JsEventInvoker(std::shared_ptr<JsCallInvoker> jsInvoker)
-    : jsInvoker_(std::move(jsInvoker)) {}
-
-void JsEventInvoker::post(JsCall &&work) const {
-  jsInvoker_->invokeAsync(std::move(work));
-}
-
-void JsEventInvoker::call(
+void JsInvoker::call(
     jsi::Runtime &runtime,
     const Handler &handler,
     const AudioEventPayload &payload) {

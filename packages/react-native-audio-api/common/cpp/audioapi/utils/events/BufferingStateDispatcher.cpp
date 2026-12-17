@@ -6,10 +6,10 @@
 namespace audioapi {
 
 BufferingStateDispatcher::BufferingStateDispatcher(
-    const std::shared_ptr<AudioEventDispatcher> &audioEventHandlerRegistry,
+    const std::shared_ptr<EventDispatcher> &eventDispatcher,
     std::shared_ptr<AudioEventProducer> audioEventProducer,
     int startThresholdFrames)
-    : bufferingStateChangeEvent_(audioEventHandlerRegistry, std::move(audioEventProducer)),
+    : bufferingStateChangeEvent_(eventDispatcher, std::move(audioEventProducer)),
       startThresholdFrames_(startThresholdFrames) {}
 
 void BufferingStateDispatcher::assignCallbackId(uint64_t callbackId) noexcept {

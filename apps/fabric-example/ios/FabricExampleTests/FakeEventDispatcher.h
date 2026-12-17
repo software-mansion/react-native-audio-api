@@ -1,17 +1,17 @@
 #pragma once
 
-#include <audioapi/events/AudioEventDispatcher.h>
+#include <audioapi/events/EventDispatcher.h>
 
 #include <functional>
 #include <memory>
 #include <utility>
 
 /// Hands every dispatched event to `onDispatch`.
-class FakeAudioEventDispatcher : public audioapi::AudioEventDispatcher {
+class FakeEventDispatcher : public audioapi::EventDispatcher {
  public:
   std::function<void(audioapi::AudioEvent, audioapi::AudioEventPayload)> onDispatch;
 
-  void unregisterHandler(audioapi::AudioEvent eventName, uint64_t listenerId) override {}
+  void removeListener(audioapi::AudioEvent eventName, uint64_t listenerId) override {}
 
   bool dispatchEvent(
       audioapi::AudioEvent eventName,

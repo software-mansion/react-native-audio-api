@@ -1,17 +1,17 @@
 #pragma once
 
 #include <audioapi/events/AudioEvent.h>
-#include <audioapi/events/AudioEventDispatcher.h>
 #include <audioapi/events/AudioEventPayload.h>
 #include <audioapi/events/AudioEventProducer.h>
+#include <audioapi/events/EventDispatcher.h>
 #include <gmock/gmock.h>
 #include <memory>
 
 using namespace audioapi;
 
-class MockAudioEventDispatcher : public AudioEventDispatcher {
+class MockEventDispatcher : public EventDispatcher {
  public:
-  MOCK_METHOD(void, unregisterHandler, (AudioEvent eventName, uint64_t listenerId), (override));
+  MOCK_METHOD(void, removeListener, (AudioEvent eventName, uint64_t listenerId), (override));
   MOCK_METHOD(
       bool,
       dispatchEvent,

@@ -8,15 +8,15 @@
 @implementation NotificationRegistry {
   NSMutableDictionary<NSString *, id<BaseNotification>> *_notifications;
   ArtworkLoader *_artworkLoader;
-  std::shared_ptr<audioapi::AudioEventDispatcher> _events;
+  std::shared_ptr<audioapi::EventDispatcher> _eventDispatcher;
   /// Main queue.
   BOOL _isCleanedUp;
 }
 
-- (instancetype)initWithEventDispatcher:(std::shared_ptr<audioapi::AudioEventDispatcher>)events
+- (instancetype)initWithEventDispatcher:(std::shared_ptr<audioapi::EventDispatcher>)eventDispatcher
 {
   if (self = [super init]) {
-    _events = std::move(events);
+    _eventDispatcher = std::move(eventDispatcher);
     _notifications = [[NSMutableDictionary alloc] init];
     _artworkLoader = [[ArtworkLoader alloc] init];
   }
@@ -124,12 +124,12 @@
 - (id<BaseNotification>)createNotificationForType:(NSString *)type
 {
   if ([type isEqualToString:@"playback"]) {
-    return [[PlaybackNotification alloc] initWithEventDispatcher:_events
+    return [[PlaybackNotification alloc] initWithEventDispatcher:_eventDispatcher
                                                    artworkLoader:_artworkLoader];
   }
   // Future: Add more notification types here
   // else if ([type isEqualToString:@"recording"]) {
-  //   return [[RecordingNotification alloc] initWithEventDispatcher:_events];
+  //   return [[RecordingNotification alloc] initWithEventDispatcher:_eventDispatcher];
   // }
 
   return nil;
