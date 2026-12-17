@@ -29,8 +29,8 @@ namespace audioapi {
 template <typename Invoker>
 concept AudioEventInvoker = requires(
     const Invoker &invoker,
-    std::function<void(typename Invoker::Context &)> work,
     Invoker::Context &context,
+    std::function<void(decltype(context))> work,
     const Invoker::Handler &handler,
     const AudioEventPayload &payload) {
   invoker.post(std::move(work));
