@@ -151,7 +151,11 @@ bool DecodingDaemon::decodeNextChunk(DecodedChunk &data) {
 
     if (!loop_.load() || !decoder_->seekToTime(0).is_ok()) {
       data.size = 0;
-      data.state = ChunkType::END_OF_STREAM;
+      // A seek that landed on the end is sent first, as an empty chunk: the audio thread must drop
+      // the audio it holds from before it instead of draining it. The next read sends the end.
+      data.state = nextChunkType_ == ChunkType::SEEK_START ? ChunkType::SEEK_START
+                                                           : ChunkType::END_OF_STREAM;
+      data.seekPosition = nextSeekPosition_;
       nextChunkType_ = ChunkType::CONTINUOUS;
       return true;
     }

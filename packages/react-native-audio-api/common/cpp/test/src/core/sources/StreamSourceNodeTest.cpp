@@ -339,6 +339,29 @@ TEST_F(StreamSourceNodeTest, SeekBeforeTheStartReportsTheStart) {
   }
 }
 
+/// Both stretchers hold audio from before the seek, which must not be drained as the file's tail.
+TEST_F(StreamSourceNodeTest, SeekToTheEndDropsTheAudioHeldFromBeforeIt) {
+  for (const bool preservesPitch : {true, false}) {
+    SCOPED_TRACE(preservesPitch ? "WSOLA stretcher" : "linear stretcher");
+    StreamSourceOptions options;
+    options.preservesPitch = preservesPitch;
+    options.playbackRate = 0.5F;
+    auto *streamSource = addStreamSource(std::vector<float>(30000, 0.5F), options);
+    waitForDecoder(*streamSource);
+    streamSource->start(0);
+    ASSERT_NE(renderQuanta(32).back(), 0.0F);
+
+    streamSource->seekToTime(streamSource->getDuration());
+    waitForDecoder(*streamSource);
+
+    // The first quantum fades out from the last sample played.
+    EXPECT_EQ(renderQuanta(1).back(), 0.0F);
+    EXPECT_EQ(streamSource->getCurrentTime(), streamSource->getDuration());
+    EXPECT_TRUE(renderUntilFinished(*streamSource).empty());
+    EXPECT_TRUE(streamSource->isFinished());
+  }
+}
+
 /// A constant signal, so any step steeper than a fade over one quantum is a click.
 TEST_F(StreamSourceNodeTest, GapsInPlaybackDoNotClick) {
   constexpr float LEVEL = 0.5F;
