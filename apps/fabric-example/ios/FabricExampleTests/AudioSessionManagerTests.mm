@@ -370,6 +370,34 @@
   XCTAssertFalse(self.manager.isActive);
 }
 
+- (void)testBusyDeactivationFailsButLeavesTheSessionInactive
+{
+  self.manager.isActive = true;
+  self.fakeSession.setActiveError = [NSError errorWithDomain:NSOSStatusErrorDomain
+                                                        code:AVAudioSessionErrorCodeIsBusy
+                                                    userInfo:nil];
+
+  NSError *error = nil;
+  XCTAssertFalse([self.manager setActive:false error:&error]);
+  XCTAssertEqual(error.code, AVAudioSessionErrorCodeIsBusy);
+  XCTAssertFalse(self.manager.isActive);
+
+  self.fakeSession.setActiveError = nil;
+  XCTAssertTrue([self.manager ensureActive:false error:nil]);
+  XCTAssertTrue(self.fakeSession.lastSetActiveValue);
+}
+
+- (void)testOtherDeactivationFailuresKeepTheSessionActive
+{
+  self.manager.isActive = true;
+  self.fakeSession.setActiveError = [NSError errorWithDomain:@"AudioSessionTests"
+                                                        code:103
+                                                    userInfo:nil];
+
+  XCTAssertFalse([self.manager setActive:false error:nil]);
+  XCTAssertTrue(self.manager.isActive);
+}
+
 - (void)testSetActiveFalseUsesZeroOptionsWhenNotifyOthersOnDeactivationIsDisabled
 {
   self.manager.isActive = true;

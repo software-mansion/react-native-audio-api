@@ -45,6 +45,11 @@ AudioPermissionStatus const AudioPermissionStatusDenied = @"Denied";
 
 + (AudioPermissionStatus)checkRecordingPermissions:(NSError **)error
 {
+  return [self recordingPermissionStatus];
+}
+
++ (AudioPermissionStatus)recordingPermissionStatus
+{
   if ([self usesAudioApplication]) {
     if (@available(iOS 17.0, *)) {
       switch ([[AVAudioApplication sharedInstance] recordPermission]) {

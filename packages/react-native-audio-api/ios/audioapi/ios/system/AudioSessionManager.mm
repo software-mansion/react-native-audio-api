@@ -10,7 +10,6 @@
 
 @interface AudioSessionManager ()
 
-- (instancetype)initShared;
 - (void)restoreDefaults;
 - (NSString *)formatPorts:(NSArray<AVAudioSessionPortDescription *> *)ports;
 
@@ -29,7 +28,7 @@ static const AVAudioSessionCategoryOptions RNAudioSessionCategoryOptionFarFieldI
 static AudioSessionManager *_sharedInstance = nil;
 static dispatch_once_t _sharedInstanceOnce;
 
-- (instancetype)initShared
+- (instancetype)init
 {
   if (self = [super init]) {
     self.audioSession = [AVAudioSession sharedInstance];
@@ -42,14 +41,13 @@ static dispatch_once_t _sharedInstanceOnce;
 
 + (instancetype)sharedInstance
 {
-  dispatch_once(
-      &_sharedInstanceOnce, ^{ _sharedInstance = [[AudioSessionManager alloc] initShared]; });
+  dispatch_once(&_sharedInstanceOnce, ^{ _sharedInstance = [[AudioSessionManager alloc] init]; });
   return _sharedInstance;
 }
 
 - (instancetype)initForTesting
 {
-  return [self initShared];
+  return [self init];
 }
 
 + (void)setSharedInstanceForTesting:(AudioSessionManager *)instance
@@ -214,10 +212,17 @@ static dispatch_once_t _sharedInstanceOnce;
       ? 0
       : (self.notifyOthersOnDeactivation ? AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
                                          : 0);
-  bool success = [self.audioSession setActive:active withOptions:options error:error];
+  NSError *failure = nil;
+  bool success = [self.audioSession setActive:active withOptions:options error:&failure];
 
-  if (success) {
+  // Before iOS 26, deactivating with audio still running fails as busy, yet the session ends up
+  // inactive.
+  if (success || failure.code == AVAudioSessionErrorCodeIsBusy) {
     self.isActive = active;
+  }
+
+  if (error != nil) {
+    *error = failure;
   }
 
   return success;

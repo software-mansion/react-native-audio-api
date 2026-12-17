@@ -17,13 +17,13 @@ typedef void (^AudioSystemCompletion)(NSError *_Nullable error);
 
 /// The library's iOS system integration, the one entry point a host module calls. Process-wide:
 /// the session and the engine outlive a JS reload; the observers live from
-/// `initializeWithEventRegistry:` to `cleanup`. Safe to call from any thread, except that the host
-/// runs `initializeWithEventRegistry:` and `cleanup` one at a time.
+/// `startWithEventRegistry:` to `cleanup`. Safe to call from any thread, except that the host
+/// runs `startWithEventRegistry:` and `cleanup` one at a time.
 @interface AudioSystem : NSObject
 
 /// Starts observing the system; its events go to @p events. Runs `cleanup` first when the previous
 /// start never did, so a host without a teardown hook (NitroUI) can skip it.
-+ (void)initializeWithEventRegistry:(std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)events;
++ (void)startWithEventRegistry:(std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)events;
 /// Stops the recording, the engine and every observer, and restores the session's defaults.
 + (void)cleanup;
 
@@ -65,6 +65,7 @@ typedef void (^AudioSystemCompletion)(NSError *_Nullable error);
 
 #pragma mark - Notifications
 
+/// While no install is live, showing fails and hiding succeeds, as there is nothing to hide.
 + (void)showNotificationWithType:(NSString *)type
                              key:(NSString *)key
                          options:(NSDictionary *)options

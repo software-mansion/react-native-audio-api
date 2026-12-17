@@ -9,6 +9,8 @@
   NSMutableDictionary<NSString *, id<BaseNotification>> *_notifications;
   ArtworkLoader *_artworkLoader;
   std::shared_ptr<audioapi::IAudioEventHandlerRegistry> _events;
+  /// Main queue.
+  BOOL _isCleanedUp;
 }
 
 - (instancetype)initWithEventRegistry:(std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)events
@@ -53,26 +55,31 @@
 {
   AUDIOAPI_ASSERT_ON_QUEUE(dispatch_get_main_queue());
 
-  if (!key) {
+  if (key == nil) {
     return [AudioAPIError notificationKeyMissing];
   }
 
   id<BaseNotification> notification = _notifications[key];
 
-  if (!notification) {
+  if (notification == nil) {
     // iOS needs no recording notification: the `audio` background mode keeps a recording alive
     // and the system shows its own indicator, so cross-platform callers get a no-op.
     if ([type isEqualToString:@"recording"]) {
       return nil;
     }
 
-    if (!type) {
+    if (type == nil) {
       return [AudioAPIError notificationTypeMissing:key];
+    }
+
+    // Nothing would clean up a notification created now, and the artwork loader is shut down.
+    if (_isCleanedUp) {
+      return [AudioAPIError notificationShowFailed:key];
     }
 
     notification = [self createNotificationForType:type];
 
-    if (!notification) {
+    if (notification == nil) {
       return [AudioAPIError notificationTypeUnknown:type];
     }
 
@@ -89,7 +96,7 @@
   id<BaseNotification> notification = _notifications[key];
 
   // Nothing to hide: never shown, already hidden, or a recording notification (a no-op on iOS).
-  if (!notification) {
+  if (notification == nil) {
     return nil;
   }
 
@@ -99,6 +106,8 @@
 - (void)cleanupOnMainQueue
 {
   AUDIOAPI_ASSERT_ON_QUEUE(dispatch_get_main_queue());
+
+  _isCleanedUp = YES;
 
   for (id<BaseNotification> notification in [_notifications allValues]) {
     [notification cleanup];

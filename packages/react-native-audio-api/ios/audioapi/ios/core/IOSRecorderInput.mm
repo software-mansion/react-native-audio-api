@@ -101,7 +101,7 @@ Result<NoneType, std::string> IOSRecorderInput::open(
     std::shared_ptr<RecorderInputGate> gate,
     RecorderInputEvents events)
 {
-  if ([[AudioPermissions checkRecordingPermissions:nil] isEqual:AudioPermissionStatusDenied]) {
+  if ([[AudioPermissions recordingPermissionStatus] isEqual:AudioPermissionStatusDenied]) {
     return Err("Microphone permissions are not granted");
   }
 

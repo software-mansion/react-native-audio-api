@@ -47,9 +47,7 @@ static void settle(NSError *failure, RCTPromiseResolveBlock resolve, RCTPromiseR
 static std::mutex liveModuleMutex;
 static __weak AudioAPIModule *liveModule = nil;
 
-@implementation AudioAPIModule {
-  std::shared_ptr<AudioEventHandlerRegistry> _eventHandler;
-}
+@implementation AudioAPIModule
 
 @synthesize bridge = _bridge;
 #if defined(RCT_NEW_ARCH_ENABLED)
@@ -68,8 +66,6 @@ RCT_EXPORT_MODULE(AudioAPIModule);
       liveModule = nil;
     }
   }
-
-  _eventHandler = nullptr;
 }
 
 - (dispatch_queue_t)methodQueue
@@ -90,15 +86,15 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(install)
   assert(jsiRuntime != nullptr);
 
   auto jsInvoker = std::make_shared<RNCallInvoker>(jsCallInvoker);
-  _eventHandler = std::make_shared<AudioEventHandlerRegistry>(jsInvoker);
+  auto eventRegistry = std::make_shared<AudioEventHandlerRegistry>(jsInvoker);
 
   {
     std::scoped_lock lock(liveModuleMutex);
-    [AudioSystem initializeWithEventRegistry:_eventHandler];
+    [AudioSystem startWithEventRegistry:eventRegistry];
     liveModule = self;
   }
 
-  AudioAPIModuleInstaller::injectJSIBindings(jsiRuntime, jsInvoker, _eventHandler);
+  AudioAPIModuleInstaller::injectJSIBindings(jsiRuntime, jsInvoker, eventRegistry);
 
   AUDIO_LOG_DEBUG("Installed JSI bindings");
   return @YES;

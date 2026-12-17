@@ -113,7 +113,7 @@ static MPMediaItemArtwork *ArtworkForImage(UIImage *image)
 
 #pragma mark - BaseNotification Protocol
 
-- (BOOL)initializeWithOptions:(NSDictionary *)options
+- (BOOL)setUpWithOptions:(NSDictionary *)options
 {
   AUDIOAPI_ASSERT_ON_QUEUE(dispatch_get_main_queue());
 
@@ -141,7 +141,7 @@ static MPMediaItemArtwork *ArtworkForImage(UIImage *image)
 
   [self updateSkipIntervalFromOptions:options];
 
-  if (![self initializeWithOptions:options]) {
+  if (![self setUpWithOptions:options]) {
     return false;
   }
 

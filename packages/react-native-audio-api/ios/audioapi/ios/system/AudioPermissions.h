@@ -28,6 +28,12 @@ FOUNDATION_EXPORT AudioPermissionStatus const AudioPermissionStatusDenied;
 /// @return The current status, or nil with `error` set.
 + (nullable AudioPermissionStatus)checkRecordingPermissions:(NSError **)error;
 
+#ifndef RN_AUDIO_API_AUDIO_RECORDER_DISABLED
+/// @return The current status. For code that is itself compiled only with the recorder, where
+/// `checkRecordingPermissions:` cannot fail.
++ (AudioPermissionStatus)recordingPermissionStatus;
+#endif
+
 @end
 
 NS_ASSUME_NONNULL_END

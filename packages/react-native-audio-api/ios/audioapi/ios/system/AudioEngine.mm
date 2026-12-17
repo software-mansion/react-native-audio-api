@@ -48,7 +48,6 @@
 /// Identity of the live engine, attached to it. Set and cleared together with `audioEngine`.
 @property (nonatomic, strong) AudioEngineToken *engineToken;
 
-- (instancetype)initShared;
 - (void)createAudioEngineIfNeeded;
 - (void)resetTrackedGraph;
 - (void)destroyAudioEnginePreservingSessionDeactivationState:(BOOL)preserveSessionDeactivationState;
@@ -148,13 +147,13 @@ static dispatch_once_t _sharedInstanceOnce;
 
 + (instancetype)sharedInstance
 {
-  dispatch_once(&_sharedInstanceOnce, ^{ _sharedInstance = [[AudioEngine alloc] initShared]; });
+  dispatch_once(&_sharedInstanceOnce, ^{ _sharedInstance = [[AudioEngine alloc] init]; });
   return _sharedInstance;
 }
 
 - (instancetype)initForTesting
 {
-  return [self initShared];
+  return [self init];
 }
 
 + (void)setSharedInstanceForTesting:(AudioEngine *)instance
@@ -164,7 +163,7 @@ static dispatch_once_t _sharedInstanceOnce;
   _sharedInstance = instance;
 }
 
-- (instancetype)initShared
+- (instancetype)init
 {
   if (self = [super init]) {
     [self resetTrackedGraph];

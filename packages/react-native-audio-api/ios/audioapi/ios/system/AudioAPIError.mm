@@ -1,5 +1,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <audioapi/ios/system/AudioAPIError.h>
+#define LOG_MODULE AudioAPIError
+#import <audioapi/ios/utils/Log.h>
 
 NSErrorDomain const AudioAPIErrorDomain = @"AudioAPIErrorDomain";
 
@@ -133,7 +135,7 @@ static NSString *nameOfSessionErrorCode(NSInteger code)
 
 + (void)fail:(NSError **)outError with:(NSError *)failure
 {
-  NSLog(@"%@", [self describe:failure]);
+  AUDIO_LOG_ERROR("%{public}@", [self describe:failure]);
 
   if (outError != nil) {
     *outError = failure;

@@ -28,7 +28,9 @@ class IAudioEventHandlerRegistry;
 @property (nonatomic, assign) bool wasOtherAudioPlaying;
 
 /// @param events Receives the session's events (interruptions, route and volume changes).
-- (instancetype)initWithEventRegistry:(std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)events;
+- (instancetype)initWithEventRegistry:(std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)events
+    NS_DESIGNATED_INITIALIZER;
+- (instancetype)init NS_UNAVAILABLE;
 /// Stops observing the system: unregisters every observer and stops the secondary-audio polling.
 - (void)cleanup;
 

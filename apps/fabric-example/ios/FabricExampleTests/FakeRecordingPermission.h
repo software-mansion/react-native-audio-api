@@ -10,9 +10,9 @@
 static inline void FakeRecordingPermission(XCTestCase *testCase, AudioPermissionStatus status)
 {
   Method method =
-      class_getClassMethod([AudioPermissions class], @selector(checkRecordingPermissions:));
-  IMP fake = imp_implementationWithBlock(
-      ^AudioPermissionStatus(id permissions, NSError **error) { return status; });
+      class_getClassMethod([AudioPermissions class], @selector(recordingPermissionStatus));
+  IMP fake =
+      imp_implementationWithBlock(^AudioPermissionStatus(id permissions) { return status; });
   IMP original = method_setImplementation(method, fake);
   [testCase addTeardownBlock:^{ method_setImplementation(method, original); }];
 }

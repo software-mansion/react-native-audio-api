@@ -20,7 +20,9 @@ class IAudioEventHandlerRegistry;
 @interface NotificationRegistry : NSObject
 
 /// @param events Receives the notifications' events.
-- (instancetype)initWithEventRegistry:(std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)events;
+- (instancetype)initWithEventRegistry:(std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)events
+    NS_DESIGNATED_INITIALIZER;
+- (instancetype)init NS_UNAVAILABLE;
 
 /**
  * Show a notification. Creates it if it doesn't exist.

@@ -10,12 +10,29 @@
 
 #include <audioapi/core/inputs/ActiveRecorderHandle.h>
 
+#include <atomic>
+#include <cstdint>
+
 /// Guards the two components. Held only to copy or swap them, never across a call, so no call
 /// waits behind a teardown.
 static os_unfair_lock stateLock = OS_UNFAIR_LOCK_INIT;
 /// Non-nil exactly while an install is live.
 static SystemNotificationManager *_systemNotifications = nil;
 static NotificationRegistry *_notifications = nil;
+
+/// Changes on every start and cleanup. Queued work compares it with the value it was queued under:
+/// the session and the engine are shared with the next install, which a leftover call must not
+/// change.
+static std::atomic<uint64_t> installToken{0};
+
+/// For session calls that can block. Serial, so the last call made is the last one applied. Never
+/// wait on it: its work waits for the main queue.
+static dispatch_queue_t sessionQueue()
+{
+  static dispatch_queue_t queue =
+      dispatch_queue_create("com.swmansion.audioapi.SessionQueue", DISPATCH_QUEUE_SERIAL);
+  return queue;
+}
 
 @interface AudioSystem ()
 
@@ -27,7 +44,7 @@ static NotificationRegistry *_notifications = nil;
 
 @implementation AudioSystem
 
-+ (void)initializeWithEventRegistry:(std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)events
++ (void)startWithEventRegistry:(std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)events
 {
   // A host with no teardown hook (NitroUI) never calls `cleanup`.
   [self cleanup];
@@ -39,6 +56,7 @@ static NotificationRegistry *_notifications = nil;
   os_unfair_lock_lock(&stateLock);
   _systemNotifications = systemNotifications;
   _notifications = notifications;
+  ++installToken;
   os_unfair_lock_unlock(&stateLock);
 }
 
@@ -49,6 +67,7 @@ static NotificationRegistry *_notifications = nil;
   NotificationRegistry *notifications = _notifications;
   _systemNotifications = nil;
   _notifications = nil;
+  ++installToken;
   os_unfair_lock_unlock(&stateLock);
 
   // First: it finalizes the recording and deactivates the session.
@@ -88,28 +107,37 @@ static NotificationRegistry *_notifications = nil;
 
 + (void)setSessionActivity:(BOOL)active completion:(AudioSystemCompletion)completion
 {
-  RunInBackground(^{
-    if (!active) {
+  const uint64_t token = installToken;
+
+  dispatch_async(sessionQueue(), ^{
+    if (!active && installToken == token) {
       audioapi::ActiveRecorderHandle::global().stopAndReturnInfo();
+    }
+
+    // Checked after the stop, which finalizes a file and can outlast a reload.
+    if (installToken != token) {
+      completion([AudioAPIError sessionActivityChangeFailed:nil]);
+      return;
     }
 
     AudioSessionManager *session = [AudioSessionManager sharedInstance];
     const BOOL managedSessionWasActive = session.shouldManageSession && session.isActive;
 
     NSError *error = nil;
-    if (![session setActive:active error:&error]) {
-      completion([AudioAPIError sessionActivityChangeFailed:error]);
-      return;
-    }
+    const BOOL succeeded = [session setActive:active error:&error];
 
-    if (!active && managedSessionWasActive) {
+    // Not `succeeded`: a deactivation that fails as busy still leaves the session inactive.
+    if (!active && managedSessionWasActive && !session.isActive) {
       RunOnMainQueueSync(^{
+        if (installToken != token) {
+          return;
+        }
         [session markInactive];
         [[AudioEngine sharedInstance] onSessionDeactivated];
       });
     }
 
-    completion(nil);
+    completion(succeeded ? nil : [AudioAPIError sessionActivityChangeFailed:error]);
   });
 }
 
@@ -170,12 +198,20 @@ static NotificationRegistry *_notifications = nil;
 
 + (void)getDevicesInfo:(void (^)(NSDictionary *devicesInfo))completion
 {
-  RunInBackground(^{ completion([[AudioSessionManager sharedInstance] devicesInfo]); });
+  dispatch_async(
+      sessionQueue(), ^{ completion([[AudioSessionManager sharedInstance] devicesInfo]); });
 }
 
 + (void)setInputDevice:(NSString *)deviceId completion:(AudioSystemCompletion)completion
 {
-  RunInBackground(^{
+  const uint64_t token = installToken;
+
+  dispatch_async(sessionQueue(), ^{
+    if (installToken != token) {
+      completion([AudioAPIError preferredInputRejected:nil]);
+      return;
+    }
+
     NSError *error = nil;
     [[AudioSessionManager sharedInstance] setInputDevice:deviceId error:&error];
     completion(error);
@@ -189,12 +225,22 @@ static NotificationRegistry *_notifications = nil;
                          options:(NSDictionary *)options
                       completion:(AudioSystemCompletion)completion
 {
-  [self.notifications showNotificationWithType:type key:key options:options completion:completion];
+  NotificationRegistry *notifications = self.notifications;
+  if (notifications == nil) {
+    completion([AudioAPIError notificationShowFailed:key]);
+    return;
+  }
+  [notifications showNotificationWithType:type key:key options:options completion:completion];
 }
 
 + (void)hideNotificationWithKey:(NSString *)key completion:(AudioSystemCompletion)completion
 {
-  [self.notifications hideNotificationWithKey:key completion:completion];
+  NotificationRegistry *notifications = self.notifications;
+  if (notifications == nil) {
+    completion(nil);
+    return;
+  }
+  [notifications hideNotificationWithKey:key completion:completion];
 }
 
 @end

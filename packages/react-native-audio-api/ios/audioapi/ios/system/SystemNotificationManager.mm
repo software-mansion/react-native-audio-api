@@ -12,6 +12,8 @@
 
 @implementation SystemNotificationManager {
   std::shared_ptr<audioapi::IAudioEventHandlerRegistry> _events;
+  /// Main queue.
+  BOOL _isCleanedUp;
 }
 
 static NSString *NotificationManagerContext = @"SystemNotificationManagerContext";
@@ -36,7 +38,21 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
 
   // The timer is scheduled on the main run loop and must be invalidated there; it also retains
   // this manager until then.
-  RunOnMainQueueSync(^{ [self stopPollingSecondaryAudioHint]; });
+  RunOnMainQueueSync(^{
+    self->_isCleanedUp = YES;
+    [self stopPollingSecondaryAudioHint];
+  });
+}
+
+/// Queues @p work on the main queue, dropped if `cleanup` runs first: the engine and the session
+/// it would change are shared with the next install.
+- (void)runOnMainQueue:(dispatch_block_t)work
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    if (!self->_isCleanedUp) {
+      work();
+    }
+  });
 }
 
 - (void)observeAudioInterruptions:(BOOL)enabled
@@ -60,7 +76,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
                                   name:AVAudioSessionSilenceSecondaryAudioHintNotification
                                 object:nil];
 
-  dispatch_async(dispatch_get_main_queue(), ^{ [self startPollingSecondaryAudioHint]; });
+  [self runOnMainQueue:^{ [self startPollingSecondaryAudioHint]; }];
 }
 
 // WARNING: this does not work in a simulator environment, test it on a real
@@ -170,7 +186,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
   AudioEngine *audioEngine = [AudioEngine sharedInstance];
   AudioSessionManager *sessionManager = [AudioSessionManager sharedInstance];
 
-  dispatch_async(dispatch_get_main_queue(), ^{
+  [self runOnMainQueue:^{
     AUDIO_LOG_TRACE("handleInterruptionBegin");
     self.interruptionEndedDelivered = false;
     bool transitioned = [audioEngine onInterruptionBegin];
@@ -185,14 +201,14 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
         logBool(transitioned && self.audioInterruptionsObserved),
         audioEngineStateName([audioEngine getState]),
         logBool(sessionManager.isActive));
-  });
+  }];
 }
 
 - (void)handleInterruptionEnd:(bool)shouldResume
 {
   AudioEngine *audioEngine = [AudioEngine sharedInstance];
 
-  dispatch_async(dispatch_get_main_queue(), ^{
+  [self runOnMainQueue:^{
     AUDIO_LOG_TRACE("handleInterruptionEnd shouldResume=%{public}s", logBool(shouldResume));
     self.interruptionEndedDelivered = true;
     AudioEngineInterruptionEndOutcome outcome = [audioEngine onInterruptionEnd:shouldResume];
@@ -206,7 +222,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
         audioEngineInterruptionEndOutcomeName(outcome),
         logBool(emitted && self.audioInterruptionsObserved),
         audioEngineStateName([audioEngine getState]));
-  });
+  }];
 }
 
 - (bool)shouldResumeForInterruptionRecovery
@@ -261,7 +277,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
       "AVAudioSession interruption ended shouldResume=%{public}s", logBool(shouldResume));
   AUDIO_LOG_DEBUG("AVAudioSession interruption ended option=%ld", (long)interruptionOption);
 
-  dispatch_async(dispatch_get_main_queue(), ^{ self.interruptionShouldResume = @(shouldResume); });
+  [self runOnMainQueue:^{ self.interruptionShouldResume = @(shouldResume); }];
   [self handleInterruptionEnd:shouldResume];
 }
 
@@ -329,7 +345,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
       // Not a restart: a rebuild posts RouteConfigurationChange itself, so restarting would loop.
       // Real format changes arrive as AVAudioEngineConfigurationChangeNotification.
       AudioEngine *audioEngine = [AudioEngine sharedInstance];
-      dispatch_async(dispatch_get_main_queue(), ^{ [audioEngine onRouteChange]; });
+      [self runOnMainQueue:^{ [audioEngine onRouteChange]; }];
       break;
     }
     default:
@@ -348,7 +364,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
 
   AUDIO_LOG_WARNING("Media services have been reset, tearing down and rebuilding everything.");
 
-  dispatch_async(dispatch_get_main_queue(), ^{
+  [self runOnMainQueue:^{
     bool wasSessionActive = sessionManager.isActive;
     [sessionManager markInactive];
 
@@ -357,7 +373,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
     }
 
     [audioEngine restartAudioEngine];
-  });
+  }];
 }
 
 - (void)handleEngineConfigurationChange:(NSNotification *)notification
@@ -369,7 +385,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
   // being deallocated on another thread, and a weak reference to it would abort the process.
   AudioEngineToken *engineToken = [AudioEngineToken tokenForEngine:notification.object];
 
-  dispatch_async(dispatch_get_main_queue(), ^{
+  [self runOnMainQueue:^{
     AUDIO_LOG_TRACE("engine configuration change");
     // object:nil also delivers other libraries' engines and ones we already replaced;
     // only a change on our current engine needs a restart.
@@ -397,7 +413,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
         logBool(sessionManager.isActive));
     [sessionManager markInactive];
     [audioEngine restartAudioEngine];
-  });
+  }];
 }
 
 - (void)startPollingSecondaryAudioHint
