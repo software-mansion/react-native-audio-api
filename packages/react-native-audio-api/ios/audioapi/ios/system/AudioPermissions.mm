@@ -33,6 +33,7 @@ AudioPermissionStatus const AudioPermissionStatusDenied = @"Denied";
     completion(granted ? AudioPermissionStatusGranted : AudioPermissionStatusDenied, nil);
   };
 
+  // NOLINTNEXTLINE(readability-redundant-nested-if) -- @available must be the whole condition
   if ([self usesAudioApplication]) {
     if (@available(iOS 17.0, *)) {
       [AVAudioApplication requestRecordPermissionWithCompletionHandler:onAnswer];
@@ -50,6 +51,7 @@ AudioPermissionStatus const AudioPermissionStatusDenied = @"Denied";
 
 + (AudioPermissionStatus)recordingPermissionStatus
 {
+  // NOLINTNEXTLINE(readability-redundant-nested-if) -- @available must be the whole condition
   if ([self usesAudioApplication]) {
     if (@available(iOS 17.0, *)) {
       switch ([[AVAudioApplication sharedInstance] recordPermission]) {
