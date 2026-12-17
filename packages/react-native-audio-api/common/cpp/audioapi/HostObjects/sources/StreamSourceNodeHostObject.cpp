@@ -13,18 +13,18 @@ namespace audioapi {
 
 StreamSourceNodeHostObject::StreamSourceNodeHostObject(
     const std::shared_ptr<BaseAudioContext> &context,
-    AudioFileSourceOptions &options)
+    StreamSourceOptions &options)
     : AudioScheduledSourceNodeHostObject(
           context,
           std::make_unique<StreamSourceNode>(context, options),
           options),
-      audioFileSourceNode_(typedAudioNode<StreamSourceNode>(node_)),
+      streamSourceNode_(typedAudioNode<StreamSourceNode>(node_)),
       loop_(options.loop),
-      duration_(audioFileSourceNode_->getDuration()),
+      duration_(streamSourceNode_->getDuration()),
       volume_(options.volume),
       playbackRate_(options.playbackRate),
       preservesPitch_(options.preservesPitch) {
-  if (audioFileSourceNode_->isLive()) {
+  if (streamSourceNode_->isLive()) {
     playbackRate_ = 1.0f;
   }
 
@@ -50,8 +50,8 @@ StreamSourceNodeHostObject::StreamSourceNodeHostObject(
 }
 
 StreamSourceNodeHostObject::~StreamSourceNodeHostObject() {
-  audioFileSourceNode_->assignOnPositionChangedCallbackId(0);
-  audioFileSourceNode_->assignOnBufferingStateChangeCallbackId(0);
+  streamSourceNode_->assignOnPositionChangedCallbackId(0);
+  streamSourceNode_->assignOnBufferingStateChangeCallbackId(0);
 }
 
 JSI_PROPERTY_GETTER_IMPL(StreamSourceNodeHostObject, volume) {
@@ -60,7 +60,7 @@ JSI_PROPERTY_GETTER_IMPL(StreamSourceNodeHostObject, volume) {
 
 JSI_PROPERTY_SETTER_IMPL(StreamSourceNodeHostObject, volume) {
   volume_ = static_cast<float>(value.getNumber());
-  auto event = [node = audioFileSourceNode_, volume = volume_](BaseAudioContext &) {
+  auto event = [node = streamSourceNode_, volume = volume_](BaseAudioContext &) {
     node->setVolume(volume);
   };
   context_->scheduleAudioEvent(std::move(event));
@@ -71,13 +71,12 @@ JSI_PROPERTY_GETTER_IMPL(StreamSourceNodeHostObject, playbackRate) {
 }
 
 JSI_PROPERTY_SETTER_IMPL(StreamSourceNodeHostObject, playbackRate) {
-  if (audioFileSourceNode_->isLive()) {
+  if (streamSourceNode_->isLive()) {
     return;
   }
 
   playbackRate_ = static_cast<float>(value.getNumber());
-  auto event = [node = audioFileSourceNode_,
-                playbackRate = this->playbackRate_](BaseAudioContext &) {
+  auto event = [node = streamSourceNode_, playbackRate = this->playbackRate_](BaseAudioContext &) {
     node->setPlaybackRate(playbackRate);
   };
   context_->scheduleAudioEvent(std::move(event));
@@ -89,7 +88,7 @@ JSI_PROPERTY_GETTER_IMPL(StreamSourceNodeHostObject, preservesPitch) {
 
 JSI_PROPERTY_SETTER_IMPL(StreamSourceNodeHostObject, preservesPitch) {
   preservesPitch_ = value.getBool();
-  auto event = [node = audioFileSourceNode_,
+  auto event = [node = streamSourceNode_,
                 preservesPitch = this->preservesPitch_](BaseAudioContext &) {
     node->setPreservesPitch(preservesPitch);
   };
@@ -102,14 +101,14 @@ JSI_PROPERTY_GETTER_IMPL(StreamSourceNodeHostObject, loop) {
 
 JSI_PROPERTY_SETTER_IMPL(StreamSourceNodeHostObject, loop) {
   loop_ = value.getBool();
-  auto event = [node = audioFileSourceNode_, loop = loop_](BaseAudioContext &) {
+  auto event = [node = streamSourceNode_, loop = loop_](BaseAudioContext &) {
     node->setLoop(loop);
   };
   context_->scheduleAudioEvent(std::move(event));
 }
 
 JSI_PROPERTY_GETTER_IMPL(StreamSourceNodeHostObject, currentTime) {
-  return {audioFileSourceNode_->getCurrentTime()};
+  return {streamSourceNode_->getCurrentTime()};
 }
 
 JSI_PROPERTY_GETTER_IMPL(StreamSourceNodeHostObject, duration) {
@@ -117,7 +116,7 @@ JSI_PROPERTY_GETTER_IMPL(StreamSourceNodeHostObject, duration) {
 }
 
 JSI_HOST_FUNCTION_IMPL(StreamSourceNodeHostObject, pause) {
-  auto event = [node = audioFileSourceNode_](BaseAudioContext &) {
+  auto event = [node = streamSourceNode_](BaseAudioContext &) {
     node->pause();
   };
   context_->scheduleAudioEvent(std::move(event));
@@ -130,7 +129,7 @@ JSI_HOST_FUNCTION_IMPL(StreamSourceNodeHostObject, seekToTime) {
   }
   const double t = args[0].getNumber();
 
-  auto event = [node = audioFileSourceNode_, t](BaseAudioContext &) {
+  auto event = [node = streamSourceNode_, t](BaseAudioContext &) {
     node->seekToTime(t);
   };
   context_->scheduleAudioEvent(std::move(event));
@@ -139,12 +138,12 @@ JSI_HOST_FUNCTION_IMPL(StreamSourceNodeHostObject, seekToTime) {
 }
 
 JSI_PROPERTY_SETTER_IMPL(StreamSourceNodeHostObject, onpositionchanged) {
-  audioFileSourceNode_->assignOnPositionChangedCallbackId(
+  streamSourceNode_->assignOnPositionChangedCallbackId(
       std::stoull(value.getString(runtime).utf8(runtime)));
 }
 
 JSI_PROPERTY_SETTER_IMPL(StreamSourceNodeHostObject, onbufferingstatechanged) {
-  audioFileSourceNode_->assignOnBufferingStateChangeCallbackId(
+  streamSourceNode_->assignOnBufferingStateChangeCallbackId(
       std::stoull(value.getString(runtime).utf8(runtime)));
 }
 

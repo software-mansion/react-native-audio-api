@@ -8,14 +8,14 @@ import type AudioNode from '../core/AudioNode';
 import AudioScheduledSourceNode from '../core/AudioScheduledSourceNode';
 import { NotSupportedError, RangeError } from '../errors';
 
-type AttachFileSourceOptions = {
+type AttachStreamSourceOptions = {
   loop: boolean;
   onEnded: () => void;
 };
 
 const MAX_PLAYBACK_RATE = 4;
 
-/** @throws NotSupportedError when `value` is not a rate a file source accepts. */
+/** @throws NotSupportedError when `value` is not a rate a stream source accepts. */
 export function assertValidPlaybackRate(value: number): void {
   if (!Number.isFinite(value) || value < 0 || value > MAX_PLAYBACK_RATE) {
     throw new NotSupportedError(
@@ -37,7 +37,7 @@ export class StreamSourceNode extends AudioScheduledSourceNode {
   private output: AudioNode | null = this.context.destination;
   private isRoutedToOutput = false;
 
-  attach(options: AttachFileSourceOptions): { duration: number } {
+  attach(options: AttachStreamSourceOptions): { duration: number } {
     this.resetNodeAndSubscriptions();
 
     this.attachedEndedSubscription = this.emitter.addAudioEventListener(

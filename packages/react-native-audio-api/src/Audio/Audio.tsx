@@ -136,8 +136,8 @@ const Audio = React.memo(
     }, []);
 
     const {
-      fileSourceRef,
-      fileSource,
+      streamSourceRef,
+      streamSource,
       mediaElementSourceRef,
       setMediaElementSource,
       ready,
@@ -163,8 +163,8 @@ const Audio = React.memo(
     });
 
     useLayoutEffect(() => {
-      fileSourceRef.current?.setVolume(effectiveVolumeState);
-    }, [effectiveVolumeState, fileSourceRef]);
+      streamSourceRef.current?.setVolume(effectiveVolumeState);
+    }, [effectiveVolumeState, streamSourceRef]);
 
     /**
      * True while a play() call waits for the source to load. pause() clears it,
@@ -174,7 +174,7 @@ const Audio = React.memo(
     const isPlayPendingRef = useRef(false);
 
     const play = useCallback(async () => {
-      if (!fileSourceRef.current) {
+      if (!streamSourceRef.current) {
         isPlayPendingRef.current = true;
         const loaded = await loadForPlayback();
         if (!loaded || !isPlayPendingRef.current) {
@@ -182,7 +182,7 @@ const Audio = React.memo(
         }
       }
 
-      if (!fileSourceRef.current) {
+      if (!streamSourceRef.current) {
         return;
       }
 
@@ -190,14 +190,17 @@ const Audio = React.memo(
       const seekAwaitingSource = seekAwaitingSourceRef.current;
       if (seekAwaitingSource != null) {
         seekAwaitingSourceRef.current = null;
-        fileSourceRef.current.seekToTime(
-          clampToTrack(seekAwaitingSource, fileSourceRef.current.getDuration())
+        streamSourceRef.current.seekToTime(
+          clampToTrack(
+            seekAwaitingSource,
+            streamSourceRef.current.getDuration()
+          )
         );
       }
-      fileSourceRef.current.play();
+      streamSourceRef.current.play();
       setPlaybackState('playing');
       onPlay();
-    }, [fileSourceRef, loadForPlayback, onPlay]);
+    }, [streamSourceRef, loadForPlayback, onPlay]);
 
     playRef.current = () => {
       play();
@@ -205,21 +208,21 @@ const Audio = React.memo(
 
     const pause = useCallback(() => {
       isPlayPendingRef.current = false;
-      fileSourceRef.current?.pause();
+      streamSourceRef.current?.pause();
       setPlaybackState('paused');
       onPause();
-    }, [onPause, fileSourceRef]);
+    }, [onPause, streamSourceRef]);
 
     const setPlaybackRate = useCallback(
       (nextPlaybackRate: number) => {
         // Checked even without a source, so a rejected rate never reaches
         // the source created later.
         assertValidPlaybackRate(nextPlaybackRate);
-        fileSourceRef.current?.setPlaybackRate(nextPlaybackRate);
+        streamSourceRef.current?.setPlaybackRate(nextPlaybackRate);
         // Kept so the rate survives the node being replaced after `ended`.
         setPlaybackRateState(nextPlaybackRate);
       },
-      [fileSourceRef, setPlaybackRateState]
+      [streamSourceRef, setPlaybackRateState]
     );
 
     const seekToTime = useCallback(
@@ -228,7 +231,7 @@ const Audio = React.memo(
           throw new RangeError('seekToTime must be a finite number.');
         }
 
-        const loadedSource = fileSourceRef.current;
+        const loadedSource = streamSourceRef.current;
         const nextTime = clampToTrack(
           seconds,
           loadedSource?.getDuration() ?? duration
@@ -242,7 +245,7 @@ const Audio = React.memo(
         setCurrentTime(nextTime);
         onPositionChange(nextTime);
       },
-      [duration, setCurrentTime, onPositionChange, fileSourceRef]
+      [duration, setCurrentTime, onPositionChange, streamSourceRef]
     );
 
     useEffect(() => {
@@ -253,31 +256,31 @@ const Audio = React.memo(
     }, [onVolumeChange, effectiveVolumeState]);
 
     useEffect(() => {
-      fileSourceRef.current?.setLoop(loop);
-    }, [loop, fileSourceRef]);
+      streamSourceRef.current?.setLoop(loop);
+    }, [loop, streamSourceRef]);
 
     useEffect(() => {
-      fileSourceRef.current?.setPlaybackRate(effectivePlaybackRate);
-    }, [effectivePlaybackRate, fileSourceRef]);
+      streamSourceRef.current?.setPlaybackRate(effectivePlaybackRate);
+    }, [effectivePlaybackRate, streamSourceRef]);
 
     useEffect(() => {
-      fileSourceRef.current?.setPreservesPitch(preservesPitch);
-    }, [preservesPitch, fileSourceRef]);
+      streamSourceRef.current?.setPreservesPitch(preservesPitch);
+    }, [preservesPitch, streamSourceRef]);
 
     useEffect(() => {
       if (playbackState !== 'playing') {
         return;
       }
 
-      fileSource?.startPositionTracking((seconds) => {
+      streamSource?.startPositionTracking((seconds) => {
         setCurrentTime(seconds);
         onPositionChange(seconds);
       });
 
       return () => {
-        fileSource?.stopPositionTracking();
+        streamSource?.stopPositionTracking();
       };
-    }, [onPositionChange, playbackState, fileSource]);
+    }, [onPositionChange, playbackState, streamSource]);
 
     useEffect(() => {
       // Clears a stall that was in progress when playback stopped or when the
@@ -287,7 +290,7 @@ const Audio = React.memo(
         return;
       }
 
-      fileSource?.startBufferingTracking((buffering) => {
+      streamSource?.startBufferingTracking((buffering) => {
         setIsBuffering(buffering);
         if (buffering) {
           onWaiting();
@@ -297,9 +300,9 @@ const Audio = React.memo(
       });
 
       return () => {
-        fileSource?.stopBufferingTracking();
+        streamSource?.stopBufferingTracking();
       };
-    }, [onWaiting, onPlaying, playbackState, fileSource]);
+    }, [onWaiting, onPlaying, playbackState, streamSource]);
 
     useImperativeHandle(
       ref,

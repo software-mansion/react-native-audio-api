@@ -298,10 +298,10 @@ inline AudioBufferSourceOptions parseAudioBufferSourceOptions(
   return options;
 }
 
-inline AudioFileSourceOptions parseAudioFileSourceOptions(
+inline StreamSourceOptions parseStreamSourceOptions(
     jsi::Runtime &runtime,
     const jsi::Object &optionsObject) {
-  AudioFileSourceOptions options;
+  StreamSourceOptions options;
 
   auto nodeOpts = parseAudioNodeOptions(runtime, optionsObject);
   static_cast<AudioNodeOptions &>(options) = nodeOpts;

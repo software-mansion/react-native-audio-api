@@ -54,7 +54,7 @@ description: >
   still applies: no early return.
 - `StreamSourceNode` resumes through `start()`, so its override must keep `stopTime_`.
 - `MediaElementAudioSourceNode` is a plain pass-through edge: never give it a pointer or side
-  channel to the file source; the route lives in JS (`useAudioSourceLoader`).
+  channel to the stream source; the route lives in JS (`useAudioSourceLoader`).
 - `StreamSourceNode` reads decoded frames only through the reader `DecodingDaemon` hands
   out; a `SEEK_START` chunk or end of stream waits at the head for the next `processNode`.
   Pulling chunks elsewhere lost frames at every loop restart.

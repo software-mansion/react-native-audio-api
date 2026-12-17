@@ -70,7 +70,7 @@ BaseAudioContextHostObject::BaseAudioContextHostObject(
       JSI_EXPORT_FUNCTION(BaseAudioContextHostObject, createBiquadFilter),
       JSI_EXPORT_FUNCTION(BaseAudioContextHostObject, createIIRFilter),
       JSI_EXPORT_FUNCTION(BaseAudioContextHostObject, createBufferSource),
-      JSI_EXPORT_FUNCTION(BaseAudioContextHostObject, createFileSource),
+      JSI_EXPORT_FUNCTION(BaseAudioContextHostObject, createStreamSource),
       JSI_EXPORT_FUNCTION(BaseAudioContextHostObject, createBufferQueueSource),
       JSI_EXPORT_FUNCTION(BaseAudioContextHostObject, createPeriodicWave),
       JSI_EXPORT_FUNCTION(BaseAudioContextHostObject, createConvolver),
@@ -243,13 +243,13 @@ JSI_HOST_FUNCTION_IMPL(BaseAudioContextHostObject, createBufferSource) {
   return object;
 }
 
-JSI_HOST_FUNCTION_IMPL(BaseAudioContextHostObject, createFileSource) {
+JSI_HOST_FUNCTION_IMPL(BaseAudioContextHostObject, createStreamSource) {
   const auto options = args[0].asObject(runtime);
-  auto fileSourceOptions = audioapi::option_parser::parseAudioFileSourceOptions(runtime, options);
-  auto fileSourceHostObject =
-      std::make_shared<StreamSourceNodeHostObject>(context_, fileSourceOptions);
-  auto object = jsi::Object::createFromHostObject(runtime, fileSourceHostObject);
-  object.setExternalMemoryPressure(runtime, fileSourceHostObject->getMemoryPressure());
+  auto streamSourceOptions = audioapi::option_parser::parseStreamSourceOptions(runtime, options);
+  auto streamSourceHostObject =
+      std::make_shared<StreamSourceNodeHostObject>(context_, streamSourceOptions);
+  auto object = jsi::Object::createFromHostObject(runtime, streamSourceHostObject);
+  object.setExternalMemoryPressure(runtime, streamSourceHostObject->getMemoryPressure());
   return object;
 }
 

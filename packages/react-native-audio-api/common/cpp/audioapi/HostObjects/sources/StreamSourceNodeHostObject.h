@@ -7,14 +7,14 @@
 namespace audioapi {
 using namespace facebook;
 
-struct AudioFileSourceOptions;
+struct StreamSourceOptions;
 class BaseAudioContext;
 
 class StreamSourceNodeHostObject : public AudioScheduledSourceNodeHostObject {
  public:
   explicit StreamSourceNodeHostObject(
       const std::shared_ptr<BaseAudioContext> &context,
-      AudioFileSourceOptions &options);
+      StreamSourceOptions &options);
   ~StreamSourceNodeHostObject() override;
   DELETE_COPY_AND_MOVE(StreamSourceNodeHostObject);
 
@@ -44,7 +44,7 @@ class StreamSourceNodeHostObject : public AudioScheduledSourceNodeHostObject {
   }
 
  private:
-  StreamSourceNode *const audioFileSourceNode_;
+  StreamSourceNode *const streamSourceNode_;
 
   bool loop_;
   double duration_;

@@ -5,19 +5,12 @@
 #include <cmath>
 
 namespace audioapi {
-namespace {
-
-size_t framesPlayedPerBlock(size_t outputFrames, float playbackRate) {
-  return static_cast<size_t>(std::ceil(playbackRate * static_cast<float>(outputFrames)));
-}
-
-} // namespace
 
 void PlaybackRateConverter::configure(size_t channels, float sampleRate) {
   wsolaStretcher_.configure(channels, sampleRate);
   // Worst case: a block at the maximum rate plus a full WSOLA warm-up.
   inputBuffer_ = DSPAudioBuffer(
-      framesPlayedPerBlock(RENDER_QUANTUM_SIZE, MAX_PLAYBACK_RATE) +
+      static_cast<size_t>(std::ceil(MAX_PLAYBACK_RATE * RENDER_QUANTUM_SIZE)) +
           wsolaStretcher_.getRequiredInputFrames(),
       static_cast<int>(channels),
       sampleRate);
@@ -48,8 +41,8 @@ size_t PlaybackRateConverter::getRequiredInputFrames(size_t outputFrames, float 
       return linearStretcher_.getRequiredInputFrames(outputFrames, playbackRate);
     case Mode::Wsola: {
       const size_t warmupFrames = wsolaStretcher_.getRequiredInputFrames();
-      return framesPlayedPerBlock(outputFrames, playbackRate) + warmupFrames -
-          std::min(warmupFrames, wsolaStretcher_.getBufferedInputFrames());
+      return static_cast<size_t>(std::ceil(wsolaFramesDue(outputFrames, playbackRate))) +
+          warmupFrames - std::min(warmupFrames, wsolaStretcher_.getBufferedInputFrames());
     }
   }
   return 0;
@@ -68,10 +61,14 @@ size_t PlaybackRateConverter::process(
     case Mode::Linear:
       linearStretcher_.process(inputBuffer_, inputFrames, output, outputFrames, playbackRate);
       return inputFrames;
-    case Mode::Wsola:
+    case Mode::Wsola: {
       // Also without new input: it may still hold output from earlier blocks.
       wsolaStretcher_.process(inputBuffer_, inputFrames, output, outputFrames, playbackRate);
-      return std::min(inputFrames, framesPlayedPerBlock(outputFrames, playbackRate));
+      const double framesDue = wsolaFramesDue(outputFrames, playbackRate);
+      const double wholeFrames = std::ceil(framesDue);
+      wsolaFramesAhead_ = wholeFrames - framesDue;
+      return std::min(inputFrames, static_cast<size_t>(wholeFrames));
+    }
   }
   return 0;
 }
@@ -94,6 +91,11 @@ size_t PlaybackRateConverter::drainOutput(
 void PlaybackRateConverter::reset() {
   linearStretcher_.reset();
   wsolaStretcher_.reset();
+  wsolaFramesAhead_ = 0.0;
+}
+
+double PlaybackRateConverter::wsolaFramesDue(size_t outputFrames, float playbackRate) const {
+  return static_cast<double>(playbackRate) * static_cast<double>(outputFrames) - wsolaFramesAhead_;
 }
 
 } // namespace audioapi

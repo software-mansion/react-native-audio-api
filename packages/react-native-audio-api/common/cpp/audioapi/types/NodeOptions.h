@@ -204,7 +204,7 @@ struct AudioBufferSourceOptions : BaseAudioBufferSourceOptions {
   }
 };
 
-struct AudioFileSourceOptions : AudioScheduledSourceNodeOptions {
+struct StreamSourceOptions : AudioScheduledSourceNodeOptions {
   /// Its sample rate is the context's, filled in by the node.
   decoding::DecoderSource source;
   bool loop = false;

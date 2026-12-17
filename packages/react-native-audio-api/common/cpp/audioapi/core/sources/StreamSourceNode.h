@@ -20,7 +20,7 @@
 
 namespace audioapi {
 
-struct AudioFileSourceOptions;
+struct StreamSourceOptions;
 
 /// In seconds.
 inline constexpr auto ON_POSITION_CHANGED_INTERVAL = 0.25f;
@@ -35,7 +35,7 @@ class StreamSourceNode : public AudioScheduledSourceNode {
  public:
   explicit StreamSourceNode(
       const std::shared_ptr<BaseAudioContext> &context,
-      AudioFileSourceOptions &options);
+      StreamSourceOptions &options);
 
   /// The decoder itself is released later, see releaseDecoder().
   /// @note Audio thread only.
@@ -87,7 +87,8 @@ class StreamSourceNode : public AudioScheduledSourceNode {
     return currentTime_.load(std::memory_order_acquire);
   }
 
-  /// Asynchronous: renders silence until the decoding thread has performed the seek.
+  /// Asynchronous: renders silence until the decoding thread has performed the seek. A time outside
+  /// the file goes to its nearest end.
   /// @note Audio thread only.
   void seekToTime(double seconds);
 
@@ -111,9 +112,7 @@ class StreamSourceNode : public AudioScheduledSourceNode {
   // Audio thread only, unless noted otherwise.
 
   /// @note JS thread only.
-  void initDecoder(
-      const std::shared_ptr<BaseAudioContext> &context,
-      AudioFileSourceOptions &options);
+  void initDecoder(const std::shared_ptr<BaseAudioContext> &context, StreamSourceOptions &options);
 
   /// Hands the daemon to the disposer once the node has finished: its frame channel holds about 4 MB
   /// that would otherwise stay until JS garbage-collects the node. Does nothing when the disposer is

@@ -25,7 +25,7 @@ In 0.x, FFmpeg was linked by default and you could turn it off. In 1.x, it is **
 
 You still need FFmpeg for:
 
-- remote URL streaming with `createFileSource` or [`<Audio>`](../sources/audio-tag.mdx) (without it, a remote file is downloaded in full before playback starts, so a live stream never starts),
+- remote URL streaming with [`<Audio>`](../sources/audio-tag.mdx) (without it, a remote file is downloaded in full before playback starts, so a live stream never starts),
 - HLS (`.m3u8`) sources, which throw `NotSupportedError` without FFmpeg,
 - [`getAudioDuration`](../utils/decoding.mdx) on remote URLs and `<Audio preload="metadata">`.
 
@@ -116,7 +116,7 @@ Scheduled sources additionally support `addEventListener('ended', ...)` / `remov
 
 | Removed                                                                                                    | Replacement                                                                                                             |
 | :--------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------- |
-| `StreamerNode`, `createStreamer()`, `StreamerOptions`                                                      | `createFileSource` or [`<Audio>`](../sources/audio-tag.mdx) (remote streaming requires [FFmpeg](#ffmpeg-is-now-opt-in)) |
+| `StreamerNode`, `createStreamer()`, `StreamerOptions`                                                      | [`<Audio>`](../sources/audio-tag.mdx) (remote streaming requires [FFmpeg](#ffmpeg-is-now-opt-in))                       |
 | `RecorderAdapterNode`, `createRecorderAdapter()`                                                           | [`recorder.connect(context, destination)`](#recorder-graph-connection)                                                  |
 | `createWorkletNode()`, `createWorkletProcessingNode()`, `createWorkletSourceNode()`, `AudioWorkletRuntime` | [`react-native-audio-worklets`](#worklet-nodes)                                                                         |
 | `AudioRecorderStartOptions`                                                                                | `fileName` in [`enableFileOutput`](#recorder-file-output)                                                               |

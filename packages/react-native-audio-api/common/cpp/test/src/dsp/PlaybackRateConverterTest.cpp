@@ -56,6 +56,22 @@ TEST_F(PlaybackRateConverterTest, WsolaCountsItsWarmUpAsReadAheadNotPlayed) {
   EXPECT_EQ(converter.getRequiredInputFrames(BLOCK, RATE), PLAYED) << "warmed up already";
 }
 
+TEST_F(PlaybackRateConverterTest, WsolaPlayedFramesFollowTheRateAcrossBlocks) {
+  constexpr int BLOCKS = 10000;
+  for (const float rate : {0.001F, 0.7F, 1.000001F, 1.1F, 3.999F}) {
+    SCOPED_TRACE(rate);
+    converter.updateMode(rate, true);
+    converter.reset();
+
+    size_t played = 0;
+    for (int block = 0; block < BLOCKS; ++block) {
+      played += process(converter.getRequiredInputFrames(BLOCK, rate), rate);
+    }
+
+    EXPECT_NEAR(static_cast<double>(played), static_cast<double>(rate) * BLOCK * BLOCKS, 1.0);
+  }
+}
+
 TEST_F(PlaybackRateConverterTest, ModeChangeIsReportedOnceAndDropsHeldAudio) {
   EXPECT_TRUE(converter.updateMode(1.0F, false));
   EXPECT_FALSE(converter.updateMode(2.0F, false)) << "same mode at another rate";

@@ -97,8 +97,8 @@ describe('MediaElementAudioSourceNode', () => {
 
 describe('StreamSourceNode output', () => {
   let context: ReturnType<typeof createContext>;
-  let nativeFileSource: ReturnType<typeof createNativeNode>;
-  let fileSource: StreamSourceNode;
+  let nativeStreamSource: ReturnType<typeof createNativeNode>;
+  let streamSource: StreamSourceNode;
   let mediaElementSourceNative: ReturnType<typeof createNativeNode>;
   let mediaElementSource: AudioNode;
 
@@ -108,62 +108,62 @@ describe('StreamSourceNode output', () => {
       removeAudioEventListener: jest.fn(),
     } as any;
     context = createContext();
-    nativeFileSource = createNativeNode();
-    fileSource = new StreamSourceNode(context, nativeFileSource);
+    nativeStreamSource = createNativeNode();
+    streamSource = new StreamSourceNode(context, nativeStreamSource);
     mediaElementSourceNative = createNativeNode();
     mediaElementSource = new AudioNode(context, mediaElementSourceNative);
   });
 
   it('plays to the context destination by default', () => {
-    fileSource.play();
+    streamSource.play();
 
-    expect(nativeFileSource.destinations).toEqual([context.destinationNative]);
+    expect(nativeStreamSource.destinations).toEqual([context.destinationNative]);
   });
 
   it('plays to the output chosen before it started', () => {
-    fileSource.setOutput(mediaElementSource);
-    expect(nativeFileSource.destinations).toEqual([]);
+    streamSource.setOutput(mediaElementSource);
+    expect(nativeStreamSource.destinations).toEqual([]);
 
-    fileSource.play();
+    streamSource.play();
 
-    expect(nativeFileSource.destinations).toEqual([mediaElementSourceNative]);
+    expect(nativeStreamSource.destinations).toEqual([mediaElementSourceNative]);
   });
 
   it('moves a playing source to a new output and back', () => {
-    fileSource.play();
+    streamSource.play();
 
-    fileSource.setOutput(mediaElementSource);
-    expect(nativeFileSource.destinations).toEqual([mediaElementSourceNative]);
+    streamSource.setOutput(mediaElementSource);
+    expect(nativeStreamSource.destinations).toEqual([mediaElementSourceNative]);
 
-    fileSource.setOutput(context.destination);
-    expect(nativeFileSource.destinations).toEqual([context.destinationNative]);
+    streamSource.setOutput(context.destination);
+    expect(nativeStreamSource.destinations).toEqual([context.destinationNative]);
   });
 
   it('leaves a playing source unconnected when the output is null', () => {
-    fileSource.play();
+    streamSource.play();
 
-    fileSource.setOutput(null);
-    expect(nativeFileSource.destinations).toEqual([]);
+    streamSource.setOutput(null);
+    expect(nativeStreamSource.destinations).toEqual([]);
 
-    fileSource.setOutput(mediaElementSource);
-    expect(nativeFileSource.destinations).toEqual([mediaElementSourceNative]);
+    streamSource.setOutput(mediaElementSource);
+    expect(nativeStreamSource.destinations).toEqual([mediaElementSourceNative]);
   });
 
   it('connects once across repeated play calls', () => {
-    fileSource.play();
-    fileSource.play();
+    streamSource.play();
+    streamSource.play();
 
-    expect(nativeFileSource.connect).toHaveBeenCalledTimes(1);
+    expect(nativeStreamSource.connect).toHaveBeenCalledTimes(1);
   });
 
   it('reconnects on the next play after being disposed', () => {
-    fileSource.setOutput(mediaElementSource);
-    fileSource.play();
+    streamSource.setOutput(mediaElementSource);
+    streamSource.play();
 
-    fileSource.dispose();
-    expect(nativeFileSource.destinations).toEqual([]);
+    streamSource.dispose();
+    expect(nativeStreamSource.destinations).toEqual([]);
 
-    fileSource.play();
-    expect(nativeFileSource.destinations).toEqual([mediaElementSourceNative]);
+    streamSource.play();
+    expect(nativeStreamSource.destinations).toEqual([mediaElementSourceNative]);
   });
 });

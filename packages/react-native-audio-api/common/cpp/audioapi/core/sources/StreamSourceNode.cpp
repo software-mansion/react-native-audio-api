@@ -9,6 +9,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -17,7 +18,7 @@ namespace audioapi {
 
 StreamSourceNode::StreamSourceNode(
     const std::shared_ptr<BaseAudioContext> &context,
-    AudioFileSourceOptions &options)
+    StreamSourceOptions &options)
     : AudioScheduledSourceNode(context, options),
       volume_(options.volume),
       preservesPitch_(options.preservesPitch),
@@ -64,7 +65,7 @@ void StreamSourceNode::assignOnBufferingStateChangeCallbackId(uint64_t callbackI
 
 void StreamSourceNode::initDecoder(
     const std::shared_ptr<BaseAudioContext> &context,
-    AudioFileSourceOptions &options) {
+    StreamSourceOptions &options) {
   decodingDaemon_ = std::make_unique<DecodingDaemon>(DecodingDaemonOptions{
       .source = std::move(options.source),
       .contextSampleRate = context->getSampleRate(),
@@ -180,7 +181,9 @@ void StreamSourceNode::seekToTime(double seconds) {
   if (decodingDaemon_ == nullptr) {
     return;
   }
-  decodingDaemon_->requestSeek(seconds);
+  // The daemon reports the requested time as the new position, so it has to be one in the file.
+  const double end = duration_ > 0.0 ? duration_ : std::numeric_limits<double>::infinity();
+  decodingDaemon_->requestSeek(std::clamp(seconds, 0.0, end));
 }
 
 void StreamSourceNode::advanceWithoutRender(const RenderQuantum &quantum) {

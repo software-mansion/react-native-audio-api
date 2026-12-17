@@ -47,12 +47,12 @@ type UseAudioSourceLoaderParams = {
 };
 
 type UseAudioSourceLoaderResult = {
-  fileSourceRef: RefObject<StreamSourceNode | null>;
+  streamSourceRef: RefObject<StreamSourceNode | null>;
   /**
-   * What `fileSourceRef` holds, as state, for effects that have to run again
+   * What `streamSourceRef` holds, as state, for effects that have to run again
    * when the source is replaced.
    */
-  fileSource: StreamSourceNode | null;
+  streamSource: StreamSourceNode | null;
   /** The tag's media element node, or `null` until one is created. */
   mediaElementSourceRef: RefObject<AudioNode | null>;
   setMediaElementSource: (mediaElementSource: AudioNode) => void;
@@ -113,8 +113,8 @@ export function useAudioSourceLoader({
     !!path && (loadReport?.path === path ? loadReport.ready : preloadsNothing);
   const [duration, setDuration] = useState(0);
 
-  const fileSourceRef = useRef<StreamSourceNode>(null);
-  const [activeFileSource, setActiveFileSource] =
+  const streamSourceRef = useRef<StreamSourceNode>(null);
+  const [activeStreamSource, setActiveStreamSource] =
     useState<StreamSourceNode | null>(null);
   const mediaElementSourceRef = useRef<AudioNode | null>(null);
   const sourceRef = useRef<ArrayBuffer | string | null>(null);
@@ -143,16 +143,16 @@ export function useAudioSourceLoader({
 
   const setMediaElementSource = useCallback((mediaElementSource: AudioNode) => {
     mediaElementSourceRef.current = mediaElementSource;
-    fileSourceRef.current?.setOutput(mediaElementSource);
+    streamSourceRef.current?.setOutput(mediaElementSource);
   }, []);
 
   const disposeSource = useCallback(() => {
-    fileSourceRef.current?.pause();
-    fileSourceRef.current?.dispose();
+    streamSourceRef.current?.pause();
+    streamSourceRef.current?.dispose();
     // Cleared so that play() loads the current source instead of restarting
     // the disposed one.
-    fileSourceRef.current = null;
-    setActiveFileSource(null);
+    streamSourceRef.current = null;
+    setActiveStreamSource(null);
     sourceRef.current = null;
     setLoadReport(null);
     loadGenerationRef.current += 1;
@@ -161,19 +161,19 @@ export function useAudioSourceLoader({
     fullDataFetched.current = false;
   }, []);
 
-  const spawnFileSource = useCallback((): boolean => {
+  const spawnStreamSource = useCallback((): boolean => {
     const spawn = (): boolean => {
       const nextSource = sourceRef.current;
       if (!context || !nextSource) {
         return false;
       }
 
-      fileSourceRef.current?.dispose();
+      streamSourceRef.current?.dispose();
       const initialVolume = effectiveVolumeRef.current;
       const initialPlaybackRate = playbackRateRef.current;
       const initialPreservesPitch = preservesPitchRef.current;
 
-      const node = context.context.createFileSource({
+      const node = context.context.createStreamSource({
         source: nextSource,
         headers,
         loop: loopRef.current,
@@ -188,8 +188,8 @@ export function useAudioSourceLoader({
         return false;
       }
 
-      const fileSource = new StreamSourceNode(context, node);
-      const { duration: nextDuration } = fileSource.attach({
+      const streamSource = new StreamSourceNode(context, node);
+      const { duration: nextDuration } = streamSource.attach({
         loop: loopRef.current,
         onEnded: () => {
           onEnded(nextDuration);
@@ -197,14 +197,14 @@ export function useAudioSourceLoader({
         },
       });
 
-      fileSource.setVolume(initialVolume);
-      fileSource.setPlaybackRate(initialPlaybackRate);
-      fileSource.setPreservesPitch(initialPreservesPitch);
-      fileSource.setOutput(
+      streamSource.setVolume(initialVolume);
+      streamSource.setPlaybackRate(initialPlaybackRate);
+      streamSource.setPreservesPitch(initialPreservesPitch);
+      streamSource.setOutput(
         mediaElementSourceRef.current ?? context.destination
       );
-      fileSourceRef.current = fileSource;
-      setActiveFileSource(fileSource);
+      streamSourceRef.current = streamSource;
+      setActiveStreamSource(streamSource);
       setDuration(nextDuration);
 
       return true;
@@ -215,13 +215,13 @@ export function useAudioSourceLoader({
 
   /** Creates the node for the loaded data and reports the source as loaded. */
   const activateLoadedSource = useCallback((): boolean => {
-    if (!spawnFileSource()) {
+    if (!spawnStreamSource()) {
       return false;
     }
     onLoad();
     setLoadReport({ path, ready: true });
     return true;
-  }, [onLoad, path, spawnFileSource]);
+  }, [onLoad, path, spawnStreamSource]);
 
   const loadPlaybackSource = useCallback(async (): Promise<boolean> => {
     if (!path) {
@@ -313,7 +313,7 @@ export function useAudioSourceLoader({
    */
   const loadForPlayback = useCallback((): Promise<boolean> => {
     if (fullDataFetched.current) {
-      return Promise.resolve(fileSourceRef.current != null);
+      return Promise.resolve(streamSourceRef.current != null);
     }
 
     if (pendingPlaybackLoadRef.current) {
@@ -333,7 +333,7 @@ export function useAudioSourceLoader({
   // A play() that has to download the source first shows it as loading until
   // the download finishes.
   const loadForPlay = useCallback((): Promise<boolean> => {
-    if (fullDataFetched.current && !fileSourceRef.current) {
+    if (fullDataFetched.current && !streamSourceRef.current) {
       // The data loaded but its node was not created, e.g. the playback rate
       // was rejected: retry with the options as they are now.
       try {
@@ -388,8 +388,8 @@ export function useAudioSourceLoader({
   }, [loadForPlayback, path, preloadMode, preloadsNothing, probeMetadataOnly]);
 
   return {
-    fileSourceRef,
-    fileSource: activeFileSource,
+    streamSourceRef,
+    streamSource: activeStreamSource,
     mediaElementSourceRef,
     setMediaElementSource,
     ready,

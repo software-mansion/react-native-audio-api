@@ -47,9 +47,15 @@ class PlaybackRateConverter {
  private:
   enum class Mode : std::uint8_t { Passthrough, Linear, Wsola };
 
+  /// @brief Input frames the next block plays, before rounding up to whole frames.
+  [[nodiscard]] double wsolaFramesDue(size_t outputFrames, float playbackRate) const;
+
   Mode mode_{Mode::Passthrough};
   LinearStretcher linearStretcher_;
   WsolaStretcher wsolaStretcher_;
+  /// Part of a frame, in [0, 1), that rounding up has counted as played too early. Carried to the
+  /// next block; otherwise the position and the WSOLA input would run ahead of the rate.
+  double wsolaFramesAhead_{0.0};
   DSPAudioBuffer inputBuffer_;
 };
 

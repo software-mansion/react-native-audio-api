@@ -47,8 +47,8 @@ export interface InternalAudioTagHandle extends AudioTagHandle {
   getMediaElementSource: () => AudioNode | null;
   /**
    * Plays the tag through `mediaElementSource` instead of the context
-   * destination, for good. The choice outlives the file sources the tag creates
-   * and replaces underneath.
+   * destination, for good. The choice outlives the stream sources the tag
+   * creates and replaces underneath.
    */
   setMediaElementSource: (mediaElementSource: AudioNode) => void;
 }
