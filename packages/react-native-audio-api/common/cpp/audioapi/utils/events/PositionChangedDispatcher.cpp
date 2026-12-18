@@ -8,11 +8,11 @@
 namespace audioapi {
 
 PositionChangedDispatcher::PositionChangedDispatcher(
-    const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
+    const std::shared_ptr<EventDispatcher> &eventDispatcher,
     std::shared_ptr<AudioEventProducer> audioEventProducer,
     int intervalInFrames,
     bool shouldFlush)
-    : EventCaller(audioEventHandlerRegistry, std::move(audioEventProducer)),
+    : EventCaller(eventDispatcher, std::move(audioEventProducer)),
       shouldFlush_(shouldFlush),
       intervalInFrames_(intervalInFrames) {}
 

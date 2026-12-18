@@ -135,7 +135,7 @@ class BiquadFilterNode : public AudioNode {
   getNormalizedCoefficients(double b0, double b1, double b2, double a0, double a1, double a2);
   /// @param computedFrequency Result of @c combineBiquadFrequency (Hz).
   FilterCoefficients
-  applyFilter(double computedFrequency, double Q, double gain, BiquadFilterType type);
+  applyFilter(double computedFrequency, double Q, double gain, BiquadFilterType type) const;
 };
 
 } // namespace audioapi

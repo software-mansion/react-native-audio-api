@@ -14,18 +14,18 @@ using namespace facebook;
 
 Promise::Promise(
     jsi::Runtime &runtime,
-    std::shared_ptr<JsCallInvoker> &&jsInvoker,
+    std::shared_ptr<JsEventLoop> &&eventLoop,
     jsi::Function &&resolve,
     jsi::Function &&reject)
     : inner_(
           std::make_shared<Inner>(Inner{
-              .jsInvoker = std::move(jsInvoker),
+              .eventLoop = std::move(eventLoop),
               .resolve = RuntimeBound<jsi::Function>(runtime, std::move(resolve)),
               .reject = RuntimeBound<jsi::Function>(runtime, std::move(reject))})) {}
 
 void Promise::resolve(const std::function<jsi::Value(jsi::Runtime &)> &&resolver) const {
   auto inner = inner_;
-  inner->jsInvoker->invokeAsync([inner, resolver](jsi::Runtime &runtime) -> void {
+  inner->eventLoop->dispatchWork([inner, resolver](jsi::Runtime &runtime) {
     if (auto *resolve = inner->resolve.get()) {
       resolve->call(runtime, resolver(runtime));
     }
@@ -34,7 +34,7 @@ void Promise::resolve(const std::function<jsi::Value(jsi::Runtime &)> &&resolver
 
 void Promise::reject(const std::string &errorMessage) const {
   auto inner = inner_;
-  inner->jsInvoker->invokeAsync([inner, errorMessage](jsi::Runtime &runtime) -> void {
+  inner->eventLoop->dispatchWork([inner, errorMessage](jsi::Runtime &runtime) {
     if (auto *reject = inner->reject.get()) {
       auto error = jsi::JSError(runtime, errorMessage);
       reject->call(runtime, error.value());
@@ -44,11 +44,11 @@ void Promise::reject(const std::string &errorMessage) const {
 
 jsi::Value PromiseVendor::createAsyncPromise(std::function<PromiseResolver()> &&function) {
   auto &runtime = *runtime_;
-  auto jsInvoker = jsInvoker_;
+  auto eventLoop = eventLoop_;
   auto executor = executor_;
   auto promiseCtor = runtime.global().getPropertyAsFunction(runtime, "Promise");
   auto promiseLambda = [executor = std::move(executor),
-                        jsInvoker = std::move(jsInvoker),
+                        eventLoop = std::move(eventLoop),
                         function = std::move(function)](
                            jsi::Runtime &runtime,
                            const jsi::Value &thisValue,
@@ -58,11 +58,11 @@ jsi::Value PromiseVendor::createAsyncPromise(std::function<PromiseResolver()> &&
         runtime, arguments[0].asObject(runtime).asFunction(runtime));
     RuntimeBound<jsi::Function> reject(runtime, arguments[1].asObject(runtime).asFunction(runtime));
 
-    executor->schedule([jsInvoker = std::move(jsInvoker),
+    executor->schedule([eventLoop = std::move(eventLoop),
                         function = std::move(function),
                         resolve = std::move(resolve),
                         reject = std::move(reject)]() mutable {
-      PromiseVendor::asyncPromiseJob(jsInvoker, function, std::move(resolve), std::move(reject));
+      PromiseVendor::asyncPromiseJob(eventLoop, function, std::move(resolve), std::move(reject));
     });
     return jsi::Value::undefined();
   };
@@ -73,11 +73,11 @@ jsi::Value PromiseVendor::createAsyncPromise(std::function<PromiseResolver()> &&
 
 jsi::Value PromiseVendor::createAsyncPromise(std::function<void(Promise &&)> &&function) {
   auto &runtime = *runtime_;
-  auto jsInvoker = jsInvoker_;
+  auto eventLoop = eventLoop_;
   auto executor = executor_;
   auto promiseCtor = runtime.global().getPropertyAsFunction(runtime, "Promise");
   auto promiseLambda = [executor = std::move(executor),
-                        jsInvoker = std::move(jsInvoker),
+                        eventLoop = std::move(eventLoop),
                         function = std::move(function)](
                            jsi::Runtime &runtime,
                            const jsi::Value &thisValue,
@@ -86,7 +86,7 @@ jsi::Value PromiseVendor::createAsyncPromise(std::function<void(Promise &&)> &&f
     auto resolveLocal = arguments[0].asObject(runtime).asFunction(runtime);
     auto rejectLocal = arguments[1].asObject(runtime).asFunction(runtime);
 
-    Promise promise(runtime, std::move(jsInvoker), std::move(resolveLocal), std::move(rejectLocal));
+    Promise promise(runtime, std::move(eventLoop), std::move(resolveLocal), std::move(rejectLocal));
 
     executor->schedule([function = std::move(function), promise = std::move(promise)]() mutable {
 #ifdef ANDROID
@@ -105,9 +105,9 @@ jsi::Value PromiseVendor::createAsyncPromise(std::function<void(Promise &&)> &&f
 
 jsi::Value PromiseVendor::createPromise(std::function<void(Promise &&)> &&function) {
   auto &runtime = *runtime_;
-  auto jsInvoker = jsInvoker_;
+  auto eventLoop = eventLoop_;
   auto promiseCtor = runtime.global().getPropertyAsFunction(runtime, "Promise");
-  auto promiseLambda = [jsInvoker = std::move(jsInvoker), function = std::move(function)](
+  auto promiseLambda = [eventLoop = std::move(eventLoop), function = std::move(function)](
                            jsi::Runtime &runtime,
                            const jsi::Value &thisValue,
                            const jsi::Value *arguments,
@@ -115,7 +115,7 @@ jsi::Value PromiseVendor::createPromise(std::function<void(Promise &&)> &&functi
     auto resolveLocal = arguments[0].asObject(runtime).asFunction(runtime);
     auto rejectLocal = arguments[1].asObject(runtime).asFunction(runtime);
 
-    Promise promise(runtime, std::move(jsInvoker), std::move(resolveLocal), std::move(rejectLocal));
+    Promise promise(runtime, std::move(eventLoop), std::move(resolveLocal), std::move(rejectLocal));
     function(std::move(promise));
     return jsi::Value::undefined();
   };
@@ -125,7 +125,7 @@ jsi::Value PromiseVendor::createPromise(std::function<void(Promise &&)> &&functi
 }
 
 void PromiseVendor::asyncPromiseJob(
-    const std::shared_ptr<JsCallInvoker> &jsInvoker,
+    const std::shared_ptr<JsEventLoop> &eventLoop,
     const std::function<PromiseResolver()> &function,
     RuntimeBound<jsi::Function> &&resolve,
     RuntimeBound<jsi::Function> &&reject) {
@@ -137,22 +137,22 @@ void PromiseVendor::asyncPromiseJob(
 #else
   resolver = function();
 #endif
-  jsInvoker->invokeAsync(
-      [resolver = std::move(resolver), resolve = std::move(resolve), reject = std::move(reject)](
-          jsi::Runtime &runtime) -> void {
-        auto *resolveFunction = resolve.get();
-        auto *rejectFunction = reject.get();
-        if (resolveFunction == nullptr || rejectFunction == nullptr) {
-          return;
-        }
-        auto result = resolver(runtime);
-        if (std::holds_alternative<jsi::Value>(result)) {
-          resolveFunction->call(runtime, std::get<jsi::Value>(result));
-        } else {
-          auto error = jsi::JSError(runtime, std::get<std::string>(result));
-          rejectFunction->call(runtime, error.value());
-        }
-      });
+  eventLoop->dispatchWork([resolver = std::move(resolver),
+                           resolve = std::move(resolve),
+                           reject = std::move(reject)](jsi::Runtime &runtime) {
+    auto *resolveFunction = resolve.get();
+    auto *rejectFunction = reject.get();
+    if (resolveFunction == nullptr || rejectFunction == nullptr) {
+      return;
+    }
+    auto result = resolver(runtime);
+    if (std::holds_alternative<jsi::Value>(result)) {
+      resolveFunction->call(runtime, std::get<jsi::Value>(result));
+    } else {
+      auto error = jsi::JSError(runtime, std::get<std::string>(result));
+      rejectFunction->call(runtime, error.value());
+    }
+  });
 }
 
 } // namespace audioapi

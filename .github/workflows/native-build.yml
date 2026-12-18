@@ -123,6 +123,11 @@ jobs:
       # cache_dir ccache-action writes to the default config. An env var wins over both.
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: 2G
+      # RN sets CCACHE_BINARY only as an Xcode build setting, which never reaches its compiler
+      # wrapper, so the wrapper silently runs plain clang (react/react-native#55381).
+      CCACHE_BINARY: /opt/homebrew/bin/ccache
+      # RN's ccache.conf also hides the compiler_check that ccache-action sets.
+      CCACHE_COMPILERCHECK: content
       BUNDLE_VERSION: system
     steps:
       - name: Checkout
@@ -170,8 +175,9 @@ jobs:
           save: ${{ github.event_name != 'pull_request' }}
           evict-old-files: job
 
-      - name: Cache Pods
-        uses: actions/cache@v6
+      - name: Restore Pods
+        id: pods
+        uses: actions/cache/restore@v6
         with:
           key: pods-${{ hashFiles('apps/fabric-example/ios/Podfile.lock', 'packages/react-native-audio-api/RNAudioAPI.podspec') }}
           restore-keys: pods-
@@ -181,6 +187,16 @@ jobs:
         working-directory: apps/fabric-example/ios
         run: bundle exec pod install
 
+      # Only main saves: a PR's ~400 MB copy is readable by that PR alone.
+      - name: Save Pods
+        if: steps.pods.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        uses: actions/cache/save@v6
+        with:
+          key: ${{ steps.pods.outputs.cache-primary-key }}
+          path: apps/fabric-example/ios/Pods
+
+      # The generic destination has no active architecture, so without ARCHS every file is
+      # compiled for x86_64 too.
       - name: Build for simulator
         working-directory: apps/fabric-example/ios
         run: >
@@ -191,5 +207,6 @@ jobs:
           -configuration Debug
           -destination 'generic/platform=iOS Simulator'
           -derivedDataPath build
+          ARCHS=arm64
           CODE_SIGNING_ALLOWED=NO
           -quiet

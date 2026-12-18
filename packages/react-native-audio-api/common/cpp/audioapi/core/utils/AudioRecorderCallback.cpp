@@ -1,8 +1,7 @@
 #include <audioapi/core/utils/AudioRecorderCallback.h>
 
-#include <audioapi/HostObjects/sources/AudioBufferHostObject.h>
 #include <audioapi/events/AudioEventPayload.h>
-#include <audioapi/events/IAudioEventHandlerRegistry.h>
+#include <audioapi/events/EventDispatcher.h>
 #include <audioapi/utils/CircularArray.hpp>
 
 #include <algorithm>
@@ -15,13 +14,13 @@ namespace audioapi {
 
 /// @brief Constructor
 /// Allocates circular buffer (as every property to do so is already known at this point).
-/// @param audioEventHandlerRegistry The audio event handler registry
+/// @param eventDispatcher Receives the events
 /// @param sampleRate The user desired sample rate
 /// @param bufferLength The user desired buffer length
 /// @param channelCount The user desired channel count
 /// @param callbackId The callback identifier
 AudioRecorderCallback::AudioRecorderCallback(
-    const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
+    const std::shared_ptr<EventDispatcher> &eventDispatcher,
     float sampleRate,
     size_t bufferLength,
     int channelCount,
@@ -29,7 +28,7 @@ AudioRecorderCallback::AudioRecorderCallback(
     : sampleRate_(sampleRate),
       bufferLength_(bufferLength),
       channelCount_(channelCount),
-      audioReadyEvent_(audioEventHandlerRegistry) {
+      audioReadyEvent_(eventDispatcher) {
   audioReadyEvent_.assignCallbackId(callbackId);
   const size_t ringBufferSize =
       std::max(bufferLength * 2, static_cast<size_t>(DEFAULT_RING_BUFFER_SIZE));
@@ -200,7 +199,7 @@ void AudioRecorderCallback::invokeCallback(
     int numFrames) {
   audioReadyEvent_.dispatch(
       AudioReadyPayload{
-          .buffer = std::make_shared<AudioBufferHostObject>(buffer),
+          .buffer = buffer,
           .numFrames = numFrames,
           .when = static_cast<double>(framesEmitted_) / sampleRate_});
   framesEmitted_ += numFrames;

@@ -13,7 +13,7 @@ namespace audioapi {
 class PositionChangedDispatcher : private EventCaller<AudioEvent::POSITION_CHANGED> {
  public:
   PositionChangedDispatcher(
-      const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
+      const std::shared_ptr<EventDispatcher> &eventDispatcher,
       std::shared_ptr<AudioEventProducer> audioEventProducer,
       int intervalInFrames,
       bool shouldFlush = false);

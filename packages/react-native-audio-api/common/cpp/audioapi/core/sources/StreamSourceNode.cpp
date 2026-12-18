@@ -23,12 +23,12 @@ StreamSourceNode::StreamSourceNode(
       volume_(options.volume),
       preservesPitch_(options.preservesPitch),
       positionChanged_(
-          context->getAudioEventHandlerRegistry(),
+          context->getEventDispatcher(),
           context->getAudioEventProducer(),
           static_cast<int>(context->getSampleRate() * ON_POSITION_CHANGED_INTERVAL),
           true),
       bufferingStateDispatcher_(
-          context->getAudioEventHandlerRegistry(),
+          context->getEventDispatcher(),
           context->getAudioEventProducer(),
           static_cast<int>(context->getSampleRate() * ON_BUFFERING_STATE_DEBOUNCE_INTERVAL)) {
   initDecoder(context, options);

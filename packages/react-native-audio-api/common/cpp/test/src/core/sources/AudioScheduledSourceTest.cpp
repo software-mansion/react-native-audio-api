@@ -5,7 +5,7 @@
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockEventDispatcher.h>
 #include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
 #include <vector>
@@ -20,14 +20,14 @@ static constexpr double RENDER_QUANTUM_TIME = static_cast<double>(RENDER_QUANTUM
 
 class AudioScheduledSourceTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockAudioEventHandlerRegistry> eventRegistry;
+  std::shared_ptr<MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
   std::shared_ptr<AudioDestinationNode> destination;
   static constexpr int sampleRate = 44100;
 
   void SetUp() override {
-    eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
-    context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventRegistry);
+    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventDispatcher);
     destination = std::make_shared<AudioDestinationNode>(context->getSampleRate());
   }
 };
@@ -202,14 +202,14 @@ TEST_F(AudioScheduledSourceTest, StopBeforeStartEndsTheNodeWhenContextTimeReache
   EXPECT_FALSE(sourceNode.hasEnded());
 
   EXPECT_CALL(
-      *eventRegistry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .Times(0);
   sourceNode.playFrames(RENDER_QUANTUM); // context time is still before the stop time
   EXPECT_FALSE(sourceNode.hasEnded());
 
   EXPECT_CALL(
-      *eventRegistry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .WillOnce(testing::Return(true));
   sourceNode.playFrames(RENDER_QUANTUM); // the quantum holding the stop time
@@ -219,7 +219,7 @@ TEST_F(AudioScheduledSourceTest, StopBeforeStartEndsTheNodeWhenContextTimeReache
   sourceNode.playFrames(RENDER_QUANTUM); // the start time: the node must not play or end again
   EXPECT_TRUE(sourceNode.isFinished());
 
-  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, ENDED_CALLBACK_ID)).Times(1);
+  EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, ENDED_CALLBACK_ID)).Times(1);
 }
 
 /// A node nobody pulls is never rendered, so it has to reach its stop time through
@@ -234,7 +234,7 @@ TEST_F(AudioScheduledSourceTest, StopBeforeStartEndsAnUnpulledNodeOnceItsStopTim
   sourceNode.stop(1.5 * RENDER_QUANTUM_TIME);
 
   EXPECT_CALL(
-      *eventRegistry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .Times(0);
   sourceNode.skipFrames(RENDER_QUANTUM);
@@ -242,14 +242,14 @@ TEST_F(AudioScheduledSourceTest, StopBeforeStartEndsAnUnpulledNodeOnceItsStopTim
   EXPECT_FALSE(sourceNode.isFinished());
 
   EXPECT_CALL(
-      *eventRegistry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .WillOnce(testing::Return(true));
   sourceNode.skipFrames(RENDER_QUANTUM); // the first quantum that starts after the stop time
   EXPECT_TRUE(sourceNode.isFinished());
   EXPECT_TRUE(sourceNode.hasEnded());
 
-  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, ENDED_CALLBACK_ID)).Times(1);
+  EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, ENDED_CALLBACK_ID)).Times(1);
 }
 
 /// JS `stop()` passes 0, a stop time that has always passed already.
@@ -266,14 +266,14 @@ TEST_F(AudioScheduledSourceTest, StopAtTimeZeroEndsAPlayingNodeInTheNextQuantum)
   EXPECT_FALSE(sourceNode.hasEnded());
 
   EXPECT_CALL(
-      *eventRegistry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .WillOnce(testing::Return(true));
   sourceNode.playFrames(RENDER_QUANTUM);
   EXPECT_TRUE(sourceNode.isFinished());
   EXPECT_TRUE(sourceNode.hasEnded());
 
-  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, ENDED_CALLBACK_ID)).Times(1);
+  EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, ENDED_CALLBACK_ID)).Times(1);
 }
 
 /// Spec: of several stop() calls, the last one made before the node has stopped applies.
@@ -296,7 +296,7 @@ TEST_F(AudioScheduledSourceTest, StopOnFinishedNodeDoesNotEndItAgain) {
   sourceNode.assignOnEndedCallbackId(ENDED_CALLBACK_ID);
 
   EXPECT_CALL(
-      *eventRegistry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .WillOnce(testing::Return(true));
 
@@ -309,7 +309,7 @@ TEST_F(AudioScheduledSourceTest, StopOnFinishedNodeDoesNotEndItAgain) {
   sourceNode.playFrames(RENDER_QUANTUM);
   sourceNode.playFrames(RENDER_QUANTUM);
 
-  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, ENDED_CALLBACK_ID)).Times(1);
+  EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, ENDED_CALLBACK_ID)).Times(1);
 }
 
 TEST_F(AudioScheduledSourceTest, LaterStopReplacesAnEarlierStopThatPrecededTheStart) {
@@ -337,7 +337,7 @@ TEST_F(AudioScheduledSourceTest, EveryNodeStoppedBeforeStartFiresEnded) {
   // None may lose its onended.
   size_t endedCount = 0;
   EXPECT_CALL(
-      *eventRegistry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, testing::_, testing::_))
       .WillRepeatedly([&endedCount](auto &&...) {
         ++endedCount;
@@ -361,7 +361,7 @@ TEST_F(AudioScheduledSourceTest, EveryNodeStoppedBeforeStartFiresEnded) {
   }
   EXPECT_EQ(endedCount, NODE_COUNT) << "every node stopped before its start must fire onended";
 
-  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, testing::_))
+  EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, testing::_))
       .Times(testing::AnyNumber());
 }
 
