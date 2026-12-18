@@ -2,7 +2,7 @@
 
 #include <audioapi/core/AudioListener.h>
 #include <audioapi/core/BaseAudioContext.h>
-#include <audioapi/core/utils/graph/GraphObject.h>
+#include <audioapi/core/graph/GraphObject.h>
 #include <audioapi/jsi/HostObjects/AudioParamHostObject.h>
 
 #include <memory>

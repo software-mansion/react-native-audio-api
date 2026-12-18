@@ -1,4 +1,4 @@
-#include <audioapi/utils/TripleBuffer.hpp>
+#include <audioapi/utils/concurrency/TripleBuffer.hpp>
 #include <gtest/gtest.h>
 
 #include <atomic>

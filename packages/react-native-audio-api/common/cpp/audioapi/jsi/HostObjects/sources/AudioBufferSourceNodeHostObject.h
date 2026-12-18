@@ -1,8 +1,8 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/jsi/HostObjects/AudioParamHostObject.h>
 #include <audioapi/jsi/HostObjects/sources/AudioBufferBaseSourceNodeHostObject.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 
 #include <memory>
 

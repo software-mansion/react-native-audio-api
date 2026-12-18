@@ -1,6 +1,6 @@
 #pragma once
 
-#include <audioapi/utils/AlignedAllocator.hpp>
+#include <audioapi/audiodata/AlignedAllocator.hpp>
 
 #include <algorithm>
 #include <cctype>

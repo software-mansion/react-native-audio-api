@@ -1,7 +1,7 @@
 #include <audioapi/encoding/AudioEncoding.h>
 #include <audioapi/encoding/EncoderCapabilities.h>
 #include <audioapi/encoding/PlatformFileBackend.h>
-#include <audioapi/utils/Path.h>
+#include <audioapi/utils/files/Path.h>
 #include <gtest/gtest.h>
 
 #include <chrono>

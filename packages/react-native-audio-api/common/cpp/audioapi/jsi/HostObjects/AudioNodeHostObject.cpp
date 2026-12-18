@@ -1,7 +1,7 @@
 #include <audioapi/core/AudioNode.h>
 #include <audioapi/core/BaseAudioContext.h>
+#include <audioapi/core/graph/HostGraph.h>
 #include <audioapi/core/types/EnumParser.h>
-#include <audioapi/core/utils/graph/HostGraph.h>
 #include <audioapi/jsi/HostObjects/AudioNodeHostObject.h>
 #include <audioapi/jsi/HostObjects/AudioParamHostObject.h>
 #include <audioapi/jsi/HostObjects/TypedAudioNodePtr.hpp>

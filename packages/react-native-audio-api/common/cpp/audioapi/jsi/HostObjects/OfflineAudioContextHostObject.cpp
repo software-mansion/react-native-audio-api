@@ -1,8 +1,8 @@
 #include <audioapi/jsi/HostObjects/OfflineAudioContextHostObject.h>
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/types/ContextState.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 #include <memory>
 #include <utility>
 

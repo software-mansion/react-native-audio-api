@@ -1,9 +1,9 @@
 #pragma once
 
+#include <audioapi/core/inputs/AudioFileWriter.h>
 #include <audioapi/core/inputs/AudioRecorder.h>
 #include <audioapi/core/inputs/IRecorderInput.h>
 #include <audioapi/core/inputs/RecorderInputGate.h>
-#include <audioapi/core/utils/AudioFileWriter.h>
 
 #include <atomic>
 #include <functional>

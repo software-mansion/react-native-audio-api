@@ -1,10 +1,10 @@
 #include <audioapi/core/inputs/AudioRecorder.h>
 
+#include <audioapi/core/inputs/AudioFileWriter.h>
 #include <audioapi/core/inputs/IRecorderInput.h>
 #include <audioapi/core/inputs/RecorderInputEvents.h>
 #include <audioapi/core/inputs/RecorderInputGate.h>
 #include <audioapi/core/inputs/RecordingSessionManager.h>
-#include <audioapi/core/utils/AudioFileWriter.h>
 #include <audioapi/events/EventCaller.hpp>
 
 #include <memory>

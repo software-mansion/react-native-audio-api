@@ -1,4 +1,4 @@
-#include <audioapi/utils/AlignedAllocator.hpp>
+#include <audioapi/audiodata/AlignedAllocator.hpp>
 #include <gtest/gtest.h>
 
 #include <cstddef>

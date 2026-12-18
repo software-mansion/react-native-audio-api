@@ -26,7 +26,7 @@
 #include <audioapi/jsi/HostObjects/sources/RecorderAdapterNodeHostObject.h>
 #include <audioapi/jsi/HostObjects/utils/NodeOptionsParser.h>
 #include <audioapi/jsi/JsiUtils.h>
-#include <audioapi/utils/SerialTaskExecutor.hpp>
+#include <audioapi/utils/concurrency/SerialTaskExecutor.hpp>
 
 #include <algorithm>
 #include <memory>

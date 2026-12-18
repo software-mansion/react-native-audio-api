@@ -4,7 +4,7 @@
 #include <audioapi/decoding/DecoderSource.h>
 #include <audioapi/decoding/backends/AudioDecoderBackend.h>
 #include <audioapi/dsp/WsolaTimeStretcher.h>
-#include <audioapi/utils/SpscChannel.hpp>
+#include <audioapi/utils/concurrency/SpscChannel.hpp>
 #include <array>
 #include <atomic>
 #include <memory>

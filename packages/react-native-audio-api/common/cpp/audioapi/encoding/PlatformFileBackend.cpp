@@ -2,7 +2,7 @@
 #include <audioapi/encoding/EncoderFactory.h>
 #include <audioapi/encoding/OSFilePath.h>
 #include <audioapi/encoding/PlatformFileBackend.h>
-#include <audioapi/utils/FileSystem.hpp>
+#include <audioapi/utils/files/FileSystem.hpp>
 
 #include <memory>
 #include <mutex>

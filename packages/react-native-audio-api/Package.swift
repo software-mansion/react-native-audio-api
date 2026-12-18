@@ -87,11 +87,11 @@ var mainTargetExcludes = [
   "common/cpp/audioapi/external",
   // including them prints warning in the xcode so we exclude them from the main target
   "common/cpp/audioapi/compatibility/EXTENSION_API.md",
-  "common/cpp/audioapi/core/utils/graph/README.md",
+  "common/cpp/audioapi/core/graph/README.md",
   "common/cpp/audioapi/libs/ffmpeg/relinking.md",
   // Compiled through the wrappers in ios/spm.
-  "common/cpp/audioapi/utils/MiniaudioImplementation.cpp",
-  "common/cpp/audioapi/utils/AudioThreadGuard.cpp",
+  "common/cpp/audioapi/libs/miniaudio/MiniaudioImplementation.cpp",
+  "common/cpp/audioapi/utils/AudioThreadAllocationGuard.cpp",
 ]
 
 if areStaticExternalLibsDisabled {

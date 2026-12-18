@@ -2,19 +2,18 @@
 
 #if !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/r8brain/Resampler.hpp>
+#include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/encoding/EncoderOutputSpec.h>
 #include <audioapi/encoding/utils/ChannelRemixer.h>
 #include <audioapi/encoding/utils/OggStreamWriter.h>
 #include <audioapi/encoding/utils/VorbisChannelOrder.h>
 #include <audioapi/external/include/opus/opus.h>
 #include <audioapi/external/include/opus/opus_multistream.h>
-#include <audioapi/utils/AudioBuffer.hpp>
-#include <audioapi/utils/AudioFileProperties.h>
-#include <audioapi/utils/FileSystem.hpp>
 #include <audioapi/utils/Macros.h>
-#include <audioapi/utils/UnitConversion.h>
+#include <audioapi/utils/files/FileSystem.hpp>
 
 #include <algorithm>
 #include <array>
@@ -518,7 +517,8 @@ CloseEncoderResult OggOpusEncoder::close() {
   if (!error.empty()) {
     return Err(error);
   }
-  return Ok(std::make_tuple(static_cast<double>(sizeBytes) / MB_IN_BYTES, durationSeconds));
+  return Ok(
+      std::make_tuple(static_cast<double>(sizeBytes) / file_system::MB_IN_BYTES, durationSeconds));
 }
 
 size_t OggOpusEncoder::getFileSizeBytes() const {

@@ -1,8 +1,8 @@
+#include <audioapi/core/graph/AudioGraph.h>
+#include <audioapi/core/graph/Graph.h>
+#include <audioapi/core/graph/HostGraph.h>
+#include <audioapi/core/graph/NodeHandle.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/core/utils/graph/AudioGraph.h>
-#include <audioapi/core/utils/graph/Graph.h>
-#include <audioapi/core/utils/graph/HostGraph.h>
-#include <audioapi/core/utils/graph/NodeHandle.h>
 #include <gtest/gtest.h>
 #include <test/src/RenderQuantumTestUtils.h>
 
