@@ -1,0 +1,37 @@
+android:
+  - changed-files:
+      - any-glob-to-any-file: 'packages/*/android/**'
+ios:
+  - changed-files:
+      - any-glob-to-any-file: ['packages/*/ios/**', 'packages/*/*.podspec', 'packages/*/Package.swift']
+web:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'packages/react-native-audio-api/src/web-core/**'
+          - 'packages/react-native-audio-api/src/**/*.web.ts'
+          - 'packages/react-native-audio-api/wpt_tests/**'
+build:
+  - changed-files:
+      - any-glob-to-any-file: ['**/CMakeLists.txt', '**/*.gradle', '**/*.podspec', '**/Package.swift', 'pnpm-workspace.yaml']
+docs:
+  - changed-files:
+      - any-glob-to-any-file: ['packages/audiodocs/**', 'packages/internaldocs/**', 'ghdocs/**']
+  - head-branch: '^docs/'
+ci:
+  - changed-files:
+      - any-glob-to-any-file: '.github/**'
+  - head-branch: '^ci/'
+test:
+  - changed-files:
+      - any-glob-to-any-file: ['packages/*/tests/**', 'packages/react-native-audio-api/common/cpp/test/**']
+  - head-branch: '^test/'
+feature:
+  - head-branch: '^feat/'
+fix:
+  - head-branch: '^fix'
+refactor:
+  - head-branch: '^refactor/'
+chore:
+  - head-branch: '^chore/'
+perf:
+  - head-branch: '^perf/'
