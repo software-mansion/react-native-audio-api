@@ -1,4 +1,5 @@
 #import <audioapi/ios/system/AudioAPIError.h>
+#import <audioapi/ios/system/AudioEngine+Testing.h>
 #import <audioapi/ios/system/AudioEngine.h>
 #import <audioapi/ios/system/AudioEngineToken.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
@@ -48,6 +49,7 @@
 @property (nonatomic, strong) AudioEngineToken *engineToken;
 
 - (void)createAudioEngineIfNeeded;
+- (void)resetTrackedGraph;
 - (void)destroyAudioEnginePreservingSessionDeactivationState:(BOOL)preserveSessionDeactivationState;
 - (BOOL)hasInput;
 - (BOOL)hasActiveInput;
@@ -81,6 +83,7 @@
 @implementation AudioEngine
 
 static AudioEngine *_sharedInstance = nil;
+static dispatch_once_t _sharedInstanceOnce;
 
 - (void)createAudioEngineIfNeeded
 {
@@ -144,27 +147,29 @@ static AudioEngine *_sharedInstance = nil;
 
 + (instancetype)sharedInstance
 {
+  dispatch_once(&_sharedInstanceOnce, ^{ _sharedInstance = [[AudioEngine alloc] init]; });
   return _sharedInstance;
+}
+
+- (instancetype)initForTesting
+{
+  return [self init];
+}
+
++ (void)setSharedInstanceForTesting:(AudioEngine *)instance
+{
+  // Spends the token, so a later `sharedInstance` never replaces `instance`.
+  dispatch_once(&_sharedInstanceOnce, ^{});
+  _sharedInstance = instance;
 }
 
 - (instancetype)init
 {
   if (self = [super init]) {
-    self.state = AudioEngineState::AudioEngineStateIdle;
-    self.audioEngine = nil;
-    self.inputNode = nil;
-    self.graphNeedsRebuild = false;
-    self.sessionDeactivationInvalidatedGraph = false;
-
-    self.sourceRegistrations = [[NSMutableDictionary alloc] init];
-    self.sourceNodes = [[NSMutableDictionary alloc] init];
-    self.sourceFormats = [[NSMutableDictionary alloc] init];
-    self.inputRegistration = nil;
-
+    [self resetTrackedGraph];
     self.sessionManager = [AudioSessionManager sharedInstance];
   }
 
-  _sharedInstance = self;
   return self;
 }
 
@@ -175,21 +180,22 @@ static AudioEngine *_sharedInstance = nil;
 
   std::scoped_lock lock(_engineLock);
   [self destroyAudioEngine];
+  [self resetTrackedGraph];
+
+  [self.sessionManager setActive:false error:nil];
+}
+
+/// Forgets every source and the input, as in a newly created engine.
+- (void)resetTrackedGraph
+{
   self.state = AudioEngineState::AudioEngineStateIdle;
-  self.sourceRegistrations = nil;
-  self.sourceNodes = nil;
-  self.sourceFormats = nil;
+  self.sourceRegistrations = [[NSMutableDictionary alloc] init];
+  self.sourceNodes = [[NSMutableDictionary alloc] init];
+  self.sourceFormats = [[NSMutableDictionary alloc] init];
   self.inputRegistration = nil;
   self.inputNode = nil;
   self.graphNeedsRebuild = false;
   self.sessionDeactivationInvalidatedGraph = false;
-
-  [self.sessionManager setActive:false error:nil];
-  self.sessionManager = nil;
-
-  if (_sharedInstance == self) {
-    _sharedInstance = nil;
-  }
 }
 
 - (void)notifyOutputRecoveryFailed
@@ -291,9 +297,9 @@ static AudioEngine *_sharedInstance = nil;
   [self applyVoiceProcessing];
   NSError *sessionError = nil;
   if (![self.sessionManager ensureActive:true error:&sessionError]) {
-    AUDIO_LOG_ERROR(
-        "Error while activating audio session before input materialization: %{public}@",
-        [sessionError debugDescription]);
+    [AudioAPIError fail:nil
+                   with:[AudioAPIError errorWithCode:AudioAPIErrorCodeSessionActivationFailed
+                                         systemError:sessionError]];
     return NO;
   }
 
@@ -361,10 +367,9 @@ static AudioEngine *_sharedInstance = nil;
   NSError *error = nil;
 
   if (![systemInputNode setVoiceProcessingEnabled:wantsVoiceProcessing error:&error]) {
-    AUDIO_LOG_ERROR(
-        "Error while setting voice processing to %{public}s: %{public}@",
-        wantsVoiceProcessing ? "true" : "false",
-        [error debugDescription]);
+    [AudioAPIError fail:nil
+                   with:[AudioAPIError errorWithCode:AudioAPIErrorCodeVoiceProcessingChangeFailed
+                                         systemError:error]];
     return;
   }
 
@@ -406,14 +411,14 @@ static AudioEngine *_sharedInstance = nil;
   return sourceNodeId;
 }
 
-- (void)detachSourceNodeWithId:(NSString *)sourceNodeId
+- (BOOL)detachSourceNodeWithId:(NSString *)sourceNodeId
 {
   std::scoped_lock lock(_engineLock);
   AVAudioSourceNode *sourceNode = self.sourceNodes[sourceNodeId];
 
   if (self.sourceRegistrations[sourceNodeId] == nil) {
     AUDIO_LOG_WARNING("No source node found with ID: %{public}@", sourceNodeId);
-    return;
+    return NO;
   }
 
   if (sourceNode != nil && self.audioEngine != nil) {
@@ -432,6 +437,7 @@ static AudioEngine *_sharedInstance = nil;
   if (![self hasTrackedGraph]) {
     self.graphNeedsRebuild = false;
   }
+  return YES;
 }
 
 - (void)attachInputNodeWithReceiverBlock:(AVAudioSinkNodeReceiverBlock)receiverBlock
@@ -690,7 +696,9 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
 
   NSError *activationError = nil;
   if (![self.sessionManager ensureActive:true error:&activationError]) {
-    [AudioAPIError fail:error with:[AudioAPIError sessionActivationFailed:activationError]];
+    [AudioAPIError fail:error
+                   with:[AudioAPIError errorWithCode:AudioAPIErrorCodeSessionActivationFailed
+                                         systemError:activationError]];
     return AudioEngineInterruptionEndOutcomeStillInterrupted;
   }
 
@@ -698,7 +706,8 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
   [self rebuildAudioEngine];
 
   if ([self hasActiveInput] && self.inputNode == nil) {
-    [AudioAPIError fail:error with:[AudioAPIError inputFormatUnavailable]];
+    [AudioAPIError fail:error
+                   with:[AudioAPIError errorWithCode:AudioAPIErrorCodeInputFormatUnavailable]];
     self.state = AudioEngineState::AudioEngineStateInterrupted;
     return AudioEngineInterruptionEndOutcomeStillInterrupted;
   }
@@ -737,7 +746,9 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
   [self.audioEngine prepare];
 
   if (![self.audioEngine startAndReturnError:&startError]) {
-    [AudioAPIError fail:error with:[AudioAPIError engineStartFailed:startError]];
+    [AudioAPIError fail:error
+                   with:[AudioAPIError errorWithCode:AudioAPIErrorCodeEngineStartFailed
+                                         systemError:startError]];
     return AudioEngineInterruptionEndOutcomeStillInterrupted;
   }
 
@@ -854,7 +865,9 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
 
   NSError *activationError = nil;
   if (![self.sessionManager ensureActive:true error:&activationError]) {
-    [AudioAPIError fail:outError with:[AudioAPIError sessionActivationFailed:activationError]];
+    [AudioAPIError fail:outError
+                   with:[AudioAPIError errorWithCode:AudioAPIErrorCodeSessionActivationFailed
+                                         systemError:activationError]];
     return false;
   }
 
@@ -862,14 +875,17 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
   [self materializeTrackedNodesIfNeeded];
 
   if ([self hasActiveInput] && self.inputNode == nil) {
-    [AudioAPIError fail:outError with:[AudioAPIError inputFormatUnavailable]];
+    [AudioAPIError fail:outError
+                   with:[AudioAPIError errorWithCode:AudioAPIErrorCodeInputFormatUnavailable]];
     return false;
   }
 
   [self.audioEngine prepare];
   NSError *startError = nil;
   if (![self.audioEngine startAndReturnError:&startError]) {
-    [AudioAPIError fail:outError with:[AudioAPIError engineStartFailed:startError]];
+    [AudioAPIError fail:outError
+                   with:[AudioAPIError errorWithCode:AudioAPIErrorCodeEngineStartFailed
+                                         systemError:startError]];
     return false;
   }
 
@@ -917,7 +933,7 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
   }
 
   if (![self hasTrackedGraph]) {
-    [AudioAPIError fail:error with:[AudioAPIError engineHasNoGraph]];
+    [AudioAPIError fail:error with:[AudioAPIError errorWithCode:AudioAPIErrorCodeEngineHasNoGraph]];
     return false;
   }
 

@@ -85,7 +85,10 @@ typedef void (^OnOutputRecoveryFailedBlock)(void);
 @property (nonatomic, assign) BOOL graphNeedsRebuild;
 @property (nonatomic, assign) BOOL sessionDeactivationInvalidatedGraph;
 
-- (instancetype)init;
+/// The process has one; use `sharedInstance`.
+- (instancetype)init NS_UNAVAILABLE;
++ (instancetype)new NS_UNAVAILABLE;
+/// The process's engine, created on first use; reloads keep it.
 + (instancetype)sharedInstance;
 
 - (void)cleanup;
@@ -95,7 +98,8 @@ typedef void (^OnOutputRecoveryFailedBlock)(void);
                                  channelCount:(AVAudioChannelCount)channelCount
                        onOutputRecoveryFailed:
                            (nullable OnOutputRecoveryFailedBlock)onOutputRecoveryFailed;
-- (void)detachSourceNodeWithId:(NSString *)sourceNodeId;
+/// @return Whether the source was attached; NO once `cleanup` dropped it.
+- (BOOL)detachSourceNodeWithId:(NSString *)sourceNodeId;
 
 - (void)attachInputNodeWithReceiverBlock:(AVAudioSinkNodeReceiverBlock)receiverBlock
                   voiceProcessingEnabled:(BOOL)voiceProcessingEnabled
