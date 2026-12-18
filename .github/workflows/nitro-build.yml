@@ -1,0 +1,76 @@
+name: Build Nitro example app
+
+# Builds apps/nitro-example for Android and iOS.
+
+on:
+  workflow_call:
+    inputs:
+      android:
+        description: Build the Android app
+        type: boolean
+        default: false
+      ios:
+        description: Build the iOS app
+        type: boolean
+        default: false
+
+env:
+  # The bundler resolves react from react-native-audio-api's own node_modules, and the example
+  # doesn't depend on that package, so its filter alone leaves them out.
+  INSTALL_ARGS: --filter "nitro-example..." --filter react-native-audio-api
+
+jobs:
+  android:
+    name: Android
+    if: inputs.android
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup
+        uses: ./.github/actions/setup-env
+        with:
+          tools: '["bun"]'
+          install-args: ${{ env.INSTALL_ARGS }}
+
+      # Same key and paths as native-build.yml, so the two share one cache
+      - name: Cache prebuilt binaries
+        uses: actions/cache@v6
+        with:
+          key: prebuilt-android-${{ hashFiles('packages/react-native-audio-api/scripts/download-prebuilt-binaries.sh') }}
+          path: |
+            packages/react-native-audio-api/common/cpp/audioapi/external/android
+            packages/react-native-audio-api/common/cpp/audioapi/external/include_ffmpeg
+            packages/react-native-audio-api/common/cpp/audioapi/external/.prebuilt-tags
+            packages/react-native-audio-api/android/src/main/jniLibs
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Build debug APK
+        run: pnpm --filter nitro-example android --build-only --abi arm64-v8a
+
+  ios:
+    name: iOS
+    if: inputs.ios
+    # NitroUI's Swift packages need Swift 6.4, which macos-26 doesn't have.
+    runs-on: xcode-27
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup
+        uses: ./.github/actions/setup-env
+        with:
+          tools: '["bun"]'
+          install-args: ${{ env.INSTALL_ARGS }}
+
+      - name: Build for simulator
+        run: pnpm --filter nitro-example ios --build-only
