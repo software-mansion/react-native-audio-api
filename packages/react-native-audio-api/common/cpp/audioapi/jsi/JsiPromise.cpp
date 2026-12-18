@@ -42,18 +42,16 @@ void Promise::reject(const std::string &errorMessage) const {
   });
 }
 
-jsi::Value PromiseVendor::createAsyncPromise(std::function<void(Promise &&)> &&function) {
+jsi::Value PromiseVendor::createAsyncPromise(std::function<void(Promise)> &&function) {
   auto &runtime = *runtime_;
-  auto eventLoop = eventLoop_;
   auto executor = executor_;
   auto promiseCtor = runtime.global().getPropertyAsFunction(runtime, "Promise");
-  auto promiseLambda = [executor = std::move(executor),
-                        eventLoop = std::move(eventLoop),
-                        function = std::move(function)](
-                           jsi::Runtime &runtime,
-                           const jsi::Value &thisValue,
-                           const jsi::Value *arguments,
-                           size_t count) mutable -> jsi::Value {
+  auto promiseLambda =
+      [executor = std::move(executor), eventLoop = eventLoop_, function = std::move(function)](
+          jsi::Runtime &runtime,
+          const jsi::Value &thisValue,
+          const jsi::Value *arguments,
+          size_t count) mutable -> jsi::Value {
     auto resolveLocal = arguments[0].asObject(runtime).asFunction(runtime);
     auto rejectLocal = arguments[1].asObject(runtime).asFunction(runtime);
 
@@ -61,7 +59,7 @@ jsi::Value PromiseVendor::createAsyncPromise(std::function<void(Promise &&)> &&f
 
     executor->schedule([function = std::move(function), promise = std::move(promise)]() mutable {
 #ifdef ANDROID
-      facebook::jni::ThreadScope::WithClassLoader([&]() { function(std::move(promise)); });
+      facebook::jni::ThreadScope::WithClassLoader([&] { function(std::move(promise)); });
 #else
       function(std::move(promise));
 #endif

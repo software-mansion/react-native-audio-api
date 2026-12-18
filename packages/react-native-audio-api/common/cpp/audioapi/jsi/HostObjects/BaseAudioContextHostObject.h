@@ -8,7 +8,6 @@
 #include <audioapi/jsi/JsiPromise.h>
 
 #include <jsi/jsi.h>
-#include <concepts>
 #include <cstddef>
 #include <memory>
 #include <utility>
@@ -74,7 +73,7 @@ class BaseAudioContextHostObject : public HostObject {
   jsi::Value createLifecyclePromise(ContextState nextState, Operation &&operation) {
     return promiseVendor_->createAsyncPromise(
         [context = context_, nextState, operation = std::forward<Operation>(operation)](
-            Promise &&promise) {
+            Promise promise) {
           auto resolver = std::make_unique<ContextPromiseResolver<Value>>(
               std::make_unique<JsContextPromise<Value>>(std::move(promise)), context, nextState);
           context->runLifecycleOperation(operation, std::move(resolver));
