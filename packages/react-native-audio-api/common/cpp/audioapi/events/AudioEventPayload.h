@@ -40,11 +40,13 @@ struct BoolValuePayload {
 struct InterruptionPayload {
   std::string type;
   bool shouldResume;
+  std::string source;
 
   facebook::jsi::Object toJsiObject(facebook::jsi::Runtime &rt) const {
     facebook::jsi::Object obj(rt);
     obj.setProperty(rt, "type", facebook::jsi::String::createFromUtf8(rt, type));
     obj.setProperty(rt, "shouldResume", shouldResume);
+    obj.setProperty(rt, "source", facebook::jsi::String::createFromUtf8(rt, source));
     return obj;
   }
 };

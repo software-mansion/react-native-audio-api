@@ -779,6 +779,18 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
   return [self hasTrackedGraph] || self.audioEngine != nil;
 }
 
+- (bool)isInputActive
+{
+  std::scoped_lock lock(_engineLock);
+  return [self hasActiveInput];
+}
+
+- (bool)isInputInterrupted
+{
+  std::scoped_lock lock(_engineLock);
+  return self.state == AudioEngineState::AudioEngineStateInterrupted && [self hasActiveInput];
+}
+
 - (bool)isCurrentEngineToken:(AudioEngineToken *)token
 {
   std::scoped_lock lock(_engineLock);
@@ -1017,7 +1029,14 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
 - (void)stopIfNecessary
 {
   std::scoped_lock lock(_engineLock);
+  const BOOL wasInterrupted = self.state == AudioEngineState::AudioEngineStateInterrupted;
   [self stopEngine];
+
+  // Callers stop in order to start again. If that start is refused, the end of the interruption
+  // must still find an interrupted engine, or it would not resume the playback that was running.
+  if (wasInterrupted) {
+    self.state = AudioEngineState::AudioEngineStateInterrupted;
+  }
 }
 
 - (void)stopIfPossible

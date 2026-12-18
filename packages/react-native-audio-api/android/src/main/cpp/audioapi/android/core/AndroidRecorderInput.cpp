@@ -1,10 +1,12 @@
 #include <android/log.h>
 #include <audioapi/android/core/AndroidRecorderInput.h>
 #include <audioapi/android/system/NativeInputRouting.h>
+#include <audioapi/android/system/NativeRecorderControl.h>
 
 #include <audioapi/core/inputs/RecorderInputGate.h>
 #include <audioapi/core/utils/Constants.h>
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <exception>
@@ -109,6 +111,14 @@ Result<NoneType, std::string> AndroidRecorderInput::open(
         stream->getDeviceId());
   }
   NativeInputRouting::reportCaptureDevice(stream->getDeviceId());
+  // Before start(), so a stream that starts already silenced is matched.
+  captureSessionId_.store(
+      std::max(static_cast<int32_t>(stream->getSessionId()), 0), std::memory_order_relaxed);
+  // The previous recording's interruption can outlast it until the system reports its stream gone.
+  // A rerouted recording keeps its own.
+  if (purpose == InputOpenPurpose::StartSession) {
+    NativeRecorderControl::clearCaptureInterrupted();
+  }
 
   const auto sampleRate = static_cast<float>(stream->getSampleRate());
   channelCount_ = stream->getChannelCount();
@@ -139,6 +149,7 @@ Result<std::shared_ptr<oboe::AudioStream>, std::string> AndroidRecorderInput::op
       ->setFormat(oboe::AudioFormat::Float)
       ->setFormatConversionAllowed(true)
       ->setPerformanceMode(oboe::PerformanceMode::None)
+      ->setSessionId(oboe::SessionId::Allocate)
       ->setSampleRateConversionQuality(oboe::SampleRateConversionQuality::Medium)
       ->setDataCallback(shared_from_this())
       ->setErrorCallback(shared_from_this());
@@ -182,6 +193,9 @@ void AndroidRecorderInput::pause() {
   if (stream_ != nullptr) {
     stream_->stop();
   }
+  // A resume can come before the system reports the stopped stream. Left set, the state would hide
+  // that the resumed stream is silenced too, and no new `began` would be sent.
+  NativeRecorderControl::clearCaptureInterrupted();
 }
 
 Result<NoneType, std::string> AndroidRecorderInput::resume() {
@@ -211,6 +225,10 @@ void AndroidRecorderInput::close() {
   }
 
   route_ = nullptr;
+}
+
+int32_t AndroidRecorderInput::captureSessionId() const {
+  return captureSessionId_.load(std::memory_order_relaxed);
 }
 
 Result<StreamFormat, std::string> AndroidRecorderInput::getCurrentFormat() const {
@@ -259,6 +277,10 @@ oboe::DataCallbackResult AndroidRecorderInput::onAudioReady(
   const auto frames = static_cast<size_t>(numFrames);
   if (!pass.isAdmitted() || audioData == nullptr || numFrames <= 0 ||
       frames > planarInput_.getSize()) {
+    return oboe::DataCallbackResult::Continue;
+  }
+  // Another app holds the microphone: skip the silence, as iOS does by stopping I/O.
+  if (NativeRecorderControl::isCaptureInterrupted()) {
     return oboe::DataCallbackResult::Continue;
   }
 

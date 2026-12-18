@@ -20,6 +20,8 @@ registerAudioAPIModule({
     setSystemOptions: mockSync({}),
     disableSessionManagement: mockSync({}),
     observeAudioInterruptions: mockSync({}),
+    observeRecordingInterruptions: mockSync({}),
+    isRecordingInterrupted: mockSync(false),
     activelyReclaimSession: mockSync({}),
     observeVolumeChanges: mockSync({}),
     getSystemVolume: mockSync(1),

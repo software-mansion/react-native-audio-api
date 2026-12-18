@@ -25,6 +25,8 @@ export interface AudioAPINativeModule {
   disableSessionManagement(): void;
 
   observeAudioInterruptions(focusType: AudioFocusType, enabled: boolean): void;
+  observeRecordingInterruptions(enabled: boolean): void;
+  isRecordingInterrupted(): boolean;
   activelyReclaimSession(enabled: boolean): void;
   observeVolumeChanges(enabled: boolean): void;
   getSystemVolume(): number;

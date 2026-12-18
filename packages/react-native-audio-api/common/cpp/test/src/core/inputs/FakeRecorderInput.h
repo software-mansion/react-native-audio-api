@@ -43,6 +43,7 @@ class FakeRecorderInput final : public IRecorderInput {
   std::atomic<int> routesAcquired{0};
   std::atomic<int> routesReleased{0};
   std::atomic<int> closeCount{0};
+  std::atomic<int> pauseCount{0};
   std::vector<InputOpenPurpose> openPurposes;
   /// The device of the route each open() received.
   std::vector<std::optional<int32_t>> openedDeviceIds;
@@ -50,6 +51,7 @@ class FakeRecorderInput final : public IRecorderInput {
   std::optional<RecorderInputEvents> events;
   bool isOpen = false;
   std::atomic<bool> running{false};
+  int32_t sessionId = 0;
 
   RouteLease acquireRoute() noexcept override {
     routesAcquired.fetch_add(1);
@@ -90,6 +92,7 @@ class FakeRecorderInput final : public IRecorderInput {
   }
 
   void pause() override {
+    pauseCount.fetch_add(1);
     running.store(false);
   }
 
@@ -124,6 +127,10 @@ class FakeRecorderInput final : public IRecorderInput {
 
   [[nodiscard]] double latency(double callbackSeconds) const override {
     return callbackSeconds;
+  }
+
+  [[nodiscard]] int32_t captureSessionId() const override {
+    return sessionId;
   }
 
   /// Plays one audio-thread callback of @p numFrames frames; @p channelCount defaults to the

@@ -157,6 +157,12 @@ class AudioAPIModule(
     AudioSystem.session?.observeInterruptions(AudioFocusType.fromJs(focusType), enabled)
   }
 
+  override fun observeRecordingInterruptions(enabled: Boolean) {
+    AudioSystem.recordingSilence?.isEmitting = enabled
+  }
+
+  override fun isRecordingInterrupted(): Boolean = NativeRecorderControl.isRecordingInterrupted()
+
   /** iOS only: Android gives focus back to the app by itself. */
   override fun activelyReclaimSession(enabled: Boolean) = Unit
 

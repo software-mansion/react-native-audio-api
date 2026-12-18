@@ -1499,6 +1499,28 @@
   XCTAssertNotNil(self.audioEngine.audioEngine);
 }
 
+// A recorder started during a call, the way IOSRecorderInput::open does.
+- (void)testRefusedRecordingStartDuringInterruptionLeavesPlaybackToResume
+{
+  [self attachSourceNodeToAudioEngine];
+  XCTAssertTrue([self.audioEngine startIfNecessary:nil]);
+  XCTAssertTrue([self.audioEngine onInterruptionBegin]);
+
+  self.sessionManager.ensureActiveResult = NO;
+  [self.audioEngine stopIfNecessary];
+  [self attachInputRecordingNotifications];
+  XCTAssertFalse([self.audioEngine startInputIfNecessary:nil]);
+  [self.audioEngine detachInputNode];
+  [self.audioEngine stopIfPossible];
+  [self.audioEngine restartAudioEngine];
+  XCTAssertEqual(self.audioEngine.state, AudioEngineStateInterrupted);
+
+  self.sessionManager.ensureActiveResult = YES;
+  XCTAssertEqual(
+      [self.audioEngine onInterruptionEnd:true], AudioEngineInterruptionEndOutcomeRunning);
+  XCTAssertEqual(self.audioEngine.state, AudioEngineStateRunning);
+}
+
 - (void)testStopIfNecessaryStopsButPreservesEngineInstance
 {
   [self attachSourceNodeToAudioEngine];
