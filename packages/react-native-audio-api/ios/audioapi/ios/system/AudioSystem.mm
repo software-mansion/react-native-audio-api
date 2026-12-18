@@ -6,16 +6,16 @@
 #import <audioapi/ios/system/notification/NotificationRegistry.h>
 #import <audioapi/ios/utils/Dispatch.h>
 
-#import <os/lock.h>
-
 #include <audioapi/core/inputs/ActiveRecorderHandle.h>
 
 #include <atomic>
 #include <cstdint>
+#include <mutex>
+#include <utility>
 
 /// Guards the two components. Held only to copy or swap them, never across a call, so no call
 /// waits behind a teardown.
-static os_unfair_lock stateLock = OS_UNFAIR_LOCK_INIT;
+static std::mutex stateMutex;
 /// Non-nil exactly while an install is live.
 static SystemNotificationManager *_systemNotifications = nil;
 static NotificationRegistry *_notifications = nil;
@@ -24,6 +24,13 @@ static NotificationRegistry *_notifications = nil;
 /// the session and the engine are shared with the next install, which a leftover call must not
 /// change.
 static std::atomic<uint64_t> installToken{0};
+
+/// Held to change `installToken`, and by queued session work from its token check through its
+/// session call. Without it, a stale `setActive:NO` can pass its check, stall, and land after the
+/// next install activated the shared session through `AudioEngine`, silencing it unnoticed.
+/// Separate from `stateMutex` so JS calls never wait on a session call; never held across
+/// `RunOnMainQueueSync`, as `cleanup` can wait for it on the main thread.
+static std::mutex sessionMutex;
 
 /// For session calls that can block. Serial, so the last call made is the last one applied. Never
 /// wait on it: its work waits for the main queue.
@@ -36,7 +43,7 @@ static dispatch_queue_t sessionQueue()
 
 @interface AudioSystem ()
 
-/// The live install's components, copied under `stateLock`; nil while no install is live.
+/// The live install's components, copied under `stateMutex`; nil while no install is live.
 @property (class, nonatomic, readonly, nullable) SystemNotificationManager *systemNotifications;
 @property (class, nonatomic, readonly, nullable) NotificationRegistry *notifications;
 
@@ -53,22 +60,22 @@ static dispatch_queue_t sessionQueue()
       [[SystemNotificationManager alloc] initWithEventRegistry:events];
   NotificationRegistry *notifications = [[NotificationRegistry alloc] initWithEventRegistry:events];
 
-  os_unfair_lock_lock(&stateLock);
+  std::scoped_lock lock(sessionMutex, stateMutex);
   _systemNotifications = systemNotifications;
   _notifications = notifications;
   ++installToken;
-  os_unfair_lock_unlock(&stateLock);
 }
 
 + (void)cleanup
 {
-  os_unfair_lock_lock(&stateLock);
-  SystemNotificationManager *systemNotifications = _systemNotifications;
-  NotificationRegistry *notifications = _notifications;
-  _systemNotifications = nil;
-  _notifications = nil;
-  ++installToken;
-  os_unfair_lock_unlock(&stateLock);
+  SystemNotificationManager *systemNotifications = nil;
+  NotificationRegistry *notifications = nil;
+  {
+    std::scoped_lock lock(sessionMutex, stateMutex);
+    systemNotifications = std::exchange(_systemNotifications, nil);
+    notifications = std::exchange(_notifications, nil);
+    ++installToken;
+  }
 
   // First: it finalizes the recording and deactivates the session.
   [[AudioEngine sharedInstance] cleanup];
@@ -79,18 +86,14 @@ static dispatch_queue_t sessionQueue()
 
 + (SystemNotificationManager *)systemNotifications
 {
-  os_unfair_lock_lock(&stateLock);
-  SystemNotificationManager *systemNotifications = _systemNotifications;
-  os_unfair_lock_unlock(&stateLock);
-  return systemNotifications;
+  std::scoped_lock lock(stateMutex);
+  return _systemNotifications;
 }
 
 + (NotificationRegistry *)notifications
 {
-  os_unfair_lock_lock(&stateLock);
-  NotificationRegistry *notifications = _notifications;
-  os_unfair_lock_unlock(&stateLock);
-  return notifications;
+  std::scoped_lock lock(stateMutex);
+  return _notifications;
 }
 
 #pragma mark - Session
@@ -114,8 +117,10 @@ static dispatch_queue_t sessionQueue()
       audioapi::ActiveRecorderHandle::global().stopAndReturnInfo();
     }
 
+    std::unique_lock lock(sessionMutex);
     // Checked after the stop, which finalizes a file and can outlast a reload.
     if (installToken != token) {
+      lock.unlock();
       completion([AudioAPIError errorWithCode:AudioAPIErrorCodeSessionActivityChangeFailed]);
       return;
     }
@@ -125,6 +130,7 @@ static dispatch_queue_t sessionQueue()
 
     NSError *error = nil;
     const BOOL succeeded = [session setActive:active error:&error];
+    lock.unlock();
 
     // Not `succeeded`: a deactivation that fails as busy still leaves the session inactive.
     if (!active && managedSessionWasActive && !session.isActive) {
