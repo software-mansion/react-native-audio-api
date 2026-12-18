@@ -4,7 +4,7 @@
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/AudioFileProperties.h>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockEventDispatcher.h>
 #include <test/src/utils/FakeFileBackend.h>
 
 #include <atomic>
@@ -36,7 +36,7 @@ constexpr size_t kRotateIntervalBytes = 1024;
 class AudioFileWriterTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    eventRegistry_ = std::make_shared<MockAudioEventHandlerRegistry>();
+    eventDispatcher_ = std::make_shared<MockEventDispatcher>();
   }
 
   void TearDown() override {
@@ -79,7 +79,7 @@ class AudioFileWriterTest : public ::testing::Test {
         });
 
     writer_ = std::make_unique<AudioFileWriter>(
-        std::make_shared<EventCaller<AudioEvent::RECORDER_ERROR>>(eventRegistry_),
+        std::make_shared<EventCaller<AudioEvent::RECORDER_ERROR>>(eventDispatcher_),
         properties_,
         backend_);
   }
@@ -114,7 +114,7 @@ class AudioFileWriterTest : public ::testing::Test {
     return log_.openedFileNames;
   }
 
-  std::shared_ptr<MockAudioEventHandlerRegistry> eventRegistry_;
+  std::shared_ptr<MockEventDispatcher> eventDispatcher_;
   std::shared_ptr<AudioFileProperties> properties_;
   FakeEncoderLog log_;
   std::shared_ptr<const PlatformFileBackend> backend_ =

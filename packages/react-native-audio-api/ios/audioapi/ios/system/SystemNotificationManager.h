@@ -3,11 +3,14 @@
 #import <AVFoundation/AVFoundation.h>
 #import <Foundation/Foundation.h>
 
-@class AudioAPIModule;
+#include <memory>
+
+namespace audioapi {
+class EventDispatcher;
+} // namespace audioapi
 
 @interface SystemNotificationManager : NSObject
 
-@property (nonatomic, weak) AudioAPIModule *audioAPIModule;
 @property (nonatomic, weak) NSNotificationCenter *notificationCenter;
 
 @property (nonatomic, assign) bool isInterrupted;
@@ -24,7 +27,11 @@
 @property (nonatomic, assign) bool volumeChangesObserved;
 @property (nonatomic, assign) bool wasOtherAudioPlaying;
 
-- (instancetype)initWithAudioAPIModule:(AudioAPIModule *)audioAPIModule;
+/// @param eventDispatcher Receives the session's events (interruptions, route and volume changes).
+- (instancetype)initWithEventDispatcher:(std::shared_ptr<audioapi::EventDispatcher>)eventDispatcher
+    NS_DESIGNATED_INITIALIZER;
+- (instancetype)init NS_UNAVAILABLE;
+/// Stops observing the system: unregisters every observer and stops the secondary-audio polling.
 - (void)cleanup;
 
 - (void)observeAudioInterruptions:(BOOL)enabled;

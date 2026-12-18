@@ -12,24 +12,28 @@ typedef NS_ERROR_ENUM(AudioAPIErrorDomain, AudioAPIErrorCode){
     AudioAPIErrorCodeSessionActivityChangeFailed,
     AudioAPIErrorCodeInputFormatUnavailable,
     AudioAPIErrorCodeEngineStartFailed,
+    AudioAPIErrorCodeVoiceProcessingChangeFailed,
+    AudioAPIErrorCodeRecordingDisabled,
+    AudioAPIErrorCodeMicrophoneUsageDescriptionMissing,
+    AudioAPIErrorCodeInputDeviceNotFound,
+    AudioAPIErrorCodePreferredInputRejected,
+    AudioAPIErrorCodeNotificationKeyMissing,
+    AudioAPIErrorCodeNotificationTypeMissing,
+    AudioAPIErrorCodeNotificationTypeUnknown,
+    AudioAPIErrorCodeNotificationShowFailed,
+    AudioAPIErrorCodeNotificationHideFailed,
 };
 
-/// @brief Builds the errors the iOS layer reports itself, one constructor per failure, so a code
-/// always comes with the same description.
+/// @brief Builds the errors the iOS layer reports itself. The description comes from the code.
 @interface AudioAPIError : NSObject
 
-+ (NSError *)engineHasNoGraph;
++ (NSError *)errorWithCode:(AudioAPIErrorCode)code;
 
-/// @param systemError The error AVAudioSession returned while activating the session.
-+ (NSError *)sessionActivationFailed:(NSError *)systemError;
+/// @param detail What the failure concerns (a key, a device id), appended to the description.
++ (NSError *)errorWithCode:(AudioAPIErrorCode)code detail:(NSString *)detail;
 
-/// @param systemError The error AVAudioSession returned from `setActive:`, for either direction.
-+ (NSError *)sessionActivityChangeFailed:(NSError *)systemError;
-
-+ (NSError *)inputFormatUnavailable;
-
-/// @param systemError The error AVAudioEngine returned from `startAndReturnError:`.
-+ (NSError *)engineStartFailed:(NSError *)systemError;
+/// @param systemError The error the system call returned; may be nil. JS gets its code and domain.
++ (NSError *)errorWithCode:(AudioAPIErrorCode)code systemError:(NSError *)systemError;
 
 /// @brief Logs `failure` and hands it to the caller.
 /// @param outError Receives `failure`; may be nil when the caller does not want the error.
@@ -42,6 +46,9 @@ typedef NS_ERROR_ENUM(AudioAPIErrorDomain, AudioAPIErrorCode){
 /// the AVAudioSession error under it when it has one, e.g.
 /// `[IsBusy] Failed to set audio session active state, code: 560030580`.
 + (NSString *)messageOf:(NSError *)failure;
+
+/// @return The code a JS rejection carries for `failure`; Android rejects with the same codes.
++ (NSString *)codeOf:(NSError *)failure;
 
 /// @brief Formats `error` and each error under it as `domain code: description`, outermost first,
 /// joined by ` <- `.

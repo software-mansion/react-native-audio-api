@@ -2,7 +2,7 @@
 #include <audioapi/utils/events/BufferingStateDispatcher.h>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockEventDispatcher.h>
 
 #include <memory>
 
@@ -16,12 +16,13 @@ constexpr int kThresholdFrames = 6615; // 150ms @ 44100Hz, matching production u
 } // namespace
 
 TEST(BufferingStateDispatcherTest, NoCallbackMeansNoDispatchRegardlessOfStarvation) {
-  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  auto eventDispatcher = std::make_shared<MockEventDispatcher>();
   BufferingStateDispatcher dispatcher(
-      registry, registry->createAudioEventProducer(), kThresholdFrames);
+      eventDispatcher, eventDispatcher->createAudioEventProducer(), kThresholdFrames);
 
   EXPECT_CALL(
-      *registry, dispatchEventFromAudioThread(testing::_, testing::_, testing::_, testing::_))
+      *eventDispatcher,
+      dispatchEventFromAudioThread(testing::_, testing::_, testing::_, testing::_))
       .Times(0);
 
   // Well past the debounce threshold, but no listener is registered.
@@ -31,13 +32,13 @@ TEST(BufferingStateDispatcherTest, NoCallbackMeansNoDispatchRegardlessOfStarvati
 }
 
 TEST(BufferingStateDispatcherTest, StarvationBelowThresholdDoesNotDispatch) {
-  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  auto eventDispatcher = std::make_shared<MockEventDispatcher>();
   BufferingStateDispatcher dispatcher(
-      registry, registry->createAudioEventProducer(), kThresholdFrames);
+      eventDispatcher, eventDispatcher->createAudioEventProducer(), kThresholdFrames);
   dispatcher.assignCallbackId(kCallbackId);
 
   EXPECT_CALL(
-      *registry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(
           testing::_, AudioEvent::BUFFERING_STATE_CHANGE, kCallbackId, testing::_))
       .Times(0);
@@ -48,13 +49,13 @@ TEST(BufferingStateDispatcherTest, StarvationBelowThresholdDoesNotDispatch) {
 }
 
 TEST(BufferingStateDispatcherTest, StarvationCrossingThresholdDispatchesTrueExactlyOnce) {
-  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  auto eventDispatcher = std::make_shared<MockEventDispatcher>();
   BufferingStateDispatcher dispatcher(
-      registry, registry->createAudioEventProducer(), kThresholdFrames);
+      eventDispatcher, eventDispatcher->createAudioEventProducer(), kThresholdFrames);
   dispatcher.assignCallbackId(kCallbackId);
 
   EXPECT_CALL(
-      *registry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(
           testing::_, AudioEvent::BUFFERING_STATE_CHANGE, kCallbackId, testing::_))
       .Times(1)
@@ -76,13 +77,13 @@ TEST(BufferingStateDispatcherTest, StarvationCrossingThresholdDispatchesTrueExac
 }
 
 TEST(BufferingStateDispatcherTest, RecoveryDispatchesFalseImmediatelyWithNoDebounce) {
-  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  auto eventDispatcher = std::make_shared<MockEventDispatcher>();
   BufferingStateDispatcher dispatcher(
-      registry, registry->createAudioEventProducer(), kThresholdFrames);
+      eventDispatcher, eventDispatcher->createAudioEventProducer(), kThresholdFrames);
   dispatcher.assignCallbackId(kCallbackId);
 
   EXPECT_CALL(
-      *registry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(
           testing::_, AudioEvent::BUFFERING_STATE_CHANGE, kCallbackId, testing::_))
       .WillOnce(testing::Return(true))
@@ -105,13 +106,14 @@ TEST(BufferingStateDispatcherTest, RecoveryDispatchesFalseImmediatelyWithNoDebou
 }
 
 TEST(BufferingStateDispatcherTest, HasDataWhileNotBufferingNeverDispatches) {
-  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  auto eventDispatcher = std::make_shared<MockEventDispatcher>();
   BufferingStateDispatcher dispatcher(
-      registry, registry->createAudioEventProducer(), kThresholdFrames);
+      eventDispatcher, eventDispatcher->createAudioEventProducer(), kThresholdFrames);
   dispatcher.assignCallbackId(kCallbackId);
 
   EXPECT_CALL(
-      *registry, dispatchEventFromAudioThread(testing::_, testing::_, testing::_, testing::_))
+      *eventDispatcher,
+      dispatchEventFromAudioThread(testing::_, testing::_, testing::_, testing::_))
       .Times(0);
 
   for (int i = 0; i < 10; ++i) {
@@ -122,13 +124,14 @@ TEST(BufferingStateDispatcherTest, HasDataWhileNotBufferingNeverDispatches) {
 }
 
 TEST(BufferingStateDispatcherTest, IntermittentDataResetsStarvationCounter) {
-  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  auto eventDispatcher = std::make_shared<MockEventDispatcher>();
   BufferingStateDispatcher dispatcher(
-      registry, registry->createAudioEventProducer(), kThresholdFrames);
+      eventDispatcher, eventDispatcher->createAudioEventProducer(), kThresholdFrames);
   dispatcher.assignCallbackId(kCallbackId);
 
   EXPECT_CALL(
-      *registry, dispatchEventFromAudioThread(testing::_, testing::_, testing::_, testing::_))
+      *eventDispatcher,
+      dispatchEventFromAudioThread(testing::_, testing::_, testing::_, testing::_))
       .Times(0);
 
   // Never accumulates enough consecutive starvation to cross the threshold,
@@ -143,14 +146,14 @@ TEST(BufferingStateDispatcherTest, IntermittentDataResetsStarvationCounter) {
 }
 
 TEST(BufferingStateDispatcherTest, AssignCallbackIdUnregistersPreviousCallback) {
-  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  auto eventDispatcher = std::make_shared<MockEventDispatcher>();
   BufferingStateDispatcher dispatcher(
-      registry, registry->createAudioEventProducer(), kThresholdFrames);
+      eventDispatcher, eventDispatcher->createAudioEventProducer(), kThresholdFrames);
 
   testing::InSequence sequence;
-  EXPECT_CALL(*registry, unregisterHandler(AudioEvent::BUFFERING_STATE_CHANGE, kCallbackId))
+  EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::BUFFERING_STATE_CHANGE, kCallbackId))
       .Times(1);
-  EXPECT_CALL(*registry, unregisterHandler(AudioEvent::BUFFERING_STATE_CHANGE, kCallbackId + 1))
+  EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::BUFFERING_STATE_CHANGE, kCallbackId + 1))
       .Times(1);
 
   dispatcher.assignCallbackId(kCallbackId);

@@ -211,7 +211,9 @@ bool IOSAudioPlayer::start()
   NSError *activationError = nil;
   if (![sessionManager ensureActive:false error:&activationError]) {
     [sessionManager resetPreferredIOBufferFrames];
-    [AudioAPIError fail:nil with:[AudioAPIError sessionActivationFailed:activationError]];
+    [AudioAPIError fail:nil
+                   with:[AudioAPIError errorWithCode:AudioAPIErrorCodeSessionActivationFailed
+                                         systemError:activationError]];
     renderGate_->disarm();
     return false;
   }
@@ -254,17 +256,16 @@ bool IOSAudioPlayer::start()
 void IOSAudioPlayer::stop()
 {
   renderGate_->disarm();
-  [[AudioSessionManager sharedInstance] resetPreferredIOBufferFrames];
 
   AudioEngine *audioEngine = [AudioEngine sharedInstance];
   if (audioEngine == nil) {
     return;
   }
 
-  if (sourceNodeId_ != nil) {
-    [audioEngine detachSourceNodeWithId:sourceNodeId_];
-    sourceNodeId_ = nil;
+  if (sourceNodeId_ != nil && [audioEngine detachSourceNodeWithId:sourceNodeId_]) {
+    [[AudioSessionManager sharedInstance] resetPreferredIOBufferFrames];
   }
+  sourceNodeId_ = nil;
   [audioEngine stopIfPossible];
 }
 

@@ -10,7 +10,7 @@
 #include <audioapi/core/utils/graph/HostNode.h>
 #include <audioapi/types/NodeOptions.h>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockEventDispatcher.h>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -88,7 +88,7 @@ class TestAudioContext : public AudioContext {
       : AudioContext(
             44100,
             AndroidOutputProfile::Media,
-            std::make_shared<MockAudioEventHandlerRegistry>(),
+            std::make_shared<MockEventDispatcher>(),
             AudioContextLatencyHint::INTERACTIVE) {}
 
   bool startDriver() {

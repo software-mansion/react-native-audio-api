@@ -12,11 +12,11 @@
 @required
 
 /**
- * Initialize the notification.
- * @param options Initialization options (can be nil)
+ * Set up the notification.
+ * @param options Setup options (can be nil)
  * @return YES if successful
  */
-- (BOOL)initializeWithOptions:(NSDictionary *)options;
+- (BOOL)setUpWithOptions:(NSDictionary *)options;
 
 /**
  * Show the notification (sets metadata on iOS).
