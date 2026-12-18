@@ -1,6 +1,6 @@
 #pragma once
 
-#include <audioapi/compatibility/StableAPI.h>
+#include <audioapi/jsi/StableAPI.h>
 #include <worklets/Compat/StableApi.h>
 
 #include <jsi/jsi.h>
@@ -13,7 +13,7 @@ namespace audioworklets {
 
 using namespace facebook;
 
-/// @brief Owns a fixed pool of per-channel `AudioArrayBuffer`s and stable `Float32Array[]`
+/// @brief Owns a fixed pool of per-channel `AudioArray`s and stable `Float32Array[]`
 /// views over that memory on a worklet runtime. Native code writes samples into the pool;
 /// JavaScript reads them through the pre-built views (zero-copy).
 class AudioChannelViews {
@@ -41,7 +41,7 @@ class AudioChannelViews {
   /// @brief Native per-channel buffer for audio-thread reads/writes.
   /// @note Audio Thread only. Do not access from JS.
   /// @param channelIndex Zero-based channel index.
-  [[nodiscard]] const std::shared_ptr<audioapi::AudioArrayBuffer> &channelBuffer(
+  [[nodiscard]] const std::shared_ptr<audioapi::AudioArray> &channelBuffer(
       size_t channelIndex) const;
 
   [[nodiscard]] size_t channelCount() const {
@@ -63,7 +63,7 @@ class AudioChannelViews {
   std::shared_ptr<worklets::WorkletRuntime> runtime_;
   bool jsValuesReleased_{false};
   size_t frameCount_{0};
-  std::vector<std::shared_ptr<audioapi::AudioArrayBuffer>> channelBuffers_;
+  std::vector<std::shared_ptr<audioapi::AudioArray>> channelBuffers_;
   std::vector<jsi::Value> arrayBufferValues_;
   std::vector<jsi::Value> float32ChannelValues_;
   /// @brief `channelsArraysByCount_[n]` is a `Float32Array[]` of length `n` (index 0 unused).

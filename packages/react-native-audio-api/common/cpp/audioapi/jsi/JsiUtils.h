@@ -27,18 +27,23 @@ throwException(jsi::Runtime &runtime, const char *name, const std::string &messa
 /// The `Result` shape the TS layer reads: `{status: 'success'}` or `{status: 'error', message}`.
 jsi::Object toJsResult(jsi::Runtime &runtime, const Result<NoneType, std::string> &result);
 
+/// An optional JS argument or property that was left out: `undefined` or `null`.
+inline bool isAbsent(const jsi::Value &value) {
+  return value.isUndefined() || value.isNull();
+}
+
 inline jsi::Value toJsiValue(jsi::Runtime &runtime, const std::string &value) {
   return jsi::String::createFromUtf8(runtime, value);
 }
 
-/// @param properties `{name, value}` pairs; a value is anything `jsi::Value` converts from
-/// (`double`, `int`, `bool`, a moved `jsi::Object`, or `toJsiValue` of a string).
 /// The JS object for @p hostObject, telling the JS GC how much native memory it keeps alive.
 jsi::Object createHostObject(
     jsi::Runtime &runtime,
     std::shared_ptr<jsi::HostObject> hostObject,
     size_t memoryPressure);
 
+/// @param properties `{name, value}` pairs; a value is anything `jsi::Value` converts from
+/// (`double`, `int`, `bool`, a moved `jsi::Object`, or `toJsiValue` of a string).
 jsi::Object makeObject(
     jsi::Runtime &runtime,
     std::initializer_list<std::pair<const char *, jsi::Value>> properties = {});

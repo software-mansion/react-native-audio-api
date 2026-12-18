@@ -4,7 +4,6 @@
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/VectorMath.h>
 #include <audioapi/utils/AudioArray.hpp>
-#include <audioapi/utils/AudioArrayBuffer.hpp>
 
 #include <algorithm>
 #include <cstddef>
@@ -40,7 +39,7 @@ class AlignedAudioBuffer {
       : numberOfChannels_(numberOfChannels), sampleRate_(sampleRate), size_(size) {
     channels_.reserve(numberOfChannels_);
     for (size_t i = 0; i < numberOfChannels_; ++i) {
-      channels_.emplace_back(std::make_shared<AlignedAudioArrayBuffer<Alignment>>(size_));
+      channels_.emplace_back(std::make_shared<AlignedAudioArray<Alignment>>(size_));
     }
   }
 
@@ -50,7 +49,7 @@ class AlignedAudioBuffer {
         size_(other.size_) {
     channels_.reserve(numberOfChannels_);
     for (const auto &channel : other.channels_) {
-      channels_.emplace_back(std::make_shared<AlignedAudioArrayBuffer<Alignment>>(*channel));
+      channels_.emplace_back(std::make_shared<AlignedAudioArray<Alignment>>(*channel));
     }
   }
 
@@ -71,7 +70,7 @@ class AlignedAudioBuffer {
         channels_.reserve(numberOfChannels_);
 
         for (const auto &channel : other.channels_) {
-          channels_.emplace_back(std::make_shared<AlignedAudioArrayBuffer<Alignment>>(*channel));
+          channels_.emplace_back(std::make_shared<AlignedAudioArray<Alignment>>(*channel));
         }
 
         return *this;
@@ -148,8 +147,7 @@ class AlignedAudioBuffer {
   }
 
   /// @brief Get a copy of shared pointer to the channel buffer for a specific index.
-  [[nodiscard]] std::shared_ptr<AlignedAudioArrayBuffer<Alignment>> getSharedChannel(
-      size_t index) const {
+  [[nodiscard]] std::shared_ptr<AlignedAudioArray<Alignment>> getSharedChannel(size_t index) const {
     return channels_[index];
   }
 
@@ -179,7 +177,7 @@ class AlignedAudioBuffer {
     for (size_t i = 0; i < numberOfChannels; ++i) {
       resized->channels_.emplace_back(
           i < channels_.size() ? channels_[i]
-                               : std::make_shared<AlignedAudioArrayBuffer<Alignment>>(size_));
+                               : std::make_shared<AlignedAudioArray<Alignment>>(size_));
     }
     return resized;
   }
@@ -188,7 +186,7 @@ class AlignedAudioBuffer {
   /// Every handle previously obtained through getSharedChannel() keeps the old storage
   /// alive but no longer points to this buffer, so writes through it can't reach here anymore.
   void detachSharedChannel(size_t index) {
-    channels_[index] = std::make_shared<AlignedAudioArrayBuffer<Alignment>>(*channels_[index]);
+    channels_[index] = std::make_shared<AlignedAudioArray<Alignment>>(*channels_[index]);
   }
 
   AlignedAudioArray<Alignment> &operator[](size_t index) {
@@ -393,7 +391,7 @@ class AlignedAudioBuffer {
  private:
   using enum ChannelType;
 
-  std::vector<std::shared_ptr<AlignedAudioArrayBuffer<Alignment>>> channels_;
+  std::vector<std::shared_ptr<AlignedAudioArray<Alignment>>> channels_;
 
   size_t numberOfChannels_ = 0;
   float sampleRate_ = 0.0f;

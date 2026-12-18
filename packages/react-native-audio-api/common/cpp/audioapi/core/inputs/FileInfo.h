@@ -3,11 +3,6 @@
 #include <string>
 #include <vector>
 
-namespace facebook::jsi {
-class Runtime;
-class Value;
-} // namespace facebook::jsi
-
 namespace audioapi {
 
 /// @brief A file of a recording that is missing some audio; the rest of it is intact.
@@ -28,8 +23,6 @@ struct FileInfo {
   double duration = 0.0;
   /// The files of @ref paths missing some audio, with file:// URIs; empty when none is.
   std::vector<IncompleteFile> incompleteFiles;
-
-  [[nodiscard]] facebook::jsi::Value toJSIValue(facebook::jsi::Runtime &runtime) const;
 };
 
 /// @brief The one file `encodeAudioData` wrote; mirrors the JS `EncodedFileInfo`.
@@ -40,8 +33,6 @@ struct EncodedFileInfo {
   double size = 0.0;
   /// In seconds.
   double duration = 0.0;
-
-  [[nodiscard]] facebook::jsi::Value toJSIValue(facebook::jsi::Runtime &runtime) const;
 };
 
 } // namespace audioapi
