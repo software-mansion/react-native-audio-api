@@ -3,6 +3,8 @@ package com.swmansion.audioapi.system.routing
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.MediaRecorder
+import android.os.Build
 import com.swmansion.audioapi.system.AudioEventDispatcher
 import com.swmansion.audioapi.system.CommunicationRoute
 import com.swmansion.audioapi.system.RouteChangeReason
@@ -52,6 +54,16 @@ class AudioRouting(
     )
   }
 
+  /**
+   * The `androidInputPreset` of the highest-ranked capture now running whose source outranks
+   * [source], or null. Android routes an input shared by several captures for the highest-ranked
+   * one, and devices that give each source its own mic move the others off theirs.
+   */
+  fun outrankingCapturePreset(source: Int): String? {
+    val active = audioManager.activeRecordingConfigurations.map { it.clientAudioSource }
+    return SOURCES_BY_PRIORITY.takeWhile { it.first != source }.firstOrNull { it.first in active }?.second
+  }
+
   /** Tears down routing still up, for when the module goes away mid-recording. */
   fun release() = inputRouter.cleanup()
 
@@ -70,4 +82,24 @@ class AudioRouting(
   }
 
   fun onScoAudioStateChanged(connected: Boolean) = inputRouter.onCommunicationRouteChanged(scoRouted = connected)
+
+  private companion object {
+    /** Each source an app can capture with and its JS preset, ordered by AOSP's `source_priority()`. */
+    val SOURCES_BY_PRIORITY =
+      listOf(
+        MediaRecorder.AudioSource.VOICE_COMMUNICATION to "voiceCommunication",
+        MediaRecorder.AudioSource.CAMCORDER to "camcorder",
+        MediaRecorder.AudioSource.VOICE_PERFORMANCE to "voicePerformance",
+        MediaRecorder.AudioSource.UNPROCESSED to "unprocessed",
+        MediaRecorder.AudioSource.MIC to "generic",
+        MediaRecorder.AudioSource.VOICE_RECOGNITION to "voiceRecognition",
+      ).let { sources ->
+        // Before Android 10 the table has no UNPROCESSED, so it ranks below every listed source.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+          sources
+        } else {
+          sources.sortedBy { it.first == MediaRecorder.AudioSource.UNPROCESSED }
+        }
+      }
+  }
 }

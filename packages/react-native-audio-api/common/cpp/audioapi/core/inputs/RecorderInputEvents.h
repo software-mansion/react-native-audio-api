@@ -3,11 +3,15 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace audioapi {
 
 class AudioRecorder;
+
+/// Prefixes a platform's reason when it gives up recovering the input.
+inline constexpr std::string_view kInputRecoveryFailed = "Recorder input could not be recovered: ";
 
 /// @brief What an open input reports to the recorder that opened it, from the input's own threads.
 // Events from an input that has been closed since, or whose recorder is gone, are dropped,
@@ -18,8 +22,9 @@ class RecorderInputEvents {
   void formatChanged() const;
   /// The capture stream died and has to be reopened (an Android disconnect).
   void lost() const;
-  /// The platform gave up recovering the input; @p reason says why.
-  void failed(const std::string &reason) const;
+  /// Something about the input the app should know, such as a recovery that failed; reported
+  /// through onError as it is. The session goes on.
+  void error(const std::string &message) const;
 
  private:
   friend class AudioRecorder;

@@ -223,7 +223,7 @@ void AudioRecorder::onInputFormatChanged(uint64_t openedGeneration) {
   }
 }
 
-void AudioRecorder::onInputFailed(uint64_t openedGeneration, const std::string &reason) {
+void AudioRecorder::onInputError(uint64_t openedGeneration, const std::string &message) {
   {
     std::scoped_lock controlLock(controlMutex_);
     if (isIdle() || openedGeneration != session_.inputGeneration) {
@@ -231,7 +231,7 @@ void AudioRecorder::onInputFailed(uint64_t openedGeneration, const std::string &
     }
   }
 
-  reportError("Recorder input could not be recovered: " + reason);
+  reportError(message);
 }
 
 Result<NoneType, std::string> AudioRecorder::enableFileOutput(
