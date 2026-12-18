@@ -14,7 +14,7 @@ import androidx.core.net.toUri
 import androidx.media.app.NotificationCompat.MediaStyle
 import com.swmansion.audioapi.R
 import com.swmansion.audioapi.system.AudioEvent
-import com.swmansion.audioapi.system.AudioEventEmitter
+import com.swmansion.audioapi.system.AudioEventDispatcher
 import java.io.File
 
 /**
@@ -33,7 +33,7 @@ import java.io.File
  */
 class PlaybackNotification(
   private val context: Context,
-  private val emitter: AudioEventEmitter,
+  private val eventDispatcher: AudioEventDispatcher,
   private val artworkLoader: ArtworkLoader,
   private val notificationRedisplay: NotificationRedisplay,
 ) : BaseNotification {
@@ -123,35 +123,35 @@ class PlaybackNotification(
         setCallback(
           object : MediaSessionCompat.Callback() {
             override fun onPlay() {
-              emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_PLAY)
+              eventDispatcher.broadcastEvent(AudioEvent.PLAYBACK_NOTIFICATION_PLAY)
             }
 
             override fun onPause() {
-              emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_PAUSE)
+              eventDispatcher.broadcastEvent(AudioEvent.PLAYBACK_NOTIFICATION_PAUSE)
             }
 
             override fun onStop() {
-              emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_STOP)
+              eventDispatcher.broadcastEvent(AudioEvent.PLAYBACK_NOTIFICATION_STOP)
             }
 
             override fun onSkipToNext() {
-              emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_NEXT_TRACK)
+              eventDispatcher.broadcastEvent(AudioEvent.PLAYBACK_NOTIFICATION_NEXT_TRACK)
             }
 
             override fun onSkipToPrevious() {
-              emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_PREVIOUS_TRACK)
+              eventDispatcher.broadcastEvent(AudioEvent.PLAYBACK_NOTIFICATION_PREVIOUS_TRACK)
             }
 
             override fun onFastForward() {
-              emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_FORWARD, mapOf("value" to skipIntervalSeconds))
+              eventDispatcher.broadcastEvent(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_FORWARD, mapOf("value" to skipIntervalSeconds))
             }
 
             override fun onRewind() {
-              emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_BACKWARD, mapOf("value" to skipIntervalSeconds))
+              eventDispatcher.broadcastEvent(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_BACKWARD, mapOf("value" to skipIntervalSeconds))
             }
 
             override fun onSeekTo(pos: Long) {
-              emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_SEEK_TO, mapOf("value" to pos / 1000.0))
+              eventDispatcher.broadcastEvent(AudioEvent.PLAYBACK_NOTIFICATION_SEEK_TO, mapOf("value" to pos / 1000.0))
             }
 
             override fun onCustomAction(

@@ -9,9 +9,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
+import com.swmansion.audioapi.BuildConfig
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Requests and checks the recording and notification permissions, with the statuses JS expects. */
+/**
+ * Requests and checks the recording and notification permissions, with the statuses JS expects.
+ * Every failure is an [AudioAPIError].
+ */
 class AudioPermissions(
   private val context: Context,
   private val currentActivity: () -> Activity?,
@@ -26,9 +30,21 @@ class AudioPermissions(
    * dismissed without one), or why the dialog could not be shown. It is never called when the
    * activity is recreated while the dialog is up.
    */
-  fun requestRecording(onResult: (Result<PermissionStatus>) -> Unit) = request(Manifest.permission.RECORD_AUDIO, onResult)
+  fun requestRecording(onResult: (Result<PermissionStatus>) -> Unit) {
+    if (BuildConfig.RN_AUDIO_API_AUDIO_RECORDER_DISABLED) {
+      onResult(Result.failure(AudioAPIError.recordingDisabled()))
+    } else {
+      request(Manifest.permission.RECORD_AUDIO, onResult)
+    }
+  }
 
-  fun checkRecording(): PermissionStatus = permissionStatus(Manifest.permission.RECORD_AUDIO)
+  /** Throws when the library was built without the recorder. */
+  fun checkRecording(): PermissionStatus =
+    if (BuildConfig.RN_AUDIO_API_AUDIO_RECORDER_DISABLED) {
+      throw AudioAPIError.recordingDisabled()
+    } else {
+      permissionStatus(Manifest.permission.RECORD_AUDIO)
+    }
 
   /** Same contract as [requestRecording]. */
   fun requestNotifications(onResult: (Result<PermissionStatus>) -> Unit) {
@@ -55,7 +71,8 @@ class AudioPermissions(
     // No activity while the app is in the background or before it has one; the dialog needs one.
     val activity = currentActivity() as? ComponentActivity
     if (activity == null) {
-      onResult(Result.failure(IllegalStateException("Cannot request $permission: no foreground activity")))
+      val reason = IllegalStateException("Cannot request $permission: no foreground activity")
+      onResult(Result.failure(AudioAPIError.permissionRequestFailed(reason)))
       return
     }
 
@@ -80,7 +97,7 @@ class AudioPermissions(
           }
         launcher.launch(arrayOf(permission))
       } catch (exception: RuntimeException) {
-        onResult(Result.failure(exception))
+        onResult(Result.failure(AudioAPIError.permissionRequestFailed(exception)))
       }
     }
   }

@@ -3,6 +3,7 @@ package com.swmansion.audioapi.system.session
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import com.swmansion.audioapi.system.AudioAPIError
 import com.swmansion.audioapi.system.CommunicationRoute
 import com.swmansion.audioapi.system.RouteChangeReason
 
@@ -12,7 +13,8 @@ import com.swmansion.audioapi.system.RouteChangeReason
  * [communicationRoute]: a recording on a Bluetooth headset mic takes precedence over it. Every
  * method runs on the main thread.
  *
- * Methods that need Android 12 (API 31) refuse or no-op below it, so callers need no version checks.
+ * Methods that need Android 12 (API 31) refuse or no-op below it, so callers need no version
+ * checks. A refusal is thrown as an [AudioAPIError].
  */
 class CommunicationSession(
   private val audioManager: AudioManager,
@@ -37,35 +39,28 @@ class CommunicationSession(
     this.preferredDevice = preferredDevice
   }
 
-  /**
-   * Null on success, otherwise why Android refused. A no-op without `inCommunication` mode
-   * and when the session is already active.
-   */
-  fun activate(): String? {
+  /** A no-op without `inCommunication` mode and when the session is already active. */
+  fun activate() {
     if (mode != AndroidAudioMode.IN_COMMUNICATION || isActive) {
-      return null
+      return
     }
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-      return "Android communication sessions require Android 12 (API 31) or later"
+      throw AudioAPIError.communicationSessionUnsupported()
     }
 
     previousAudioMode = audioManager.mode
     if (!audioFocusListener.requestCommunicationAudioFocus()) {
       previousAudioMode = null
-      return "Android denied voice-communication audio focus"
+      throw AudioAPIError.communicationFocusDenied()
     }
 
-    return try {
+    try {
       audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
-      preferredDevice?.let { requested ->
-        val error = requested.fold(onSuccess = ::requestDevice, onFailure = { it.message })
-        error?.let { throw IllegalStateException(it) }
-      }
+      preferredDevice?.let { requestDevice(it.getOrThrow()) }
       isActive = true
-      null
     } catch (error: Exception) {
       deactivate()
-      error.message ?: "Could not activate Android communication audio session"
+      throw AudioAPIError.communicationSessionActivationFailed(error)
     }
   }
 
@@ -88,27 +83,26 @@ class CommunicationSession(
   }
 
   /**
-   * Null on success, otherwise why Android refused the route. While a recording holds a Bluetooth
-   * headset's route the request is kept and applied once the recording ends.
+   * While a recording holds a Bluetooth headset's route the request is kept and applied once the
+   * recording ends.
    */
-  fun requestDevice(device: CommunicationDevice): String? {
+  fun requestDevice(device: CommunicationDevice) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-      return "Android communication devices require Android 12 (API 31) or later"
+      throw AudioAPIError.communicationRoutingUnsupported()
     }
     val deviceType = device.deviceType
     if (deviceType == null) {
       communicationRoute.requestForSession(null)
-      return null
+      return
     }
 
     val target =
       audioManager.availableCommunicationDevices.firstOrNull { it.type == deviceType }
-        ?: return "Requested communication device is unavailable: ${device.jsName}"
+        ?: throw AudioAPIError.communicationDeviceUnavailable(device.jsName)
 
     if (!communicationRoute.requestForSession(target)) {
-      return "Android rejected requested communication device: ${device.jsName}"
+      throw AudioAPIError.communicationDeviceRejected(device.jsName)
     }
-    return null
   }
 
   fun currentDevice(): AudioDeviceInfo? {
