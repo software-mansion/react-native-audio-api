@@ -146,7 +146,7 @@
     "wpt:ci-report": "pnpm wpt:build && node ./wpt_tests/wpt/wpt-harness.mjs --report-json ./wpt_tests/results/latest.json --allow-failures",
     "wpt:compare": "node ./wpt_tests/wpt/wpt-compare.mjs",
     "wpt:markdown": "node ./wpt_tests/wpt/wpt-markdown.mjs --from-json ./wpt_tests/results/latest.json",
-    "create:package": "./scripts/create-package.sh",
+    "create:package": "../../scripts/create-package.sh",
     "prepack": "cp ../../README.md ./README.md",
     "postpack": "rm ./README.md"
   },

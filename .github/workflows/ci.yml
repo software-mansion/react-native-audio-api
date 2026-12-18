@@ -28,6 +28,7 @@ jobs:
       worklets: ${{ github.event_name != 'pull_request' || steps.filter.outputs.worklets == 'true' }}
       audiodocs: ${{ github.event_name != 'pull_request' || steps.filter.outputs.audiodocs == 'true' }}
       internaldocs: ${{ github.event_name != 'pull_request' || steps.filter.outputs.internaldocs == 'true' }}
+      nitro: ${{ github.event_name != 'pull_request' || steps.filter.outputs.nitro == 'true' }}
       fabric-example: ${{ github.event_name != 'pull_request' || steps.filter.outputs.fabric-example == 'true' }}
       android: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.native == 'true' || steps.filter.outputs.android == 'true' }}
       ios: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.native == 'true' || steps.filter.outputs.ios == 'true' }}
@@ -62,6 +63,10 @@ jobs:
             worklets: &worklets
               - *audio-api
               - 'packages/react-native-audio-worklets/**'
+            # Nitro compiles react-native-audio-api's sources, so changes there can break it.
+            nitro:
+              - *audio-api
+              - 'packages/nitro-audio-api/**'
             docs-theme: &docs-theme
               - 'packages/docs-theme/**'
             audiodocs:
@@ -127,6 +132,14 @@ jobs:
       directory: packages/react-native-audio-worklets
       test-all: ${{ needs.changes.outputs.shared == 'true' }}
 
+  nitro-audio-api:
+    needs: changes
+    if: needs.changes.outputs.nitro == 'true'
+    uses: ./.github/workflows/check-package.yml
+    with:
+      directory: packages/nitro-audio-api
+      test-all: ${{ needs.changes.outputs.shared == 'true' }}
+
   audiodocs:
     needs: changes
     if: needs.changes.outputs.audiodocs == 'true'
@@ -182,6 +195,7 @@ jobs:
       - changes
       - react-native-audio-api
       - react-native-audio-worklets
+      - nitro-audio-api
       - audiodocs
       - internaldocs
       - fabric-example
