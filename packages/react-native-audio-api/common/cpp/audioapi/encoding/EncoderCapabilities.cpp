@@ -24,12 +24,12 @@ bool isSupported(AudioContainer container, AudioCodec codec) {
 Result<EncoderOutputSpec, std::string> resolveOutputSpec(FileFormat format) {
   EncoderOutputSpec spec = specForFormat(format);
   if (isSupported(spec.container, spec.codec)) {
-    return Result<EncoderOutputSpec, std::string>::Ok(spec);
+    return Ok(spec);
   }
 
   std::string message = std::string(toString(spec.codec)) + " in " + toString(spec.container) +
       " cannot be encoded on this platform. Choose a format listed as supported for it.";
-  return Result<EncoderOutputSpec, std::string>::Err(message);
+  return Err(message);
 }
 
 } // namespace audioapi::encoder_capabilities

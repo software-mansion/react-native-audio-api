@@ -79,17 +79,17 @@ JSI_HOST_FUNCTION_IMPL(AudioDecodeStreamHostObject, read) {
       requested >= 1.0 ? static_cast<size_t>(std::min(requested, MAX_FRAME_COUNT)) : size_t{0};
 
   return promiseVendor_->createAsyncPromise([stream = stream_, frameCount]() -> PromiseResolver {
-    auto result = stream->read(frameCount);
-    if (result.is_err()) {
-      return rejectWith(result.unwrap_err());
-    }
-
-    return [buffer = result.unwrap()](jsi::Runtime &runtime) -> jsi::Value {
-      if (buffer == nullptr) {
-        return jsi::Value::null();
-      }
-      return AudioBufferHostObject::createJsObject(runtime, buffer);
-    };
+    return stream->read(frameCount)
+        .map_or_else(
+            [](std::shared_ptr<AudioBuffer> decoded) -> PromiseResolver {
+              return [buffer = std::move(decoded)](jsi::Runtime &runtime) -> jsi::Value {
+                if (buffer == nullptr) {
+                  return jsi::Value::null();
+                }
+                return AudioBufferHostObject::createJsObject(runtime, buffer);
+              };
+            },
+            rejectWith);
   });
 }
 
@@ -101,14 +101,13 @@ JSI_HOST_FUNCTION_IMPL(AudioDecodeStreamHostObject, seek) {
   const auto seconds = args[0].getNumber();
 
   return promiseVendor_->createAsyncPromise([stream = stream_, seconds]() -> PromiseResolver {
-    auto result = stream->seek(seconds);
-    if (result.is_err()) {
-      return rejectWith(result.unwrap_err());
-    }
-
-    return [](jsi::Runtime &) {
-      return jsi::Value::undefined();
-    };
+    return stream->seek(seconds).map_or_else(
+        []() -> PromiseResolver {
+          return [](jsi::Runtime &) {
+            return jsi::Value::undefined();
+          };
+        },
+        rejectWith);
   });
 }
 

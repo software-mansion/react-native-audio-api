@@ -31,9 +31,9 @@ Result<NoneType, std::string> RecorderConsumers::prepare(const StreamFormat &for
 
     if (fileProperties_ != nullptr) {
       auto writer = std::make_shared<AudioFileWriter>(errorEvent_, fileProperties_, fileBackend_);
-      auto fileResult = writer->prepare(format);
+      auto fileResult = writer->prepare(format).prefix_err("Failed to open file for writing: ");
       if (fileResult.is_err()) {
-        return Err("Failed to open file for writing: " + fileResult.unwrap_err());
+        return fileResult;
       }
       consumers_.insert(consumers_.begin(), {.consumer = writer, .isPrepared = true});
       file_ = std::move(writer);
@@ -75,9 +75,9 @@ Result<NoneType, std::string> RecorderConsumers::reprepare(const StreamFormat &f
       auto consumerResult = listed.consumer->reprepare(format);
       listed.isPrepared = consumerResult.is_ok();
       if (listed.consumer == file_) {
-        consumerResult = std::move(consumerResult).map_err([](const std::string &error) {
-          return "Failed to continue the recording in the new input format: " + error;
-        });
+        consumerResult =
+            std::move(consumerResult)
+                .prefix_err("Failed to continue the recording in the new input format: ");
       }
       noteFailure(consumerResult);
     }
@@ -112,29 +112,27 @@ Result<FileInfo, std::string> RecorderConsumers::finalize(
     return Ok(FileInfo{});
   }
 
-  return detached->close()
-      .map_err([](const std::string &error) { return "Failed to close file: " + error; })
-      .map([&detached](NoneType) {
-        // A successful close() always leaves an output, and nothing else holds this writer to
-        // take it.
-        const auto session = *detached->takeOutput();
-        std::vector<std::string> fileUris;
-        fileUris.reserve(session.filePaths.size());
-        for (const auto &filePath : session.filePaths) {
-          fileUris.push_back(path::toFileUrl(filePath));
-        }
-        std::vector<IncompleteFile> incompleteFiles;
-        incompleteFiles.reserve(session.incompleteFiles.size());
-        for (const auto &file : session.incompleteFiles) {
-          incompleteFiles.push_back({.path = path::toFileUrl(file.path), .error = file.error});
-        }
-        return FileInfo{
-            .paths = std::move(fileUris),
-            .size = session.sizeMB,
-            .duration = session.durationSec,
-            .incompleteFiles = std::move(incompleteFiles),
-        };
-      });
+  return detached->close().prefix_err("Failed to close file: ").map([&detached] {
+    // A successful close() always leaves an output, and nothing else holds this writer to
+    // take it.
+    const auto session = *detached->takeOutput();
+    std::vector<std::string> fileUris;
+    fileUris.reserve(session.filePaths.size());
+    for (const auto &filePath : session.filePaths) {
+      fileUris.push_back(path::toFileUrl(filePath));
+    }
+    std::vector<IncompleteFile> incompleteFiles;
+    incompleteFiles.reserve(session.incompleteFiles.size());
+    for (const auto &file : session.incompleteFiles) {
+      incompleteFiles.push_back({.path = path::toFileUrl(file.path), .error = file.error});
+    }
+    return FileInfo{
+        .paths = std::move(fileUris),
+        .size = session.sizeMB,
+        .duration = session.durationSec,
+        .incompleteFiles = std::move(incompleteFiles),
+    };
+  });
 }
 
 Result<NoneType, std::string> RecorderConsumers::enableFile(
@@ -143,11 +141,12 @@ Result<NoneType, std::string> RecorderConsumers::enableFile(
     return Err("File output requires file properties");
   }
   return properties->validate()
-      .and_then([this, &properties](NoneType) {
-        return fileBackend_->resolveOutputSpec(properties->encoding.format)
-            .map([](const EncoderOutputSpec &) { return None; });
+      .and_then([this, &properties] {
+        return fileBackend_->resolveOutputSpec(properties->encoding.format).map([] {
+          return None;
+        });
       })
-      .map([this, &properties](NoneType) {
+      .map([this, &properties] {
         std::scoped_lock lock(consumersMutex_);
         fileProperties_ = std::move(properties);
         return None;

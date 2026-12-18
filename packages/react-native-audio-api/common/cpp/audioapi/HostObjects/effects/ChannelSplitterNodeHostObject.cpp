@@ -34,7 +34,7 @@ ChannelSplitterNodeHostObject::ChannelSplitterNodeHostObject(
 
     // Edge input → output, so the input (which fills the bus) is always
     // processed before every output that reads from it.
-    connect(*outputHostNode);
+    (void)connect(*outputHostNode);
 
     outputHostNodes_.push_back(std::move(outputHostNode));
   }

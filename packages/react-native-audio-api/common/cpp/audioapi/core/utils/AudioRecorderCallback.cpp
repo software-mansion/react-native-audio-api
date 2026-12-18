@@ -41,12 +41,9 @@ AudioRecorderCallback::AudioRecorderCallback(
 }
 
 Result<NoneType, std::string> AudioRecorderCallback::prepare(const StreamFormat &streamFormat) {
-  auto conversionResult = prepareConversion(streamFormat);
-  if (conversionResult.is_err()) {
-    releaseProcessingResources();
-    return Err("Failed to prepare callback: " + conversionResult.unwrap_err());
-  }
-  return Ok(None);
+  return prepareConversion(streamFormat)
+      .inspect_err([this] { releaseProcessingResources(); })
+      .prefix_err("Failed to prepare callback: ");
 }
 
 Result<NoneType, std::string> AudioRecorderCallback::prepareConversion(
@@ -55,14 +52,14 @@ Result<NoneType, std::string> AudioRecorderCallback::prepareConversion(
 
   if (streamLayout_.sampleRate <= 0 || streamLayout_.channelCount <= 0 ||
       streamFormat.maxFramesPerBuffer == 0) {
-    return Result<NoneType, std::string>::Err("Invalid stream sample rate or channel count");
+    return Err("Invalid stream sample rate or channel count");
   }
 
   if (sampleRate_ <= 0 || channelCount_ <= 0) {
-    return Result<NoneType, std::string>::Err("Invalid callback sample rate or channel count");
+    return Err("Invalid callback sample rate or channel count");
   }
   if (streamLayout_.channelCount > MAX_CHANNEL_COUNT || channelCount_ > MAX_CHANNEL_COUNT) {
-    return Result<NoneType, std::string>::Err("Channel count exceeds MAX_CHANNEL_COUNT");
+    return Err("Channel count exceeds MAX_CHANNEL_COUNT");
   }
 
   const bool needsRemix = streamLayout_.channelCount != channelCount_;
@@ -86,7 +83,7 @@ Result<NoneType, std::string> AudioRecorderCallback::prepareConversion(
     }
   }
 
-  return Result<NoneType, std::string>::Ok(None);
+  return Ok(None);
 }
 
 void AudioRecorderCallback::releaseProcessingResources() {

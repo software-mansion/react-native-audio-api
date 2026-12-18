@@ -409,16 +409,16 @@ OpenEncoderResult IOSEncoder::open(
           (error != nil ? [[error debugDescription] UTF8String] : "unknown"));
     }
 
-    auto pipelineResult = prepareConversionPipeline(inputFormat);
-    if (pipelineResult.is_err()) {
-      releaseConversionPipeline();
-      state_->audioFile = nil;
-      file_system::removeFile(filePath_);
-      return Err(pipelineResult.unwrap_err());
-    }
-
-    markOpen();
-    return Ok(filePath_);
+    return prepareConversionPipeline(inputFormat)
+        .inspect_err([this] {
+          releaseConversionPipeline();
+          state_->audioFile = nil;
+          file_system::removeFile(filePath_);
+        })
+        .map([this] {
+          markOpen();
+          return filePath_;
+        });
   }
 }
 
@@ -465,13 +465,9 @@ OpenEncoderResult IOSEncoder::reprepareInput(const StreamFormat &inputFormat)
     }
     releaseConversionPipeline();
 
-    auto pipelineResult = prepareConversionPipeline(inputFormat);
-    if (pipelineResult.is_err()) {
-      releaseConversionPipeline();
-      return Err(pipelineResult.unwrap_err());
-    }
-
-    return Ok(filePath_);
+    return prepareConversionPipeline(inputFormat)
+        .inspect_err([this] { releaseConversionPipeline(); })
+        .map([this] { return filePath_; });
   }
 }
 
@@ -626,7 +622,7 @@ EncodeResult IOSEncoder::encode(const AudioBuffer &input, int numFrames)
       return inputBuffer;
     };
 
-    return convertAndWrite(*state_, inputBlock).map([this, frames](NoneType) {
+    return convertAndWrite(*state_, inputBlock).map([this, frames] {
       addEncodedFrames(frames);
       return frames;
     });
@@ -657,10 +653,7 @@ CloseEncoderResult IOSEncoder::close()
     state_->fileURL = nil;
     resetEncodedDuration();
 
-    if (drainResult.is_err()) {
-      return Err(drainResult.unwrap_err());
-    }
-    return Ok(std::make_tuple(fileSizeMB, durationSeconds));
+    return std::move(drainResult).map([&] { return std::make_tuple(fileSizeMB, durationSeconds); });
   }
 }
 

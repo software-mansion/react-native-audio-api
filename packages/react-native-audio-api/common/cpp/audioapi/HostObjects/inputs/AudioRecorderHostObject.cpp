@@ -59,7 +59,7 @@ AudioRecorderHostObject::~AudioRecorderHostObject() {
   // release must find no jsi::Function left to destroy.
   audioRecorder_->clearOnErrorCallback();
   // Queued rather than called, so a start() still waiting on the lane cannot outlive this stop.
-  lifecycleLane_->schedule([audioRecorder = audioRecorder_] { audioRecorder->stop(); });
+  lifecycleLane_->schedule([audioRecorder = audioRecorder_] { (void)audioRecorder->stop(); });
 }
 
 namespace {
@@ -104,13 +104,7 @@ JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, start) {
   auto audioRecorder = audioRecorder_;
 
   return promiseVendor_->createAsyncPromise([audioRecorder]() -> PromiseResolver {
-    auto result = audioRecorder->start();
-
-    if (result.is_err()) {
-      return rejectWith(result.unwrap_err());
-    }
-
-    return resolveWithUndefined();
+    return audioRecorder->start().map_or_else(resolveWithUndefined, rejectWith);
   });
 }
 
@@ -118,16 +112,14 @@ JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, stop) {
   auto audioRecorder = audioRecorder_;
 
   return promiseVendor_->createAsyncPromise([audioRecorder]() -> PromiseResolver {
-    auto result = audioRecorder->stop();
-
-    if (result.is_err()) {
-      return rejectWith(result.unwrap_err());
-    }
-
-    return
-        [info = result.unwrap()](jsi::Runtime &runtime) -> std::variant<jsi::Value, std::string> {
-          return info.toJSIValue(runtime);
-        };
+    return audioRecorder->stop().map_or_else(
+        [](FileInfo info) -> PromiseResolver {
+          return [info = std::move(info)](
+                     jsi::Runtime &runtime) -> std::variant<jsi::Value, std::string> {
+            return info.toJSIValue(runtime);
+          };
+        },
+        rejectWith);
   });
 }
 
@@ -168,13 +160,7 @@ JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, resume) {
   auto audioRecorder = audioRecorder_;
 
   return promiseVendor_->createAsyncPromise([audioRecorder]() -> PromiseResolver {
-    auto result = audioRecorder->resume();
-
-    if (result.is_err()) {
-      return rejectWith(result.unwrap_err());
-    }
-
-    return resolveWithUndefined();
+    return audioRecorder->resume().map_or_else(resolveWithUndefined, rejectWith);
   });
 }
 

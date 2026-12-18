@@ -1336,7 +1336,7 @@ AndroidEncoder::AndroidEncoder(const EncoderSettings &settings) : AudioEncoder(s
 
 AndroidEncoder::~AndroidEncoder() {
   if (isOpen()) {
-    close();
+    (void)close();
   }
 }
 
@@ -1391,16 +1391,16 @@ OpenEncoderResult AndroidEncoder::open(
     return Err(err);
   }
 
-  auto conversionResult = prepareConversion(inputFormat);
-  if (conversionResult.is_err()) {
-    backend_->close();
-    backend_.reset();
-    file_system::removeFile(filePath_);
-    return Err(conversionResult.unwrap_err());
-  }
-
-  markOpen();
-  return Ok(filePath_);
+  return prepareConversion(inputFormat)
+      .inspect_err([this] {
+        backend_->close();
+        backend_.reset();
+        file_system::removeFile(filePath_);
+      })
+      .map([this] {
+        markOpen();
+        return filePath_;
+      });
 }
 
 OpenEncoderResult AndroidEncoder::reprepareInput(const StreamFormat &inputFormat) {
@@ -1411,12 +1411,7 @@ OpenEncoderResult AndroidEncoder::reprepareInput(const StreamFormat &inputFormat
     return Err("Invalid input format: sampleRate and channelCount must be greater than 0");
   }
 
-  auto conversionResult = prepareConversion(inputFormat);
-  if (conversionResult.is_err()) {
-    return Err(conversionResult.unwrap_err());
-  }
-
-  return Ok(filePath_);
+  return prepareConversion(inputFormat).map([this] { return filePath_; });
 }
 
 Result<NoneType, std::string> AndroidEncoder::prepareConversion(const StreamFormat &inputFormat) {

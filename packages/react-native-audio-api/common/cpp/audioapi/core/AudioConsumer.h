@@ -31,10 +31,7 @@ class AudioConsumer {
 
   /// The stream continues in @p format. Closes and prepares again by default.
   virtual Result<NoneType, std::string> reprepare(const StreamFormat &format) {
-    if (auto closed = close(); closed.is_err()) {
-      return closed;
-    }
-    return prepare(format);
+    return close().and_then([&] { return prepare(format); });
   }
 
   /// The stream ended or the consumer was removed; it may be prepared again later. Fails when
@@ -53,14 +50,11 @@ class ProducingAudioConsumer : public AudioConsumer {
  public:
   /// Keeps finish()'s output, replacing one nobody took; a failed finish() keeps nothing.
   Result<NoneType, std::string> close() final {
-    auto finished = finish();
-    if (finished.is_err()) {
-      return Err(finished.unwrap_err());
-    }
-
-    std::scoped_lock lock(outputMutex_);
-    output_ = std::move(finished).unwrap();
-    return Ok(None);
+    return finish().map([this](Output output) {
+      std::scoped_lock lock(outputMutex_);
+      output_ = std::move(output);
+      return None;
+    });
   }
 
   Result<NoneType, std::string> reprepare(const StreamFormat &format) override = 0;
