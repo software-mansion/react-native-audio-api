@@ -129,7 +129,8 @@ class EventLoop : public EventDispatcher, public std::enable_shared_from_this<Ev
   }
 
   /// @brief Queues @p work for the listeners' thread (the JS thread, for JS) and returns at once.
-  /// It runs in order with the events: after every one dispatched before it.
+  /// It runs in order with the events: after every one dispatched before it, unless audio threads
+  /// flood the queue (see sendQueuedAudioEvents()).
   /// @note Not for the audio thread: may lock and allocate.
   /// @note Runs only while its `Context` is alive. Otherwise it is dropped, and destroyed on any
   /// thread, so for JS it must hold no JS value directly; keep them in `RuntimeBound`.
@@ -205,9 +206,11 @@ class EventLoop : public EventDispatcher, public std::enable_shared_from_this<Ev
   std::thread workerThread_;
 
   /// @note Caller holds sendMutex_.
+  /// Capped so audio threads refilling the queue as fast as it drains can't hold dispatchWork()
+  /// back forever.
   void sendQueuedAudioEvents() noexcept {
     DispatchEvent item;
-    while (dispatchQueue_.try_dequeue(item)) {
+    for (size_t sent = 0; sent < kDispatchCapacity && dispatchQueue_.try_dequeue(item); ++sent) {
       invoker_->invokeAsync(toWork(std::move(item)));
     }
   }

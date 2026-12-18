@@ -17,7 +17,7 @@ struct RecordingInvoker {
   using Handler = std::function<void()>;
   using Context = int;
   using Work = std::function<void(Context &)>;
-  void invokeAsync(Work &&work) {
+  void invokeAsync(Work &&work) const {
     posted->push_back(std::move(work));
   }
   static void
