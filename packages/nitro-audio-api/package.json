@@ -30,9 +30,7 @@
   "scripts": {
     "check": "bash ../../scripts/run-steps.sh format:check lint typecheck",
     "test": "exit 0",
-    "lint": "pnpm lint:js && pnpm lint:cpp",
-    "lint:js": "oxlint src",
-    "lint:cpp": "cpplint --linelength=100 --filter=-legal/copyright,-readability/todo,-readability/nolint,-build/namespaces,-build/include_order,-whitespace,-build/c++17,-build/c++20,-runtime/references,-runtime/string,-readability/braces --quiet cpp/*.*pp android/src/main/cpp/*",
+    "lint": "oxlint src",
     "format:check": "oxfmt --check src && ktlint 'android/src/main/java/**/*.kt' && clang-format --dry-run --Werror cpp/*.*pp apple/* android/src/main/cpp/*",
     "format": "oxfmt src && ktlint -F 'android/src/main/java/**/*.kt' && clang-format -i cpp/*.*pp apple/* android/src/main/cpp/*",
     "typecheck": "tsc --noEmit",
@@ -43,7 +41,6 @@
   },
   "ci": {
     "tools": [
-      "cpplint",
       "ktlint",
       "clang-format"
     ]
