@@ -1,4 +1,4 @@
-package com.swmansion.audioapi
+package com.swmansion.audioapi.system
 
 object LogTag {
   /**

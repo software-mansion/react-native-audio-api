@@ -1,6 +1,6 @@
 #import <React/RCTBridge+Private.h>
 #import <ReactCommon/CallInvoker.h>
-#import <audioapi/ios/AudioAPIModule.h>
+#import <audioapi/ios/react/AudioAPIModule.h>
 
 #ifdef RCT_NEW_ARCH_ENABLED
 #import <React/RCTCallInvoker.h>

@@ -4,6 +4,7 @@
     "rootDir": "src",
     "removeComments": false,
     "stripInternal": true,
+    "isolatedModules": true,
     "moduleSuffixes": ["", ".native", ".web"],
     "paths": {
       "react-native-audio-api": ["./src"],

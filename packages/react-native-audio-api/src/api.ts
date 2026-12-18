@@ -1,5 +1,3 @@
-import './registerModule';
-
 export { default as AnalyserNode } from './core/AnalyserNode';
 export { default as AudioBuffer } from './core/AudioBuffer';
 export { default as AudioConsumer } from './core/inputs/AudioConsumer';
@@ -40,10 +38,7 @@ export * from './errors';
 export * from './system/types';
 export * from './types';
 
-// React components (Audio tag)
-export * from './Audio';
-export { default as Audio } from './Audio';
-export { default as AudioControls } from './Audio/controls/AudioControls';
+export type { AudioTagHandle } from './core/AudioTagHandle';
 export type { MediaElementAudioSourceOptions } from './core/MediaElementAudioSourceNode';
 export type { default as AudioEventSubscription } from './events/AudioEventSubscription';
 export { default as FilePreset } from './utils/filePresets';
@@ -56,7 +51,7 @@ export {
 
 export { default as AudioManager } from './system';
 
-export {
+export type {
   NotificationManager,
   PlaybackControlName,
   PlaybackNotificationEventName,

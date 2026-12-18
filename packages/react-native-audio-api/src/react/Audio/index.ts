@@ -2,8 +2,8 @@ export { default } from './Audio';
 export { useAudioTagContext } from './AudioTagContext';
 export { isPlaybackActive } from './utils';
 
+export type { AudioTagHandle } from '../../core/AudioTagHandle';
 export type {
-  AudioTagHandle,
   AudioProps,
   AudioSource,
   AudioTagPlaybackState,

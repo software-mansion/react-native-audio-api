@@ -1,4 +1,4 @@
-import { registerAudioAPIModule } from './module';
+import { registerAudioAPIModule } from '../module';
 
 const mockAsync =
   <T>(value: T) =>
