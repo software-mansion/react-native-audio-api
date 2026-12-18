@@ -43,6 +43,11 @@
 @property (nonatomic, strong) AudioEngineInputRegistration *inputRegistration;
 /// Identity of the live engine, attached to it. Set and cleared together with `audioEngine`.
 @property (nonatomic, strong) AudioEngineToken *engineToken;
+/// Set when a start fails because the input has no usable format; cleared only by building a new
+/// engine. Input enabled while the route has no microphone stays at 0 Hz for the engine's
+/// lifetime, and AVAudioEngine posts no configuration change for it, so only a new engine
+/// recovers. Unlike `graphNeedsRebuild`, releasing the input leaves it set.
+@property (nonatomic, assign) BOOL unusableInputInvalidatedEngine;
 
 - (void)createAudioEngineIfNeeded;
 - (void)destroyAudioEnginePreservingSessionDeactivationState:(BOOL)preserveSessionDeactivationState;
@@ -148,6 +153,7 @@ static AudioEngine *_sharedInstance = nil;
     self.inputNode = nil;
     self.graphNeedsRebuild = false;
     self.sessionDeactivationInvalidatedGraph = false;
+    self.unusableInputInvalidatedEngine = false;
 
     self.sourceRegistrations = [[NSMutableDictionary alloc] init];
     self.sourceNodes = [[NSMutableDictionary alloc] init];
@@ -176,6 +182,7 @@ static AudioEngine *_sharedInstance = nil;
   self.inputNode = nil;
   self.graphNeedsRebuild = false;
   self.sessionDeactivationInvalidatedGraph = false;
+  self.unusableInputInvalidatedEngine = false;
 
   [self.sessionManager setActive:false error:nil];
   self.sessionManager = nil;
@@ -224,6 +231,38 @@ static AudioEngine *_sharedInstance = nil;
 
   [self.audioEngine attachNode:sourceNode];
   [self.audioEngine connect:sourceNode to:self.audioEngine.mainMixerNode format:format];
+}
+
+static NSString *describeFormat(AVAudioFormat *format)
+{
+  if (format == nil) {
+    return @"nil";
+  }
+
+  return [NSString stringWithFormat:@"%.0f Hz/%u ch", format.sampleRate, format.channelCount];
+}
+
+/// @brief Both sides of the system input node and the session's view of the input. Lock held.
+/// @discussion A missing microphone and an input stuck at 0 Hz read the same on the node; only
+/// the session tells them apart, by listing a microphone the node doesn't see.
+- (NSString *)describeUnusableInput
+{
+  AVAudioSession *session = [AVAudioSession sharedInstance];
+  NSMutableArray<NSString *> *routeInputs = [NSMutableArray array];
+  for (AVAudioSessionPortDescription *port in session.currentRoute.inputs) {
+    [routeInputs addObject:port.portType];
+  }
+
+  AVAudioInputNode *systemInputNode = self.audioEngine.inputNode;
+  return [NSString
+      stringWithFormat:
+          @"engine %p input hardware %@, client %@; session %.0f Hz/%ld ch, route inputs [%@]",
+          self.audioEngine,
+          describeFormat([systemInputNode inputFormatForBus:0]),
+          describeFormat([systemInputNode outputFormatForBus:0]),
+          session.sampleRate,
+          (long)session.inputNumberOfChannels,
+          [routeInputs componentsJoinedByString:@", "]];
 }
 
 /// @brief The input node's current output format, or nil when unusable. Lock held.
@@ -285,6 +324,7 @@ static AudioEngine *_sharedInstance = nil;
   AVAudioFormat *inputFormat = [self currentInputConnectionFormat];
 
   if (inputFormat == nil) {
+    NSLog(@"[AudioEngine] Unusable input format: %@", [self describeUnusableInput]);
     return NO;
   }
 
@@ -710,11 +750,11 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
 }
 
 /// @brief True when the graph may no longer match the hardware: interrupted, session
-/// deactivated, or hardware changed while stopped.
+/// deactivated, hardware changed while stopped, or the last start found the input unusable.
 - (BOOL)mustRebuildBeforeStart
 {
   return self.state == AudioEngineState::AudioEngineStateInterrupted || self.graphNeedsRebuild ||
-      self.sessionDeactivationInvalidatedGraph;
+      self.sessionDeactivationInvalidatedGraph || self.unusableInputInvalidatedEngine;
 }
 
 /// @brief Stops the engine if running, rebuilds it, and forgets a past session deactivation;
@@ -730,11 +770,16 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
   self.sessionDeactivationInvalidatedGraph = false;
 }
 
-/// @brief After a failed start: `Paused` with a tracked graph, `Idle` without one.
+/// @brief After a failed start: `Paused` with a tracked graph, `Idle` without one, and a new
+/// engine for the next start when the input had no usable format.
 /// @discussion `Interrupted` is kept: the interruption-end path and the foreground retry
 /// recover only from that state.
 - (void)settleStateAfterFailedStart
 {
+  if ([self hasActiveInput] && self.inputNode == nil) {
+    self.unusableInputInvalidatedEngine = true;
+  }
+
   if (self.state == AudioEngineState::AudioEngineStateInterrupted) {
     return;
   }
@@ -749,6 +794,7 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
   [self destroyAudioEnginePreservingSessionDeactivationState:YES];
   [self createAudioEngineIfNeeded];
 
+  self.unusableInputInvalidatedEngine = false;
   [self materializeTrackedNodesIfNeeded];
   self.graphNeedsRebuild = false;
 }
@@ -816,7 +862,7 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
     return false;
   }
 
-  auto rebuildForCurrentHardware = [&]() {
+  if ([self mustRebuildBeforeStart]) {
     [self rebuildGraphForCurrentHardware];
     auto notifyInput = [self inputNotificationBlock:AudioEngineInputNotificationHardwareChanged];
     // TODO: refactor lock-aware operations and communication between engine-recorder-player-manager
@@ -825,31 +871,10 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
       notifyInput();
       lock.lock();
     }
-  };
-
-  BOOL rebuilt = NO;
-  if ([self mustRebuildBeforeStart]) {
-    rebuildForCurrentHardware();
-    rebuilt = YES;
   }
 
   if ([self startEngine]) {
     return true;
-  }
-
-  // An engine kept while no graph was tracked (e.g. the one `restartAudioEngine` makes when a
-  // recorder stops) isn't marked for a rebuild by route changes or session deactivation, so its
-  // input node can keep a format with no sample rate after the hardware changes. Starting it then
-  // fails with a missing live input format, and so does every later start, until something else
-  // rebuilds it. Rebuild once, now that the session is active, so the new engine's input reads the
-  // current hardware.
-  if (!rebuilt && [self hasActiveInput] && self.inputNode == nil) {
-    NSLog(@"Rebuilding the audio engine: its input had no live format");
-    rebuildForCurrentHardware();
-
-    if ([self startEngine]) {
-      return true;
-    }
   }
 
   [self settleStateAfterFailedStart];
