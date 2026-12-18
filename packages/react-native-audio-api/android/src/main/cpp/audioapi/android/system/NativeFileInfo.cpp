@@ -1,6 +1,7 @@
 #include <audioapi/android/system/NativeFileInfo.hpp>
 
 #include <atomic>
+#include <mutex>
 #include <string>
 
 namespace audioapi {
@@ -26,9 +27,12 @@ std::string fetchCacheDirFromJava() {
 } // namespace
 
 void NativeFileInfo::warmCache() {
-  cachedFilesDir = fetchFilesDirFromJava();
-  cachedCacheDir = fetchCacheDirFromJava();
-  cacheReady.store(true, std::memory_order_release);
+  static std::once_flag once;
+  std::call_once(once, [] {
+    cachedFilesDir = fetchFilesDirFromJava();
+    cachedCacheDir = fetchCacheDirFromJava();
+    cacheReady.store(true, std::memory_order_release);
+  });
 }
 
 std::string NativeFileInfo::getFilesDir() {

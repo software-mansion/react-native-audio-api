@@ -29,6 +29,9 @@ class BitmapArtworkLoader(
     /** Holds the last few covers, each up to about 4 MB when square. */
     const val CACHE_SIZE_BYTES = 16 * 1024 * 1024
 
+    /** The whole encoded body is held before decoding, so a huge or bogus response is cut off here. */
+    const val MAX_ENCODED_BYTES = 16 * 1024 * 1024
+
     /** A thread per load, so an abandoned one that is still stuck on the network holds up no other. */
     val executor = Executors.newCachedThreadPool()
   }
@@ -80,6 +83,7 @@ class BitmapArtworkLoader(
       val count = read(buffer)
       if (count < 0) return bytes.toByteArray()
       if (isDone.get()) throw CancellationException()
+      check(bytes.size() + count <= MAX_ENCODED_BYTES) { "Artwork is over $MAX_ENCODED_BYTES bytes" }
       bytes.write(buffer, 0, count)
     }
   }
