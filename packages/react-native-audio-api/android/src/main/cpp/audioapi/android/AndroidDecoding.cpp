@@ -895,11 +895,9 @@ decoding::DecoderResult AndroidDecoder::open(const decoding::EncodedMemorySource
 
   auto state = std::make_unique<AndroidDecoderState>();
 
-  if (auto attached = attachMemoryExtractor(*state, source.data); attached.is_err()) {
-    return attached;
-  }
-
-  return finishOpeningDecoder(std::move(state), source.sampleRate);
+  return attachMemoryExtractor(*state, source.data).and_then([&] {
+    return finishOpeningDecoder(std::move(state), source.sampleRate);
+  });
 }
 
 decoding::DecoderResult AndroidDecoder::finishOpeningDecoder(

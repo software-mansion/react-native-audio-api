@@ -62,13 +62,8 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, decodeWithMemoryBlock) {
   auto promise = promiseVendor_->createAsyncPromise(
       [bytes = decoding::EncodedBytes(encoded.begin(), encoded.end()),
        sampleRate]() -> PromiseResolver {
-        auto result = audiodecoding::decodeWithMemoryBlock(bytes.data(), bytes.size(), sampleRate);
-
-        if (result.is_err()) {
-          return rejectWith(result.unwrap_err());
-        }
-
-        return resolveWithAudioBuffer(result.unwrap());
+        return audiodecoding::decodeWithMemoryBlock(bytes.data(), bytes.size(), sampleRate)
+            .map_or_else(resolveWithAudioBuffer, rejectWith);
       });
   return promise;
 }
@@ -78,13 +73,8 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, decodeWithFilePath) {
   auto sampleRate = static_cast<float>(args[1].getNumber());
 
   auto promise = promiseVendor_->createAsyncPromise([sourcePath, sampleRate]() -> PromiseResolver {
-    auto result = audiodecoding::decodeWithFilePath(sourcePath, sampleRate);
-
-    if (result.is_err()) {
-      return rejectWith(result.unwrap_err());
-    }
-
-    return resolveWithAudioBuffer(result.unwrap());
+    return audiodecoding::decodeWithFilePath(sourcePath, sampleRate)
+        .map_or_else(resolveWithAudioBuffer, rejectWith);
   });
 
   return promise;
@@ -128,14 +118,9 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, decodeWithPCMInBase64) {
 
   auto promise = promiseVendor_->createAsyncPromise(
       [b64, inputSampleRate, inputChannelCount, interleaved]() -> PromiseResolver {
-        auto result = audiodecoding::decodeWithPCMInBase64(
-            b64, inputSampleRate, inputChannelCount, interleaved);
-
-        if (result.is_err()) {
-          return rejectWith(result.unwrap_err());
-        }
-
-        return resolveWithAudioBuffer(result.unwrap());
+        return audiodecoding::decodeWithPCMInBase64(
+                   b64, inputSampleRate, inputChannelCount, interleaved)
+            .map_or_else(resolveWithAudioBuffer, rejectWith);
       });
 
   return promise;

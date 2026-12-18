@@ -50,28 +50,25 @@ std::string segmentStem(const std::string &sessionStem, size_t segmentIndex) {
 }
 
 Result<NoneType, std::string> validateFileName(const std::string &fileName) {
-  using ValidationResult = Result<NoneType, std::string>;
-
   if (fileName.empty()) {
-    return ValidationResult::Ok(None);
+    return Ok(None);
   }
 
   if (containsPathSeparator(fileName) || fileName.find("..") != std::string::npos) {
-    return ValidationResult::Err("fileName must be a file name, without path separators or '..'.");
+    return Err("fileName must be a file name, without path separators or '..'.");
   }
 
   if (fileName.find('.') != std::string::npos) {
-    return ValidationResult::Err(
-        "fileName must not carry an extension — it follows from the chosen format.");
+    return Err("fileName must not carry an extension — it follows from the chosen format.");
   }
 
   if (fileName.size() > MAX_FILE_NAME_LENGTH) {
-    return ValidationResult::Err(
+    return Err(
         "fileName is longer than the " + std::to_string(MAX_FILE_NAME_LENGTH) +
         " characters a file name can spare.");
   }
 
-  return ValidationResult::Ok(None);
+  return Ok(None);
 }
 
 } // namespace audioapi::recording_file_name

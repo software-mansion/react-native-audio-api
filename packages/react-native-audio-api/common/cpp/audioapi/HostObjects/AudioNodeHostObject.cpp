@@ -133,7 +133,7 @@ void AudioNodeHostObject::updateChannelCount(size_t newChannelCount) {
   // the audio thread) before recomputing layouts.
   audioNode_->setChannelCount(newChannelCount);
   channelCount_ = newChannelCount;
-  renegotiate();
+  (void)renegotiate();
 }
 
 JSI_PROPERTY_SETTER_IMPL(AudioNodeHostObject, channelCountMode) {
@@ -152,7 +152,7 @@ JSI_PROPERTY_SETTER_IMPL(AudioNodeHostObject, channelCountMode) {
   // channelCountMode is read only on the host thread during negotiation.
   audioNode_->setChannelCountMode(parsedMode);
   channelCountMode_ = parsedMode;
-  renegotiate();
+  (void)renegotiate();
 }
 
 JSI_PROPERTY_SETTER_IMPL(AudioNodeHostObject, channelInterpretation) {
@@ -195,11 +195,11 @@ JSI_HOST_FUNCTION_IMPL(AudioNodeHostObject, connect) {
 
     auto source = getOutput(output);
     auto destination = toNodeHost->getInput(input);
-    source->connect(*destination);
+    (void)source->connect(*destination);
   } else if (obj.isHostObject<AudioParamHostObject>(runtime)) {
     auto param = obj.getHostObject<AudioParamHostObject>(runtime);
     param->connectToGraph();
-    graph_->addEdge(getOutput(output)->rawNode(), param->bridgeNode());
+    (void)graph_->addEdge(getOutput(output)->rawNode(), param->bridgeNode());
   }
   return jsi::Value::undefined();
 }
@@ -208,7 +208,7 @@ JSI_HOST_FUNCTION_IMPL(AudioNodeHostObject, disconnect) {
   // disconnect() — drop every outgoing edge from every output.
   if (args == nullptr || count == 0 || args[0].isUndefined()) {
     for (int output = 0; output < numberOfOutputs_; ++output) {
-      getOutput(output)->disconnect();
+      (void)getOutput(output)->disconnect();
     }
     return jsi::Value::undefined();
   }
@@ -219,7 +219,7 @@ JSI_HOST_FUNCTION_IMPL(AudioNodeHostObject, disconnect) {
     if (output < 0 || output >= numberOfOutputs_) {
       throw jsi::JSError(runtime, "IndexSizeError: disconnect() output index out of bounds");
     }
-    getOutput(output)->disconnect();
+    (void)getOutput(output)->disconnect();
     return jsi::Value::undefined();
   }
 

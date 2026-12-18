@@ -390,7 +390,7 @@ AudioFileConcatResult concatAudioFilesWithEncoder(
       auto encodeResult = encoder->encode(chunk, static_cast<int>(framesRead));
       if (encodeResult.is_err()) {
         // A truncated file at the requested path would pass for a finished one.
-        encoder->close();
+        (void)encoder->close();
         file_system::removeFile(outputPath);
         return Err(
             "Failed to encode frames from '" + input.filePath() +

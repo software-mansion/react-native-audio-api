@@ -29,7 +29,7 @@ TEST(RecorderAdapterNodeTest, ItsConsumerSizesTheNodeForTheRecordersFormat) {
 
   EXPECT_EQ(adapter.consumer()->preparedChannelCount(), 1U);
   EXPECT_EQ(adapter.getOutputChannelNumber(), 1U);
-  adapter.consumer()->close();
+  (void)adapter.consumer()->close();
   EXPECT_EQ(adapter.consumer()->preparedChannelCount(), 0U);
 }
 
@@ -41,7 +41,7 @@ TEST(RecorderAdapterNodeTest, ItsConsumerOutlivesTheNodesContext) {
 
   ASSERT_TRUE(consumer->prepare(MONO_44K).is_ok());
   EXPECT_EQ(consumer->preparedChannelCount(), 1U);
-  consumer->close();
+  (void)consumer->close();
 }
 
 } // namespace audioapi::test

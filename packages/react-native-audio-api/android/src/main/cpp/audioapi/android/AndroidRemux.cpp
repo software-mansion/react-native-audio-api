@@ -260,17 +260,8 @@ class MuxerGuard {
 [[nodiscard]] Result<AudioTrack, std::string> openAndFindAudioTrack(
     const std::string &path,
     ExtractorGuard &extractor) {
-  auto openResult = extractor.open(path);
-  if (openResult.is_err()) {
-    return Err(openResult.unwrap_err());
-  }
-
-  auto found = findAudioTrack(extractor.get());
-  if (found.is_err()) {
-    return Err("Input file '" + path + "': " + found.unwrap_err());
-  }
-
-  return found;
+  return extractor.open(path).and_then(
+      [&] { return findAudioTrack(extractor.get()).prefix_err("Input file '" + path + "': "); });
 }
 
 [[nodiscard]] Result<std::string, std::string> validateCompatible(

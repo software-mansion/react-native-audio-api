@@ -41,16 +41,15 @@ JSI_HOST_FUNCTION_IMPL(AudioEncoderHostObject, encode) {
 
   auto promise = promiseVendor_->createAsyncPromise(
       [buffers = std::move(buffers), properties = std::move(properties)]() -> PromiseResolver {
-        auto result = audioencoding::encodeAudioData(buffers, properties);
-
-        if (result.is_err()) {
-          return rejectWith(std::move(result).unwrap_err());
-        }
-
-        return [info = std::move(result).unwrap()](
-                   jsi::Runtime &runtime) -> std::variant<jsi::Value, std::string> {
-          return info.toJSIValue(runtime);
-        };
+        return audioencoding::encodeAudioData(buffers, properties)
+            .map_or_else(
+                [](EncodedFileInfo info) -> PromiseResolver {
+                  return [info = std::move(info)](
+                             jsi::Runtime &runtime) -> std::variant<jsi::Value, std::string> {
+                    return info.toJSIValue(runtime);
+                  };
+                },
+                rejectWith);
       });
 
   return promise;

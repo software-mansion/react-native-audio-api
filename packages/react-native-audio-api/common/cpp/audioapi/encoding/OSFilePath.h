@@ -32,7 +32,7 @@ inline ResolveFilePathResult resolveOsFilePath(
 #else
   (void)properties;
   (void)fileName;
-  return ResolveFilePathResult::Err("File path resolution requires iOS or Android.");
+  return Err("File path resolution requires iOS or Android.");
 #endif
 }
 
