@@ -1,6 +1,7 @@
 #include <android/log.h>
 #include <audioapi/android/core/AndroidAudioPlayer.h>
 #include <audioapi/android/utils/AndroidLogTag.h>
+#include <audioapi/android/utils/OboeStreamErrors.h>
 #include <audioapi/utils/Constants.h>
 #include <audioapi/utils/Macros.h>
 
@@ -209,17 +210,7 @@ void AndroidAudioPlayer::keepAudioThreadOnOneCore() {
   sched_setaffinity(0, sizeof(thisCore), &thisCore);
 }
 
-void AndroidAudioPlayer::onErrorAfterClose(oboe::AudioStream * /*stream*/, oboe::Result error) {
-  switch (error) {
-    case oboe::Result::ErrorDisconnected:
-    case oboe::Result::ErrorTimeout:
-    case oboe::Result::ErrorInternal:
-    case oboe::Result::ErrorNoService:
-      break;
-    default:
-      return;
-  }
-
+void AndroidAudioPlayer::onErrorAfterClose(oboe::AudioStream * /*stream*/, oboe::Result /*error*/) {
   // report() would deadlock on its own mutex if it was called again inside a running report. Oboe
   // 1.9.3 cannot cause that: it calls this once per stream, on a new thread, even when the stream
   // that recovery has just rebuilt fails too.
@@ -241,11 +232,10 @@ bool AndroidAudioPlayer::recoverFromError() {
   const bool wasRunning = renderGate_->isArmed();
 
   // The stream's own error: the one reported may belong to a stream this one has replaced.
-  const bool wasDisconnected =
-      mStream_->getLastErrorCallbackResult() == oboe::Result::ErrorDisconnected;
+  const bool deviceLost = isDeviceLost(mStream_->getLastErrorCallbackResult());
 
   // Best effort rebuild; a suspended context keeps the rebuilt stream paused until resume().
-  if (wasDisconnected && rebuildStreamLocked() && (!wasRunning || startStreamLocked())) {
+  if (deviceLost && rebuildStreamLocked() && (!wasRunning || startStreamLocked())) {
     return false;
   }
 
