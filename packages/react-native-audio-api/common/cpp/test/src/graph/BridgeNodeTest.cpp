@@ -7,7 +7,7 @@
 #include <audioapi/core/utils/graph/NodeHandle.h>
 #include <audioapi/types/NodeOptions.h>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockEventDispatcher.h>
 #include <test/src/RenderQuantumTestUtils.h>
 
 #include <algorithm>
@@ -593,10 +593,9 @@ class BridgeIntoSourceTest : public ::testing::Test {
   using HostVertex = HostGraph::HostVertex;
   static constexpr float kSampleRate = 44100.0f;
 
-  std::shared_ptr<MockAudioEventHandlerRegistry> eventRegistry_ =
-      std::make_shared<MockAudioEventHandlerRegistry>();
+  std::shared_ptr<MockEventDispatcher> eventDispatcher_ = std::make_shared<MockEventDispatcher>();
   std::shared_ptr<OfflineAudioContext> context_ =
-      std::make_shared<OfflineAudioContext>(2, RENDER_QUANTUM_SIZE, kSampleRate, eventRegistry_);
+      std::make_shared<OfflineAudioContext>(2, RENDER_QUANTUM_SIZE, kSampleRate, eventDispatcher_);
   std::shared_ptr<Graph> graph_ = context_->getGraph();
 
   HostVertex *oscillatorVertex_ = nullptr;

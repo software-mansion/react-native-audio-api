@@ -87,7 +87,7 @@ export default class AudioScheduledSourceNode extends AudioNode {
   /**
    * Keep exactly one native `ended` subscription alive while any consumer
    * (handler or listener) exists, and none otherwise — an orphaned subscription
-   * would retain this node in the native handler registry.
+   * would retain this node in the native event loop.
    */
   private syncEndedSubscription(): void {
     this.endedSubscription?.remove();

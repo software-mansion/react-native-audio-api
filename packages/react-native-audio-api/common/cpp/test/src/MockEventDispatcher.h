@@ -3,20 +3,15 @@
 #include <audioapi/events/AudioEvent.h>
 #include <audioapi/events/AudioEventPayload.h>
 #include <audioapi/events/AudioEventProducer.h>
-#include <audioapi/events/IAudioEventHandlerRegistry.h>
+#include <audioapi/events/EventDispatcher.h>
 #include <gmock/gmock.h>
 #include <memory>
 
 using namespace audioapi;
 
-class MockAudioEventHandlerRegistry : public IAudioEventHandlerRegistry {
+class MockEventDispatcher : public EventDispatcher {
  public:
-  MOCK_METHOD(
-      uint64_t,
-      registerHandler,
-      (AudioEvent eventName, RuntimeBound<facebook::jsi::Function> handler),
-      (override));
-  MOCK_METHOD(void, unregisterHandler, (AudioEvent eventName, uint64_t listenerId), (override));
+  MOCK_METHOD(void, removeListener, (AudioEvent eventName, uint64_t listenerId), (override));
   MOCK_METHOD(
       bool,
       dispatchEvent,

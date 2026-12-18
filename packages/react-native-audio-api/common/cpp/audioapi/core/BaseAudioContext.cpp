@@ -4,7 +4,7 @@
 #include <audioapi/core/utils/RenderQuantum.h>
 #include <audioapi/decoding/AudioDecoding.h>
 #include <audioapi/events/AudioEventProducer.h>
-#include <audioapi/events/IAudioEventHandlerRegistry.h>
+#include <audioapi/events/EventDispatcher.h>
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/CircularArray.hpp>
 #ifdef DEBUG
@@ -17,12 +17,12 @@ namespace audioapi {
 
 BaseAudioContext::BaseAudioContext(
     float sampleRate,
-    const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry)
+    const std::shared_ptr<EventDispatcher> &eventDispatcher)
     : state_(ContextState::SUSPENDED),
       sampleRate_(sampleRate),
-      audioEventHandlerRegistry_(audioEventHandlerRegistry),
-      audioEventProducer_(audioEventHandlerRegistry->createAudioEventProducer()),
-      stateChangeEvent_(audioEventHandlerRegistry),
+      eventDispatcher_(eventDispatcher),
+      audioEventProducer_(eventDispatcher->createAudioEventProducer()),
+      stateChangeEvent_(eventDispatcher),
       audioEventScheduler_(AUDIO_SCHEDULER_CAPACITY),
       graph_(std::make_unique<utils::graph::Graph>(AUDIO_SCHEDULER_CAPACITY)) {}
 
@@ -104,8 +104,8 @@ std::shared_ptr<utils::graph::Graph> BaseAudioContext::getGraph() const {
   return {shared_from_this(), graph_.get()};
 }
 
-std::shared_ptr<IAudioEventHandlerRegistry> BaseAudioContext::getAudioEventHandlerRegistry() const {
-  return audioEventHandlerRegistry_;
+std::shared_ptr<EventDispatcher> BaseAudioContext::getEventDispatcher() const {
+  return eventDispatcher_;
 }
 
 utils::DisposerImpl<DISPOSER_PAYLOAD_SIZE> *BaseAudioContext::getDisposer() const {

@@ -1,7 +1,7 @@
 #import <XCTest/XCTest.h>
 
 #import <objc/runtime.h>
-#import "FakeAudioEventRegistry.h"
+#import "FakeEventDispatcher.h"
 
 #import <audioapi/events/AudioEvent.h>
 #import <audioapi/events/AudioEventPayload.h>
@@ -344,13 +344,13 @@ static void ClearFakeSharedAudioSession(void)
   self.capturedEvent = [[CapturedSystemEvent alloc] init];
   [self.capturedEvent resetCapturedEvent];
 
-  auto events = std::make_shared<FakeAudioEventRegistry>();
+  auto eventDispatcher = std::make_shared<FakeEventDispatcher>();
   __weak CapturedSystemEvent *capturedEvent = self.capturedEvent;
-  events->onDispatch = [capturedEvent](
-                           audioapi::AudioEvent eventName, audioapi::AudioEventPayload payload) {
-    [capturedEvent invokeHandlerWithEventName:eventName payload:std::move(payload)];
-  };
-  self.manager = [[SystemNotificationManager alloc] initWithEventRegistry:events];
+  eventDispatcher->onDispatch =
+      [capturedEvent](audioapi::AudioEvent eventName, audioapi::AudioEventPayload payload) {
+        [capturedEvent invokeHandlerWithEventName:eventName payload:std::move(payload)];
+      };
+  self.manager = [[SystemNotificationManager alloc] initWithEventDispatcher:eventDispatcher];
 }
 
 - (void)tearDown
@@ -841,10 +841,10 @@ static void ClearFakeSharedAudioSession(void)
     engine.onDealloc = ^(__unsafe_unretained AVAudioEngine *deallocating) {
       dispatch_sync(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
         @autoreleasepool {
-          [manager handleEngineConfigurationChange:
-                       [NSNotification
-                           notificationWithName:AVAudioEngineConfigurationChangeNotification
-                                         object:deallocating]];
+          [manager
+              handleEngineConfigurationChange:
+                  [NSNotification notificationWithName:AVAudioEngineConfigurationChangeNotification
+                                                object:deallocating]];
           posted = YES;
         }
       });

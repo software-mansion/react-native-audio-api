@@ -1,7 +1,7 @@
 #pragma once
 
 #include <audioapi/HostObjects/BaseAudioContextHostObject.h>
-#include <audioapi/events/IAudioEventHandlerRegistry.h>
+#include <audioapi/jsi/JsEventLoop.h>
 
 #include <jsi/jsi.h>
 #include <memory>
@@ -17,9 +17,8 @@ class OfflineAudioContextHostObject : public BaseAudioContextHostObject {
       int numberOfChannels,
       size_t length,
       float sampleRate,
-      const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
-      jsi::Runtime *runtime,
-      const std::shared_ptr<JsCallInvoker> &jsInvoker);
+      const std::shared_ptr<JsEventLoop> &eventLoop,
+      jsi::Runtime *runtime);
 
   JSI_HOST_FUNCTION_DECL(resume);
   JSI_HOST_FUNCTION_DECL(suspend);

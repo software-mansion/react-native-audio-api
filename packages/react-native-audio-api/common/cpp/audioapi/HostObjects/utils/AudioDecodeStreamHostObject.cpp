@@ -1,6 +1,7 @@
 #include <audioapi/HostObjects/sources/AudioBufferHostObject.h>
 #include <audioapi/HostObjects/utils/AudioDecodeStreamHostObject.h>
 #include <audioapi/jsi/JsiPromise.h>
+#include <audioapi/jsi/JsiUtils.h>
 
 #include <jsi/jsi.h>
 #include <algorithm>
@@ -13,7 +14,7 @@ namespace audioapi {
 
 AudioDecodeStreamHostObject::AudioDecodeStreamHostObject(
     jsi::Runtime *runtime,
-    const std::shared_ptr<JsCallInvoker> &jsInvoker,
+    const std::shared_ptr<JsEventLoop> &eventLoop,
     std::shared_ptr<audiodecoding::AudioDecodeStream> stream)
     : stream_(std::move(stream)),
       // Detached: the last owner of the lane can be the garbage collector (this object, or a
@@ -23,7 +24,7 @@ AudioDecodeStreamHostObject::AudioDecodeStreamHostObject(
           std::make_shared<SerialTaskExecutor>(
               SerialTaskExecutor::DEFAULT_CAPACITY,
               task_offloader::ShutdownPolicy::Detach)),
-      promiseVendor_(std::make_shared<PromiseVendor>(runtime, jsInvoker, lane_)) {
+      promiseVendor_(std::make_shared<PromiseVendor>(runtime, eventLoop, lane_)) {
   addGetters(
       JSI_EXPORT_PROPERTY_GETTER(AudioDecodeStreamHostObject, sampleRate),
       JSI_EXPORT_PROPERTY_GETTER(AudioDecodeStreamHostObject, numberOfChannels),
@@ -48,10 +49,10 @@ AudioDecodeStreamHostObject::~AudioDecodeStreamHostObject() {
 jsi::Object AudioDecodeStreamHostObject::createJsObject(
     jsi::Runtime &runtime,
     const std::shared_ptr<AudioDecodeStreamHostObject> &hostObject) {
-  auto object = jsi::Object::createFromHostObject(runtime, hostObject);
-  object.setExternalMemoryPressure(
-      runtime, OPEN_DECODER_MEMORY_PRESSURE + hostObject->stream_->encodedSizeInBytes());
-  return object;
+  return jsiutils::createHostObject(
+      runtime,
+      hostObject,
+      OPEN_DECODER_MEMORY_PRESSURE + hostObject->stream_->encodedSizeInBytes());
 }
 
 JSI_PROPERTY_GETTER_IMPL(AudioDecodeStreamHostObject, sampleRate) {

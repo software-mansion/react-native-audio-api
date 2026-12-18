@@ -4,8 +4,11 @@
 
 #include <jsi/jsi.h>
 #include <cstdint>
+#include <initializer_list>
+#include <memory>
 #include <span>
 #include <string>
+#include <utility>
 
 namespace audioapi::jsiutils {
 
@@ -23,6 +26,22 @@ throwException(jsi::Runtime &runtime, const char *name, const std::string &messa
 
 /// The `Result` shape the TS layer reads: `{status: 'success'}` or `{status: 'error', message}`.
 jsi::Object toJsResult(jsi::Runtime &runtime, const Result<NoneType, std::string> &result);
+
+inline jsi::Value toJsiValue(jsi::Runtime &runtime, const std::string &value) {
+  return jsi::String::createFromUtf8(runtime, value);
+}
+
+/// @param properties `{name, value}` pairs; a value is anything `jsi::Value` converts from
+/// (`double`, `int`, `bool`, a moved `jsi::Object`, or `toJsiValue` of a string).
+/// The JS object for @p hostObject, telling the JS GC how much native memory it keeps alive.
+jsi::Object createHostObject(
+    jsi::Runtime &runtime,
+    std::shared_ptr<jsi::HostObject> hostObject,
+    size_t memoryPressure);
+
+jsi::Object makeObject(
+    jsi::Runtime &runtime,
+    std::initializer_list<std::pair<const char *, jsi::Value>> properties = {});
 
 /// @throws jsi::JSError when the view does not lie entirely inside its buffer or is not aligned to
 /// `Element`. JS can pass a view of another element type, and can shadow the built-in `buffer`,

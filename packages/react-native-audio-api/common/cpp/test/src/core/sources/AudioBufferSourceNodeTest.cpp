@@ -11,7 +11,7 @@
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockEventDispatcher.h>
 #include <memory>
 
 using namespace audioapi;
@@ -53,13 +53,14 @@ NodeT *nodeOf(utils::graph::HostGraph::HostVertex *hostNode) {
 
 class AudioBufferSourceNodeTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockAudioEventHandlerRegistry> eventRegistry;
+  std::shared_ptr<MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
   utils::graph::HostGraph::HostVertex *destinationHostNode = nullptr;
 
   void SetUp() override {
-    eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
-    context = std::make_shared<OfflineAudioContext>(1, 5 * SAMPLE_RATE, SAMPLE_RATE, eventRegistry);
+    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    context =
+        std::make_shared<OfflineAudioContext>(1, 5 * SAMPLE_RATE, SAMPLE_RATE, eventDispatcher);
     auto destination = std::make_unique<AudioDestinationNode>(context->getSampleRate());
     destinationHostNode = context->getGraph()->addNode(std::move(destination));
   }
@@ -190,10 +191,10 @@ TEST_F(AudioBufferSourceNodeTest, StartedWithNullBufferEndsOnFirstRenderInsteadO
 
   auto *node = addNode(makeNodeWithoutBuffer());
   node->assignOnEndedCallbackId(ENDED_CALLBACK_ID);
-  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, ENDED_CALLBACK_ID))
+  EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, ENDED_CALLBACK_ID))
       .Times(testing::AnyNumber());
   EXPECT_CALL(
-      *eventRegistry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .WillOnce(testing::Return(true));
 
@@ -213,10 +214,10 @@ TEST_F(AudioBufferSourceNodeTest, BufferAssignedAfterStartButBeforeFirstRenderIs
 
   auto *node = addNode(makeNodeWithoutBuffer());
   node->assignOnEndedCallbackId(ENDED_CALLBACK_ID);
-  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, ENDED_CALLBACK_ID))
+  EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, ENDED_CALLBACK_ID))
       .Times(testing::AnyNumber());
   EXPECT_CALL(
-      *eventRegistry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .Times(0);
 
@@ -236,10 +237,10 @@ TEST_F(AudioBufferSourceNodeTest, BufferAssignedAfterNullBufferSourceEndedIsIgno
 
   auto *node = addNode(makeNodeWithoutBuffer());
   node->assignOnEndedCallbackId(ENDED_CALLBACK_ID);
-  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, ENDED_CALLBACK_ID))
+  EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, ENDED_CALLBACK_ID))
       .Times(testing::AnyNumber());
   EXPECT_CALL(
-      *eventRegistry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .WillOnce(testing::Return(true));
 
@@ -293,10 +294,10 @@ TEST_F(AudioBufferSourceNodeTest, PitchCorrectedSourceDrainsStretcherTailAfterBu
       makeSilentBuffer(BUFFER_FRAMES),
       /*pitchCorrection=*/true));
   node->assignOnEndedCallbackId(ENDED_CALLBACK_ID);
-  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, ENDED_CALLBACK_ID))
+  EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, ENDED_CALLBACK_ID))
       .Times(testing::AnyNumber());
   EXPECT_CALL(
-      *eventRegistry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .WillOnce(testing::Return(true));
 
@@ -331,10 +332,10 @@ TEST_F(AudioBufferSourceNodeTest, PitchCorrectedSourceAtUnityRateEndsWithItsBuff
       makeSilentBuffer(BUFFER_FRAMES),
       /*pitchCorrection=*/true));
   node->assignOnEndedCallbackId(ENDED_CALLBACK_ID);
-  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, ENDED_CALLBACK_ID))
+  EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, ENDED_CALLBACK_ID))
       .Times(testing::AnyNumber());
   EXPECT_CALL(
-      *eventRegistry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .WillOnce(testing::Return(true));
 
@@ -357,10 +358,10 @@ TEST_F(AudioBufferSourceNodeTest, SourceDisconnectedBeforeStopFrameStillEndsAndI
   std::weak_ptr<utils::graph::NodeHandle> handleWatch = hostNode->handle;
 
   node->assignOnEndedCallbackId(ENDED_CALLBACK_ID);
-  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, ENDED_CALLBACK_ID))
+  EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, ENDED_CALLBACK_ID))
       .Times(testing::AnyNumber());
   EXPECT_CALL(
-      *eventRegistry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .WillOnce(testing::Return(true));
 
@@ -397,10 +398,10 @@ TEST_F(AudioBufferSourceNodeTest, ConnectedSourceStillEndsThroughRenderPath) {
 
   auto *node = addNode(makeNode(/*pitchCorrection=*/false));
   node->assignOnEndedCallbackId(ENDED_CALLBACK_ID);
-  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, ENDED_CALLBACK_ID))
+  EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, ENDED_CALLBACK_ID))
       .Times(testing::AnyNumber());
   EXPECT_CALL(
-      *eventRegistry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .WillOnce(testing::Return(true));
 

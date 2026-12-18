@@ -179,7 +179,7 @@ describe('AudioRecorder.connect', () => {
 describe('AudioRecorder.onAudioReady', () => {
   const options = { sampleRate: 16000, bufferLength: 1600, channelCount: 1 };
 
-  /** Records listener registrations, as the native registry would hand out ids. */
+  /** Records listener registrations, as the native event loop would hand out ids. */
   function installEventEmitter() {
     let nextId = 1;
     const emitter = {

@@ -1,6 +1,6 @@
 #import <XCTest/XCTest.h>
 
-#import "FakeAudioEventRegistry.h"
+#import "FakeEventDispatcher.h"
 
 #import <audioapi/core/inputs/AudioRecorder.h>
 #import <audioapi/core/inputs/IRecorderInput.h>
@@ -322,10 +322,10 @@ class FakeStoppingInput final : public audioapi::IRecorderInput {
 
 - (void)testDeactivationOvertakenByAReinstallLeavesTheNewInstallAlone
 {
-  [AudioSystem startWithEventRegistry:std::make_shared<FakeAudioEventRegistry>()];
+  [AudioSystem startWithEventDispatcher:std::make_shared<FakeEventDispatcher>()];
   self.fakeSessionManager.isActive = YES;
   self.fakeSessionManager.afterSetActive = ^{
-    [AudioSystem startWithEventRegistry:std::make_shared<FakeAudioEventRegistry>()];
+    [AudioSystem startWithEventDispatcher:std::make_shared<FakeEventDispatcher>()];
   };
 
   XCTestExpectation *completed = [self expectationWithDescription:@"setSessionActivity"];
@@ -369,10 +369,10 @@ class FakeStoppingInput final : public audioapi::IRecorderInput {
 
 - (void)testCallsQueuedBeforeAReinstallAreDropped
 {
-  [AudioSystem startWithEventRegistry:std::make_shared<FakeAudioEventRegistry>()];
+  [AudioSystem startWithEventDispatcher:std::make_shared<FakeEventDispatcher>()];
   self.fakeSessionManager.isActive = YES;
   self.fakeSessionManager.afterSetActive = ^{
-    [AudioSystem startWithEventRegistry:std::make_shared<FakeAudioEventRegistry>()];
+    [AudioSystem startWithEventDispatcher:std::make_shared<FakeEventDispatcher>()];
   };
 
   [AudioSystem setSessionActivity:NO completion:^(NSError *error){}];
@@ -407,7 +407,7 @@ class FakeStoppingInput final : public audioapi::IRecorderInput {
 
 - (void)testCallQueuedBeforeCleanupIsDropped
 {
-  [AudioSystem startWithEventRegistry:std::make_shared<FakeAudioEventRegistry>()];
+  [AudioSystem startWithEventDispatcher:std::make_shared<FakeEventDispatcher>()];
   dispatch_semaphore_t release = [self holdSessionCalls];
 
   XCTestExpectation *dropped = [self expectationWithDescription:@"activation"];
@@ -425,7 +425,7 @@ class FakeStoppingInput final : public audioapi::IRecorderInput {
 
 - (void)testReinstallDropsOnlyTheCallsOfThePreviousInstall
 {
-  [AudioSystem startWithEventRegistry:std::make_shared<FakeAudioEventRegistry>()];
+  [AudioSystem startWithEventDispatcher:std::make_shared<FakeEventDispatcher>()];
   dispatch_semaphore_t release = [self holdSessionCalls];
 
   XCTestExpectation *dropped = [self expectationWithDescription:@"previous install"];
@@ -434,7 +434,7 @@ class FakeStoppingInput final : public audioapi::IRecorderInput {
                          XCTAssertEqual(error.code, AudioAPIErrorCodeSessionActivityChangeFailed);
                          [dropped fulfill];
                        }];
-  [AudioSystem startWithEventRegistry:std::make_shared<FakeAudioEventRegistry>()];
+  [AudioSystem startWithEventDispatcher:std::make_shared<FakeEventDispatcher>()];
   self.fakeSessionManager.isActive = YES;
   const NSInteger setActiveCallCount = self.fakeSessionManager.setActiveCallCount;
 
@@ -464,7 +464,7 @@ class FakeStoppingInput final : public audioapi::IRecorderInput {
                          XCTAssertEqual(error.code, AudioAPIErrorCodeSessionActivityChangeFailed);
                          [dropped fulfill];
                        }];
-  [AudioSystem startWithEventRegistry:std::make_shared<FakeAudioEventRegistry>()];
+  [AudioSystem startWithEventDispatcher:std::make_shared<FakeEventDispatcher>()];
   dispatch_semaphore_signal(release);
   [self waitForExpectations:@[ dropped ] timeout:1.0];
 
@@ -475,7 +475,7 @@ class FakeStoppingInput final : public audioapi::IRecorderInput {
 
 - (void)testDeactivationIsDroppedWhenAReinstallOvertakesItsRecorderStop
 {
-  [AudioSystem startWithEventRegistry:std::make_shared<FakeAudioEventRegistry>()];
+  [AudioSystem startWithEventDispatcher:std::make_shared<FakeEventDispatcher>()];
   NotificationRegistry *firstNotifications = AudioSystem.notifications;
   auto input = std::make_shared<FakeStoppingInput>();
   auto recorder = std::make_shared<audioapi::AudioRecorder>(
@@ -500,7 +500,7 @@ class FakeStoppingInput final : public audioapi::IRecorderInput {
                          [dropped fulfill];
                        }];
   dispatch_semaphore_wait(stopping, DISPATCH_TIME_FOREVER);
-  [AudioSystem startWithEventRegistry:std::make_shared<FakeAudioEventRegistry>()];
+  [AudioSystem startWithEventDispatcher:std::make_shared<FakeEventDispatcher>()];
   [self waitForExpectations:@[ dropped ] timeout:1.0];
 
   XCTAssertTrue(recorder->isIdle());
@@ -510,14 +510,14 @@ class FakeStoppingInput final : public audioapi::IRecorderInput {
 
 - (void)testAudioSystemCleansUpAnInstallThatWasNeverCleanedUp
 {
-  [AudioSystem startWithEventRegistry:std::make_shared<FakeAudioEventRegistry>()];
+  [AudioSystem startWithEventDispatcher:std::make_shared<FakeEventDispatcher>()];
   SystemNotificationManager *firstSystemNotifications = AudioSystem.systemNotifications;
   NotificationRegistry *firstNotifications = AudioSystem.notifications;
   XCTAssertNotNil(firstSystemNotifications);
   XCTAssertNotNil(firstNotifications);
   self.fakeSessionManager.shouldManageSession = NO;
 
-  [AudioSystem startWithEventRegistry:std::make_shared<FakeAudioEventRegistry>()];
+  [AudioSystem startWithEventDispatcher:std::make_shared<FakeEventDispatcher>()];
   XCTAssertTrue(self.fakeSessionManager.shouldManageSession);
   XCTAssertNotEqual(AudioSystem.systemNotifications, firstSystemNotifications);
   XCTAssertNotEqual(AudioSystem.notifications, firstNotifications);
@@ -550,7 +550,7 @@ class FakeStoppingInput final : public audioapi::IRecorderInput {
 
 - (void)testShowFailsOnARegistryThatWasCleanedUp
 {
-  [AudioSystem startWithEventRegistry:std::make_shared<FakeAudioEventRegistry>()];
+  [AudioSystem startWithEventDispatcher:std::make_shared<FakeEventDispatcher>()];
   NotificationRegistry *notifications = AudioSystem.notifications;
   [AudioSystem cleanup];
 

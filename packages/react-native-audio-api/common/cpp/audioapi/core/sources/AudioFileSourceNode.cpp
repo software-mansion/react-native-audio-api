@@ -2,7 +2,7 @@
 #include <audioapi/core/destinations/AudioDestinationNode.h>
 #include <audioapi/core/sources/AudioFileSourceNode.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/events/IAudioEventHandlerRegistry.h>
+#include <audioapi/events/EventDispatcher.h>
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 
@@ -31,12 +31,12 @@ AudioFileSourceNode::AudioFileSourceNode(
       loop_(options.loop),
       targetPlaybackRate_(options.playbackRate),
       positionChanged_(
-          context->getAudioEventHandlerRegistry(),
+          context->getEventDispatcher(),
           context->getAudioEventProducer(),
           static_cast<int>(context->getSampleRate() * ON_POSITION_CHANGED_INTERVAL),
           true),
       bufferingStateDispatcher_(
-          context->getAudioEventHandlerRegistry(),
+          context->getEventDispatcher(),
           context->getAudioEventProducer(),
           static_cast<int>(context->getSampleRate() * ON_BUFFERING_STATE_DEBOUNCE_INTERVAL)) {
   decoderState_->playbackRate.store(options.playbackRate, std::memory_order_release);

@@ -51,14 +51,15 @@ static dispatch_queue_t sessionQueue()
 
 @implementation AudioSystem
 
-+ (void)startWithEventRegistry:(std::shared_ptr<audioapi::IAudioEventHandlerRegistry>)events
++ (void)startWithEventDispatcher:(std::shared_ptr<audioapi::EventDispatcher>)eventDispatcher
 {
   // A host with no teardown hook (NitroUI) never calls `cleanup`.
   [self cleanup];
 
   SystemNotificationManager *systemNotifications =
-      [[SystemNotificationManager alloc] initWithEventRegistry:events];
-  NotificationRegistry *notifications = [[NotificationRegistry alloc] initWithEventRegistry:events];
+      [[SystemNotificationManager alloc] initWithEventDispatcher:eventDispatcher];
+  NotificationRegistry *notifications =
+      [[NotificationRegistry alloc] initWithEventDispatcher:eventDispatcher];
 
   std::scoped_lock lock(sessionMutex, stateMutex);
   _systemNotifications = systemNotifications;

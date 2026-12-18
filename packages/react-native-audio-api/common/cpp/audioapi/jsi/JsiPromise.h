@@ -1,6 +1,6 @@
 #pragma once
 
-#include <audioapi/jsi/JsCallInvoker.h>
+#include <audioapi/jsi/JsEventLoop.h>
 #include <audioapi/jsi/RuntimeBound.h>
 #include <audioapi/utils/ITaskExecutor.h>
 #include <audioapi/utils/PooledTaskExecutor.hpp>
@@ -22,7 +22,7 @@ using namespace facebook;
 /// destroy a `jsi::Function` of a runtime that is gone.
 class Promise {
   struct Inner {
-    std::shared_ptr<JsCallInvoker> jsInvoker;
+    std::shared_ptr<JsEventLoop> eventLoop;
     RuntimeBound<jsi::Function> resolve;
     RuntimeBound<jsi::Function> reject;
   };
@@ -31,7 +31,7 @@ class Promise {
   /// @note JS thread only.
   Promise(
       jsi::Runtime &runtime,
-      std::shared_ptr<JsCallInvoker> &&jsInvoker,
+      std::shared_ptr<JsEventLoop> &&eventLoop,
       jsi::Function &&resolve,
       jsi::Function &&reject);
 
@@ -57,16 +57,16 @@ inline PromiseResolver rejectWith(std::string message) {
 class PromiseVendor {
  public:
   /// @brief Vendor whose `createAsyncPromise` bodies run on a multi-worker pool.
-  PromiseVendor(jsi::Runtime *runtime, const std::shared_ptr<JsCallInvoker> &jsInvoker)
-      : PromiseVendor(runtime, jsInvoker, std::make_shared<PooledTaskExecutor>()) {}
+  PromiseVendor(jsi::Runtime *runtime, const std::shared_ptr<JsEventLoop> &eventLoop)
+      : PromiseVendor(runtime, eventLoop, std::make_shared<PooledTaskExecutor>()) {}
 
   /// @param executor Runs `createAsyncPromise` bodies. A `SerialTaskExecutor` makes the vendor
   /// a lane: bodies run in the order the promises were created.
   PromiseVendor(
       jsi::Runtime *runtime,
-      const std::shared_ptr<JsCallInvoker> &jsInvoker,
+      const std::shared_ptr<JsEventLoop> &eventLoop,
       std::shared_ptr<ITaskExecutor> executor)
-      : runtime_(runtime), jsInvoker_(jsInvoker), executor_(std::move(executor)) {}
+      : runtime_(runtime), eventLoop_(eventLoop), executor_(std::move(executor)) {}
 
   /// @brief Creates an asynchronous promise.
   /// @param function The function to execute asynchronously. It should return either a jsi::Value on success or a std::string error message on failure.
@@ -105,11 +105,11 @@ class PromiseVendor {
 
  private:
   jsi::Runtime *runtime_;
-  std::shared_ptr<JsCallInvoker> jsInvoker_;
+  std::shared_ptr<JsEventLoop> eventLoop_;
   std::shared_ptr<ITaskExecutor> executor_;
 
   static void asyncPromiseJob(
-      const std::shared_ptr<JsCallInvoker> &jsInvoker,
+      const std::shared_ptr<JsEventLoop> &eventLoop,
       const std::function<PromiseResolver()> &function,
       RuntimeBound<jsi::Function> &&resolve,
       RuntimeBound<jsi::Function> &&reject);
