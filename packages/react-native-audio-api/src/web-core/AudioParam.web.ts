@@ -5,7 +5,9 @@ export default class AudioParam {
   readonly defaultValue: number;
   readonly minValue: number;
   readonly maxValue: number;
+  /** @internal */
   readonly param: globalThis.AudioParam;
+  /** @internal */
   readonly context: BaseAudioContext;
 
   constructor(param: globalThis.AudioParam, context: BaseAudioContext) {

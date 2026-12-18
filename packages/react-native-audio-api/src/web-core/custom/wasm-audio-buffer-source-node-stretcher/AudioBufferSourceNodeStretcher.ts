@@ -7,7 +7,7 @@ import AudioNode from '../../AudioNode.web';
 
 import { clamp } from '../../../utils';
 import { AudioBufferSourceOptions } from '../../../types';
-import LoadCustomWasm, { globalWasmPromise, globalTag } from './LoadCustomWasm';
+import LoadCustomWasm, { globalTag } from './LoadCustomWasm';
 
 import { AudioBufferSourceNodeBackend } from '../../types.web';
 import {
@@ -82,7 +82,6 @@ export default class AudioBufferSourceNodeStretcher implements AudioBufferSource
     // consumer preloads it via LoadCustomWasm(prefix); this call is idempotent.
     const stretcherPromise = (async () => {
       await LoadCustomWasm('/react-native-audio-api');
-      await globalWasmPromise;
       const factory = (
         window as unknown as Record<
           string,
@@ -92,12 +91,15 @@ export default class AudioBufferSourceNodeStretcher implements AudioBufferSource
       return factory(context.context);
     })();
     this.stretcherPromise = stretcherPromise;
-    stretcherPromise.then((node) => {
-      this.node = node;
-      node.setOneShot();
-      AudioBufferSourceNodeStretcher.forwardEnded(node, new WeakRef(this));
-      abandonedSources.register(this, node);
-    });
+    stretcherPromise.then(
+      (node) => {
+        this.node = node;
+        node.setOneShot();
+        AudioBufferSourceNodeStretcher.forwardEnded(node, new WeakRef(this));
+        abandonedSources.register(this, node);
+      },
+      (error: unknown) => console.error(error)
+    );
 
     this.detune = new AudioStretcherParam(
       context,
@@ -151,8 +153,12 @@ export default class AudioBufferSourceNodeStretcher implements AudioBufferSource
   private runOnStretcher(
     action: (node: WasmAudioBufferSourceStretcherNode) => void
   ): Promise<void> {
+    // A failed load is reported once by the constructor; queued operations skip.
+    // No `ended` listener exists without a stretcher, so release the source here.
     this._operationChain = this._operationChain.then(() =>
-      this.stretcherPromise!.then(action)
+      this.stretcherPromise!.then(action, () => {
+        startedSources.delete(this);
+      })
     );
     return this._operationChain;
   }
