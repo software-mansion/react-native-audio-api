@@ -1,9 +1,9 @@
 import {
-  Dispatch,
   RefObject,
-  SetStateAction,
   useCallback,
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -19,7 +19,7 @@ import {
   isRemoteHttpUrl,
   loadRemoteHttpSource,
 } from '../utils/remoteHttpSource';
-import { AudioFileSourceNode } from './AudioFileSourceNode';
+import { StreamSourceNode } from './StreamSourceNode';
 import type { AudioSource, PreloadType } from './types';
 import { getSourceHeaders } from './utils';
 
@@ -39,19 +39,43 @@ type UseAudioSourceLoaderParams = {
   onError: (error: Error) => void;
   onEnded: (duration: number) => void;
   onAutoPlay: () => void;
+  /**
+   * Called when another source replaces the current one, before the layout
+   * effects of parent components run.
+   */
+  onSourceReplaced: () => void;
 };
 
 type UseAudioSourceLoaderResult = {
-  fileSourceRef: RefObject<AudioFileSourceNode | null>;
+  streamSourceRef: RefObject<StreamSourceNode | null>;
+  /**
+   * What `streamSourceRef` holds, as state, for effects that have to run again
+   * when the source is replaced.
+   */
+  streamSource: StreamSourceNode | null;
   /** The tag's media element node, or `null` until one is created. */
   mediaElementSourceRef: RefObject<AudioNode | null>;
   setMediaElementSource: (mediaElementSource: AudioNode) => void;
   ready: boolean;
   duration: number;
-  setDuration: Dispatch<SetStateAction<number>>;
   loadForPlayback: () => Promise<boolean>;
-  disposeSource: () => void;
 };
+
+/**
+ * Returns the same headers object for as long as its content is unchanged, so
+ * an inline `source={{ uri, headers }}` is not taken for a new source on every
+ * render of the parent.
+ */
+function useContentStableHeaders(
+  source: AudioSource
+): Record<string, string> | undefined {
+  const serializedHeaders = JSON.stringify(getSourceHeaders(source));
+
+  return useMemo(
+    () => (serializedHeaders ? JSON.parse(serializedHeaders) : undefined),
+    [serializedHeaders]
+  );
+}
 
 export function useAudioSourceLoader({
   context,
@@ -69,152 +93,201 @@ export function useAudioSourceLoader({
   onError,
   onEnded,
   onAutoPlay,
+  onSourceReplaced,
 }: UseAudioSourceLoaderParams): UseAudioSourceLoaderResult {
-  const [ready, setReady] = useState(false);
+  // Probing metadata needs FFmpeg and a remote file (a local one has nothing
+  // to fetch); otherwise "metadata" loads nothing up front, like "none".
+  const preloadsNothing =
+    preloadMode === 'none' ||
+    (preloadMode === 'metadata' &&
+      (!isFfmpegEnabled() || !isRemoteHttpUrl(path)));
+
+  // What the last load reported, and for which path. Until a load reports for
+  // the current path, a source that preloads nothing can be played straight
+  // away and any other is still loading.
+  const [loadReport, setLoadReport] = useState<{
+    path: string;
+    ready: boolean;
+  } | null>(null);
+  const ready =
+    !!path && (loadReport?.path === path ? loadReport.ready : preloadsNothing);
   const [duration, setDuration] = useState(0);
 
-  const fileSourceRef = useRef<AudioFileSourceNode>(null);
+  const streamSourceRef = useRef<StreamSourceNode>(null);
+  const [activeStreamSource, setActiveStreamSource] =
+    useState<StreamSourceNode | null>(null);
   const mediaElementSourceRef = useRef<AudioNode | null>(null);
   const sourceRef = useRef<ArrayBuffer | string | null>(null);
-  const isFetchingCancelled = useRef(false);
+  /**
+   * Identifies the newest load. A load that finds a different value after an
+   * `await` was replaced by a later one, or its source is gone, and has to
+   * leave the state alone.
+   */
+  const loadGenerationRef = useRef(0);
+  const pendingPlaybackLoadRef = useRef<Promise<boolean> | null>(null);
   const fullDataFetched = useRef(false);
 
-  /* oxlint-disable react/refs -- latest-value refs read only from loader callbacks; the Audio tag React Compiler pass is a follow-up */
-  const onLoadStartRef = useRef(onLoadStart);
-  onLoadStartRef.current = onLoadStart;
-  const onLoadRef = useRef(onLoad);
-  onLoadRef.current = onLoad;
-  const onErrorRef = useRef(onError);
-  onErrorRef.current = onError;
-  const onEndedRef = useRef(onEnded);
-  onEndedRef.current = onEnded;
-  const onAutoPlayRef = useRef(onAutoPlay);
-  onAutoPlayRef.current = onAutoPlay;
+  // Read when a source is created, so that changing them does not reload it.
+  const loopRef = useRef(loop);
+  const autoPlayRef = useRef(autoPlay);
   const playbackRateRef = useRef(playbackRate);
-  playbackRateRef.current = playbackRate;
   const preservesPitchRef = useRef(preservesPitch);
-  preservesPitchRef.current = preservesPitch;
-  /* oxlint-enable react/refs */
+  useEffect(() => {
+    loopRef.current = loop;
+    autoPlayRef.current = autoPlay;
+    playbackRateRef.current = playbackRate;
+    preservesPitchRef.current = preservesPitch;
+  }, [loop, autoPlay, playbackRate, preservesPitch]);
+
+  const headers = useContentStableHeaders(source);
 
   const setMediaElementSource = useCallback((mediaElementSource: AudioNode) => {
     mediaElementSourceRef.current = mediaElementSource;
-    fileSourceRef.current?.setOutput(mediaElementSource);
+    streamSourceRef.current?.setOutput(mediaElementSource);
   }, []);
 
   const disposeSource = useCallback(() => {
-    fileSourceRef.current?.stopPositionTracking();
-    fileSourceRef.current?.dispose();
+    streamSourceRef.current?.pause();
+    streamSourceRef.current?.dispose();
+    // Cleared so that play() loads the current source instead of restarting
+    // the disposed one.
+    streamSourceRef.current = null;
+    setActiveStreamSource(null);
     sourceRef.current = null;
+    setLoadReport(null);
+    loadGenerationRef.current += 1;
+    pendingPlaybackLoadRef.current = null;
+    setDuration(0);
     fullDataFetched.current = false;
   }, []);
 
-  const spawnFileSource = useCallback((): boolean => {
-    const nextSource = sourceRef.current;
-    if (!context || !nextSource) {
-      return false;
-    }
+  const spawnStreamSource = useCallback((): boolean => {
+    const spawn = (): boolean => {
+      const nextSource = sourceRef.current;
+      if (!context || !nextSource) {
+        return false;
+      }
 
-    fileSourceRef.current?.dispose();
-    const initialVolume = effectiveVolumeRef.current;
-    const initialPlaybackRate = playbackRateRef.current;
-    const initialPreservesPitch = preservesPitchRef.current;
+      streamSourceRef.current?.dispose();
+      const initialVolume = effectiveVolumeRef.current;
+      const initialPlaybackRate = playbackRateRef.current;
+      const initialPreservesPitch = preservesPitchRef.current;
 
-    const node = context.context.createFileSource({
-      source: nextSource,
-      headers: getSourceHeaders(source),
-      loop,
-      volume: initialVolume,
-      playbackRate: initialPlaybackRate,
-      preservesPitch: initialPreservesPitch,
-    });
-    if (!node) {
-      onErrorRef.current(
-        new NotSupportedError('This file format requires FFmpeg build')
+      const node = context.context.createStreamSource({
+        source: nextSource,
+        headers,
+        loop: loopRef.current,
+        volume: initialVolume,
+        playbackRate: initialPlaybackRate,
+        preservesPitch: initialPreservesPitch,
+      });
+      if (!node) {
+        onError(
+          new NotSupportedError('This file format requires FFmpeg build')
+        );
+        return false;
+      }
+
+      const streamSource = new StreamSourceNode(context, node);
+      const { duration: nextDuration } = streamSource.attach({
+        loop: loopRef.current,
+        onEnded: () => {
+          onEnded(nextDuration);
+          spawn();
+        },
+      });
+
+      streamSource.setVolume(initialVolume);
+      streamSource.setPlaybackRate(initialPlaybackRate);
+      streamSource.setPreservesPitch(initialPreservesPitch);
+      streamSource.setOutput(
+        mediaElementSourceRef.current ?? context.destination
       );
+      streamSourceRef.current = streamSource;
+      setActiveStreamSource(streamSource);
+      setDuration(nextDuration);
+
+      return true;
+    };
+
+    return spawn();
+  }, [context, effectiveVolumeRef, headers, onEnded, onError]);
+
+  /** Creates the node for the loaded data and reports the source as loaded. */
+  const activateLoadedSource = useCallback((): boolean => {
+    if (!spawnStreamSource()) {
       return false;
     }
-
-    const fileSource = new AudioFileSourceNode(context, node);
-    const { duration: nextDuration } = fileSource.attach({
-      loop,
-      onEnded: () => {
-        onEndedRef.current(nextDuration);
-        // oxlint-disable-next-line react/immutability -- respawns through this render's own callback after the source ends
-        spawnFileSource();
-      },
-    });
-
-    fileSource.setVolume(initialVolume);
-    fileSource.setPlaybackRate(initialPlaybackRate);
-    fileSource.setPreservesPitch(initialPreservesPitch);
-    fileSource.setOutput(mediaElementSourceRef.current ?? context.destination);
-    fileSourceRef.current = fileSource;
-    setDuration(nextDuration);
-    onLoadRef.current();
-
-    if (autoPlay) {
-      onAutoPlayRef.current();
-    }
-
+    onLoad();
+    setLoadReport({ path, ready: true });
     return true;
-  }, [autoPlay, context, effectiveVolumeRef, loop, source]);
+  }, [onLoad, path, spawnStreamSource]);
 
   const loadPlaybackSource = useCallback(async (): Promise<boolean> => {
     if (!path) {
       return false;
     }
 
-    isFetchingCancelled.current = false;
-    setReady(false);
-    onLoadStartRef.current();
-
-    const headers = getSourceHeaders(source);
+    const loadGeneration = ++loadGenerationRef.current;
+    const isSuperseded = () => loadGeneration !== loadGenerationRef.current;
+    onLoadStart();
 
     try {
+      let loadedSource: ArrayBuffer | string;
       if (isRemoteHttpUrl(path)) {
-        sourceRef.current = await loadRemoteHttpSource(
-          path,
-          headers,
-          forceDownload
-        );
+        loadedSource = await loadRemoteHttpSource(path, headers, forceDownload);
       } else if (audioAPIModule().isAndroidReleaseAssetName(path)) {
         const base64Payload =
           await audioAPIModule().native.readAndroidReleaseAssetBytesAsBase64(
             path
           );
-        sourceRef.current = base64ToArrayBuffer(base64Payload);
+        loadedSource = base64ToArrayBuffer(base64Payload);
       } else {
-        sourceRef.current = path;
+        loadedSource = path;
       }
 
+      if (isSuperseded()) {
+        return false;
+      }
+
+      sourceRef.current = loadedSource;
       fullDataFetched.current = true;
 
-      if (!isFetchingCancelled.current && spawnFileSource()) {
-        setReady(true);
-        return true;
+      if (!activateLoadedSource()) {
+        return false;
       }
-
-      return false;
+      if (autoPlayRef.current) {
+        onAutoPlay();
+      }
+      return true;
     } catch (error) {
-      if (!isFetchingCancelled.current) {
-        onErrorRef.current(error as Error);
+      if (!isSuperseded()) {
+        onError(error as Error);
+        setLoadReport({ path, ready: false });
       }
-      setReady(false);
       return false;
     }
-  }, [forceDownload, path, source, spawnFileSource]);
+  }, [
+    activateLoadedSource,
+    forceDownload,
+    headers,
+    onAutoPlay,
+    onError,
+    onLoadStart,
+    path,
+  ]);
 
-  const probeMetadataOnly = useCallback(async (): Promise<void> => {
-    if (!isRemoteHttpUrl(path)) {
-      setReady(true);
-      return;
-    }
-
-    isFetchingCancelled.current = false;
-    setReady(false);
-    onLoadStartRef.current();
-
-    const headers = getSourceHeaders(source);
+  /**
+   * Resolves with what the probe found, or `null` when a later load replaced
+   * this one and its result has to be dropped.
+   */
+  const probeMetadataOnly = useCallback(async (): Promise<{
+    ready: boolean;
+    duration?: number | null;
+  } | null> => {
+    const loadGeneration = ++loadGenerationRef.current;
+    const isSuperseded = () => loadGeneration !== loadGenerationRef.current;
+    onLoadStart();
 
     try {
       const probedDuration = await probeDuration(
@@ -223,79 +296,104 @@ export function useAudioSourceLoader({
         headers
       );
 
-      if (probedDuration && !isFetchingCancelled.current) {
-        setDuration(probedDuration);
-      }
-      setReady(true);
+      return isSuperseded() ? null : { ready: true, duration: probedDuration };
     } catch (error) {
-      if (!isFetchingCancelled.current) {
-        onErrorRef.current(error as Error);
+      if (isSuperseded()) {
+        return null;
       }
-      setReady(false);
+      onError(error as Error);
+      return { ready: false };
     }
-    // oxlint-disable-next-line react/preserve-manual-memoization -- reprobe on a sample-rate change, not on every context object
-  }, [context?.sampleRate, path, source]);
+  }, [context, headers, onError, onLoadStart, path]);
 
-  const loadForPlayback = useCallback(async (): Promise<boolean> => {
+  /**
+   * Loads the source for playback, joining the load already in flight when
+   * there is one, so that preloading and repeated play() calls share a single
+   * download.
+   */
+  const loadForPlayback = useCallback((): Promise<boolean> => {
     if (fullDataFetched.current) {
-      return fileSourceRef.current != null;
+      return Promise.resolve(streamSourceRef.current != null);
     }
 
-    return loadPlaybackSource();
+    if (pendingPlaybackLoadRef.current) {
+      return pendingPlaybackLoadRef.current;
+    }
+
+    const pendingLoad = loadPlaybackSource().finally(() => {
+      if (pendingPlaybackLoadRef.current === pendingLoad) {
+        pendingPlaybackLoadRef.current = null;
+      }
+    });
+    pendingPlaybackLoadRef.current = pendingLoad;
+
+    return pendingLoad;
   }, [loadPlaybackSource]);
 
-  useEffect(() => {
-    isFetchingCancelled.current = false;
-    fullDataFetched.current = false;
-
-    if (!path) {
-      // oxlint-disable-next-line react/set-state-in-effect -- source changes are an external sync (native file source creation sets ready/duration); the Audio tag React Compiler pass is a follow-up
-      setReady(false);
-      setDuration(0);
-      disposeSource();
-      return () => {
-        isFetchingCancelled.current = true;
-        disposeSource();
-      };
-    }
-
-    if (preloadMode === 'none') {
-      setReady(true);
-      return () => {
-        isFetchingCancelled.current = true;
-        disposeSource();
-      };
-    }
-
-    if (preloadMode === 'metadata') {
-      if (!isFfmpegEnabled()) {
-        setReady(true);
-      } else {
-        probeMetadataOnly();
+  // A play() that has to download the source first shows it as loading until
+  // the download finishes.
+  const loadForPlay = useCallback((): Promise<boolean> => {
+    if (fullDataFetched.current && !streamSourceRef.current) {
+      // The data loaded but its node was not created, e.g. the playback rate
+      // was rejected: retry with the options as they are now.
+      try {
+        return Promise.resolve(activateLoadedSource());
+      } catch (error) {
+        onError(error as Error);
+        setLoadReport({ path, ready: false });
+        return Promise.resolve(false);
       }
-
-      return () => {
-        isFetchingCancelled.current = true;
-        disposeSource();
-      };
     }
+    if (!fullDataFetched.current && !pendingPlaybackLoadRef.current) {
+      setLoadReport({ path, ready: false });
+    }
+    return loadForPlayback();
+  }, [activateLoadedSource, loadForPlayback, onError, path]);
 
-    loadPlaybackSource();
-
-    return () => {
-      isFetchingCancelled.current = true;
+  // Replaces the previous source during the commit, so that a play() from a
+  // parent's layout effect already loads the new one. Compares instead of
+  // disposing in the cleanup, which also runs when a Suspense boundary hides
+  // the tag, where playback goes on. `loadForPlayback` changes with everything
+  // a source is loaded from.
+  const currentLoaderRef = useRef(loadForPlayback);
+  useLayoutEffect(() => {
+    if (currentLoaderRef.current !== loadForPlayback) {
+      currentLoaderRef.current = loadForPlayback;
       disposeSource();
-    };
-  }, [disposeSource, loadPlaybackSource, path, preloadMode, probeMetadataOnly]);
+      onSourceReplaced();
+    }
+  }, [disposeSource, loadForPlayback, onSourceReplaced]);
+
+  useEffect(() => disposeSource, [disposeSource]);
+
+  useEffect(() => {
+    const isLoadStarted =
+      fullDataFetched.current || pendingPlaybackLoadRef.current != null;
+
+    if (path && !preloadsNothing && !isLoadStarted) {
+      if (preloadMode === 'metadata') {
+        probeMetadataOnly().then((probe) => {
+          if (!probe) {
+            return;
+          }
+          if (probe.duration) {
+            setDuration(probe.duration);
+          }
+          setLoadReport({ path, ready: probe.ready });
+        });
+      } else {
+        loadForPlayback();
+      }
+    }
+  }, [loadForPlayback, path, preloadMode, preloadsNothing, probeMetadataOnly]);
 
   return {
-    fileSourceRef,
+    streamSourceRef,
+    streamSource: activeStreamSource,
     mediaElementSourceRef,
     setMediaElementSource,
     ready,
     duration,
-    setDuration,
-    loadForPlayback,
-    disposeSource,
+    loadForPlayback: loadForPlay,
   };
 }

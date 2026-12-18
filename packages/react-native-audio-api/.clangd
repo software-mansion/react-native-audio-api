@@ -8,6 +8,7 @@ CompileFlags:
 Diagnostics:
   ClangTidy:
     FastCheckFilter: Loose
+  UnusedIncludes: Strict
 
 ---
 # clang rejects -std=c++20 outright for plain Objective-C (.m).

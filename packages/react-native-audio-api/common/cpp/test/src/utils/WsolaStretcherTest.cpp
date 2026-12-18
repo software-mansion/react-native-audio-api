@@ -1,5 +1,5 @@
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/dsp/WsolaTimeStretcher.h>
+#include <audioapi/dsp/WsolaStretcher.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
 
@@ -21,8 +21,8 @@ size_t inputFramesForQuantum(float playbackRate) {
 }
 
 float schedulingLatencySeconds(float playbackRate) {
-  return (WsolaTimeStretcher::OUTPUT_LATENCY_MS / 1000.0f) +
-      (WsolaTimeStretcher::INPUT_LATENCY_MS / 1000.0f) * playbackRate;
+  return (WsolaStretcher::OUTPUT_LATENCY_MS / 1000.0f) +
+      (WsolaStretcher::INPUT_LATENCY_MS / 1000.0f) * playbackRate;
 }
 
 void recordFirstPeakIfAbsent(
@@ -65,26 +65,26 @@ size_t fillToneBurstChunk(
 
 } // namespace
 
-class WsolaTimeStretcherTest : public ::testing::Test {
+class WsolaStretcherTest : public ::testing::Test {
  protected:
-  WsolaTimeStretcher stretcher_;
+  WsolaStretcher stretcher_;
 
   void SetUp() override {
     stretcher_.configure(1, kSampleRate);
   }
 };
 
-TEST_F(WsolaTimeStretcherTest, RequiredInputFramesAt44100Hz) {
+TEST_F(WsolaStretcherTest, RequiredInputFramesAt44100Hz) {
   // OLA window 20ms + search interval 30ms at 44.1 kHz.
   EXPECT_EQ(stretcher_.getRequiredInputFrames(), 2205u);
 }
 
-TEST_F(WsolaTimeStretcherTest, SchedulingLatencyFormulaMatchesDocumentedConstants) {
+TEST_F(WsolaStretcherTest, SchedulingLatencyFormulaMatchesDocumentedConstants) {
   EXPECT_NEAR(schedulingLatencySeconds(1.0f), 0.03f, 1e-6f);
   EXPECT_NEAR(schedulingLatencySeconds(kPlaybackRate), 0.04f, 1e-6f);
 }
 
-TEST_F(WsolaTimeStretcherTest, ProducesOutputWhenPlaybackRateIsNotUnity) {
+TEST_F(WsolaStretcherTest, ProducesOutputWhenPlaybackRateIsNotUnity) {
   DSPAudioBuffer input(inputFramesForQuantum(kPlaybackRate), 1, kSampleRate);
   DSPAudioBuffer output(kQuantum, 1, kSampleRate);
 
@@ -107,7 +107,7 @@ TEST_F(WsolaTimeStretcherTest, ProducesOutputWhenPlaybackRateIsNotUnity) {
   EXPECT_GT(peak, 0.01f);
 }
 
-TEST_F(WsolaTimeStretcherTest, ToneBurstPassesThroughWithBoundedLatency) {
+TEST_F(WsolaStretcherTest, ToneBurstPassesThroughWithBoundedLatency) {
   constexpr size_t kMaxInputFrames = 44100;
   constexpr float kBurstSeconds = 0.1f;
   const size_t requiredInput = stretcher_.getRequiredInputFrames();

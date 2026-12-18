@@ -35,6 +35,10 @@ description: >
   value, so hand it to the disposer (`disposer.dispose(std::exchange(member_, ...))`, see
   `OscillatorNode::replacePeriodicWave`). Only byte-copyable types survive the disposer: no
   `std::list`.
+- A finished source hands what it no longer needs to `RenderQuantum::disposer` from the render
+  that finished it (`processNode` / `advanceWithoutRender`; `disable()` has no disposer): the
+  node lives until JS collects its HostObject. Every later use of a released member checks for
+  null, and what JS reads from it is copied at construction (`isLive_`).
 
 ## AudioParam
 
@@ -48,6 +52,14 @@ description: >
   (`hasEnded`).
 - A paused source must still reach `updatePlaybackInfo` every quantum, because its stop time
   still applies: no early return.
-- `AudioFileSourceNode` resumes through `start()`, so its override must keep `stopTime_`.
+- `StreamSourceNode` resumes through `start()`, so its override must keep `stopTime_`.
 - `MediaElementAudioSourceNode` is a plain pass-through edge: never give it a pointer or side
-  channel to the file source; the route lives in JS (`useAudioSourceLoader`).
+  channel to the stream source; the route lives in JS (`useAudioSourceLoader`).
+- `StreamSourceNode` reads decoded frames only through the reader `DecodingDaemon` hands
+  out; a `SEEK_START` chunk or end of stream waits at the head for the next `processNode`.
+  Pulling chunks elsewhere lost frames at every loop restart.
+- A loop restart (`LOOP_START`) is read straight through with no stretcher reset; `currentTime`
+  wraps when the restart is heard, not when it is read.
+- Seeks are asynchronous: take the reader from `tryGetReader()` in every quantum, never store it.
+  Decoder `seekToTime` must reject a non-finite target before clamping: `std::clamp` passes NaN
+  through.

@@ -7,7 +7,7 @@ namespace audioapi {
 
 /// @brief Represents an audio source from an `<Audio>` element.
 ///
-/// The element's file source is connected to this node's input like any other
+/// The element's stream source is connected to this node's input like any other
 /// node, so the node only forwards what the graph already mixed into its
 /// buffer.
 class MediaElementAudioSourceNode : public AudioNode {

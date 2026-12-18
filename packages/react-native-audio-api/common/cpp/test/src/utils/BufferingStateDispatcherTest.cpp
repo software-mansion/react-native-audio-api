@@ -105,6 +105,55 @@ TEST(BufferingStateDispatcherTest, RecoveryDispatchesFalseImmediatelyWithNoDebou
   EXPECT_FALSE(dispatcher.isBuffering());
 }
 
+TEST(BufferingStateDispatcherTest, ResetEndsAReportedStallAndItsStarvationCount) {
+  auto registry = std::make_shared<MockEventDispatcher>();
+  BufferingStateDispatcher dispatcher(
+      registry, registry->createAudioEventProducer(), kThresholdFrames);
+  dispatcher.assignCallbackId(kCallbackId);
+
+  EXPECT_CALL(
+      *registry,
+      dispatchEventFromAudioThread(
+          testing::_, AudioEvent::BUFFERING_STATE_CHANGE, kCallbackId, testing::_))
+      .Times(2)
+      .WillRepeatedly(testing::Return(true));
+
+  dispatcher.advance(false, kThresholdFrames * 2);
+  ASSERT_TRUE(dispatcher.isBuffering());
+
+  dispatcher.reset();
+  EXPECT_FALSE(dispatcher.isBuffering());
+
+  dispatcher.advance(false, kThresholdFrames - 1);
+  EXPECT_FALSE(dispatcher.isBuffering()) << "starvation from before the reset was kept";
+}
+
+TEST(BufferingStateDispatcherTest, ResetWithoutACallbackLetsTheNextListenerSeeANewStall) {
+  auto registry = std::make_shared<testing::NiceMock<MockEventDispatcher>>();
+  BufferingStateDispatcher dispatcher(
+      registry, registry->createAudioEventProducer(), kThresholdFrames);
+  dispatcher.assignCallbackId(kCallbackId);
+  dispatcher.advance(false, kThresholdFrames);
+  ASSERT_TRUE(dispatcher.isBuffering());
+
+  dispatcher.assignCallbackId(0);
+  dispatcher.reset();
+  EXPECT_FALSE(dispatcher.isBuffering());
+
+  constexpr uint64_t nextCallbackId = kCallbackId + 1;
+  EXPECT_CALL(
+      *registry,
+      dispatchEventFromAudioThread(
+          testing::_, AudioEvent::BUFFERING_STATE_CHANGE, nextCallbackId, testing::_))
+      .Times(1)
+      .WillOnce(testing::Return(true));
+  dispatcher.assignCallbackId(nextCallbackId);
+  dispatcher.advance(false, kThresholdFrames - 1);
+  EXPECT_FALSE(dispatcher.isBuffering()) << "starvation from before the reset was kept";
+  dispatcher.advance(false, 1);
+  EXPECT_TRUE(dispatcher.isBuffering());
+}
+
 TEST(BufferingStateDispatcherTest, HasDataWhileNotBufferingNeverDispatches) {
   auto eventDispatcher = std::make_shared<MockEventDispatcher>();
   BufferingStateDispatcher dispatcher(

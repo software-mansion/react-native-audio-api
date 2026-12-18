@@ -1,7 +1,9 @@
 #pragma once
 
 #include <gtest/gtest.h>
+#include <unistd.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <fstream>
 #include <string>
@@ -10,6 +12,15 @@
 // NOLINTBEGIN
 
 namespace audioapi::test {
+
+/// A path of its own for each test of each process: instances of a parameterized test, and
+/// `ctest -j` runs of the same binary, would otherwise write and remove the same file.
+inline std::string testFilePath(const std::string &name) {
+  const auto *test = ::testing::UnitTest::GetInstance()->current_test_info();
+  std::string scope = std::string(test->test_suite_name()) + "-" + test->name();
+  std::replace(scope.begin(), scope.end(), '/', '-');
+  return ::testing::TempDir() + std::to_string(::getpid()) + "-" + scope + "-" + name;
+}
 
 inline void writeUint16LE(std::ofstream &output, uint16_t value) {
   output.put(static_cast<char>(value & 0xFF));

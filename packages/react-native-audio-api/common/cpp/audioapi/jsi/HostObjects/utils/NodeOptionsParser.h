@@ -4,12 +4,12 @@
 #include <jsi/jsi.h>
 #include <concepts>
 #include <cstddef>
-#include <cstdint>
 #include <cstdio>
 #include <map>
 #include <memory>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <audioapi/core/types/EnumParser.h>
@@ -298,10 +298,10 @@ inline AudioBufferSourceOptions parseAudioBufferSourceOptions(
   return options;
 }
 
-inline AudioFileSourceOptions parseAudioFileSourceOptions(
+inline StreamSourceOptions parseStreamSourceOptions(
     jsi::Runtime &runtime,
     const jsi::Object &optionsObject) {
-  AudioFileSourceOptions options;
+  StreamSourceOptions options;
 
   auto nodeOpts = parseAudioNodeOptions(runtime, optionsObject);
   static_cast<AudioNodeOptions &>(options) = nodeOpts;
@@ -322,50 +322,50 @@ inline AudioFileSourceOptions parseAudioFileSourceOptions(
 
   auto sourceValue = optionsObject.getProperty(runtime, "source");
   if (sourceValue.isString()) {
-    const auto path = sourceValue.asString(runtime).utf8(runtime);
+    auto path = sourceValue.asString(runtime).utf8(runtime);
     if (audiodecoding::isHttpUrl(path)) {
-      options.sourceUrl = path;
-      // Remote progressive / HLS streaming uses FFmpeg's HTTP demuxer.
-      options.requiresFFmpeg = true;
+      options.source = decoding::RemoteUrlSource{.url = std::move(path)};
     } else {
-      options.filePath = audioapi::path::fromFileUrl(path);
-      // Local files use OS/miniaudio — FFmpeg is only for remote/network sources.
-      options.requiresFFmpeg = false;
+      options.source = decoding::LocalFileSource{.path = audioapi::path::fromFileUrl(path)};
     }
   } else if (sourceValue.isObject()) {
     auto sourceObj = sourceValue.asObject(runtime);
     if (sourceObj.hasProperty(runtime, "uri")) {
+      decoding::RemoteUrlSource remote;
       const auto uriValue = sourceObj.getProperty(runtime, "uri");
       if (uriValue.isString()) {
-        options.sourceUrl = uriValue.asString(runtime).utf8(runtime);
-        options.requiresFFmpeg = true;
+        remote.url = uriValue.asString(runtime).utf8(runtime);
       }
       const auto sourceHeadersValue = sourceObj.getProperty(runtime, "headers");
       if (sourceHeadersValue.isObject()) {
         mergeHttpHeaders(
-            options.httpHeaders, parseHttpHeaders(runtime, sourceHeadersValue.asObject(runtime)));
+            remote.httpHeaders, parseHttpHeaders(runtime, sourceHeadersValue.asObject(runtime)));
       }
+      options.source = std::move(remote);
     } else if (sourceObj.isArrayBuffer(runtime)) {
       auto arrayBuffer = sourceObj.getArrayBuffer(runtime);
       auto *data = arrayBuffer.data(runtime);
       auto size = arrayBuffer.size(runtime);
-      options.data = decoding::EncodedBytes(data, data + size);
-      // In-memory sources decode via OS / miniaudio — never FFmpeg.
-      options.requiresFFmpeg = false;
+      options.source =
+          decoding::EncodedMemorySource{.data = decoding::EncodedBytes(data, data + size)};
     }
   }
 
+  // Only remote sources send headers; a local file or memory source ignores them.
+  auto *remote = std::get_if<decoding::RemoteUrlSource>(&options.source);
   const auto headersValue = optionsObject.getProperty(runtime, "headers");
-  if (headersValue.isObject()) {
+  if (remote != nullptr && headersValue.isObject()) {
     mergeHttpHeaders(
-        options.httpHeaders, parseHttpHeaders(runtime, headersValue.asObject(runtime)));
+        remote->httpHeaders, parseHttpHeaders(runtime, headersValue.asObject(runtime)));
   }
 
 #if !RN_AUDIO_API_FFMPEG_ENABLED
-  if (options.requiresFFmpeg) {
+  // Remote progressive / HLS streaming needs FFmpeg's HTTP demuxer; local and memory sources
+  // decode through the OS decoder or miniaudio.
+  if (remote != nullptr) {
     throw jsi::JSError(
         runtime,
-        "AudioFileSourceNode: remote URL streaming and HLS (.m3u8) require FFmpeg, "
+        "StreamSourceNode: remote URL streaming and HLS (.m3u8) require FFmpeg, "
         "which is disabled in this build.");
   }
 #endif
