@@ -124,6 +124,9 @@ Result<NoneType, std::string> AndroidRecorderInput::open(
     stream_ = std::move(stream);
     events_ = std::move(events);
   }
+  if (purpose == InputOpenPurpose::StartSession) {
+    outrankingCaptureReported_ = false;
+  }
   route_ = std::move(route);
 
   return Ok(None);
@@ -286,11 +289,24 @@ void AndroidRecorderInput::onErrorAfterClose(oboe::AudioStream *stream, oboe::Re
     events = events_;
   }
 
-  if (isDeviceLost(error)) {
-    events->lost();
-  } else {
-    events->failed(oboe::convertToText(error));
+  if (!isDeviceLost(error)) {
+    events->error(std::string(kInputRecoveryFailed) + oboe::convertToText(error));
+    return;
   }
+
+  // A higher-ranked capture takes the shared input to its own mic on some devices (Samsung), which
+  // ends this stream after every reopen. Only the app can fix it, by using that capture's preset.
+  if (!outrankingCaptureReported_.load()) {
+    const auto source = static_cast<int32_t>(stream->getInputPreset());
+    if (auto preset = NativeInputRouting::outrankingCapturePreset(source);
+        preset && !outrankingCaptureReported_.exchange(true)) {
+      events->error(
+          "Recorder input was lost while another capture uses androidInputPreset '" + *preset +
+          "', which moves it to another microphone on some devices; use that preset.");
+    }
+  }
+
+  events->lost();
 }
 
 std::shared_ptr<IRecorderInput> createPlatformRecorderInput(const AudioRecorderOptions &options) {
