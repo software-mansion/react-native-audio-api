@@ -1,14 +1,23 @@
 #pragma once
 
+#include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/Result.hpp>
 
 #include <jsi/jsi.h>
 #include <cstdint>
+#include <functional>
 #include <initializer_list>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
+#include <type_traits>
 #include <utility>
+
+namespace audioapi {
+struct FileInfo;
+struct EncodedFileInfo;
+} // namespace audioapi
 
 namespace audioapi::jsiutils {
 
@@ -34,6 +43,43 @@ inline bool isAbsent(const jsi::Value &value) {
 
 inline jsi::Value toJsiValue(jsi::Runtime &runtime, const std::string &value) {
   return jsi::String::createFromUtf8(runtime, value);
+}
+
+inline jsi::Value toJsiValue(jsi::Runtime & /*runtime*/, NoneType /*value*/) {
+  return jsi::Value::undefined();
+}
+
+/// A JS boolean for `bool`, a JS number for every other arithmetic type.
+template <typename Primitive>
+  requires std::is_arithmetic_v<Primitive>
+jsi::Value toJsiValue(jsi::Runtime & /*runtime*/, Primitive value) {
+  if constexpr (std::is_same_v<Primitive, bool>) {
+    return {value};
+  } else {
+    return {static_cast<double>(value)};
+  }
+}
+
+/// A JS `AudioBuffer` sharing @p buffer's channels, or `null` for no buffer.
+jsi::Value toJsiValue(jsi::Runtime &runtime, const std::shared_ptr<AudioBuffer> &buffer);
+
+/// The JS `FileInfo` that `AudioRecorder.stop()` and `consumeLastRecordingResult()` return.
+jsi::Object toJsiValue(jsi::Runtime &runtime, const FileInfo &info);
+
+/// The JS `EncodedFileInfo` that `encodeAudioData` returns.
+jsi::Object toJsiValue(jsi::Runtime &runtime, const EncodedFileInfo &info);
+
+/// A JS value built later, on the JS thread, from what it captures.
+using JsValueFactory = std::function<jsi::Value(jsi::Runtime &)>;
+
+inline jsi::Value toJsiValue(jsi::Runtime &runtime, const JsValueFactory &makeValue) {
+  return makeValue(runtime);
+}
+
+/// `null` for no value.
+template <typename T>
+jsi::Value toJsiValue(jsi::Runtime &runtime, const std::optional<T> &value) {
+  return value.has_value() ? toJsiValue(runtime, *value) : jsi::Value::null();
 }
 
 /// The JS object for @p hostObject, telling the JS GC how much native memory it keeps alive.

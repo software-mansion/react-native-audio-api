@@ -350,4 +350,13 @@ class Result {
   bool is_ok_;
 };
 
+template <typename T>
+inline constexpr bool isResult = false;
+
+template <typename T, typename E>
+inline constexpr bool isResult<Result<T, E>> = true;
+
+template <typename T>
+concept IsResult = isResult<std::remove_cvref_t<T>>;
+
 } // namespace audioapi
