@@ -1,6 +1,7 @@
 #import <audioapi/ios/system/AudioEngine.h>
 #import <audioapi/ios/system/AudioEngineToken.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
+#import <os/log.h>
 
 #include <audioapi/core/inputs/ActiveRecorderHandle.h>
 #include <mutex>
@@ -324,7 +325,11 @@ static NSString *describeFormat(AVAudioFormat *format)
   AVAudioFormat *inputFormat = [self currentInputConnectionFormat];
 
   if (inputFormat == nil) {
-    NSLog(@"[AudioEngine] Unusable input format: %@", [self describeUnusableInput]);
+    // Public: without a debugger attached, the device log redacts NSLog's object arguments.
+    os_log(
+        OS_LOG_DEFAULT,
+        "[AudioEngine] Unusable input format: %{public}@",
+        [self describeUnusableInput]);
     return NO;
   }
 
