@@ -49,7 +49,7 @@ class AudioRecorder final : public std::enable_shared_from_this<AudioRecorder> {
   /// reroute or session has moved past it, that session is left alone and this fails.
   Result<FileInfo, std::string> stop(std::optional<uint64_t> openedGeneration = std::nullopt);
   Result<NoneType, std::string> resume();
-  void pause();
+  Result<NoneType, std::string> pause();
 
   /// @brief Reopens capture on the input the platform selects now: after a route change
   /// (Android's AudioInputRouter) or a disconnected stream. A different stream format re-points the
@@ -71,7 +71,7 @@ class AudioRecorder final : public std::enable_shared_from_this<AudioRecorder> {
   /// so calling this while not idle fails and changes nothing.
   Result<NoneType, std::string> enableFileOutput(std::shared_ptr<AudioFileProperties> properties);
   /// Closes the file immediately when called mid-recording.
-  void disableFileOutput();
+  Result<NoneType, std::string> disableFileOutput();
 
   /// Fed by every session from now on; mid-session, prepared for the running one at once. Fails,
   /// adding nothing, when it cannot be prepared or is added already.

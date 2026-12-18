@@ -169,26 +169,27 @@ Result<NoneType, std::string> AudioRecorder::resume() {
       });
 }
 
-void AudioRecorder::pause() {
+Result<NoneType, std::string> AudioRecorder::pause() {
   std::scoped_lock controlLock(controlMutex_);
 
   const auto stateBefore = getSessionState();
   if (stateBefore.isPaused) {
-    return;
+    return Ok(None);
   }
 
   switch (stateBefore.phase) {
     case Phase::Idle:
-      return;
+      break;
     case Phase::Starting:
     case Phase::Rerouting:
       setSessionState({.phase = stateBefore.phase, .isPaused = true});
-      return;
+      break;
     case Phase::Open:
       setSessionState({.phase = Phase::Open, .isPaused = true});
       input_->pause();
-      return;
+      break;
   }
+  return Ok(None);
 }
 
 Result<NoneType, std::string> AudioRecorder::rerouteInput(
@@ -247,7 +248,7 @@ Result<NoneType, std::string> AudioRecorder::enableFileOutput(
   return consumers_.enableFile(std::move(properties));
 }
 
-void AudioRecorder::disableFileOutput() {
+Result<NoneType, std::string> AudioRecorder::disableFileOutput() {
   std::shared_ptr<AudioFileWriter> detached;
 
   {
@@ -256,6 +257,7 @@ void AudioRecorder::disableFileOutput() {
   }
 
   RecorderConsumers::finalize(detached);
+  return Ok(None);
 }
 
 Result<NoneType, std::string> AudioRecorder::addConsumer(

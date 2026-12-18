@@ -123,13 +123,13 @@ JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, disableFileOutput) {
   auto audioRecorder = audioRecorder_;
 
   return promiseVendor_->createAsyncPromise(
-      [audioRecorder] { audioRecorder->disableFileOutput(); });
+      [audioRecorder] { return audioRecorder->disableFileOutput(); });
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, pause) {
   auto audioRecorder = audioRecorder_;
 
-  return promiseVendor_->createAsyncPromise([audioRecorder] { audioRecorder->pause(); });
+  return promiseVendor_->createAsyncPromise([audioRecorder] { return audioRecorder->pause(); });
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, resume) {

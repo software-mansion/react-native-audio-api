@@ -44,11 +44,10 @@ class Promise {
   std::shared_ptr<Inner> inner_;
 };
 
-/// A `createAsyncPromise` body whose return value settles the promise: a `Result`, or nothing.
+/// A `createAsyncPromise` body whose returned `Result` settles the promise.
 template <typename Body>
-concept SettlingBody = std::invocable<std::decay_t<Body> &> &&
-    (IsResult<std::invoke_result_t<std::decay_t<Body> &>> ||
-     std::is_void_v<std::invoke_result_t<std::decay_t<Body> &>>);
+concept SettlingBody =
+    std::invocable<std::decay_t<Body> &> && IsResult<std::invoke_result_t<std::decay_t<Body> &>>;
 
 class PromiseVendor {
  public:
@@ -66,31 +65,25 @@ class PromiseVendor {
 
   /// @brief Runs @p body on the executor and settles the promise with what it returns.
   /// An Err rejects with its message; an Ok resolves with its value as `jsiutils::toJsiValue`
-  /// converts it on the JS thread, so every Ok type needs an overload in `JsiUtils.h`;
-  /// `void` resolves with `undefined`.
+  /// converts it on the JS thread, so every Ok type needs an overload in `JsiUtils.h`.
   template <SettlingBody Body>
   jsi::Value createAsyncPromise(Body &&body) {
-    return createAsyncPromise([body = std::forward<Body>(body)](Promise &&promise) mutable {
-      if constexpr (std::is_void_v<decltype(body())>) {
-        body();
-        promise.resolve([](jsi::Runtime &) { return jsi::Value::undefined(); });
-      } else {
-        auto result = body();
-        if (result.is_err()) {
-          promise.reject(std::move(result).unwrap_err());
-          return;
-        }
-        promise.resolve([value = std::move(result).unwrap()](jsi::Runtime &runtime) {
-          return jsiutils::toJsiValue(runtime, value);
-        });
+    return createAsyncPromise([body = std::forward<Body>(body)](const Promise &promise) mutable {
+      auto result = body();
+      if (result.is_err()) {
+        promise.reject(std::move(result).unwrap_err());
+        return;
       }
+      promise.resolve([value = std::move(result).unwrap()](jsi::Runtime &runtime) {
+        return jsiutils::toJsiValue(runtime, value);
+      });
     });
   }
 
   /// @brief Runs @p function on the executor with a `Promise` it settles, now or later (the
   /// context lifecycle keeps it until the state change happens).
   /// @note JS thread only: it builds the JS promise.
-  jsi::Value createAsyncPromise(std::function<void(Promise &&)> &&function);
+  jsi::Value createAsyncPromise(std::function<void(Promise)> &&function);
 
  private:
   jsi::Runtime *runtime_;
