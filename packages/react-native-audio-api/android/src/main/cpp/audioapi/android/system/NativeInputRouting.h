@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 
 namespace audioapi {
 
@@ -36,6 +37,10 @@ class NativeInputRouting : public jni::JavaClass<NativeInputRouting> {
   /// `getDevicesInfo().currentInputs` reports it; kSystemDefaultDeviceId when the platform
   /// does not say.
   static void reportCaptureDevice(int32_t deviceId);
+
+  /// @brief The JS `androidInputPreset` of a running capture whose source outranks @p source
+  /// (an Android audio source, which Oboe's input presets share), or nullopt.
+  static std::optional<std::string> outrankingCapturePreset(int32_t source);
 
   /// @brief Called by Kotlin when the input to capture from changed while a recording
   /// may be running; moves the active recorder onto it.

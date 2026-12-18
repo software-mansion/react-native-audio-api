@@ -57,6 +57,16 @@ object NativeInputRouting {
     }
   }
 
+  /** See [com.swmansion.audioapi.system.routing.AudioRouting.outrankingCapturePreset]. */
+  @JvmStatic
+  fun outrankingCapturePreset(source: Int): String? =
+    try {
+      AudioSystem.routing?.outrankingCapturePreset(source)
+    } catch (exception: RuntimeException) {
+      Log.w(TAG, "Could not read the active captures", exception)
+      null
+    }
+
   @JvmStatic
   fun releaseInputRoute() {
     try {

@@ -81,6 +81,8 @@ class AndroidRecorderInput final : public IRecorderInput,
   std::shared_ptr<oboe::AudioStream> stream_;
   /// Those of the open() that opened stream_; guarded by streamMutex_ with it.
   std::optional<RecorderInputEvents> events_;
+  /// Whether this session already reported a capture that outranks its preset.
+  std::atomic<bool> outrankingCaptureReported_{false};
 
   /// Whether capture is started: set by start() and resume(), cleared by pause() and close().
   /// Not read from the stream, whose own state trails the request to start it.
