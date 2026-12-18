@@ -84,6 +84,16 @@ BaseAudioContextHostObject::BaseAudioContextHostObject(
 // "key function" for the audio classes - this allow for RTTI to work
 // properly across dynamic library boundaries (i.e. dynamic_cast that is used by
 // isHostObject method), android specific issue
+void BaseAudioContextHostObject::settle(
+    const Promise &promise,
+    const Result<NoneType, std::string> &result) {
+  if (result.is_ok()) {
+    promise.resolve([](jsi::Runtime &) { return jsi::Value::undefined(); });
+  } else {
+    promise.reject(result.unwrap_err());
+  }
+}
+
 BaseAudioContextHostObject::~BaseAudioContextHostObject() {
   // The C++ context can outlive this HostObject (lifecycle promises hold it);
   // never let it fire statechange into a GC'd JSI function.
@@ -92,7 +102,7 @@ BaseAudioContextHostObject::~BaseAudioContextHostObject() {
 
 JSI_PROPERTY_GETTER_IMPL(BaseAudioContextHostObject, state) {
   return jsi::String::createFromUtf8(
-      runtime, js_enum_parser::contextStateToString(context_->getPublishedState()));
+      runtime, js_enum_parser::contextStateToString(context_->getState()));
 }
 
 JSI_PROPERTY_SETTER_IMPL(BaseAudioContextHostObject, onstatechange) {

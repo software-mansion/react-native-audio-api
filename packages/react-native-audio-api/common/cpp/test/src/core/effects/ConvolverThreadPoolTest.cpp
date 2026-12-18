@@ -16,23 +16,13 @@ namespace {
 
 constexpr float kSampleRate = 48000.0f;
 
-/// Stands in for AudioContext, which needs a platform audio player the test build lacks.
-class RealtimeContext : public BaseAudioContext {
- public:
-  using BaseAudioContext::BaseAudioContext;
-
- private:
-  [[nodiscard]] bool isDriverRunning() const override {
-    return false;
-  }
-};
-
 class ConvolverThreadPoolTest : public ::testing::Test {
  protected:
   std::shared_ptr<MockAudioEventHandlerRegistry> eventRegistry;
 
+  /// Stands in for AudioContext, which needs a platform audio player the test build lacks.
   std::shared_ptr<BaseAudioContext> makeContext() {
-    return std::make_shared<RealtimeContext>(kSampleRate, eventRegistry);
+    return std::make_shared<BaseAudioContext>(kSampleRate, eventRegistry);
   }
 
   void SetUp() override {

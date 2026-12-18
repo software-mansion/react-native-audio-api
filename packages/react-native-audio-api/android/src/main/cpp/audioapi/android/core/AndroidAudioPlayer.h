@@ -3,12 +3,11 @@
 #include <audioapi/utils/Macros.h>
 #include <oboe/Oboe.h>
 #include <atomic>
-#include <cassert>
 #include <cstdint>
 #include <memory>
 #include <mutex>
 
-#include <audioapi/core/AudioPlayer.h>
+#include <audioapi/core/AudioPlayer.hpp>
 #include <audioapi/core/types/AudioContextOptions.h>
 
 namespace audioapi {
@@ -23,20 +22,15 @@ class AndroidAudioPlayer : public AudioPlayer,
   AndroidAudioPlayer(
       const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
       float sampleRate,
-      std::mutex *driverMutex,
+      const std::shared_ptr<AudioThreadGate> &renderGate,
+      const std::shared_ptr<StreamFailureReporter> &streamFailures,
       AudioContextLatencyHint latencyHint,
       AndroidOutputProfile outputProfile);
-
-  ~AndroidAudioPlayer() override {
-    cleanup();
-  }
-
   DELETE_COPY_AND_MOVE(AndroidAudioPlayer);
+  ~AndroidAudioPlayer() override = default;
 
   bool start() override;
   void stop() override;
-  bool resume() override;
-  void suspend() override;
   void cleanup() override;
 
   [[nodiscard]] bool isRunning() const override;
@@ -57,9 +51,8 @@ class AndroidAudioPlayer : public AudioPlayer,
  private:
   std::shared_ptr<AudioStream> mStream_;
   /// `Locked` methods require it to be held by the caller and must not call the public locking methods.
-  /// When both locks are needed, `driverMutex_` is taken first.
+  /// The context calls in with its driver mutex held, so that one always comes first.
   mutable std::mutex streamMutex_;
-  std::atomic<bool> isInitialized_{false};
   /// Updated on the audio thread from each Oboe callback `numFrames`.
   std::atomic<int32_t> lastCallbackFrameCount_{0};
   AndroidOutputProfile outputProfile_;
@@ -77,9 +70,13 @@ class AndroidAudioPlayer : public AudioPlayer,
 
   bool openAudioStreamLocked();
   bool rebuildStreamLocked();
+  /// Tries to replace the current stream if it has died. Returns whether it could not.
+  bool recoverFromError();
   bool startStreamLocked();
   void cleanupLocked();
   [[nodiscard]] bool isRunningLocked() const;
+  /// The last callback's size, or the device's burst size before the first callback.
+  [[nodiscard]] double getBaseLatencyLocked() const;
   [[nodiscard]] double getOutputLatencyLocked() const;
 
   /// Pins the audio thread to the core it runs on

@@ -1,10 +1,11 @@
 #include <audioapi/core/AudioContext.h>
-#include <audioapi/core/AudioPlayer.h>
+#include <audioapi/core/AudioPlayer.hpp>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
 #include <audioapi/core/utils/OutputTimestamp.h>
 #include <audioapi/events/AudioEventProducer.h>
 
 #include <memory>
+#include <string>
 
 namespace audioapi {
 
@@ -16,160 +17,79 @@ AudioContext::AudioContext(
     : BaseAudioContext(sampleRate, audioEventHandlerRegistry),
       latencyHint_(latencyHint),
       androidOutputProfile_(androidOutputProfile),
-      isInitialized_(false),
+      streamFailures_(
+          std::make_shared<StreamFailureReporter>(
+              [this](const StreamFailureReporter::IsStillFailed &isStillFailed) {
+                onStreamFailure(isStillFailed);
+              })),
       onErrorEvent_(audioEventHandlerRegistry) {
   // The render callback can hold a raw `this`: it runs only on the stream's I/O thread, and
-  // `~AudioContext` stops the stream and waits in `waitForRenderQuiescence()` for every render to
+  // `~AudioContext` stops the stream and waits in `takeGraphBack()` for every render to
   // return before any member is destroyed, so no render outlives the context.
   audioPlayer_ = createPlatformAudioPlayer(
       [this](DSPAudioBuffer *buf, int n) { processGraph(buf, n); },
       getSampleRate(),
-      &driverMutex_,
+      renderGate_,
+      streamFailures_,
       latencyHint_,
       androidOutputProfile_);
-  // Context starts SUSPENDED with no audio-thread consumer. Let the producer
-  // drain the channels itself until start()/resume() hands draining to the
-  // audio callback (same pattern as OfflineAudioContext before rendering).
-  graph_->enableProducerSelfDrain();
 }
 
 AudioContext::~AudioContext() {
-  if (getState() != ContextState::CLOSED) {
+  // Before `driverMutex_`, which a report in progress takes.
+  streamFailures_->disconnect();
+
+  if (!isClosed()) {
     std::scoped_lock lock(driverMutex_);
-    stopDriver();
+    stopRendering();
+    audioPlayer_->cleanup();
   }
 }
 
-bool AudioContext::tryStartDriver() {
-  assertDriverMutexHeld();
-
-  if (getState() == ContextState::CLOSED) {
-    return false;
+Result<NoneType, std::string> AudioContext::close() {
+  if (isClosed()) {
+    return Err("Cannot close a closed audio context.");
   }
 
-  if (isInitialized_.load(std::memory_order_acquire)) {
-    return false;
-  }
-
-  if (!isPlayerBound_) {
-    // Once, before the first stream opens. Rebinding after a failure would write the `weak_ptr`
-    // while the failed stream's error thread may still be reading it.
-    audioPlayer_->bindContext(std::static_pointer_cast<AudioContext>(shared_from_this()));
-    isPlayerBound_ = true;
-  }
-
-  graph_->disableProducerSelfDrain();
-
-  if (audioPlayer_->start()) {
-    isInitialized_.store(true, std::memory_order_release);
-    // Publish RUNNING here so the visible state
-    // never reports SUSPENDED while the graph is actually rendering;
-    setState(ContextState::RUNNING);
-    return true;
-  }
-
-  graph_->enableProducerSelfDrain();
-  return false;
-}
-
-void AudioContext::close(std::unique_ptr<ContextStateResolver> promise) {
-  if (getState() == ContextState::CLOSED) {
-    promise->reject("Cannot close a closed audio context.");
-    return;
-  }
-
-  stopDriver();
-  getAudioEventProducer()->release();
-  promise->resolve();
-}
-
-void AudioContext::stopDriver() {
-  audioPlayer_->stop();
-  waitForRenderQuiescence();
-
-  // No audio-thread consumer after stop; allow producer self-drain for any
-  // remaining graph mutations (and flush events already queued).
-  graph_->enableProducerSelfDrain();
-
-  // safe to call because the caller holds the driver mutex
-  processAudioEvents();
+  stopRendering();
   audioPlayer_->cleanup();
+  getAudioEventProducer()->release();
+  setState(ContextState::CLOSED);
+  return Ok(None);
 }
 
-bool AudioContext::resume(std::unique_ptr<ContextStateResolver> promise) {
-  if (getState() == ContextState::CLOSED) {
-    promise->reject("Cannot resume a closed audio context.");
-    return false;
+Result<NoneType, std::string> AudioContext::resume() {
+  if (isClosed()) {
+    return Err("Cannot resume a closed audio context.");
   }
 
-  if (getState() == ContextState::RUNNING && isDriverRunning()) {
-    promise->resolve();
-    return true;
+  // Not isRendering(): that stays true while the stream is dead or interrupted, and a resume has
+  // to restart it.
+  if (audioPlayer_->isRunning() || startRendering()) {
+    return Ok(None);
   }
 
-  bool result = false;
-  if (isInitialized_.load(std::memory_order_acquire)) {
-    graph_->disableProducerSelfDrain();
-    if (audioPlayer_->resume()) {
-      result = true;
-    } else {
-      graph_->enableProducerSelfDrain();
-    }
-  } else {
-    result = tryStartDriver();
-  }
-
-  if (result) {
-    // Visible RUNNING is applied inside the resolver
-    promise->resolve();
-  } else {
-    promise->reject("Failed to resume audio context.");
-  }
-  return result;
+  return Err("Failed to resume audio context.");
 }
 
-bool AudioContext::suspend(std::unique_ptr<ContextStateResolver> promise) {
-  // Control-message body: no locking (see `close`).
-  if (getState() == ContextState::CLOSED) {
-    promise->reject("Cannot suspend a closed audio context.");
-    return false;
+Result<NoneType, std::string> AudioContext::suspend() {
+  if (isClosed()) {
+    return Err("Cannot suspend a closed audio context.");
   }
 
-  if (getState() != ContextState::SUSPENDED) {
-    audioPlayer_->suspend();
-    waitForRenderQuiescence();
-
-    // Audio callback is no longer the consumer; enable self-drain so graph
-    // mutations while suspended cannot fill the bounded channel and block.
-    graph_->enableProducerSelfDrain();
-    processAudioEvents();
+  if (isRendering()) {
+    stopRendering();
   }
 
-  // Visible SUSPENDED is applied inside the resolver
-  promise->resolve();
-  return true;
-}
-
-bool AudioContext::start() {
-  if (isInitialized_.load(std::memory_order_acquire)) {
-    return false;
-  }
-
-  assertDriverMutexHeld();
-  return tryStartDriver();
-}
-
-void AudioContext::waitForRenderQuiescence() const {
-  assertDriverMutexHeld();
-  audioPlayer_->waitForRenderQuiescence();
-}
-
-bool AudioContext::isDriverRunning() const {
-  return audioPlayer_->isRunning();
+  return Ok(None);
 }
 
 double AudioContext::getBaseLatency() const {
   return audioPlayer_->getBaseLatency();
+}
+
+double AudioContext::getOutputLatency() const {
+  return audioPlayer_->getOutputLatency();
 }
 
 AudioTimestamp AudioContext::getOutputTimestamp() const {
@@ -186,29 +106,60 @@ AudioTimestamp AudioContext::getOutputTimestamp() const {
       audioPlayer_->presentationClockNowNs());
 }
 
-double AudioContext::getOutputLatency() const {
-  return audioPlayer_->getOutputLatency();
-}
-
 void AudioContext::assignOnErrorCallbackId(uint64_t callbackId) {
   onErrorEvent_.assignCallbackId(callbackId);
 }
 
-void AudioContext::onStreamFail() {
+bool AudioContext::startRendering() {
   assertDriverMutexHeld();
 
+  // When restarting a lost stream, the audio thread still owns the graph and may be back already:
+  // the flush in here would race it.
+  if (!isRendering()) {
+    graph_->disableProducerSelfDrain();
+  }
+  renderGate_->arm();
+  if (!audioPlayer_->start()) {
+    renderGate_->disarm();
+    setState(ContextState::SUSPENDED);
+    takeGraphBack();
+    return false;
+  }
+
+  setState(ContextState::RUNNING);
+  return true;
+}
+
+void AudioContext::stopRendering() {
+  assertDriverMutexHeld();
+
+  renderGate_->disarm();
+  setState(ContextState::SUSPENDED);
   audioPlayer_->stop();
-  waitForRenderQuiescence();
+  takeGraphBack();
+}
 
-  // The failed driver was the only consumer of the graph channels.
+void AudioContext::takeGraphBack() {
+  renderGate_->waitForQuiescence();
   graph_->enableProducerSelfDrain();
-
-  // safe to call because the driver mutex is held
+  // safe to call because the caller holds the driver mutex
   processAudioEvents();
+}
 
-  isInitialized_.store(false, std::memory_order_release);
+void AudioContext::onStreamFailure(const StreamFailureReporter::IsStillFailed &isStillFailed) {
+  std::scoped_lock lock(driverMutex_);
+
+  // The report may have waited behind a close() or a restart.
+  if (isClosed() || !isStillFailed()) {
+    return;
+  }
+
+  if (isRendering()) {
+    stopRendering();
+  }
 
   onErrorEvent_.dispatchEmpty();
+  dispatchStateChange(ContextState::SUSPENDED);
 }
 
 } // namespace audioapi

@@ -24,14 +24,9 @@ OfflineAudioContext::OfflineAudioContext(
     const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry)
     : BaseAudioContext(sampleRate, audioEventHandlerRegistry),
       length_(length),
-      currentSampleFrame_(0),
       audioBuffer_(
           std::make_shared<DSPAudioBuffer>(RENDER_QUANTUM_SIZE, numberOfChannels, sampleRate)),
-      resultBuffer_(std::make_shared<AudioBuffer>(length, numberOfChannels, sampleRate)) {
-  // The graph is built entirely before startRendering() spawns the render
-  // (consumer) thread. Until then there is no consumer draining the bounded graph-event channel.
-  graph_->enableProducerSelfDrain();
-}
+      resultBuffer_(std::make_shared<AudioBuffer>(length, numberOfChannels, sampleRate)) {}
 
 OfflineAudioContext::~OfflineAudioContext() {
   /// No lifecycle operation can still be pending here: each one holds a shared_ptr to the
@@ -41,8 +36,8 @@ OfflineAudioContext::~OfflineAudioContext() {
   }
 
   if (renderThread_.get_id() == std::this_thread::get_id()) {
-    // The render thread drops the context's last reference itself when it releases the
-    // result promise. Self-join would throw; the thread is already past its render loop,
+    // The render thread drops the context's last reference itself when it releases
+    // `onRendered`. Self-join would throw; the thread is already past its render loop,
     // so let it finish unobserved.
     renderThread_.detach();
     return;
@@ -57,66 +52,58 @@ OfflineAudioContext::~OfflineAudioContext() {
   renderThread_.join();
 }
 
-void OfflineAudioContext::resume(std::unique_ptr<ContextStateResolver> promise) {
-  // Control-message body: no locking. Serialized by `scheduleAudioEvent`
-  // (sync under `driverMutex_`, or drained on the offline render thread which
-  // already holds `driverMutex_` around `processGraph`).
-  if (!renderingStarted_ || getState() == ContextState::CLOSED) {
-    promise->reject(
-        "Cannot resume an offline audio context that is not started or already closed.");
-    return;
+Result<NoneType, std::string> OfflineAudioContext::resume() {
+  if (!renderingStarted_ || isClosed()) {
+    return Err("Cannot resume an offline audio context that is not started or already closed.");
   }
 
-  if (getState() == ContextState::RUNNING || pendingResume_ != nullptr) {
-    promise->reject("Cannot resume and offline audio context that is already running.");
-    return;
+  if (!isRendering()) {
+    graph_->disableProducerSelfDrain();
+    setState(ContextState::RUNNING);
+    resumed_.notify_one();
   }
 
-  graph_->disableProducerSelfDrain();
-  pendingResume_ = std::move(promise);
-  resumed_.notify_one();
+  return Ok(None);
 }
 
-bool OfflineAudioContext::suspend(double when, std::unique_ptr<ContextStateResolver> promise) {
-  // Control-message body: no locking (see `resume`).
-  auto frame = static_cast<size_t>(when * getSampleRate());
+Result<NoneType, std::string> OfflineAudioContext::suspend(
+    double when,
+    OnStateReached onSuspended) {
+  const double exactFrame = when * getSampleRate();
+  // Converting a negative, infinite or NaN value to an integer is undefined behaviour.
+  const bool isInRange = exactFrame >= 0 && exactFrame < static_cast<double>(length_);
+  auto frame = isInRange ? static_cast<size_t>(exactFrame) : 0;
   frame = RENDER_QUANTUM_SIZE * ((frame + RENDER_QUANTUM_SIZE - 1) / RENDER_QUANTUM_SIZE);
 
-  if (frame == 0 || frame <= currentSampleFrame_ || frame >= length_) {
-    promise->reject("The suspend time must be within the remaining render duration.");
-    return false;
+  if (frame == 0 || frame <= getCurrentSampleFrame() || frame >= length_) {
+    return Err("The suspend time must be within the remaining render duration.");
   }
 
   if (scheduledSuspends_.contains(frame)) {
-    promise->reject(
+    return Err(
         "Cannot schedule more than one suspend at the same frame " + std::to_string(frame) + " (" +
         std::to_string(when) + " seconds)");
-    return false;
   }
 
-  scheduledSuspends_.emplace(frame, std::move(promise));
-  return true;
+  scheduledSuspends_.emplace(frame, std::move(onSuspended));
+  return Ok(None);
 }
 
-void OfflineAudioContext::startRendering(std::unique_ptr<ContextRenderResolver> promise) {
+Result<NoneType, std::string> OfflineAudioContext::startRendering(OnRendered onRendered) {
   if (renderingStarted_) {
-    promise->reject("Offline audio rendering has already started.");
-    return;
+    return Err("Offline audio rendering has already started.");
   }
 
   renderingStarted_ = true;
-  resultPromise_ = std::move(promise);
+  onRendered_ = std::move(onRendered);
   graph_->disableProducerSelfDrain();
-  // startRendering's promise settles only when rendering completes, so the transition to
-  // RUNNING is acknowledged here. Done before `driverMutex_` is released, so a resume()
-  // queued right behind is rejected instead of leaving a stale resume request.
   setState(ContextState::RUNNING);
-  dispatchStateChange(ContextState::RUNNING);
   renderThread_ = std::thread([this] { renderUntilFinished(); });
+  return Ok(None);
 }
 
 void OfflineAudioContext::renderUntilFinished() {
-  while (currentSampleFrame_ < length_) {
+  while (getCurrentSampleFrame() < length_) {
     // taken per quantum, so control messages and lifecycle operations can interleave
     std::unique_lock driverLock(driverMutex_);
     if (stopRendering_) {
@@ -125,60 +112,50 @@ void OfflineAudioContext::renderUntilFinished() {
 
     renderQuantum();
 
-    auto suspend = scheduledSuspends_.find(currentSampleFrame_);
+    auto suspend = scheduledSuspends_.find(getCurrentSampleFrame());
     if (suspend == scheduledSuspends_.end()) {
       continue;
     }
 
-    assert(currentSampleFrame_ < length_);
-    auto suspendPromise = std::move(suspend->second);
+    assert(getCurrentSampleFrame() < length_);
+    const auto onSuspended = std::move(suspend->second);
     scheduledSuspends_.erase(suspend);
     processAudioEvents();
     // Nothing consumes graph events while suspended, so let the producer self-drain the
     // mutations made from the suspend callback until resume() hands draining back.
     graph_->enableProducerSelfDrain();
-    // Resolved under `driverMutex_`, so a resume() answering this suspend cannot run until
-    // the suspended state and its `statechange` are both out.
-    suspendPromise->resolve();
-    suspendPromise.reset();
+    setState(ContextState::SUSPENDED);
+    // Under `driverMutex_`, so a resume() answering this suspend cannot run until the suspended
+    // state and its `statechange` are both out.
+    onSuspended();
+    dispatchStateChange(ContextState::SUSPENDED);
 
-    waitForResume(driverLock);
+    resumed_.wait(driverLock, [this] { return isRendering() || stopRendering_; });
   }
 
-  {
-    std::scoped_lock lock(driverMutex_);
-    getAudioEventProducer()->release();
-  }
-  resultPromise_->resolve(resultBuffer_);
-  // The resolver owns this context, so this may destroy it: nothing may follow.
-  resultPromise_.reset();
+  // May own this context, so leaving this function may destroy it. Declared before the lock, which
+  // has to be released by then.
+  const auto onRendered = std::exchange(onRendered_, nullptr);
+  std::scoped_lock lock(driverMutex_);
+  getAudioEventProducer()->release();
+  setState(ContextState::CLOSED);
+  // JS can still change the graph, and its nodes are yet to be collected.
+  graph_->enableProducerSelfDrain();
+  onRendered(resultBuffer_);
+  dispatchStateChange(ContextState::CLOSED);
 }
 
 void OfflineAudioContext::renderQuantum() {
-  int framesToProcess =
-      std::min(static_cast<int>(length_ - currentSampleFrame_), RENDER_QUANTUM_SIZE);
+  // Read before processGraph(), which advances it.
+  const auto startFrame = getCurrentSampleFrame();
+  const int framesToProcess = std::min(static_cast<int>(length_ - startFrame), RENDER_QUANTUM_SIZE);
 
   processGraph(audioBuffer_.get(), framesToProcess);
-  resultBuffer_->copy(*audioBuffer_, 0, currentSampleFrame_, framesToProcess);
-
-  currentSampleFrame_ += framesToProcess;
-}
-
-void OfflineAudioContext::waitForResume(std::unique_lock<std::mutex> &driverLock) {
-  resumed_.wait(driverLock, [this] { return pendingResume_ != nullptr || stopRendering_; });
-  if (pendingResume_ != nullptr) {
-    // The render thread picking the request up is the acknowledgment of the resume.
-    auto resumePromise = std::move(pendingResume_);
-    resumePromise->resolve();
-  }
+  resultBuffer_->copy(*audioBuffer_, 0, startFrame, framesToProcess);
 }
 
 std::shared_ptr<ConvolverThreadPool> OfflineAudioContext::getConvolverThreadPool() {
   return nullptr;
-}
-
-bool OfflineAudioContext::isDriverRunning() const {
-  return state_.load(std::memory_order_acquire) == ContextState::RUNNING;
 }
 
 } // namespace audioapi

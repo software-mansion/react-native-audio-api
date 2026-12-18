@@ -111,6 +111,8 @@ const RecordingsList: React.FC<RecordingsListProps> = ({ disabled }) => {
 
       const generation = playGenerationRef.current;
       await AudioManager.setAudioSessionActivity(true);
+      // Another screen may have suspended the shared context.
+      await audioContext.resume();
       if (generation !== playGenerationRef.current) {
         return;
       }
