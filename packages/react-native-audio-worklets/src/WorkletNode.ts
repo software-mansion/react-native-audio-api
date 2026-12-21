@@ -36,6 +36,7 @@ export default class WorkletNode extends AudioNode {
     }
 
     const node = globalThis.__createWorkletNode(
+      // @ts-ignore internal function
       context.context,
       shareableWorklet,
       resolved.domain,

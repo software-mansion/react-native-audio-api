@@ -1,5 +1,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <audioapi/ios/system/AudioAPIError.h>
+#define LOG_MODULE AudioAPIError
+#import <audioapi/ios/utils/Log.h>
 
 NSErrorDomain const AudioAPIErrorDomain = @"AudioAPIErrorDomain";
 
@@ -42,36 +44,24 @@ static NSString *nameOfSessionErrorCode(NSInteger code)
 
 @implementation AudioAPIError
 
-+ (NSError *)engineHasNoGraph
++ (NSError *)errorWithCode:(AudioAPIErrorCode)code
 {
-  return [self createErrorWithCode:AudioAPIErrorCodeEngineHasNoGraph systemError:nil];
+  return [self errorWithCode:code detail:nil systemError:nil];
 }
 
-+ (NSError *)sessionActivationFailed:(NSError *)systemError
++ (NSError *)errorWithCode:(AudioAPIErrorCode)code detail:(NSString *)detail
 {
-  return [self createErrorWithCode:AudioAPIErrorCodeSessionActivationFailed
-                       systemError:systemError];
+  return [self errorWithCode:code detail:detail systemError:nil];
 }
 
-+ (NSError *)sessionActivityChangeFailed:(NSError *)systemError
++ (NSError *)errorWithCode:(AudioAPIErrorCode)code systemError:(NSError *)systemError
 {
-  return [self createErrorWithCode:AudioAPIErrorCodeSessionActivityChangeFailed
-                       systemError:systemError];
-}
-
-+ (NSError *)inputFormatUnavailable
-{
-  return [self createErrorWithCode:AudioAPIErrorCodeInputFormatUnavailable systemError:nil];
-}
-
-+ (NSError *)engineStartFailed:(NSError *)systemError
-{
-  return [self createErrorWithCode:AudioAPIErrorCodeEngineStartFailed systemError:systemError];
+  return [self errorWithCode:code detail:nil systemError:systemError];
 }
 
 + (void)fail:(NSError **)outError with:(NSError *)failure
 {
-  NSLog(@"%@", [self describe:failure]);
+  AUDIO_LOG_ERROR("%{public}@", [self describe:failure]);
 
   if (outError != nil) {
     *outError = failure;
@@ -91,6 +81,29 @@ static NSString *nameOfSessionErrorCode(NSInteger code)
                                     (long)systemError.code];
 }
 
++ (NSString *)codeOf:(NSError *)failure
+{
+  switch (failure.code) {
+    case AudioAPIErrorCodeSessionActivityChangeFailed:
+      return @"SessionActivationError";
+    case AudioAPIErrorCodeInputDeviceNotFound:
+    case AudioAPIErrorCodePreferredInputRejected:
+      return @"E_INPUT_DEVICE";
+    case AudioAPIErrorCodeRecordingDisabled:
+      return @"E_RECORDER_DISABLED";
+    case AudioAPIErrorCodeMicrophoneUsageDescriptionMissing:
+      return @"E_PERMISSION_REQUEST";
+    case AudioAPIErrorCodeNotificationKeyMissing:
+    case AudioAPIErrorCodeNotificationTypeMissing:
+    case AudioAPIErrorCodeNotificationTypeUnknown:
+    case AudioAPIErrorCodeNotificationShowFailed:
+    case AudioAPIErrorCodeNotificationHideFailed:
+      return @"E_NOTIFICATION";
+    default:
+      return @"E_AUDIO_API";
+  }
+}
+
 + (NSString *)describe:(NSError *)error
 {
   NSMutableString *description = [NSMutableString string];
@@ -104,10 +117,15 @@ static NSString *nameOfSessionErrorCode(NSInteger code)
   return description;
 }
 
-+ (NSError *)createErrorWithCode:(AudioAPIErrorCode)code systemError:(NSError *)systemError
++ (NSError *)errorWithCode:(AudioAPIErrorCode)code
+                    detail:(NSString *)detail
+               systemError:(NSError *)systemError
 {
-  NSMutableDictionary *userInfo =
-      [@{NSLocalizedDescriptionKey : [self getDescriptionOf:code]} mutableCopy];
+  NSString *description = [self getDescriptionOf:code];
+  if (detail != nil) {
+    description = [NSString stringWithFormat:@"%@: %@", description, detail];
+  }
+  NSMutableDictionary *userInfo = [@{NSLocalizedDescriptionKey : description} mutableCopy];
 
   if (systemError != nil) {
     userInfo[NSUnderlyingErrorKey] = systemError;
@@ -130,10 +148,30 @@ static NSString *nameOfSessionErrorCode(NSInteger code)
       return @"Audio input node could not be materialized: missing live input format";
     case AudioAPIErrorCodeEngineStartFailed:
       return @"Audio engine could not be started";
+    case AudioAPIErrorCodeVoiceProcessingChangeFailed:
+      return @"Voice processing on the audio input could not be changed";
+    case AudioAPIErrorCodeRecordingDisabled:
+      return @"Recording is unavailable: react-native-audio-api was built with \"disableAudioRecorder\": true.";
+    case AudioAPIErrorCodeMicrophoneUsageDescriptionMissing:
+      return @"There is no NSMicrophoneUsageDescription entry in info.plist file. App cannot access microphone without it.";
+    case AudioAPIErrorCodeInputDeviceNotFound:
+      return @"Input device not found";
+    case AudioAPIErrorCodePreferredInputRejected:
+      return @"Audio session rejected the preferred input";
+    case AudioAPIErrorCodeNotificationKeyMissing:
+      return @"Notification key is required";
+    case AudioAPIErrorCodeNotificationTypeMissing:
+      return @"Type is required for a new notification";
+    case AudioAPIErrorCodeNotificationTypeUnknown:
+      return @"Unknown notification type";
+    case AudioAPIErrorCodeNotificationShowFailed:
+      return @"Failed to show notification";
+    case AudioAPIErrorCodeNotificationHideFailed:
+      return @"Failed to hide notification";
   }
 }
 
-// A rejected `setAudioSessionActivity` carries these keys to JS as `userInfo.meta`.
+// A rejection built from an error with a system error carries these keys to JS as `userInfo.meta`.
 + (NSDictionary<NSString *, id> *)getNativeMetadataOf:(NSError *)error
 {
   return @{

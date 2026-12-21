@@ -17,5 +17,7 @@ description: >
   may add validation for error parity with native, never business logic.
 - An RN-only feature that can work on web is implemented in web-core too. One that can be usefully
   approximated keeps the approximation, with its limits documented (`AudioDecodeStream.web.ts`
-  slices a fully decoded buffer); only one that cannot gets a stub.
+  slices a fully decoded buffer); only one that cannot gets a stub that throws (or rejects)
+  `NotSupportedError` (`web-core/NotSupportedOnWeb.web.ts`), while a query with a truthful web
+  answer (nothing is recording, no notification is shown) returns it.
 - Mark coverage in `packages/audiodocs/docs/other/web-audio-api-coverage.mdx`.

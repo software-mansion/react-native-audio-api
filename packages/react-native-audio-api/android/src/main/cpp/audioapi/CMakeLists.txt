@@ -170,7 +170,7 @@ target_compile_definitions(
 )
 
 # Forward the SIMD capability detected in the top-level android/CMakeLists.txt so
-# the dsp/ vector math (VectorMath, WsolaTimeStretcher) compiles its NEON/SSE2
+# the dsp/ vector math (VectorMath, WsolaStretcher) compiles its NEON/SSE2
 # intrinsic paths instead of the scalar fallback. arm64-v8a always has NEON and
 # x86_64 always has SSE2, so these are safe baselines for their ABIs.
 if(HAVE_ARM_NEON_INTRINSICS)

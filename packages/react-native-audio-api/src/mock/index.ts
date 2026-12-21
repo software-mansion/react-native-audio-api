@@ -33,8 +33,43 @@ import type {
   PanningModelType,
   DistanceModelType,
   WaveShaperOptions,
+  IIRFilterOptions,
 } from '../types';
-import { AudioTimestamp, FileDirectory, FileFormat } from '../types';
+import {
+  AudioTimestamp,
+  AutomationEventType,
+  BitDepth,
+  FileDirectory,
+  FileFormat,
+  FlacCompressionLevel,
+  IOSAudioQuality,
+} from '../types';
+import type {
+  AudioDeviceInfo,
+  AudioDeviceList,
+  CommunicationDevice,
+  InputDeviceSelection,
+  PermissionStatus,
+  SystemOptions,
+} from '../system/types';
+import type { SystemEventCallback, SystemEventName } from '../events/types';
+import type {
+  NotificationCallback,
+  NotificationEventName,
+  PlaybackControlName,
+  PlaybackNotificationEventName,
+  PlaybackNotificationInfo,
+  RecordingNotificationEventName,
+  RecordingNotificationInfo,
+} from '../system/notification/types';
+import { useAudioTagContext } from '../Audio/AudioTagContext';
+import type { RefAttributes } from 'react';
+import type {
+  AudioProps,
+  AudioTagHandle,
+  AudioTagPlaybackState,
+} from '../Audio/types';
+import FilePreset from '../utils/filePresets';
 import { toFloat32Array } from '../utils';
 
 /* eslint-disable no-useless-constructor */
@@ -495,6 +530,18 @@ class WaveShaperNodeMock extends AudioNodeMock {
   }
 }
 
+class IIRFilterNodeMock extends AudioNodeMock {
+  constructor(context: BaseAudioContextMock, _options: IIRFilterOptions) {
+    super(context, {});
+  }
+
+  getFrequencyResponse(
+    _frequencyArray: Float32Array,
+    _magResponseOutput: Float32Array,
+    _phaseResponseOutput: Float32Array
+  ): void {}
+}
+
 class StereoPannerNodeMock extends AudioNodeMock {
   readonly pan: AudioParamMock;
 
@@ -672,20 +719,37 @@ class ConstantSourceNodeMock extends AudioScheduledSourceNodeMock {
   }
 }
 
-class AudioBufferSourceNodeMock extends AudioScheduledSourceNodeMock {
+class AudioBufferBaseSourceNodeMock extends AudioScheduledSourceNodeMock {
+  readonly playbackRate: AudioParamMock;
+  readonly detune: AudioParamMock;
+  public onpositionchanged: ((event: { value: number }) => void) | null = null;
+  public onpositionchangedInterval: number = 100;
+
+  constructor(context: BaseAudioContextMock) {
+    super(context, {});
+    this.playbackRate = new AudioParamMock({}, context);
+    this.playbackRate.value = 1;
+    this.detune = new AudioParamMock({}, context);
+  }
+
+  getLatency(): number {
+    return 0;
+  }
+}
+
+class AudioBufferSourceNodeMock extends AudioBufferBaseSourceNodeMock {
   private _buffer: AudioBufferMock | null = null;
   private _loop: boolean = false;
   private _loopStart: number = 0;
   private _loopEnd: number = 0;
-  readonly playbackRate: AudioParamMock;
+  public loopSkip: boolean = false;
+  public onloopended: ((event: object) => void) | null = null;
 
   constructor(
     context: BaseAudioContextMock,
     _options?: AudioBufferSourceOptions
   ) {
-    super(context, {});
-    this.playbackRate = new AudioParamMock({}, context);
-    this.playbackRate.value = 1;
+    super(context);
   }
 
   get buffer(): AudioBufferMock | null {
@@ -721,7 +785,7 @@ class AudioBufferSourceNodeMock extends AudioScheduledSourceNodeMock {
   }
 }
 
-class AudioBufferQueueSourceNodeMock extends AudioScheduledSourceNodeMock {
+class AudioBufferQueueSourceNodeMock extends AudioBufferBaseSourceNodeMock {
   private _onbufferended: ((event: { bufferId: string }) => void) | null = null;
   private eventEmitter = new MockAudioEventEmitter();
 
@@ -729,7 +793,7 @@ class AudioBufferQueueSourceNodeMock extends AudioScheduledSourceNodeMock {
     context: BaseAudioContextMock,
     _options?: AudioBufferQueueSourceOptions
   ) {
-    super(context, {});
+    super(context);
   }
 
   enqueueBuffer(_buffer: AudioBufferMock): string {
@@ -739,6 +803,7 @@ class AudioBufferQueueSourceNodeMock extends AudioScheduledSourceNodeMock {
   dequeueBuffer(_bufferId: string): void {}
   clearBuffers(): void {}
   pause(): void {}
+  resume(_when: number = 0): void {}
 
   get onbufferended(): ((event: { bufferId: string }) => void) | null {
     return this._onbufferended;
@@ -767,8 +832,6 @@ class PeriodicWaveMock {
 }
 
 class AudioDestinationNodeMock extends AudioNodeMock {
-  public maxChannelCount: number = 2;
-
   constructor(context: BaseAudioContextMock) {
     super(context, {});
     this.numberOfOutputs = 1;
@@ -828,9 +891,7 @@ class BaseAudioContextMock {
     return this._state;
   }
 
-  get baseLatency(): number {
-    return 0.005;
-  }
+  public onstatechange: (() => void) | null = null;
 
   createBuffer(
     numberOfChannels: number,
@@ -920,6 +981,27 @@ class BaseAudioContextMock {
     return new WaveShaperNodeMock(this, options);
   }
 
+  createIIRFilter(
+    feedforward: number[],
+    feedback: number[]
+  ): IIRFilterNodeMock {
+    return new IIRFilterNodeMock(this, { feedforward, feedback });
+  }
+
+  decodePCMInBase64(
+    base64String: string,
+    inputSampleRate: number,
+    inputChannelCount: number,
+    isInterleaved: boolean = true
+  ): Promise<AudioBufferMock> {
+    return decodePCMInBase64(
+      base64String,
+      inputSampleRate,
+      inputChannelCount,
+      isInterleaved
+    );
+  }
+
   createBufferQueueSource(
     options?: AudioBufferQueueSourceOptions
   ): AudioBufferQueueSourceNodeMock {
@@ -930,6 +1012,10 @@ class BaseAudioContextMock {
 class AudioContextMock extends BaseAudioContextMock {
   constructor(options?: AudioContextOptions) {
     super(options);
+  }
+
+  get baseLatency(): number {
+    return 0.005;
   }
 
   get outputLatency(): number {
@@ -965,21 +1051,51 @@ class AudioContextMock extends BaseAudioContextMock {
 }
 
 class OfflineAudioContextMock extends BaseAudioContextMock {
-  public length: number;
+  public readonly length: number;
+  private readonly numberOfChannels: number;
+  public oncomplete:
+    | ((event: {
+        type: 'complete';
+        target: OfflineAudioContextMock;
+        renderedBuffer: AudioBufferMock;
+      }) => void)
+    | null = null;
 
-  constructor(options: OfflineAudioContextOptions) {
+  constructor(options: OfflineAudioContextOptions);
+  constructor(numberOfChannels: number, length: number, sampleRate: number);
+  constructor(
+    arg0: OfflineAudioContextOptions | number,
+    arg1?: number,
+    arg2?: number
+  ) {
+    const options =
+      typeof arg0 === 'object'
+        ? arg0
+        : { numberOfChannels: arg0, length: arg1 ?? 0, sampleRate: arg2 ?? 0 };
     super({ sampleRate: options.sampleRate });
     this.length = options.length;
+    this.numberOfChannels = options.numberOfChannels ?? 1;
   }
 
   startRendering(): Promise<AudioBufferMock> {
-    return Promise.resolve(
-      new AudioBufferMock({
-        numberOfChannels: 2,
-        length: this.length,
-        sampleRate: this.sampleRate,
-      })
-    );
+    const renderedBuffer = new AudioBufferMock({
+      numberOfChannels: this.numberOfChannels,
+      length: this.length,
+      sampleRate: this.sampleRate,
+    });
+    this._state = 'closed';
+    setTimeout(() => {
+      this.oncomplete?.({ type: 'complete', target: this, renderedBuffer });
+    });
+    return Promise.resolve(renderedBuffer);
+  }
+
+  resume(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  suspend(_suspendTime: number): Promise<void> {
+    return Promise.resolve();
   }
 }
 
@@ -1112,7 +1228,7 @@ class AudioRecorderMock {
     return { currentDuration: this._currentDuration };
   }
 
-  getInputLatency(): number {
+  get inputLatency(): number {
     return 0.01;
   }
 
@@ -1167,7 +1283,7 @@ class AudioDecodeStreamMock {
   read(frameCount: number): Promise<AudioBufferMock | null> {
     if (!Number.isSafeInteger(frameCount) || frameCount <= 0) {
       return Promise.reject(
-        new RangeErrorMock(
+        new globalThis.RangeError(
           `frameCount must be a positive integer: ${frameCount}`
         )
       );
@@ -1196,7 +1312,7 @@ class AudioDecodeStreamMock {
   seek(seconds: number): Promise<void> {
     if (!Number.isFinite(seconds) || seconds < 0) {
       return Promise.reject(
-        new RangeErrorMock(
+        new globalThis.RangeError(
           `seconds must be a non-negative finite number: ${seconds}`
         )
       );
@@ -1229,7 +1345,7 @@ const openAudioDecodeStream = (
     (!Number.isFinite(sampleRate) || sampleRate < 3000 || sampleRate > 768000)
   ) {
     return Promise.reject(
-      new RangeErrorMock(
+      new globalThis.RangeError(
         `sampleRate must be a number in [3000, 768000]: ${sampleRate}`
       )
     );
@@ -1237,12 +1353,17 @@ const openAudioDecodeStream = (
   return Promise.resolve(new AudioDecodeStreamMock(sampleRate));
 };
 
-const decodePCMInBase64 = (_base64Data: string): Promise<AudioBufferMock> => {
+const decodePCMInBase64 = (
+  _base64String: string,
+  inputSampleRate: number = 44100,
+  inputChannelCount: number = 2,
+  _isInterleaved: boolean = true
+): Promise<AudioBufferMock> => {
   return Promise.resolve(
     new AudioBufferMock({
-      numberOfChannels: 2,
-      length: 44100,
-      sampleRate: 44100,
+      numberOfChannels: inputChannelCount,
+      length: inputSampleRate,
+      sampleRate: inputSampleRate,
     })
   );
 };
@@ -1328,90 +1449,147 @@ const encodeAudioData = (
   });
 };
 
+let mockSystemVolumeValue = 0.5;
+
+// Native exports AudioManager and the notification managers as instances.
 class AudioManagerMock {
-  static getDevicePreferredSampleRate(): number {
+  getDevicePreferredSampleRate(): number {
     return 44100;
   }
 
-  static observeVolumeChanges(_observe: boolean): void {}
-
-  static setCommunicationDevice(_device: string): Promise<void> {
+  setAudioSessionActivity(_enabled: boolean): Promise<void> {
     return Promise.resolve();
   }
 
-  static getCommunicationDevice(): Promise<null> {
-    return Promise.resolve(null);
+  setSystemOptions(_options: SystemOptions): void {}
+  disableSessionManagement(): void {}
+  observeAudioInterruptions(_param: unknown): void {}
+  activelyReclaimSession(_enabled: boolean): void {}
+  observeVolumeChanges(_enabled: boolean): void {}
+
+  getSystemVolume(): number {
+    return mockSystemVolumeValue;
   }
 
-  static addSystemEventListener(
-    _event: string,
-    _callback: (event: { value: number }) => void
+  addSystemEventListener<Name extends SystemEventName>(
+    _name: Name,
+    _callback: SystemEventCallback<Name>
   ): { remove: () => void } {
     return { remove: noop };
   }
 
-  static removeSystemEventListener(_listener: { remove: () => void }): void {}
-}
+  requestRecordingPermissions(): Promise<PermissionStatus> {
+    return Promise.resolve('Granted');
+  }
 
-class NotificationManagerMock {
-  static create(_options: Record<string, unknown>): {
-    update: () => void;
-    destroy: () => void;
-  } {
-    return {
-      update: noop,
-      destroy: noop,
-    };
+  checkRecordingPermissions(): Promise<PermissionStatus> {
+    return Promise.resolve('Granted');
+  }
+
+  requestNotificationPermissions(): Promise<PermissionStatus> {
+    return Promise.resolve('Granted');
+  }
+
+  checkNotificationPermissions(): Promise<PermissionStatus> {
+    return Promise.resolve('Granted');
+  }
+
+  getDevicesInfo(): Promise<{
+    availableInputs: AudioDeviceList;
+    availableOutputs: AudioDeviceList;
+    currentInputs: AudioDeviceList;
+    currentOutputs: AudioDeviceList;
+  }> {
+    return Promise.resolve({
+      availableInputs: [],
+      availableOutputs: [],
+      currentInputs: [],
+      currentOutputs: [],
+    });
+  }
+
+  setInputDevice(_deviceId: InputDeviceSelection): Promise<void> {
+    return Promise.resolve();
+  }
+
+  setCommunicationDevice(_device: CommunicationDevice): Promise<void> {
+    return Promise.resolve();
+  }
+
+  getCommunicationDevice(): Promise<AudioDeviceInfo | null> {
+    return Promise.resolve(null);
   }
 }
 
-class PlaybackNotificationManagerMock {
-  static create(_options: Record<string, unknown>): {
-    update: () => void;
-    destroy: () => void;
-  } {
-    return {
-      update: noop,
-      destroy: noop,
-    };
+class NotificationManagerMock<
+  TShowOptions,
+  TEventName extends NotificationEventName,
+> {
+  private active = false;
+
+  show(_info: TShowOptions): Promise<void> {
+    this.active = true;
+    return Promise.resolve();
+  }
+
+  hide(): Promise<void> {
+    this.active = false;
+    return Promise.resolve();
+  }
+
+  isActive(): Promise<boolean> {
+    return Promise.resolve(this.active);
+  }
+
+  addEventListener<T extends TEventName>(
+    _eventName: T,
+    _callback: NotificationCallback<T>
+  ): { remove: () => void } {
+    return { remove: noop };
   }
 }
 
-class RecordingNotificationManagerMock {
-  static create(_options: Record<string, unknown>): {
-    update: () => void;
-    destroy: () => void;
-  } {
-    return {
-      update: noop,
-      destroy: noop,
-    };
+class PlaybackNotificationManagerMock extends NotificationManagerMock<
+  PlaybackNotificationInfo,
+  PlaybackNotificationEventName
+> {
+  enableControl(
+    _control: PlaybackControlName,
+    _enabled: boolean
+  ): Promise<void> {
+    return Promise.resolve();
   }
 }
 
-let mockSystemVolumeValue = 0.5;
+class RecordingNotificationManagerMock extends NotificationManagerMock<
+  RecordingNotificationInfo,
+  RecordingNotificationEventName
+> {}
+
 const useSystemVolume = (): number => mockSystemVolumeValue;
+
+const useAudioInput = (): {
+  availableInputs: AudioDeviceList;
+  currentInput: AudioDeviceInfo | null;
+  selectInput: (device: AudioDeviceInfo | 'default') => Promise<void>;
+} => ({
+  availableInputs: [],
+  currentInput: null,
+  selectInput: () => Promise.resolve(),
+});
+
+const Audio = (_props: AudioProps & RefAttributes<AudioTagHandle>): null =>
+  null;
+const AudioControls = (_props: Record<string, unknown>): null => null;
+
+const isPlaybackActive = (state: AudioTagPlaybackState): boolean =>
+  state === 'playing' || state === 'buffering';
+
+const LoadCustomWasm = (_pathPrefix?: string): Promise<void> =>
+  Promise.resolve();
 const setMockSystemVolume = (volume: number): void => {
   mockSystemVolumeValue = volume;
 };
-
-class FilePresetMock {
-  static get Low(): FilePresetType {
-    return {} as FilePresetType;
-  }
-
-  static get Medium(): FilePresetType {
-    return {} as FilePresetType;
-  }
-
-  static get High(): FilePresetType {
-    return {} as FilePresetType;
-  }
-
-  static get Lossless(): FilePresetType {
-    return {} as FilePresetType;
-  }
-}
 
 class NotSupportedErrorMock extends Error {
   constructor(message: string) {
@@ -1438,13 +1616,6 @@ class IndexSizeErrorMock extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'IndexSizeError';
-  }
-}
-
-class RangeErrorMock extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'RangeError';
   }
 }
 
@@ -1483,20 +1654,22 @@ export const OscillatorNode = OscillatorNodeMock;
 export const StereoPannerNode = StereoPannerNodeMock;
 export const PannerNode = PannerNodeMock;
 export const WaveShaperNode = WaveShaperNodeMock;
+export const IIRFilterNode = IIRFilterNodeMock;
 export const PeriodicWave = PeriodicWaveMock;
 
-export const AudioManager = AudioManagerMock;
-export const NotificationManager = NotificationManagerMock;
-export const PlaybackNotificationManager = PlaybackNotificationManagerMock;
-export const RecordingNotificationManager = RecordingNotificationManagerMock;
+export const AudioManager = new AudioManagerMock();
+export const PlaybackNotificationManager =
+  new PlaybackNotificationManagerMock();
+export const RecordingNotificationManager =
+  new RecordingNotificationManagerMock();
 
-export const FilePreset = FilePresetMock;
+export { FilePreset };
 
 export const NotSupportedError = NotSupportedErrorMock;
 export const InvalidAccessError = InvalidAccessErrorMock;
 export const InvalidStateError = InvalidStateErrorMock;
 export const IndexSizeError = IndexSizeErrorMock;
-export const RangeError = RangeErrorMock;
+export const RangeError = globalThis.RangeError;
 export const AudioApiError = AudioApiErrorMock;
 
 // Export functions
@@ -1509,6 +1682,16 @@ export {
   openAudioDecodeStream,
   setMockSystemVolume,
   useSystemVolume,
+  useAudioInput,
+  useAudioTagContext,
+  isPlaybackActive,
+  Audio,
+  AudioControls,
+  LoadCustomWasm,
+  AutomationEventType,
+  BitDepth,
+  FlacCompressionLevel,
+  IOSAudioQuality,
 };
 
 // Type exports to allow using classes as types
@@ -1539,6 +1722,7 @@ export type OscillatorNode = OscillatorNodeMock;
 export type StereoPannerNode = StereoPannerNodeMock;
 export type PannerNode = PannerNodeMock;
 export type WaveShaperNode = WaveShaperNodeMock;
+export type IIRFilterNode = IIRFilterNodeMock;
 export type PeriodicWave = PeriodicWaveMock;
 
 // Export types and enums
@@ -1603,6 +1787,7 @@ export default {
   StereoPannerNode: StereoPannerNodeMock,
   PannerNode: PannerNodeMock,
   WaveShaperNode: WaveShaperNodeMock,
+  IIRFilterNode: IIRFilterNodeMock,
   PeriodicWave: PeriodicWaveMock,
 
   // Functions
@@ -1615,25 +1800,36 @@ export default {
   encodeAudioData,
   useSystemVolume,
   setMockSystemVolume,
+  useAudioInput,
+  useAudioTagContext,
+  isPlaybackActive,
+  LoadCustomWasm,
 
-  // System classes
-  AudioManager: AudioManagerMock,
-  NotificationManager: NotificationManagerMock,
-  PlaybackNotificationManager: PlaybackNotificationManagerMock,
-  RecordingNotificationManager: RecordingNotificationManagerMock,
+  // Components
+  Audio,
+  AudioControls,
+
+  // System
+  AudioManager,
+  PlaybackNotificationManager,
+  RecordingNotificationManager,
 
   // Utils
-  FilePreset: FilePresetMock,
+  FilePreset,
 
   // Errors
   NotSupportedError: NotSupportedErrorMock,
   InvalidAccessError: InvalidAccessErrorMock,
   InvalidStateError: InvalidStateErrorMock,
   IndexSizeError: IndexSizeErrorMock,
-  RangeError: RangeErrorMock,
+  RangeError: globalThis.RangeError,
   AudioApiError: AudioApiErrorMock,
 
   // Enums
+  AutomationEventType,
+  BitDepth,
   FileDirectory,
   FileFormat,
+  FlacCompressionLevel,
+  IOSAudioQuality,
 };

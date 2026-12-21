@@ -101,7 +101,7 @@
   "peerDependencies": {
     "react": "*",
     "react-native": "*",
-    "react-native-audio-api": ">= 1.0.0",
+    "react-native-audio-api": ">= 1.1.0",
     "react-native-worklets": ">= 0.10.0"
   },
   "dependencies": {

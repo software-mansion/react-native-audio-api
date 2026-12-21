@@ -18,7 +18,7 @@ type ListenerParamName =
  * to the BaseAudioContext's listener.
  */
 export default class AudioListener {
-  /** The context that owns this listener. */
+  /** @internal */
   public readonly context: BaseAudioContext;
 
   /** @internal */

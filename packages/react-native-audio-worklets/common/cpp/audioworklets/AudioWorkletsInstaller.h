@@ -1,6 +1,6 @@
 #pragma once
 
-#include <audioapi/compatibility/StableAPI.h>
+#include <audioapi/jsi/StableAPI.h>
 #include <audioworklets/HostObjects/RecorderWorkletHostObject.h>
 #include <audioworklets/HostObjects/WorkletNodeHostObject.h>
 #include <audioworklets/HostObjects/WorkletProcessingNodeHostObject.h>

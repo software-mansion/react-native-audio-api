@@ -204,12 +204,9 @@ struct AudioBufferSourceOptions : BaseAudioBufferSourceOptions {
   }
 };
 
-struct AudioFileSourceOptions : AudioScheduledSourceNodeOptions {
-  decoding::EncodedBytes data;
-  std::string filePath;
-  std::string sourceUrl;
-  std::map<std::string, std::string> httpHeaders;
-  bool requiresFFmpeg = false;
+struct StreamSourceOptions : AudioScheduledSourceNodeOptions {
+  /// Its sample rate is the context's, filled in by the node.
+  decoding::DecoderSource source;
   bool loop = false;
   float volume = 1.0f;
   float playbackRate = 1.0f;

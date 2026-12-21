@@ -148,8 +148,8 @@ To be added...
 
 | Path                                                              | Why                                                                                                                                                  |
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `common/cpp/audioapi/HostObjects/AudioNodeHostObject.h` / `.cpp`  | JSI `connect(dest, output=0, input=0)` validates indices then `getOutput(o)->connect(*getInput(i))`. Default `getInput` / `getOutput` return `this`. |
-| `common/cpp/audioapi/HostObjects/AudioParamHostObject.h` / `.cpp` | `connectToGraph()` + unindexed `addEdge(source, bridge)` / `addEdge(bridge, owner)`.                                                                 |
+| `common/cpp/audioapi/jsi/HostObjects/AudioNodeHostObject.h` / `.cpp`  | JSI `connect(dest, output=0, input=0)` validates indices then `getOutput(o)->connect(*getInput(i))`. Default `getInput` / `getOutput` return `this`. |
+| `common/cpp/audioapi/jsi/HostObjects/AudioParamHostObject.h` / `.cpp` | `connectToGraph()` + unindexed `addEdge(source, bridge)` / `addEdge(bridge, owner)`.                                                                 |
 | `common/cpp/audioapi/core/utils/graph/BridgeNode.h` / `.cpp`      | Param fan-in as a normal graph node; mixes all edges into `AudioParam`.                                                                              |
 
 ### Specific nodes
@@ -158,15 +158,15 @@ To be added...
 
 | Path                                                                               | Why                                                                                                 |
 | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `common/cpp/audioapi/HostObjects/effects/ChannelMergerNodeHostObject.h` / `.cpp`   | Composite: N input `HostNode`s + self as output; `getInput(i)` returns a facade node.               |
-| `common/cpp/audioapi/HostObjects/effects/ChannelSplitterNodeHostObject.h` / `.cpp` | Composite: self as input + N output `HostNode`s; `getOutput(i)` returns a facade node.              |
+| `common/cpp/audioapi/jsi/HostObjects/effects/ChannelMergerNodeHostObject.h` / `.cpp`   | Composite: N input `HostNode`s + self as output; `getInput(i)` returns a facade node.               |
+| `common/cpp/audioapi/jsi/HostObjects/effects/ChannelSplitterNodeHostObject.h` / `.cpp` | Composite: self as input + N output `HostNode`s; `getOutput(i)` returns a facade node.              |
 | `common/cpp/audioapi/core/effects/channel_merger/ChannelMergerInputNode.*`         | Per-input mono fan-in into a shared bus; `getOutput()==nullptr` (order-only edge).                  |
 | `common/cpp/audioapi/core/effects/channel_merger/ChannelMergerOutputNode.*`        | Shared multi-channel bus; custom `processInputs` skips mix.                                         |
 | `common/cpp/audioapi/core/effects/channel_splitter/ChannelSplitterInputNode.*`     | Shared N-channel bus; not mixed.                                                                    |
 | `common/cpp/audioapi/core/effects/channel_splitter/ChannelSplitterOutputNode.*`    | Copies `channelIndex_` from the bus into a mono buffer.                                             |
-| `common/cpp/audioapi/HostObjects/BaseAudioContextHostObject.h` / `.cpp`            | `createChannelMerger` / `createChannelSplitter` factories.                                          |
+| `common/cpp/audioapi/jsi/HostObjects/BaseAudioContextHostObject.h` / `.cpp`            | `createChannelMerger` / `createChannelSplitter` factories.                                          |
 | `common/cpp/audioapi/types/NodeOptions.h`                                          | `numberOfInputs` / `numberOfOutputs` plus merger/splitter option structs that drive facade fan-out. |
-| `common/cpp/audioapi/HostObjects/utils/NodeOptionsParser.h`                        | Parses JS options into those counts.                                                                |
+| `common/cpp/audioapi/jsi/HostObjects/utils/NodeOptionsParser.h`                        | Parses JS options into those counts.                                                                |
 | `common/cpp/audioapi/core/utils/Constants.h`                                       | `MAX_CHANNEL_COUNT` used by factories.                                                              |
 
 #### Delay node
