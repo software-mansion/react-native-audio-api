@@ -122,7 +122,7 @@ One of the alternative testing frameworks is [Appium](https://github.com/appium/
 
 The "split a flow into multiple files" approach is implemented in `apps/fabric-example/tests/`. Each test is a bash script that alternates between Argent fragments from `flows/` and prompts answered in the terminal.
 
-Build and start FabricExample on the device (`yarn ios`, with Metro running), install the Argent CLI (`npm i -g @swmansion/argent`), then run a test from the repository root:
+Build and start FabricExample on the device (`pnpm ios` in `apps/fabric-example`, with Metro running), install the Argent CLI (`npm i -g @swmansion/argent`), then run a test from the repository root:
 
 ```sh
 bash apps/fabric-example/tests/recording-and-playback.sh

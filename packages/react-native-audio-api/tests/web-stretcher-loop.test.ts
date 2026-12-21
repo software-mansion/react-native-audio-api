@@ -1,8 +1,8 @@
-import AudioBufferSourceNodeStretcher from '../src/web-core/custom/wasm-audio-bufffer-source-node-stretcher/AudioBufferSourceNodeStretcher';
+import AudioBufferSourceNodeStretcher from '../src/web-core/custom/wasm-audio-buffer-source-node-stretcher/AudioBufferSourceNodeStretcher';
 import type { AudioBufferSourceOptions } from '../src/types';
 
 jest.mock(
-  '../src/web-core/custom/wasm-audio-bufffer-source-node-stretcher/LoadCustomWasm',
+  '../src/web-core/custom/wasm-audio-buffer-source-node-stretcher/LoadCustomWasm',
   () => ({
     __esModule: true,
     default: () => Promise.resolve(),
@@ -13,7 +13,7 @@ jest.mock(
 
 // Needs a real ConstantSourceNode, and is not involved in looping.
 jest.mock(
-  '../src/web-core/custom/wasm-audio-bufffer-source-node-stretcher/AudioStretcherParam',
+  '../src/web-core/custom/wasm-audio-buffer-source-node-stretcher/AudioStretcherParam',
   () => ({
     __esModule: true,
     default: class {

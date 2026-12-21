@@ -228,21 +228,18 @@ describe('Mock Integration Tests', () => {
       listener.remove();
     });
 
-    it('should create and manage notifications', () => {
-      const playbackNotification = MockAPI.PlaybackNotificationManager.create({
+    it('should show and hide notifications', async () => {
+      const playback = MockAPI.PlaybackNotificationManager;
+
+      await playback.show({
         title: 'Test Song',
         artist: 'Test Artist',
         artwork: 'https://example.com/artwork.jpg',
       });
+      await expect(playback.isActive()).resolves.toBe(true);
 
-      expect(playbackNotification.update).toBeDefined();
-      expect(playbackNotification.destroy).toBeDefined();
-
-      // Update notification
-      playbackNotification.update();
-
-      // Clean up
-      playbackNotification.destroy();
+      await playback.hide();
+      await expect(playback.isActive()).resolves.toBe(false);
     });
   });
 

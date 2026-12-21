@@ -5,14 +5,16 @@ import {
   DecodeDataInput,
 } from '../types';
 import { base64ToArrayBuffer } from '../utils';
-import { assertValidDecodeStreamSampleRate } from '../utils/validation';
+import {
+  assertSupportedSampleRate,
+  assertValidDecodeStreamSampleRate,
+} from '../utils/validation';
 import AudioBuffer from './AudioBuffer.web';
 import AudioDecodeStream from './AudioDecodeStream.web';
-import OfflineAudioContext from './OfflineAudioContext.web';
 
 const MAX_INT16_VALUE = 32768.0;
 
-export default class AudioDecoder {
+class AudioDecoder {
   private static instance: AudioDecoder | null = null;
 
   // keep it a singleton pattern
@@ -52,8 +54,11 @@ export default class AudioDecoder {
     sampleRate: number
   ): Promise<AudioBuffer> {
     const targetRate = sampleRate > 0 ? sampleRate : 44100;
-    const context = new OfflineAudioContext(1, 1, targetRate);
-    return await context.decodeAudioData(arrayBuffer);
+    assertSupportedSampleRate(targetRate);
+    // The browser context, not the wrapper: importing a context subclass here
+    // would close the BaseAudioContext -> AudioDecoder import cycle.
+    const context = new window.OfflineAudioContext(1, 1, targetRate);
+    return new AudioBuffer(await context.decodeAudioData(arrayBuffer));
   }
 
   private async decodeFromRemoteUrl(
@@ -115,17 +120,11 @@ export default class AudioDecoder {
       const totalSampleCount = int16samples.length;
       const frameCount = totalSampleCount / inputChannelCount;
 
-      // get requested buffer to write into
-      const context = new OfflineAudioContext(
-        inputChannelCount,
-        frameCount,
-        inputSampleRate
-      );
-      const buffer = context.createBuffer(
-        inputChannelCount,
-        frameCount,
-        inputSampleRate
-      );
+      const buffer = new AudioBuffer({
+        numberOfChannels: inputChannelCount,
+        length: frameCount,
+        sampleRate: inputSampleRate,
+      });
 
       // deinterleave
       let outIndex: number;

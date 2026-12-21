@@ -22,7 +22,16 @@ function createBrowserOfflineContext(
   throw new NotSupportedError('Invalid constructor arguments');
 }
 
+export interface OfflineAudioCompletionEvent {
+  type: 'complete';
+  target: OfflineAudioContext;
+  renderedBuffer: AudioBuffer;
+}
+
 export default class OfflineAudioContext extends BaseAudioContext<globalThis.OfflineAudioContext> {
+  public oncomplete: ((event: OfflineAudioCompletionEvent) => void) | null =
+    null;
+
   constructor(options: OfflineAudioContextOptions);
   constructor(numberOfChannels: number, length: number, sampleRate: number);
   constructor(
@@ -33,12 +42,15 @@ export default class OfflineAudioContext extends BaseAudioContext<globalThis.Off
     super(createBrowserOfflineContext(arg0, arg1, arg2));
   }
 
-  async decodeAudioDataSource(source: string): Promise<AudioBuffer> {
-    return this.decodeAudioData(source);
-  }
-
   async startRendering(): Promise<AudioBuffer> {
-    return new AudioBuffer(await this.context.startRendering());
+    const renderedBuffer = new AudioBuffer(await this.context.startRendering());
+    // A separate task, as the spec orders it: the caller's `await` resumes
+    // before `complete` fires, and a throwing handler is reported instead of
+    // rejecting a finished render.
+    setTimeout(() => {
+      this.oncomplete?.({ type: 'complete', target: this, renderedBuffer });
+    });
+    return renderedBuffer;
   }
 
   async resume(): Promise<void> {
