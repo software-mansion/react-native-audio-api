@@ -13,7 +13,7 @@ $RN_AUDIO_API_AUDIO_RECORDER_DISABLED = $audio_api_build_options[:audio_recorder
 
 fabric_flags = $new_arch_enabled ? '-DRCT_NEW_ARCH_ENABLED' : ''
 version_flag = "-DAUDIOAPI_VERSION=#{package_json['version']}"
-ios_min_version = '14.0'
+ios_min_version = '15.1'
 
 ffmpeg_libs = %w[libavcodec libavformat libavutil libswresample]
 ffmpeg_flag = $RN_AUDIO_API_FFMPEG_ENABLED ? '-DRN_AUDIO_API_FFMPEG_ENABLED=1' : ''

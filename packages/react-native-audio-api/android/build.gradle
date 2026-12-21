@@ -340,15 +340,6 @@ dependencies {
   implementation 'androidx.media:media:1.7.0'
 }
 
-def assertMinimalReactNativeVersion = task assertMinimalReactNativeVersionTask {
-    // If you change the minimal React Native version remember to update Compatibility Table in docs
-    def minimalReactNativeVersion = 76
-    onlyIf { REACT_NATIVE_MINOR_VERSION < minimalReactNativeVersion }
-    doFirst {
-        throw new GradleException("[AudioAPI] Unsupported React Native version. Please use $minimalReactNativeVersion. or newer.")
-    }
-}
-
 task downloadPrebuiltBinaries(type: Exec) {
   def isWindows = Os.isFamily(Os.FAMILY_WINDOWS)
   if (isWindows) {
@@ -377,7 +368,6 @@ tasks.register('prepareAudioApiHeadersForPrefabs', Copy) {
 
 // Make preBuild depend on the download task
 tasks.preBuild {
-    dependsOn assertMinimalReactNativeVersion
     dependsOn downloadPrebuiltBinaries
     dependsOn prepareAudioApiHeadersForPrefabs
 }

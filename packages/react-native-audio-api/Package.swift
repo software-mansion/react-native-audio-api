@@ -146,7 +146,7 @@ let reactHeaders: [Target.Dependency] = [
 
 let package = Package(
   name: "ReactNativeAudioApi",
-  platforms: [.iOS(.v15)],
+  platforms: [.iOS("15.1")],
   products: [
     .library(name: "ReactNativeAudioApi", targets: ["RNAudioAPI"])
   ],
