@@ -36,10 +36,9 @@ export default class AudioContext extends BaseAudioContext<IAudioContext> {
         try {
           this.onerror?.();
         } finally {
-          // Spec: both change after the `error` event, and only for a running
-          // context.
+          // Spec: after the `error` event, only when running. Keeps
+          // `suspendedByUser`: a pending suspend() set it.
           if (this.publishedState === 'running') {
-            this.suspendedByUser = false;
             this.publishedState = 'suspended';
           }
         }
@@ -77,7 +76,9 @@ export default class AudioContext extends BaseAudioContext<IAudioContext> {
       return await this.transitionTo('running', this.context.resume());
     } catch (error) {
       // Failing to restart a lost stream suspends a running context.
-      this.publishedState = this.context.state;
+      if (this.publishedState === 'running') {
+        this.publishedState = 'suspended';
+      }
       throw error;
     }
   }

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import { AudioBufferSourceNode, AudioManager } from 'react-native-audio-api';
 
 import { ListSection, RoundButton } from '../../components';
@@ -110,9 +110,16 @@ const RecordingsList: React.FC<RecordingsListProps> = ({ disabled }) => {
       }
 
       const generation = playGenerationRef.current;
-      await AudioManager.setAudioSessionActivity(true);
-      // Another screen may have suspended the shared context.
-      await audioContext.resume();
+      try {
+        await AudioManager.setAudioSessionActivity(true);
+        // Another screen may have suspended the shared context.
+        await audioContext.resume();
+      } catch (error) {
+        if (generation === playGenerationRef.current) {
+          Alert.alert('Could not start playback', String(error));
+        }
+        return;
+      }
       if (generation !== playGenerationRef.current) {
         return;
       }

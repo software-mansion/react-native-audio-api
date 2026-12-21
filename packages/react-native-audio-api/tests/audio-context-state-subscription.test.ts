@@ -3,14 +3,16 @@
 /**
  * A context's `stateChange` registration must not outlive the context.
  *
- * Every context registers one `stateChange` listener in the process-global native
- * EventLoop, which keeps the callback as a `std::shared_ptr<jsi::Function>`.
- * The callback closes over the context, so a registration that is never removed retains the
- * JS context and the native context behind it (graph, disposer and offloader threads, buffers)
- * for the lifetime of the runtime.
+ * Every context registers one `stateChange` listener in the process-global
+ * native EventLoop, which keeps the callback as a
+ * `std::shared_ptr<jsi::Function>`. The callback closes over the context, so a
+ * registration that is never removed retains the JS context and the native
+ * context behind it (graph, disposer and offloader threads, buffers) for the
+ * lifetime of the runtime.
  *
- * Natively the `closed` statechange is dispatched after the close/render promise resolves,
- * so the registration has to survive until that event is delivered and be released by it.
+ * Natively the `closed` statechange is dispatched after the close/render
+ * promise resolves, so the registration has to survive until that event is
+ * delivered and be released by it.
  */
 
 jest.mock('react-native', () => ({
@@ -49,7 +51,10 @@ class RecordingEventEmitter {
       .map(([id]) => id);
   }
 
-  /** Mirrors the native event loop: delivers to the listener id the context was given. */
+  /**
+   * Mirrors the native event loop: delivers to the listener id the context was
+   * given.
+   */
   dispatch(id: string, event: unknown): void {
     this.listeners.get(id)?.callback(event);
   }
@@ -244,14 +249,25 @@ describe('AudioContext state', () => {
     expect(context.state).toBe('suspended');
   });
 
-  it('reads closed after a rejection by a closed engine', async () => {
+  it('publishes closed only when a close() queued behind it settles', async () => {
+    let settleClose = () => {};
     nativeContext = createNativeContext({
-      state: 'closed',
       resume: () => Promise.reject(new Error('closed')),
+      close: () =>
+        new Promise<undefined>((resolve) => {
+          settleClose = () => resolve(undefined);
+        }),
     });
     const context = new AudioContext({ sampleRate: 44100 });
+    const resuming = context.resume();
+    const closing = context.close();
+    nativeContext.state = 'closed';
 
-    await expect(context.resume()).rejects.toThrow(InvalidStateError);
+    await expect(resuming).rejects.toThrow(InvalidStateError);
+    expect(context.state).toBe('suspended');
+
+    settleClose();
+    await closing;
     expect(context.state).toBe('closed');
   });
 });
@@ -288,7 +304,7 @@ describe('a source start', () => {
     expect(resume).toHaveBeenCalledTimes(2);
   });
 
-  it('may resume again after the stream of a running context has failed', async () => {
+  it('keeps a suspend() pending during an error', async () => {
     const resume = jest.fn(() => Promise.resolve());
     const suspend = jest.fn(() => Promise.resolve());
     nativeContext = createNativeContext({ resume, suspend });
@@ -296,11 +312,31 @@ describe('a source start', () => {
     await context.resume();
 
     const suspending = context.suspend();
+    nativeContext.state = 'suspended';
     emitter.dispatch(nativeContext.onerror, {});
     await suspending;
     context.markRunningOnSourceStart();
 
-    expect(resume).toHaveBeenCalledTimes(2);
+    expect(resume).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a suspend() called from onerror', async () => {
+    const resume = jest.fn(() => Promise.resolve());
+    const suspend = jest.fn(() => Promise.resolve());
+    nativeContext = createNativeContext({ resume, suspend });
+    const context = new AudioContext({ sampleRate: 44100 });
+    await context.resume();
+
+    let suspending: Promise<undefined> | undefined;
+    context.onerror = () => {
+      suspending = context.suspend();
+    };
+    nativeContext.state = 'suspended';
+    emitter.dispatch(nativeContext.onerror, {});
+    await suspending;
+    context.markRunningOnSourceStart();
+
+    expect(resume).toHaveBeenCalledTimes(1);
   });
 
   it('leaves a context the app suspended alone after an error', async () => {
