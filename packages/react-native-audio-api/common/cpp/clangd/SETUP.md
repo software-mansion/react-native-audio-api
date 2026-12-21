@@ -6,7 +6,7 @@
 pnpm setup:clangd
 ```
 
-Generates entries for `common/cpp` (sources + headers), the iOS Objective-C++/Objective-C glue (`ios/audioapi/ios`), the example app's XCTests (`apps/fabric-example/ios/FabricExampleTests`), and merges in Android's real NDK-compiled entries from `android/.cxx` (see `generate-and-copy.sh`), then copies the result to the repo root. It also fetches the FFmpeg headers if they are missing (`download-prebuilt-binaries.sh headers`). `pnpm setup:clangd` runs the worklets project afterwards.
+Generates entries for `common/cpp` (sources + headers), the iOS Objective-C++/Objective-C glue (`ios/audioapi/ios`), the example app's XCTests (`apps/fabric-example/ios/FabricExampleTests`), and merges in Android's real NDK-compiled entries from `android/.cxx`, plus one per Gradle-cache / NDK header the Android build includes, so go-to-definition into oboe, fbjni or jsi gets Android flags (see `generate-and-copy.sh`), then copies the result to the repo root. It also fetches the FFmpeg headers if they are missing (`download-prebuilt-binaries.sh headers`). `pnpm setup:clangd` runs the worklets project afterwards.
 
 **Prerequisites**
 
