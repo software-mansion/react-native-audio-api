@@ -317,3 +317,27 @@ const { currentTime, duration } = useAudioTagProgress();
 ```
 
 The position changes several times a second during playback, and with a single hook every custom control re-rendered at that rate. Now only the components that call `useAudioTagProgress` do. `duration` is still available from `useAudioTagContext` as well.
+
+### 1.1: `<Audio>` volume, playback rate and pitch moved to the ref handle
+
+The `volume`, `playbackRate` and `preservesPitch` props are removed; the ref handle owns them:
+
+```tsx
+// diff-remove-start
+<Audio source={url} volume={0.5} playbackRate={1.5} />
+// diff-remove-end
+// diff-add-start
+const ref = useRef<AudioTagHandle>(null);
+<Audio ref={ref} source={url} onLoad={() => {
+  ref.current?.setVolume(0.5);
+  ref.current?.setPlaybackRate(1.5);
+}} />
+// diff-add-end
+```
+
+With both a prop and a setter the tag had two owners for one value, and a prop the parent passed again could not win back a value the controls changed. Related changes:
+
+- `muted` sets only the initial state, like the HTML `muted` attribute. Use `setMuted` to change it later.
+- `onVolumeChange` receives `(volume, muted)`. `volume` keeps its level while muted, so muting is no longer reported as volume `0`.
+- `useAudioTagContext().volume` is that level too, not `0` while muted.
+- A tag given no `context` plays through one `AudioContext` shared by all such tags, instead of creating one of its own. The last of them to unmount closes it.
