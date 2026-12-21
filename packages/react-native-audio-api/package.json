@@ -179,7 +179,7 @@
   "peerDependencies": {
     "@expo/config-plugins": "*",
     "react": "*",
-    "react-native": "*"
+    "react-native": ">=0.76.0"
   },
   "peerDependenciesMeta": {
     "@expo/config-plugins": {
