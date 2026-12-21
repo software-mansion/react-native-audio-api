@@ -340,4 +340,4 @@ With both a prop and a setter the tag had two owners for one value, and a prop t
 - `muted` sets only the initial state, like the HTML `muted` attribute. Use `setMuted` to change it later.
 - `onVolumeChange` receives `(volume, muted)`. `volume` keeps its level while muted, so muting is no longer reported as volume `0`.
 - `useAudioTagContext().volume` is that level too, not `0` while muted.
-- A tag given no `context` plays through one `AudioContext` shared by all such tags, instead of creating one of its own. The last of them to unmount closes it.
+- On native, a tag given no `context` plays through one `AudioContext` shared by all such tags, instead of creating one of its own. The last of them to unmount closes it.
