@@ -316,7 +316,7 @@ double AudioRecorder::getInputLatency() const {
 }
 
 int32_t AudioRecorder::getCaptureSessionId() const {
-  return input_->captureSessionId();
+  return input_->getCaptureSessionId();
 }
 
 void AudioRecorder::onInputFrames(const float *const *channels, int channelCount, int numFrames) {

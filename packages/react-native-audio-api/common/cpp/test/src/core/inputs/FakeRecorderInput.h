@@ -129,7 +129,7 @@ class FakeRecorderInput final : public IRecorderInput {
     return callbackSeconds;
   }
 
-  [[nodiscard]] int32_t captureSessionId() const override {
+  [[nodiscard]] int32_t getCaptureSessionId() const override {
     return sessionId;
   }
 

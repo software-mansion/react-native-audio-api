@@ -227,7 +227,7 @@ void AndroidRecorderInput::close() {
   route_ = nullptr;
 }
 
-int32_t AndroidRecorderInput::captureSessionId() const {
+int32_t AndroidRecorderInput::getCaptureSessionId() const {
   return captureSessionId_.load(std::memory_order_relaxed);
 }
 

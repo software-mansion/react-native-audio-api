@@ -72,13 +72,13 @@ TEST(ActiveRecorderHandleTest, TheCaptureSessionIsTheRecordingRecordersAndNoneWi
   auto input = std::make_shared<FakeRecorderInput>();
   input->sessionId = 42;
   auto recorder = makeRecorder(sessions, input);
-  EXPECT_EQ(handle->captureSessionId(), 0);
+  EXPECT_EQ(handle->getCaptureSessionId(), 0);
 
   ASSERT_TRUE(recorder->start().is_ok());
-  EXPECT_EQ(handle->captureSessionId(), 42);
+  EXPECT_EQ(handle->getCaptureSessionId(), 42);
 
   ASSERT_TRUE(handle->stopAndReturnInfo().is_ok());
-  EXPECT_EQ(handle->captureSessionId(), 0);
+  EXPECT_EQ(handle->getCaptureSessionId(), 0);
 }
 
 TEST(ActiveRecorderHandleTest, RecordingAndPausedCountAsOngoing) {

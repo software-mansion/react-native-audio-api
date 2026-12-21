@@ -48,7 +48,7 @@ jint NativeRecorderControl::currentRecorderState(jni::alias_ref<jni::JClass> /*c
 }
 
 jint NativeRecorderControl::activeCaptureSessionId(jni::alias_ref<jni::JClass> /*clazz*/) {
-  return ActiveRecorderHandle::global().captureSessionId();
+  return ActiveRecorderHandle::global().getCaptureSessionId();
 }
 
 jboolean NativeRecorderControl::publishCaptureInterrupted(
