@@ -15,7 +15,7 @@ It shows a standard notification with pause/resume and (optionally) stop actions
 :::
 
 :::note Web
-`show()` rejects with `NotSupportedError`. `hide()` resolves, and listeners never fire.
+`show()` and `hide()` resolve without doing anything: the browser shows its own microphone indicator. Listeners never fire.
 :::
 
 ## Example
