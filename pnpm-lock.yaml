@@ -522,8 +522,8 @@ importers:
         specifier: 1.10.2
         version: 1.10.2(df44cd3b0c3caf01d9d3fe3ff658656e)
       '@swmansion/t-rex-ui':
-        specifier: 1.3.3
-        version: 1.3.3(516791b306a1cbd4b6ee0452a5fed1f7)
+        specifier: 1.3.17
+        version: 1.3.17(a93cfe56b74c7deb834a919d8b2486f9)
       '@types/three':
         specifier: ^0.180.0
         version: 0.180.0
@@ -3792,6 +3792,21 @@ packages:
       react-native-web:
         optional: true
 
+  '@swmansion/t-rex-ui@1.3.17':
+    resolution: {integrity: sha512-GHUq1jmjKu2mAztEE64LQcsxzH2gUzPGKkWNgKUGuqTPmGcq8UTX8GloJaS3sSjos7ju4+9I5RQ4hj4d4Ti3Qw==}
+    peerDependencies:
+      '@docsearch/core': ^4.4.0
+      '@docsearch/css': ^4.4.0
+      '@docsearch/sidepanel': ^4.4.0
+      '@emotion/react': '*'
+      '@emotion/styled': '*'
+      '@mui/material': '>=5.0.0'
+      copy-text-to-clipboard: ^3.2.2
+      prism-react-renderer: ^2.0.0
+      react: '*'
+      react-dom: '*'
+      react-icons: '*'
+
   '@swmansion/t-rex-ui@1.3.3':
     resolution: {integrity: sha512-vk2LGZifWlAw1gij4sxHA4gE31XBLBoKPSk0TMqrEv631YOwAZ8qcwsbjeNlW9Gm/T/7+mq7aT+jcT6/cKWLJw==}
     peerDependencies:
@@ -5764,6 +5779,9 @@ packages:
 
   dompurify@3.4.17:
     resolution: {integrity: sha512-B/pSlYVHQ58kqISD/yDjuJ1yfzI34m1gF4lAod2bwSRhiN4K5Cl3H8Af7hqB2PmTL911tdEudnnXn5FnhRoz0w==}
+
+  dompurify@3.5.0:
+    resolution: {integrity: sha512-LYC0ZkE8P1V42JsRYTwMdme/2ET8SpOc5AA2eOFjP/IadvRd2fwiT4TVz5vkfy0XUx12aS2UaRkTnfVPNOv9vw==}
 
   domutils@2.8.0:
     resolution: {integrity: sha512-w96Cjofp72M5IIhpjgobBimYEfoPjx1Vx0BSX9P30WBdZW2WIKU0T1Bd0kz2eNZ9ikjKgHbEyKx8BB6H1L3h3A==}
@@ -14733,6 +14751,59 @@ snapshots:
       react-dom: 19.3.0(react@19.3.0)
       react-native-web: 0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
 
+  '@swmansion/t-rex-ui@1.3.17(a93cfe56b74c7deb834a919d8b2486f9)':
+    dependencies:
+      '@docsearch/core': 4.7.1(@types/react@19.2.14)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@docsearch/css': 4.7.1
+      '@docsearch/sidepanel': 4.7.1(@algolia/client-search@5.61.0)(@types/react@19.2.14)(algoliasearch@5.61.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(search-insights@2.17.3)
+      '@docusaurus/core': 3.9.2(@mdx-js/react@3.1.1(@types/react@19.2.14)(react@19.3.0))(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.32))(csso@5.0.5)(debug@4.4.3(supports-color@8.1.1))(esbuild@0.20.2)(html-minifier-terser@7.2.0)(postcss@8.5.32)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)(typescript@7.0.2)(webpack-cli@5.1.4)
+      '@docusaurus/module-type-aliases': 3.9.2(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.32))(csso@5.0.5)(esbuild@0.20.2)(html-minifier-terser@7.2.0)(postcss@8.5.32)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)(webpack-cli@5.1.4)
+      '@docusaurus/plugin-debug': 3.9.2(@mdx-js/react@3.1.1(@types/react@19.2.14)(react@19.3.0))(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.32))(csso@5.0.5)(debug@4.4.3(supports-color@8.1.1))(esbuild@0.20.2)(html-minifier-terser@7.2.0)(postcss@8.5.32)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)(typescript@7.0.2)(webpack-cli@5.1.4)
+      '@docusaurus/preset-classic': 3.9.2(@algolia/client-search@5.61.0)(@mdx-js/react@3.1.1(@types/react@19.2.14)(react@19.3.0))(@types/react@19.2.14)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.32))(csso@5.0.5)(debug@4.4.3(supports-color@8.1.1))(esbuild@0.20.2)(html-minifier-terser@7.2.0)(postcss@8.5.32)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(search-insights@2.17.3)(supports-color@8.1.1)(typescript@7.0.2)(webpack-cli@5.1.4)
+      '@docusaurus/theme-search-algolia': 3.9.2(@algolia/client-search@5.61.0)(@mdx-js/react@3.1.1(@types/react@19.2.14)(react@19.3.0))(@types/react@19.2.14)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.32))(csso@5.0.5)(debug@4.4.3(supports-color@8.1.1))(esbuild@0.20.2)(html-minifier-terser@7.2.0)(postcss@8.5.32)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(search-insights@2.17.3)(supports-color@8.1.1)(typescript@7.0.2)(webpack-cli@5.1.4)
+      '@emotion/react': 11.14.0(@types/react@19.2.14)(react@19.3.0)(supports-color@8.1.1)
+      '@emotion/styled': 11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.3.0)(supports-color@8.1.1))(@types/react@19.2.14)(react@19.3.0)(supports-color@8.1.1)
+      '@mui/material': 7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.3.0)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.3.0)(supports-color@8.1.1))(@types/react@19.2.14)(react@19.3.0)(supports-color@8.1.1))(@types/react@19.2.14)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      copy-text-to-clipboard: 3.2.2
+      dompurify: 3.5.0
+      fs-extra: 11.3.6
+      gray-matter: 4.0.3
+      prism-react-renderer: 2.4.1(react@19.3.0)
+      react: 19.3.0
+      react-dom: 19.3.0(react@19.3.0)
+      react-icons: 5.7.0(react@19.3.0)
+      remark-mdx: 3.1.1(supports-color@8.1.1)
+      remark-parse: 11.0.0(supports-color@8.1.1)
+      remark-stringify: 11.0.0
+      unified: 11.0.5
+      unist-util-visit: 5.2.0
+    transitivePeerDependencies:
+      - '@algolia/client-search'
+      - '@docusaurus/faster'
+      - '@mdx-js/react'
+      - '@minify-html/node'
+      - '@parcel/css'
+      - '@rspack/core'
+      - '@swc/core'
+      - '@swc/css'
+      - '@swc/html'
+      - '@types/react'
+      - bufferutil
+      - clean-css
+      - cssnano
+      - csso
+      - debug
+      - esbuild
+      - html-minifier-terser
+      - lightningcss
+      - postcss
+      - search-insights
+      - supports-color
+      - typescript
+      - uglify-js
+      - utf-8-validate
+      - webpack-cli
+
   '@swmansion/t-rex-ui@1.3.3(516791b306a1cbd4b6ee0452a5fed1f7)':
     dependencies:
       '@docsearch/core': 4.7.1(@types/react@19.2.14)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -16919,6 +16990,10 @@ snapshots:
       domelementtype: 2.3.0
 
   dompurify@3.4.17:
+    optionalDependencies:
+      '@types/trusted-types': 2.0.7
+
+  dompurify@3.5.0:
     optionalDependencies:
       '@types/trusted-types': 2.0.7
 

@@ -13,6 +13,9 @@ workspaceConcurrency: 16
 
 # 1 Week gate
 minimumReleaseAge: 10080
+minimumReleaseAgeExclude:
+  # Software Mansion's own docs theme, published from software-mansion-labs/t-rex-ui
+  - '@swmansion/t-rex-ui'
 
 # Command shims don't add pnpm's hidden hoisting folder to NODE_PATH, so pnpm-run tools
 # resolve like Xcode and Gradle do: a package must declare everything it requires.
