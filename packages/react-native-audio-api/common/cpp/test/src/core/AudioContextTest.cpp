@@ -449,7 +449,7 @@ TEST_F(AudioContextTest, StreamFailureFiresErrorThenStateChange) {
 }
 
 TEST_F(AudioContextTest, StreamFailureWhileSuspendedFiresOnlyError) {
-  auto registry = std::make_shared<MockAudioEventHandlerRegistry>();
+  auto registry = std::make_shared<MockEventDispatcher>();
   auto context = std::make_shared<TestAudioContext>(registry);
   context->assignOnErrorCallbackId(1);
   context->assignOnStateChangeCallbackId(2);
