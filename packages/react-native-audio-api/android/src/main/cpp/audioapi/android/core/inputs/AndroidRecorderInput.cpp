@@ -5,6 +5,7 @@
 
 #include <audioapi/core/inputs/RecorderInputGate.h>
 #include <audioapi/utils/Constants.h>
+#include <audioapi/utils/UnitConversion.h>
 
 #include <array>
 #include <cassert>
@@ -51,19 +52,16 @@ AndroidRecorderInput::~AndroidRecorderInput() {
 }
 
 RouteLease AndroidRecorderInput::acquireRoute() noexcept {
-  std::optional<int32_t> deviceId;
   try {
-    deviceId = NativeInputRouting::acquireInputRoute();
+    RouteLease route(
+        new std::optional<int32_t>(), RouteReleaser{&NativeInputRouting::releaseInputRoute});
+    *route = NativeInputRouting::acquireInputRoute();
+    return route;
   } catch (const std::exception &exception) {
     __android_log_print(
         ANDROID_LOG_ERROR, LOG_TAG, "Could not acquire the input route: %s", exception.what());
+    return {};
   }
-
-  // Out of memory ends the recorder anyway; in this noexcept function it ends in std::terminate.
-  return RouteLease(
-      // NOLINTNEXTLINE(bugprone-unhandled-exception-at-new)
-      new std::optional<int32_t>(deviceId),
-      RouteReleaser{&NativeInputRouting::releaseInputRoute});
 }
 
 Result<NoneType, std::string> AndroidRecorderInput::open(
@@ -71,7 +69,8 @@ Result<NoneType, std::string> AndroidRecorderInput::open(
     InputOpenPurpose purpose,
     std::shared_ptr<RecorderInputGate> gate,
     RecorderInputEvents events) {
-  if (!route->has_value()) {
+  const auto routedDevice = route != nullptr ? *route : std::nullopt;
+  if (!routedDevice.has_value()) {
     if (purpose == InputOpenPurpose::StartSession) {
       return Err("The selected Bluetooth microphone could not be connected.");
     }
@@ -81,7 +80,7 @@ Result<NoneType, std::string> AndroidRecorderInput::open(
         "The selected input could not be routed, continuing on the default input");
   }
 
-  auto streamResult = openStream(route->value_or(NativeInputRouting::kSystemDefaultDeviceId));
+  auto streamResult = openStream(routedDevice.value_or(NativeInputRouting::kSystemDefaultDeviceId));
   if (streamResult.is_err()) {
     return Err(streamResult.unwrap_err());
   }
@@ -96,6 +95,7 @@ Result<NoneType, std::string> AndroidRecorderInput::open(
     stream_ = std::move(streamResult).unwrap();
     events_ = std::move(events);
   }
+  reportCaptureDevice();
   route_ = std::move(route);
 
   return Ok(None);
@@ -111,7 +111,8 @@ Result<std::shared_ptr<oboe::AudioStream>, std::string> AndroidRecorderInput::op
       ->setPerformanceMode(oboe::PerformanceMode::None)
       ->setSampleRateConversionQuality(oboe::SampleRateConversionQuality::Medium)
       ->setDataCallback(shared_from_this())
-      ->setErrorCallback(shared_from_this());
+      ->setErrorCallback(shared_from_this())
+      ->setRoutingCallback(shared_from_this());
 
   if (auto preset = toOboeInputPreset(inputPreset_)) {
     builder.setInputPreset(*preset);
@@ -148,7 +149,6 @@ Result<std::shared_ptr<oboe::AudioStream>, std::string> AndroidRecorderInput::op
         deviceId,
         stream->getDeviceId());
   }
-  NativeInputRouting::reportCaptureDevice(stream->getDeviceId());
 
   const auto sampleRate = static_cast<float>(stream->getSampleRate());
   channelCount_ = stream->getChannelCount();
@@ -192,12 +192,17 @@ Result<NoneType, std::string> AndroidRecorderInput::resume() {
   // Closed by Oboe for an error that left the session paused (see onErrorAfterClose()). The new
   // stream opens on the route this input still holds, while the recorder delivers no frames.
   if (stream_->getState() == oboe::StreamState::Closed) {
-    auto streamResult = openStream(route_->value_or(NativeInputRouting::kSystemDefaultDeviceId));
+    const auto routedDevice = route_ != nullptr ? *route_ : std::nullopt;
+    auto streamResult =
+        openStream(routedDevice.value_or(NativeInputRouting::kSystemDefaultDeviceId));
     if (streamResult.is_err()) {
       return Err(streamResult.unwrap_err());
     }
-    std::scoped_lock streamLock(streamMutex_);
-    stream_ = std::move(streamResult).unwrap();
+    {
+      std::scoped_lock streamLock(streamMutex_);
+      stream_ = std::move(streamResult).unwrap();
+    }
+    reportCaptureDevice();
   }
 
   auto result = stream_->start();
@@ -244,7 +249,7 @@ double AndroidRecorderInput::latency(double callbackSeconds) const {
 
   const auto latencyResult = stream_->calculateLatencyMillis();
   if (latencyResult && latencyResult.value() > 0.0) {
-    return latencyResult.value() / 1000.0;
+    return millisecondsToSeconds(latencyResult.value());
   }
 
   if (callbackSeconds > 0.0) {
@@ -264,8 +269,6 @@ oboe::DataCallbackResult AndroidRecorderInput::onAudioReady(
     oboe::AudioStream * /*stream*/,
     void *audioData,
     int32_t numFrames) {
-  // Before any member is read: a reopen reallocates planarInput_ and changes channelCount_ once
-  // the recorder has disarmed the gate and waited for the callbacks that hold a pass.
   const auto pass = gate_->enter();
   const auto frames = static_cast<size_t>(numFrames);
   if (!pass.isAdmitted() || audioData == nullptr || numFrames <= 0 ||
@@ -285,10 +288,6 @@ oboe::DataCallbackResult AndroidRecorderInput::onAudioReady(
 }
 
 void AndroidRecorderInput::onErrorAfterClose(oboe::AudioStream *stream, oboe::Result error) {
-  // The reroute below destroys the stream, which holds a reference to this input, and can stop the
-  // session, which drops the recorder's.
-  auto self = shared_from_this();
-
   std::optional<RecorderInputEvents> events;
   bool outrankingReported = false;
   {
@@ -335,6 +334,26 @@ void AndroidRecorderInput::onErrorAfterClose(oboe::AudioStream *stream, oboe::Re
   }
 
   events->lost();
+}
+
+void AndroidRecorderInput::onRoutingChanged(
+    oboe::AudioStream * /*stream*/,
+    const int32_t * /*deviceIds*/,
+    int32_t /*numDevices*/) {
+  reportCaptureDevice();
+}
+
+void AndroidRecorderInput::reportCaptureDevice() {
+  std::scoped_lock reportLock(deviceReportMutex_);
+  int32_t deviceId = 0;
+  {
+    std::scoped_lock streamLock(streamMutex_);
+    if (stream_ == nullptr) {
+      return;
+    }
+    deviceId = stream_->getDeviceId();
+  }
+  NativeInputRouting::reportCaptureDevice(deviceId);
 }
 
 std::shared_ptr<IRecorderInput> createPlatformRecorderInput(const AudioRecorderOptions &options) {
