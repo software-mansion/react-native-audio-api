@@ -182,19 +182,20 @@ const TimeChart: React.FC<ChartProps> = ({ timeDataSV, fftSize }) => {
       deviations[point] -= (drift * point) / ringPoints;
     }
 
-    const path = Skia.Path.Make();
+    const builder = Skia.PathBuilder.Make();
     for (let point = 0; point < ringPoints; point += 1) {
       const angle = -Math.PI / 2 + (point / ringPoints) * 2 * Math.PI;
       const radius = ringRadius + deviations[point] * ringAmplitude;
       const x = cx + Math.cos(angle) * radius;
       const y = cy + Math.sin(angle) * radius;
       if (point === 0) {
-        path.moveTo(x, y);
+        builder.moveTo(x, y);
       } else {
-        path.lineTo(x, y);
+        builder.lineTo(x, y);
       }
     }
-    path.close();
+    builder.close();
+    const path = builder.detach();
 
     const recorder = Skia.PictureRecorder();
     const canvas = recorder.beginRecording(
