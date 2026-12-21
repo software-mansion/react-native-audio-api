@@ -85,7 +85,8 @@ const AudioControls: React.FC = () => {
     if (isPlaybackActive(playbackState)) {
       pause();
     } else {
-      play();
+      // Failures reach onError; an AbortError is the user pausing.
+      play().catch(() => {});
     }
   }, [playbackState, pause, play]);
 
@@ -193,6 +194,9 @@ const styles = StyleSheet.create({
   timeText: {
     color: '#000',
     fontSize: 12,
+    // Fixed-width digits: otherwise each new second changes the label's width
+    // and resizes the track next to it.
+    fontVariant: ['tabular-nums'],
     marginRight: 10,
     minWidth: 48,
   },

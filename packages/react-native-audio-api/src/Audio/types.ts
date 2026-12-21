@@ -4,11 +4,7 @@ import type AudioNode from '../core/AudioNode';
 
 export interface AudioURISource {
   uri?: string | undefined;
-  // bundle?: string | undefined;
-  // method?: string | undefined;
   headers?: { [key: string]: string } | undefined;
-  // cache?: 'default' | 'reload' | 'force-cache' | 'only-if-cached' | undefined;
-  // body?: string | undefined;
 }
 
 export type AudioRequireSource = number;
@@ -30,7 +26,11 @@ export type PreloadType = 'auto' | 'metadata' | 'none';
 export type AudioTagPlaybackState = 'idle' | 'playing' | 'paused' | 'buffering';
 
 export interface AudioTagHandle {
-  play: () => void;
+  /**
+   * As on the web: resolves once playback starts; rejects with `AbortError`
+   * when `pause()` or a new source interrupts it, or with the load error.
+   */
+  play: () => Promise<void>;
   pause: () => void;
   seekToTime: (seconds: number) => void;
   setVolume: (volume: number) => void;
@@ -56,7 +56,7 @@ export interface InternalAudioTagHandle extends AudioTagHandle {
 
 interface AudioControlProps {
   autoPlay: boolean;
-  controls: boolean; // TBD: should we support control display at all?
+  controls: boolean;
   loop: boolean;
   /**
    * Whether the tag starts muted. Read once, when the tag mounts, like the HTML
@@ -71,7 +71,11 @@ interface AudioControlProps {
   forceDownload: boolean;
   source: AudioSource;
   children?: ReactNode;
-  context?: BaseAudioContext; // optional on web, since web do not use AudioContext for audio tag
+  /**
+   * Native only. A tag given none plays through a context shared with the other
+   * such tags.
+   */
+  context?: BaseAudioContext;
 }
 
 interface AudioEventProps {
@@ -88,6 +92,11 @@ interface AudioEventProps {
    */
   onVolumeChange: (volume: number, muted: boolean) => void;
   /**
+   * Fires when the playback rate changes, including the reset to `1` when a new
+   * source is loaded — mirrors HTML media's `ratechange`.
+   */
+  onRateChange: (playbackRate: number) => void;
+  /**
    * Fires on a genuine stall (not a deliberate pause) — mirrors HTML media's
    * `waiting`.
    */
@@ -102,3 +111,26 @@ interface AudioEventProps {
 export interface AudioPropsBase extends AudioControlProps, AudioEventProps {}
 
 export type AudioProps = Partial<AudioPropsBase> & { source: AudioSource };
+
+/** What the tag shows: one snapshot, replaced whenever any field changes. */
+export interface AudioTagState {
+  readonly ready: boolean;
+  readonly playbackState: AudioTagPlaybackState;
+  /** Track length in seconds, or `0` while it is unknown. */
+  readonly duration: number;
+  readonly volume: number;
+  readonly muted: boolean;
+  readonly playbackRate: number;
+  readonly preservesPitch: boolean;
+}
+
+/**
+ * The playback position, apart from `AudioTagState` because it changes several
+ * times a second during playback.
+ */
+export interface AudioTagProgress {
+  /** Playback position in seconds. */
+  readonly currentTime: number;
+  /** Track length in seconds, or `0` while it is unknown. */
+  readonly duration: number;
+}
