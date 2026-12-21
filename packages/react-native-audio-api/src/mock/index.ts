@@ -1084,11 +1084,10 @@ class OfflineAudioContextMock extends BaseAudioContextMock {
       sampleRate: this.sampleRate,
     });
     this._state = 'closed';
-    const rendered = Promise.resolve(renderedBuffer);
-    rendered.then(() =>
-      this.oncomplete?.({ type: 'complete', target: this, renderedBuffer })
-    );
-    return rendered;
+    setTimeout(() => {
+      this.oncomplete?.({ type: 'complete', target: this, renderedBuffer });
+    });
+    return Promise.resolve(renderedBuffer);
   }
 
   resume(): Promise<void> {
