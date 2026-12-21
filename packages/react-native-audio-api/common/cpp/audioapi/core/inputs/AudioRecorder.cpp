@@ -407,7 +407,7 @@ Result<NoneType, std::string> AudioRecorder::openInput(RouteLease route, InputOp
           std::move(route),
           purpose,
           inputGate_,
-          RecorderInputEvents(weak_from_this(), session_.inputGeneration))
+          RecorderInputEvents(weak_from_this(), session_.id, session_.inputGeneration))
       .and_then([this, isPaused] {
         // Paused while the route was on its way: the input opens stopped.
         return isPaused ? Result<NoneType, std::string>::Ok(None) : input_->start();

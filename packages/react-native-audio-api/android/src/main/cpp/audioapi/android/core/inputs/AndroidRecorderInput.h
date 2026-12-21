@@ -51,12 +51,14 @@ class AndroidRecorderInput final : public IRecorderInput,
   onAudioReady(oboe::AudioStream *stream, void *audioData, int32_t numFrames) override;
 
   /// Oboe's error thread. A disconnected stream is reported as RecorderInputEvents::lost(), which
-  /// reopens it.
+  /// reopens it; any other error pauses capture until resume() opens a new stream.
   void onErrorAfterClose(oboe::AudioStream *stream, oboe::Result error) override;
 
  private:
   static constexpr const char *LOG_TAG = RN_AUDIO_API_LOG_TAG("AndroidRecorderInput");
 
+  /// Opens a validated stream on @p deviceId and takes its format. Control thread, with the gate
+  /// disarmed: it reallocates what the data callback reads.
   Result<std::shared_ptr<oboe::AudioStream>, std::string> openStream(int32_t deviceId);
 
   const AudioRecorderOptions::AndroidInputPreset inputPreset_;
@@ -81,10 +83,13 @@ class AndroidRecorderInput final : public IRecorderInput,
   std::shared_ptr<oboe::AudioStream> stream_;
   /// Those of the open() that opened stream_; guarded by streamMutex_ with it.
   std::optional<RecorderInputEvents> events_;
-  /// Whether this session already reported a capture that outranks its preset.
-  std::atomic<bool> outrankingCaptureReported_{false};
+  /// The last session that reported a capture outranking its preset, or 0. Keyed by session
+  /// because a start whose route went stale opens as InputOpenPurpose::ContinueSession. Guarded by
+  /// streamMutex_, so a claim and the check that its stream is still stream_ are one step.
+  uint64_t outrankingReportedSession_ = 0;
 
-  /// Whether capture is started: set by start() and resume(), cleared by pause() and close().
+  /// Whether capture is started: set by start() and resume(), cleared by pause(), close() and a
+  /// stream error that is not a lost device.
   /// Not read from the stream, whose own state trails the request to start it.
   std::atomic<bool> isStarted_{false};
 };

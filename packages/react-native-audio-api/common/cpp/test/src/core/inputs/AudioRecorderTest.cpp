@@ -976,6 +976,19 @@ TEST_F(AudioRecorderTest, AnInputErrorIsReportedOnlyWhileItsOpeningLasts) {
   EXPECT_TRUE(recorder_->isRecording());
 }
 
+// Android reports a capture outranking its preset once per session, keyed by this id.
+TEST_F(AudioRecorderTest, TheInputSessionIdIsKeptAcrossReroutesAndChangesWithTheSession) {
+  ASSERT_TRUE(recorder_->start().is_ok());
+  const auto firstSession = input_->events->sessionId();
+
+  ASSERT_TRUE(recorder_->rerouteInput().is_ok());
+  EXPECT_EQ(input_->events->sessionId(), firstSession);
+
+  ASSERT_TRUE(recorder_->stop().is_ok());
+  ASSERT_TRUE(recorder_->start().is_ok());
+  EXPECT_NE(input_->events->sessionId(), firstSession);
+}
+
 TEST_F(AudioRecorderTest, ALostInputThatCannotBeReopenedEndsTheSession) {
   enableFileOutput();
   ASSERT_TRUE(recorder_->start().is_ok());

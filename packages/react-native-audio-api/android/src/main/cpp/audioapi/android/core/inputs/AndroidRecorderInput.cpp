@@ -81,42 +81,11 @@ Result<NoneType, std::string> AndroidRecorderInput::open(
         "The selected input could not be routed, continuing on the default input");
   }
 
-  const int32_t deviceId = route->value_or(NativeInputRouting::kSystemDefaultDeviceId);
-  auto streamResult = openStream(deviceId);
+  auto streamResult = openStream(route->value_or(NativeInputRouting::kSystemDefaultDeviceId));
   if (streamResult.is_err()) {
     return Err(streamResult.unwrap_err());
   }
 
-  auto stream = std::move(streamResult).unwrap();
-  if (stream->getSampleRate() <= 0 || stream->getChannelCount() <= 0 ||
-      stream->getBufferSizeInFrames() <= 0) {
-    stream->close();
-    return Err("Audio stream is not initialized.");
-  }
-  if (stream->getChannelCount() > MAX_CHANNEL_COUNT) {
-    stream->close();
-    return Err("Input channel count exceeds MAX_CHANNEL_COUNT");
-  }
-
-  // The selection is a preference, as on iOS: when the platform routes elsewhere (the device is
-  // gone, or OpenSL ES, which ignores setDeviceId and reports kUnspecified), recording continues
-  // on the routed device instead of failing.
-  if (deviceId != NativeInputRouting::kSystemDefaultDeviceId && stream->getDeviceId() != deviceId) {
-    __android_log_print(
-        ANDROID_LOG_WARN,
-        LOG_TAG,
-        "Input device %d was requested, but the capture stream opened on device %d",
-        deviceId,
-        stream->getDeviceId());
-  }
-  NativeInputRouting::reportCaptureDevice(stream->getDeviceId());
-
-  const auto sampleRate = static_cast<float>(stream->getSampleRate());
-  channelCount_ = stream->getChannelCount();
-  format_ = StreamFormat{
-      .layout = {.sampleRate = sampleRate, .channelCount = channelCount_},
-      .maxFramesPerBuffer = static_cast<size_t>(stream->getBufferSizeInFrames())};
-  planarInput_ = AudioBuffer(format_.maxFramesPerBuffer, channelCount_, sampleRate);
   assert(gate_ == nullptr || gate_ == gate);
   if (gate_ == nullptr) {
     gate_ = std::move(gate);
@@ -124,11 +93,8 @@ Result<NoneType, std::string> AndroidRecorderInput::open(
 
   {
     std::scoped_lock streamLock(streamMutex_);
-    stream_ = std::move(stream);
+    stream_ = std::move(streamResult).unwrap();
     events_ = std::move(events);
-  }
-  if (purpose == InputOpenPurpose::StartSession) {
-    outrankingCaptureReported_ = false;
   }
   route_ = std::move(route);
 
@@ -161,6 +127,36 @@ Result<std::shared_ptr<oboe::AudioStream>, std::string> AndroidRecorderInput::op
   if (result != oboe::Result::OK || stream == nullptr) {
     return Err("Failed to open audio stream: " + std::string(oboe::convertToText(result)));
   }
+  if (stream->getSampleRate() <= 0 || stream->getChannelCount() <= 0 ||
+      stream->getBufferSizeInFrames() <= 0) {
+    stream->close();
+    return Err("Audio stream is not initialized.");
+  }
+  if (stream->getChannelCount() > MAX_CHANNEL_COUNT) {
+    stream->close();
+    return Err("Input channel count exceeds MAX_CHANNEL_COUNT");
+  }
+
+  // The selection is a preference, as on iOS: when the platform routes elsewhere (the device is
+  // gone, or OpenSL ES, which ignores setDeviceId and reports kUnspecified), recording continues
+  // on the routed device instead of failing.
+  if (deviceId != NativeInputRouting::kSystemDefaultDeviceId && stream->getDeviceId() != deviceId) {
+    __android_log_print(
+        ANDROID_LOG_WARN,
+        LOG_TAG,
+        "Input device %d was requested, but the capture stream opened on device %d",
+        deviceId,
+        stream->getDeviceId());
+  }
+  NativeInputRouting::reportCaptureDevice(stream->getDeviceId());
+
+  const auto sampleRate = static_cast<float>(stream->getSampleRate());
+  channelCount_ = stream->getChannelCount();
+  format_ = StreamFormat{
+      .layout = {.sampleRate = sampleRate, .channelCount = channelCount_},
+      .maxFramesPerBuffer = static_cast<size_t>(stream->getBufferSizeInFrames())};
+  planarInput_ = AudioBuffer(format_.maxFramesPerBuffer, channelCount_, sampleRate);
+
   return Ok(std::move(stream));
 }
 
@@ -191,6 +187,17 @@ void AndroidRecorderInput::pause() {
 Result<NoneType, std::string> AndroidRecorderInput::resume() {
   if (stream_ == nullptr) {
     return Err("Audio stream is not open");
+  }
+
+  // Closed by Oboe for an error that left the session paused (see onErrorAfterClose()). The new
+  // stream opens on the route this input still holds, while the recorder delivers no frames.
+  if (stream_->getState() == oboe::StreamState::Closed) {
+    auto streamResult = openStream(route_->value_or(NativeInputRouting::kSystemDefaultDeviceId));
+    if (streamResult.is_err()) {
+      return Err(streamResult.unwrap_err());
+    }
+    std::scoped_lock streamLock(streamMutex_);
+    stream_ = std::move(streamResult).unwrap();
   }
 
   auto result = stream_->start();
@@ -283,6 +290,7 @@ void AndroidRecorderInput::onErrorAfterClose(oboe::AudioStream *stream, oboe::Re
   auto self = shared_from_this();
 
   std::optional<RecorderInputEvents> events;
+  bool outrankingReported = false;
   {
     std::scoped_lock streamLock(streamMutex_);
     // Reported late, for a stream that was already closed or replaced.
@@ -290,6 +298,13 @@ void AndroidRecorderInput::onErrorAfterClose(oboe::AudioStream *stream, oboe::Re
       return;
     }
     events = events_;
+    outrankingReported = outrankingReportedSession_ == events->sessionId();
+    // Oboe has closed the stream. Only a lost device is worth reopening at once; for any other
+    // error the session reads as paused, and resume() retries on a new stream. Under the lock, so
+    // a resume() that has replaced the stream already is not undone.
+    if (!isDeviceLost(error)) {
+      isStarted_.store(false, std::memory_order_release);
+    }
   }
 
   if (!isDeviceLost(error)) {
@@ -299,13 +314,23 @@ void AndroidRecorderInput::onErrorAfterClose(oboe::AudioStream *stream, oboe::Re
 
   // A higher-ranked capture takes the shared input to its own mic on some devices (Samsung), which
   // ends this stream after every reopen. Only the app can fix it, by using that capture's preset.
-  if (!outrankingCaptureReported_.load()) {
+  if (!outrankingReported) {
     const auto source = static_cast<int32_t>(stream->getInputPreset());
-    if (auto preset = NativeInputRouting::outrankingCapturePreset(source);
-        preset && !outrankingCaptureReported_.exchange(true)) {
-      events->error(
-          "Recorder input was lost while another capture uses androidInputPreset '" + *preset +
-          "', which moves it to another microphone on some devices; use that preset.");
+    if (auto preset = NativeInputRouting::outrankingCapturePreset(source)) {
+      bool claimed = false;
+      {
+        // The query ran unlocked, and a stop or a reroute may have replaced the stream meanwhile.
+        std::scoped_lock streamLock(streamMutex_);
+        claimed = stream_.get() == stream && outrankingReportedSession_ != events->sessionId();
+        if (claimed) {
+          outrankingReportedSession_ = events->sessionId();
+        }
+      }
+      if (claimed) {
+        events->error(
+            "Recorder input was lost while another capture uses androidInputPreset '" + *preset +
+            "', which moves it to another microphone on some devices; use that preset.");
+      }
     }
   }
 

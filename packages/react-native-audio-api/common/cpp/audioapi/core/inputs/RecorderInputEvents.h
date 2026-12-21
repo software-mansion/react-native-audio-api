@@ -26,13 +26,24 @@ class RecorderInputEvents {
   /// through onError as it is. The session goes on.
   void error(const std::string &message) const;
 
+  /// The recording session that opened the input. Unique per session and kept across reroutes.
+  [[nodiscard]] uint64_t sessionId() const {
+    return sessionId_;
+  }
+
  private:
   friend class AudioRecorder;
 
-  RecorderInputEvents(std::weak_ptr<AudioRecorder> recorder, uint64_t openedGeneration)
-      : recorder_(std::move(recorder)), openedGeneration_(openedGeneration) {}
+  RecorderInputEvents(
+      std::weak_ptr<AudioRecorder> recorder,
+      uint64_t sessionId,
+      uint64_t openedGeneration)
+      : recorder_(std::move(recorder)),
+        sessionId_(sessionId),
+        openedGeneration_(openedGeneration) {}
 
   std::weak_ptr<AudioRecorder> recorder_;
+  uint64_t sessionId_;
   /// AudioRecorder's input generation when the input was opened.
   uint64_t openedGeneration_;
 };
