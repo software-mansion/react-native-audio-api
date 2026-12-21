@@ -16,11 +16,7 @@ import type {
 } from './types';
 
 import { AudioComponentContext, AudioProgressContext } from './AudioTagContext';
-import {
-  useStableAudioProps,
-  resolveSourcePath,
-  usePropWithOverride,
-} from './utils';
+import { useStableAudioProps, resolveSourcePath } from './utils';
 import AudioControls from './controls/AudioControls';
 import { useAudioSourceLoader } from './useAudioSourceLoader';
 import { assertValidPlaybackRate } from './StreamSourceNode';
@@ -42,11 +38,11 @@ function clampToTrack(seconds: number, duration: number): number {
 
 /**
  * React counterpart of the web `<audio>` element. Plays a local, bundled or
- * remote `source`, exposes the familiar `controls`, `autoPlay`, `loop`,
- * `muted`, `preload` and `volume` props, and reports progress and lifecycle
- * through `onLoad`, `onPositionChange`, `onEnded` and friends. The `ref` is an
- * `AudioTagHandle` with `play`, `pause`, `seekToTime` and setters for volume,
- * mute and playback rate.
+ * remote `source`, exposes the familiar `controls`, `autoPlay`, `loop`, `muted`
+ * and `preload` props, and reports progress and lifecycle through `onLoad`,
+ * `onPositionChange`, `onEnded` and friends. As on the web, volume, playback
+ * rate and pitch preservation are not props: the `ref` is an `AudioTagHandle`
+ * that owns them, with `play`, `pause`, `seekToTime` and a setter for each.
  *
  * @see https://docs.swmansion.com/react-native-audio-api/docs/sources/audio-tag
  *
@@ -67,9 +63,6 @@ const Audio = React.memo(
       preload,
       forceDownload,
       source,
-      playbackRate,
-      preservesPitch,
-      volume,
       context,
       onLoadStart,
       onLoad,
@@ -82,10 +75,10 @@ const Audio = React.memo(
       onWaiting,
       onPlaying,
     } = useStableAudioProps(props);
-    const [unmutedVolume, setVolumeState] = usePropWithOverride(volume);
-    const [effectiveMutedState, setMutedState] = usePropWithOverride(muted);
-    const [effectivePlaybackRate, setPlaybackRateState] =
-      usePropWithOverride(playbackRate);
+    const [volume, setVolume] = useState(1);
+    const [isMuted, setMuted] = useState(muted);
+    const [playbackRate, setPlaybackRateState] = useState(1);
+    const [preservesPitch, setPreservesPitch] = useState(true);
     const [playbackState, setPlaybackState] =
       useState<AudioTagPlaybackState>('idle');
     const [isBuffering, setIsBuffering] = useState(false);
@@ -103,9 +96,9 @@ const Audio = React.memo(
 
     const path = useMemo(() => resolveSourcePath(source), [source]);
 
-    const lastEffectiveVolumeRef = useRef(muted ? 0 : volume);
+    const lastVolumeChangeRef = useRef({ volume, muted: isMuted });
 
-    const effectiveVolumeState = effectiveMutedState ? 0 : unmutedVolume;
+    const effectiveVolumeState = isMuted ? 0 : volume;
 
     const effectiveVolumeRef = useRef(effectiveVolumeState);
     effectiveVolumeRef.current = effectiveVolumeState;
@@ -150,7 +143,7 @@ const Audio = React.memo(
       preloadMode: preload,
       forceDownload,
       loop,
-      playbackRate: effectivePlaybackRate,
+      playbackRate,
       preservesPitch,
       autoPlay,
       effectiveVolumeRef,
@@ -222,7 +215,7 @@ const Audio = React.memo(
         // Kept so the rate survives the node being replaced after `ended`.
         setPlaybackRateState(nextPlaybackRate);
       },
-      [streamSourceRef, setPlaybackRateState]
+      [streamSourceRef]
     );
 
     const seekToTime = useCallback(
@@ -249,19 +242,20 @@ const Audio = React.memo(
     );
 
     useEffect(() => {
-      if (lastEffectiveVolumeRef.current !== effectiveVolumeState) {
-        lastEffectiveVolumeRef.current = effectiveVolumeState;
-        onVolumeChange(effectiveVolumeState);
+      const last = lastVolumeChangeRef.current;
+      if (last.volume !== volume || last.muted !== isMuted) {
+        lastVolumeChangeRef.current = { volume, muted: isMuted };
+        onVolumeChange(volume, isMuted);
       }
-    }, [onVolumeChange, effectiveVolumeState]);
+    }, [onVolumeChange, volume, isMuted]);
 
     useEffect(() => {
       streamSourceRef.current?.setLoop(loop);
     }, [loop, streamSourceRef]);
 
     useEffect(() => {
-      streamSourceRef.current?.setPlaybackRate(effectivePlaybackRate);
-    }, [effectivePlaybackRate, streamSourceRef]);
+      streamSourceRef.current?.setPlaybackRate(playbackRate);
+    }, [playbackRate, streamSourceRef]);
 
     useEffect(() => {
       streamSourceRef.current?.setPreservesPitch(preservesPitch);
@@ -310,9 +304,10 @@ const Audio = React.memo(
         play,
         pause,
         seekToTime,
-        setVolume: setVolumeState,
-        setMuted: setMutedState,
+        setVolume,
+        setMuted,
         setPlaybackRate,
+        setPreservesPitch,
         getMediaElementSource: () => mediaElementSourceRef.current,
         setMediaElementSource,
       }),
@@ -320,8 +315,6 @@ const Audio = React.memo(
         pause,
         play,
         seekToTime,
-        setMutedState,
-        setVolumeState,
         setPlaybackRate,
         mediaElementSourceRef,
         setMediaElementSource,
@@ -333,34 +326,32 @@ const Audio = React.memo(
         play,
         pause,
         seekToTime,
-        setVolume: setVolumeState,
-        volume: effectiveVolumeState,
+        setVolume,
+        volume,
         ready,
-        setMuted: setMutedState,
-        muted: effectiveMutedState,
+        setMuted,
+        muted: isMuted,
         playbackState: publicPlaybackState,
         duration,
         autoPlay,
         loop,
         preload,
-        playbackRate: effectivePlaybackRate,
+        playbackRate,
         preservesPitch,
       }),
       [
         play,
         pause,
         seekToTime,
-        setVolumeState,
-        effectiveVolumeState,
+        volume,
         ready,
-        setMutedState,
-        effectiveMutedState,
+        isMuted,
         publicPlaybackState,
         duration,
         autoPlay,
         loop,
         preload,
-        effectivePlaybackRate,
+        playbackRate,
         preservesPitch,
       ]
     );
