@@ -8,7 +8,7 @@ end
 
 fabric_flags = '-DRCT_NEW_ARCH_ENABLED'
 version_flag = "-DAUDIO_WORKLETS_VERSION=#{package['version']}"
-ios_min_version = '14.0'
+ios_min_version = '15.1'
 
 Pod::Spec.new do |s|
   s.name         = "RNAudioWorklets"
