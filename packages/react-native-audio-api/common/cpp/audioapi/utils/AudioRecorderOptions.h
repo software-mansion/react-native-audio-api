@@ -5,11 +5,6 @@
 #include <cstdint>
 #include <string>
 
-namespace facebook::jsi {
-class Runtime;
-class Value;
-} // namespace facebook::jsi
-
 namespace audioapi {
 
 /// Creation-time configuration of the platform capture chain, mirroring the
@@ -34,13 +29,6 @@ struct AudioRecorderOptions {
   /// Runs the capture chain through Apple's voice-processing I/O unit: echo
   /// cancellation, noise suppression and automatic gain control. iOS only.
   bool iosVoiceProcessing = false;
-
-  /// Reads the options out of the object passed to `createAudioRecorder`. An absent options
-  /// object or property keeps its default; a property of the wrong type, or a preset name
-  /// that is not an AndroidInputPreset, is an error rather than being silently ignored.
-  static Result<AudioRecorderOptions, std::string> CreateFromJSIValue(
-      facebook::jsi::Runtime &runtime,
-      const facebook::jsi::Value &value);
 
   /// @param name One of the JS `AndroidInputPreset` names, e.g. "voiceCommunication".
   static Result<AndroidInputPreset, std::string> parseAndroidInputPreset(const std::string &name);

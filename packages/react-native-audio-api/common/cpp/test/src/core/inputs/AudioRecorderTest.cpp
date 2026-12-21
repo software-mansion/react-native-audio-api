@@ -6,7 +6,7 @@
 #include <audioapi/core/utils/AudioFileWriter.h>
 #include <audioapi/core/utils/AudioRecorderCallback.h>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockEventDispatcher.h>
 #include <test/src/core/inputs/FakeRecorderInput.h>
 #include <test/src/utils/FakeFileBackend.h>
 
@@ -46,7 +46,7 @@ class AudioRecorderTest : public ::testing::Test {
   /// returns it.
   RecorderAdapterConsumer *connectAdapter() {
     adapterContext_ = std::make_shared<OfflineAudioContext>(
-        2, 512, 48000.0F, std::make_shared<MockAudioEventHandlerRegistry>());
+        2, 512, 48000.0F, std::make_shared<MockEventDispatcher>());
     adapterNode_ = std::make_unique<RecorderAdapterNode>(adapterContext_->getSampleRate());
     EXPECT_TRUE(recorder_->addConsumer(adapterNode_->consumer()).is_ok());
     return adapterNode_->consumer().get();
@@ -64,7 +64,7 @@ class AudioRecorderTest : public ::testing::Test {
         .Times(count);
   }
 
-  /// A second recorder reporting to the same registry, without consumers.
+  /// A second recorder reporting to the same event dispatcher, without consumers.
   std::shared_ptr<AudioRecorder> makeOtherRecorder() {
     return std::make_shared<AudioRecorder>(
         nullptr, std::make_shared<FakeRecorderInput>(), sessions_, backend_);
@@ -78,8 +78,8 @@ class AudioRecorderTest : public ::testing::Test {
   static constexpr int FRAMES = 128;
   static constexpr uint64_t CALLBACK_ID = 99;
 
-  std::shared_ptr<testing::NiceMock<MockAudioEventHandlerRegistry>> registry_ =
-      std::make_shared<testing::NiceMock<MockAudioEventHandlerRegistry>>();
+  std::shared_ptr<testing::NiceMock<MockEventDispatcher>> registry_ =
+      std::make_shared<testing::NiceMock<MockEventDispatcher>>();
   std::shared_ptr<OfflineAudioContext> adapterContext_;
   std::unique_ptr<RecorderAdapterNode> adapterNode_;
 
@@ -636,7 +636,7 @@ TEST_F(AudioRecorderTest, AClearedCallbackIsNotFed) {
 
 TEST_F(AudioRecorderTest, AnInvalidatedCallbackReleasesItsHandlerOnceAndIsNoLongerDelivered) {
   expectAudioReadyEvents(0);
-  EXPECT_CALL(*registry_, unregisterHandler(AudioEvent::AUDIO_READY, CALLBACK_ID)).Times(1);
+  EXPECT_CALL(*registry_, removeListener(AudioEvent::AUDIO_READY, CALLBACK_ID)).Times(1);
   auto callback = makeCallback();
   ASSERT_TRUE(recorder_->addConsumer(callback).is_ok());
   ASSERT_TRUE(recorder_->start().is_ok());

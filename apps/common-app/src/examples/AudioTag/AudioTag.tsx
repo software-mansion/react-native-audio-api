@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useNavigation } from '@react-navigation/native';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import {
   Audio,
@@ -16,6 +17,11 @@ const AudioTag: React.FC = () => {
   const [volume, setVolume] = useState(1);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [isFiltered, setIsFiltered] = useState(false);
+  const navigation = useNavigation('AudioTag');
+
+  useLayoutEffect(() => {
+    navigation.setOptions({ fullScreenGestureEnabled: false });
+  }, [navigation]);
 
   const audioContext = useAudioContext();
   const audioRef = useRef<AudioTagHandle>(null);
@@ -69,7 +75,6 @@ const AudioTag: React.FC = () => {
         source={DEMO_AUDIO_URL}
         ref={audioRef}
         context={audioContext}
-        loop
         controls
       />
       <Slider

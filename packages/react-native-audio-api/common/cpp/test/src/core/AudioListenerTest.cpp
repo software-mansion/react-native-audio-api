@@ -2,7 +2,7 @@
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/utils/Constants.h>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockEventDispatcher.h>
 #include <memory>
 
 using namespace audioapi;
@@ -11,13 +11,13 @@ using namespace audioapi;
 
 class AudioListenerTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockAudioEventHandlerRegistry> eventRegistry;
+  std::shared_ptr<MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
   static constexpr int sampleRate = 44100;
 
   void SetUp() override {
-    eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
-    context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventRegistry);
+    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventDispatcher);
   }
 
   std::shared_ptr<AudioListener> makeListener() {

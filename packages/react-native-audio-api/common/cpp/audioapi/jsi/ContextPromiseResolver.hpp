@@ -1,8 +1,8 @@
 #pragma once
 
-#include <audioapi/HostObjects/sources/AudioBufferHostObject.h>
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/types/ContextState.h>
+#include <audioapi/jsi/HostObjects/sources/AudioBufferHostObject.h>
 #include <audioapi/jsi/JsiPromise.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 

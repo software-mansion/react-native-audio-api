@@ -1,24 +1,25 @@
 #pragma once
 
-#include <audioapi/jsi/JsCallInvoker.h>
+#include <audioapi/jsi/JsEventLoop.h>
+#include <audioapi/utils/Macros.h>
 #include <node_api.h>
 
 #include <atomic>
 
 namespace rnaudioapi::node {
 
-class SyncCallInvoker final : public audioapi::JsCallInvoker {
+class SyncCallInvoker final : public audioapi::JsInvoker {
  public:
   SyncCallInvoker();
   ~SyncCallInvoker() override;
   DELETE_COPY_AND_MOVE(SyncCallInvoker);
 
   void initialize(napi_env env);
-  /// @param runtime nullptr detaches the invoker before its runtime is destroyed: the registry and
-  /// pending promises keep the invoker alive past that, so work queued then or later is dropped.
+  /// @param runtime nullptr detaches the invoker before its runtime is destroyed: pending promises
+  /// keep the event loop and its invoker alive past that, so work queued then or later is dropped.
   void setRuntime(facebook::jsi::Runtime *runtime);
 
-  void invokeAsync(audioapi::JsCall &&call) noexcept override;
+  void invokeAsync(Work &&work) noexcept override;
 
  private:
   static void onMainThread(napi_env env, napi_value jsCallback, void *context, void *data);

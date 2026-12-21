@@ -39,15 +39,13 @@ class AudioDecoderBackend {
     return static_cast<float>(
         static_cast<double>(totalPcmFrames_) / static_cast<double>(outputSampleRate_));
   }
-  [[nodiscard]] virtual float getCurrentPositionInSeconds() const {
-    if (outputSampleRate_ <= 0) {
-      return 0.0f;
-    }
-    return static_cast<float>(
-        static_cast<double>(framePosition_) / static_cast<double>(outputSampleRate_));
-  }
   [[nodiscard]] virtual bool isHlsStreaming() const {
     return false;
+  }
+  /// Whether the source has no known end. A finished HLS playlist (VOD) announces its duration, so
+  /// it ends, loops and changes rate like any other file.
+  [[nodiscard]] bool isLive() const {
+    return isHlsStreaming() && totalPcmFrames_ == 0;
   }
   /// Total PCM frame count when known; 0 when unavailable.
   [[nodiscard]] virtual size_t getTotalPcmFrameCount() const {

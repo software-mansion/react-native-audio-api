@@ -1,12 +1,13 @@
 #import <XCTest/XCTest.h>
+
 #import <objc/runtime.h>
+#import "FakeEventDispatcher.h"
 
 #import <audioapi/events/AudioEvent.h>
 #import <audioapi/events/AudioEventPayload.h>
-#import <audioapi/ios/AudioAPIModule.h>
-#import <audioapi/ios/system/AudioEngine.h>
+#import <audioapi/ios/system/AudioEngine+Testing.h>
 #import <audioapi/ios/system/AudioEngineToken.h>
-#import <audioapi/ios/system/AudioSessionManager.h>
+#import <audioapi/ios/system/AudioSessionManager+Testing.h>
 #import <audioapi/ios/system/SystemNotificationManager.h>
 
 /// Runs a block while it is being deallocated, when AVFAudio may still post about an engine.
@@ -220,10 +221,8 @@
 
 @end
 
-@interface FakeAudioAPIModule : NSObject
+@interface CapturedSystemEvent : NSObject
 
-@property (nonatomic, strong) AudioEngine *audioEngine;
-@property (nonatomic, strong) AudioSessionManager *audioSessionManager;
 @property (nonatomic, assign) NSInteger eventInvocationCount;
 @property (nonatomic, assign) NSInteger lastEventNameRaw;
 @property (nonatomic, strong) NSDictionary *lastEventBody;
@@ -235,7 +234,7 @@
 
 @end
 
-@implementation FakeAudioAPIModule
+@implementation CapturedSystemEvent
 
 - (void)resetCapturedEvent
 {
@@ -330,7 +329,7 @@ static void ClearFakeSharedAudioSession(void)
 @interface SystemNotificationManagerTests : XCTestCase
 
 @property (nonatomic, strong) SystemNotificationManager *manager;
-@property (nonatomic, strong) FakeAudioAPIModule *module;
+@property (nonatomic, strong) CapturedSystemEvent *capturedEvent;
 @property (nonatomic, strong) SNMFakeAudioEngine *fakeAudioEngine;
 @property (nonatomic, strong) SNMFakeAudioSessionManager *fakeSessionManager;
 @property (nonatomic, strong) FakeSharedAVAudioSession *fakeSharedAudioSession;
@@ -343,19 +342,25 @@ static void ClearFakeSharedAudioSession(void)
 {
   [super setUp];
 
-  self.fakeAudioEngine = [[SNMFakeAudioEngine alloc] init];
+  self.fakeAudioEngine = [[SNMFakeAudioEngine alloc] initForTesting];
   self.fakeAudioEngine.interruptionBeginAccepted = YES;
   self.fakeAudioEngine.interruptionEndOutcome = AudioEngineInterruptionEndOutcomeRunning;
-  self.fakeSessionManager = [[SNMFakeAudioSessionManager alloc] init];
+  self.fakeSessionManager = [[SNMFakeAudioSessionManager alloc] initForTesting];
+  [AudioSessionManager setSharedInstanceForTesting:self.fakeSessionManager];
+  [AudioEngine setSharedInstanceForTesting:self.fakeAudioEngine];
   self.fakeSharedAudioSession = [[FakeSharedAVAudioSession alloc] init];
   SetFakeSharedAudioSession(self.fakeSharedAudioSession);
 
-  self.module = [[FakeAudioAPIModule alloc] init];
-  self.module.audioEngine = self.fakeAudioEngine;
-  self.module.audioSessionManager = self.fakeSessionManager;
-  [self.module resetCapturedEvent];
+  self.capturedEvent = [[CapturedSystemEvent alloc] init];
+  [self.capturedEvent resetCapturedEvent];
 
-  self.manager = [[SystemNotificationManager alloc] initWithAudioAPIModule:(id)self.module];
+  auto eventDispatcher = std::make_shared<FakeEventDispatcher>();
+  __weak CapturedSystemEvent *capturedEvent = self.capturedEvent;
+  eventDispatcher->onDispatch =
+      [capturedEvent](audioapi::AudioEvent eventName, audioapi::AudioEventPayload payload) {
+        [capturedEvent invokeHandlerWithEventName:eventName payload:std::move(payload)];
+      };
+  self.manager = [[SystemNotificationManager alloc] initWithEventDispatcher:eventDispatcher];
 }
 
 - (void)tearDown
@@ -364,8 +369,10 @@ static void ClearFakeSharedAudioSession(void)
   [self.manager cleanup];
   [self.fakeAudioEngine cleanup];
   [self.fakeSessionManager cleanup];
+  [AudioEngine setSharedInstanceForTesting:nil];
+  [AudioSessionManager setSharedInstanceForTesting:nil];
   self.manager = nil;
-  self.module = nil;
+  self.capturedEvent = nil;
   self.fakeAudioEngine = nil;
   self.fakeSessionManager = nil;
   self.fakeSharedAudioSession = nil;
@@ -434,22 +441,23 @@ static void ClearFakeSharedAudioSession(void)
 {
   [self.manager observeVolumeChanges:YES];
 
-  [self.module resetCapturedEvent];
+  [self.capturedEvent resetCapturedEvent];
   [self.manager observeValueForKeyPath:@"outputVolume"
                               ofObject:nil
                                 change:@{@"new" : @0.25f}
                                context:nil];
-  XCTAssertEqual(self.module.eventInvocationCount, 0);
+  XCTAssertEqual(self.capturedEvent.eventInvocationCount, 0);
 
   [self.manager observeValueForKeyPath:@"outputVolume"
                               ofObject:nil
                                 change:@{@"new" : @0.75f}
                                context:self.fakeSharedAudioSession.lastAddedContext];
 
-  XCTAssertEqual(self.module.eventInvocationCount, 1);
+  XCTAssertEqual(self.capturedEvent.eventInvocationCount, 1);
   XCTAssertEqual(
-      self.module.lastEventNameRaw, static_cast<NSInteger>(audioapi::AudioEvent::VOLUME_CHANGE));
-  XCTAssertEqualObjects(self.module.lastEventBody[@"value"], @0.75f);
+      self.capturedEvent.lastEventNameRaw,
+      static_cast<NSInteger>(audioapi::AudioEvent::VOLUME_CHANGE));
+  XCTAssertEqualObjects(self.capturedEvent.lastEventBody[@"value"], @0.75f);
 }
 
 - (void)testActivelyReclaimSessionRegistersObserverAndStartsPolling
@@ -486,11 +494,35 @@ static void ClearFakeSharedAudioSession(void)
 
   XCTAssertEqual(self.fakeSessionManager.markInactiveCallCount, 1);
   XCTAssertEqual(self.fakeAudioEngine.interruptionBeginCallCount, 1);
-  XCTAssertEqual(self.module.eventInvocationCount, 1);
+  XCTAssertEqual(self.capturedEvent.eventInvocationCount, 1);
   XCTAssertEqual(
-      self.module.lastEventNameRaw, static_cast<NSInteger>(audioapi::AudioEvent::INTERRUPTION));
-  XCTAssertEqualObjects(self.module.lastEventBody[@"type"], @"began");
-  XCTAssertEqualObjects(self.module.lastEventBody[@"shouldResume"], @NO);
+      self.capturedEvent.lastEventNameRaw,
+      static_cast<NSInteger>(audioapi::AudioEvent::INTERRUPTION));
+  XCTAssertEqualObjects(self.capturedEvent.lastEventBody[@"type"], @"began");
+  XCTAssertEqualObjects(self.capturedEvent.lastEventBody[@"shouldResume"], @NO);
+}
+
+- (void)testCleanupDropsWorkStillQueuedOnTheMainQueue
+{
+  [self.manager observeAudioInterruptions:YES];
+  [self.manager activelyReclaimSession:YES];
+  [self.manager
+      handleInterruption:[self interruptionNotificationWithType:AVAudioSessionInterruptionTypeBegan
+                                                         option:0]];
+  [self.manager
+      handleInterruption:[self interruptionNotificationWithType:AVAudioSessionInterruptionTypeEnded
+                                                         option:0]];
+  [self.manager handleEngineConfigurationChange:nil];
+
+  [self.manager cleanup];
+  [self flushMainQueue];
+
+  XCTAssertEqual(self.fakeAudioEngine.interruptionBeginCallCount, 0);
+  XCTAssertEqual(self.fakeAudioEngine.interruptionEndCallCount, 0);
+  XCTAssertEqual(self.fakeAudioEngine.restartAudioEngineCallCount, 0);
+  XCTAssertEqual(self.fakeSessionManager.markInactiveCallCount, 0);
+  XCTAssertEqual(self.capturedEvent.eventInvocationCount, 0);
+  XCTAssertNil(self.manager.hintPollingTimer);
 }
 
 - (void)testRecordingObserverIgnoresInterruptionWithoutActiveInput
@@ -586,7 +618,7 @@ static void ClearFakeSharedAudioSession(void)
 
   XCTAssertEqual(self.fakeSessionManager.markInactiveCallCount, 1);
   XCTAssertEqual(self.fakeAudioEngine.interruptionBeginCallCount, 1);
-  XCTAssertEqual(self.module.eventInvocationCount, 0);
+  XCTAssertEqual(self.capturedEvent.eventInvocationCount, 0);
 }
 
 - (void)testHandleInterruptionEndedRecoversAndEmitsEventWhenObserved
@@ -601,11 +633,12 @@ static void ClearFakeSharedAudioSession(void)
 
   XCTAssertEqual(self.fakeAudioEngine.interruptionEndCallCount, 1);
   XCTAssertTrue(self.fakeAudioEngine.lastShouldResume);
-  XCTAssertEqual(self.module.eventInvocationCount, 1);
+  XCTAssertEqual(self.capturedEvent.eventInvocationCount, 1);
   XCTAssertEqual(
-      self.module.lastEventNameRaw, static_cast<NSInteger>(audioapi::AudioEvent::INTERRUPTION));
-  XCTAssertEqualObjects(self.module.lastEventBody[@"type"], @"ended");
-  XCTAssertEqualObjects(self.module.lastEventBody[@"shouldResume"], @YES);
+      self.capturedEvent.lastEventNameRaw,
+      static_cast<NSInteger>(audioapi::AudioEvent::INTERRUPTION));
+  XCTAssertEqualObjects(self.capturedEvent.lastEventBody[@"type"], @"ended");
+  XCTAssertEqualObjects(self.capturedEvent.lastEventBody[@"shouldResume"], @YES);
 }
 
 - (void)testHandleInterruptionEndedDoesNotEmitWhenResumeFails
@@ -620,7 +653,7 @@ static void ClearFakeSharedAudioSession(void)
   [self flushMainQueue];
 
   XCTAssertEqual(self.fakeAudioEngine.interruptionEndCallCount, 1);
-  XCTAssertEqual(self.module.eventInvocationCount, 0);
+  XCTAssertEqual(self.capturedEvent.eventInvocationCount, 0);
 }
 
 - (void)testHandleInterruptionEndedEmitsWhenPausedAfterPoliteNonResume
@@ -635,9 +668,9 @@ static void ClearFakeSharedAudioSession(void)
 
   XCTAssertEqual(self.fakeAudioEngine.interruptionEndCallCount, 1);
   XCTAssertFalse(self.fakeAudioEngine.lastShouldResume);
-  XCTAssertEqual(self.module.eventInvocationCount, 1);
-  XCTAssertEqualObjects(self.module.lastEventBody[@"type"], @"ended");
-  XCTAssertEqualObjects(self.module.lastEventBody[@"shouldResume"], @NO);
+  XCTAssertEqual(self.capturedEvent.eventInvocationCount, 1);
+  XCTAssertEqualObjects(self.capturedEvent.lastEventBody[@"type"], @"ended");
+  XCTAssertEqualObjects(self.capturedEvent.lastEventBody[@"shouldResume"], @NO);
 }
 
 - (void)testHandleInterruptionEndedResumesEngineWhenNotObserved
@@ -648,7 +681,7 @@ static void ClearFakeSharedAudioSession(void)
                                           option:AVAudioSessionInterruptionOptionShouldResume]];
   [self flushMainQueue];
 
-  XCTAssertEqual(self.module.eventInvocationCount, 0);
+  XCTAssertEqual(self.capturedEvent.eventInvocationCount, 0);
   XCTAssertEqual(self.fakeAudioEngine.interruptionEndCallCount, 1);
   XCTAssertTrue(self.fakeAudioEngine.lastShouldResume);
 }
@@ -718,7 +751,7 @@ static void ClearFakeSharedAudioSession(void)
   XCTAssertFalse(self.fakeAudioEngine.lastShouldResume);
   XCTAssertEqualObjects(self.manager.interruptionShouldResume, @NO);
 
-  [self.module resetCapturedEvent];
+  [self.capturedEvent resetCapturedEvent];
   self.fakeAudioEngine.interruptionEndOutcome = AudioEngineInterruptionEndOutcomeRunning;
 
   [self.manager handleWillEnterForeground:nil];
@@ -726,8 +759,8 @@ static void ClearFakeSharedAudioSession(void)
 
   XCTAssertEqual(self.fakeAudioEngine.interruptionEndCallCount, 2);
   XCTAssertFalse(self.fakeAudioEngine.lastShouldResume);
-  XCTAssertEqualObjects(self.module.lastEventBody[@"type"], @"ended");
-  XCTAssertEqualObjects(self.module.lastEventBody[@"shouldResume"], @NO);
+  XCTAssertEqualObjects(self.capturedEvent.lastEventBody[@"type"], @"ended");
+  XCTAssertEqualObjects(self.capturedEvent.lastEventBody[@"shouldResume"], @NO);
 }
 
 - (void)testForegroundRetryEmitsEndedWhenObservedResumeSucceedsAfterFailedEnd
@@ -746,10 +779,10 @@ static void ClearFakeSharedAudioSession(void)
   [self flushMainQueue];
 
   XCTAssertEqual(self.fakeAudioEngine.interruptionEndCallCount, 1);
-  XCTAssertEqual(self.module.eventInvocationCount, 1);
-  XCTAssertEqualObjects(self.module.lastEventBody[@"type"], @"began");
+  XCTAssertEqual(self.capturedEvent.eventInvocationCount, 1);
+  XCTAssertEqualObjects(self.capturedEvent.lastEventBody[@"type"], @"began");
 
-  [self.module resetCapturedEvent];
+  [self.capturedEvent resetCapturedEvent];
   self.fakeAudioEngine.interruptionEndOutcome = AudioEngineInterruptionEndOutcomeRunning;
 
   [self.manager handleWillEnterForeground:nil];
@@ -757,9 +790,9 @@ static void ClearFakeSharedAudioSession(void)
 
   XCTAssertEqual(self.fakeAudioEngine.interruptionEndCallCount, 2);
   XCTAssertTrue(self.fakeAudioEngine.lastShouldResume);
-  XCTAssertEqual(self.module.eventInvocationCount, 1);
-  XCTAssertEqualObjects(self.module.lastEventBody[@"type"], @"ended");
-  XCTAssertEqualObjects(self.module.lastEventBody[@"shouldResume"], @YES);
+  XCTAssertEqual(self.capturedEvent.eventInvocationCount, 1);
+  XCTAssertEqualObjects(self.capturedEvent.lastEventBody[@"type"], @"ended");
+  XCTAssertEqualObjects(self.capturedEvent.lastEventBody[@"shouldResume"], @YES);
 }
 
 - (void)testForegroundRetryAfterSuccessfulResumeIsNoOp
@@ -774,15 +807,15 @@ static void ClearFakeSharedAudioSession(void)
   [self flushMainQueue];
 
   XCTAssertEqual(self.fakeAudioEngine.interruptionEndCallCount, 1);
-  XCTAssertEqual(self.module.eventInvocationCount, 1);
-  XCTAssertEqualObjects(self.module.lastEventBody[@"type"], @"ended");
+  XCTAssertEqual(self.capturedEvent.eventInvocationCount, 1);
+  XCTAssertEqualObjects(self.capturedEvent.lastEventBody[@"type"], @"ended");
 
-  [self.module resetCapturedEvent];
+  [self.capturedEvent resetCapturedEvent];
   [self.manager handleDidBecomeActive:nil];
   [self flushMainQueue];
 
   XCTAssertEqual(self.fakeAudioEngine.interruptionEndCallCount, 1);
-  XCTAssertEqual(self.module.eventInvocationCount, 0);
+  XCTAssertEqual(self.capturedEvent.eventInvocationCount, 0);
 }
 
 - (void)testHandleSecondaryAudioBeginMarksInactiveAndEmitsEventWhenObserved
@@ -795,11 +828,12 @@ static void ClearFakeSharedAudioSession(void)
 
   XCTAssertEqual(self.fakeSessionManager.markInactiveCallCount, 1);
   XCTAssertEqual(self.fakeAudioEngine.interruptionBeginCallCount, 1);
-  XCTAssertEqual(self.module.eventInvocationCount, 1);
+  XCTAssertEqual(self.capturedEvent.eventInvocationCount, 1);
   XCTAssertEqual(
-      self.module.lastEventNameRaw, static_cast<NSInteger>(audioapi::AudioEvent::INTERRUPTION));
-  XCTAssertEqualObjects(self.module.lastEventBody[@"type"], @"began");
-  XCTAssertEqualObjects(self.module.lastEventBody[@"shouldResume"], @NO);
+      self.capturedEvent.lastEventNameRaw,
+      static_cast<NSInteger>(audioapi::AudioEvent::INTERRUPTION));
+  XCTAssertEqualObjects(self.capturedEvent.lastEventBody[@"type"], @"began");
+  XCTAssertEqualObjects(self.capturedEvent.lastEventBody[@"shouldResume"], @NO);
 }
 
 - (void)testHandleSecondaryAudioEndResumesEngineWhenNotObserved
@@ -808,7 +842,7 @@ static void ClearFakeSharedAudioSession(void)
                                                AVAudioSessionSilenceSecondaryAudioHintTypeEnd]];
   [self flushMainQueue];
 
-  XCTAssertEqual(self.module.eventInvocationCount, 0);
+  XCTAssertEqual(self.capturedEvent.eventInvocationCount, 0);
   XCTAssertEqual(self.fakeAudioEngine.interruptionEndCallCount, 1);
   XCTAssertTrue(self.fakeAudioEngine.lastShouldResume);
 }
@@ -823,9 +857,9 @@ static void ClearFakeSharedAudioSession(void)
 
   XCTAssertEqual(self.fakeAudioEngine.interruptionEndCallCount, 1);
   XCTAssertTrue(self.fakeAudioEngine.lastShouldResume);
-  XCTAssertEqual(self.module.eventInvocationCount, 1);
-  XCTAssertEqualObjects(self.module.lastEventBody[@"type"], @"ended");
-  XCTAssertEqualObjects(self.module.lastEventBody[@"shouldResume"], @YES);
+  XCTAssertEqual(self.capturedEvent.eventInvocationCount, 1);
+  XCTAssertEqualObjects(self.capturedEvent.lastEventBody[@"type"], @"ended");
+  XCTAssertEqualObjects(self.capturedEvent.lastEventBody[@"shouldResume"], @YES);
 }
 
 - (void)testHandleRouteChangeMapsReasonsAndFallsBackToUnknown
@@ -850,16 +884,17 @@ static void ClearFakeSharedAudioSession(void)
   ];
 
   for (NSDictionary *testCase in cases) {
-    [self.module resetCapturedEvent];
+    [self.capturedEvent resetCapturedEvent];
 
     [self.manager handleRouteChange:[self routeChangeNotificationWithReason:
                                               (AVAudioSessionRouteChangeReason)
                                                   [testCase[@"reason"] integerValue]]];
 
-    XCTAssertEqual(self.module.eventInvocationCount, 1);
+    XCTAssertEqual(self.capturedEvent.eventInvocationCount, 1);
     XCTAssertEqual(
-        self.module.lastEventNameRaw, static_cast<NSInteger>(audioapi::AudioEvent::ROUTE_CHANGE));
-    XCTAssertEqualObjects(self.module.lastEventBody[@"reason"], testCase[@"expected"]);
+        self.capturedEvent.lastEventNameRaw,
+        static_cast<NSInteger>(audioapi::AudioEvent::ROUTE_CHANGE));
+    XCTAssertEqualObjects(self.capturedEvent.lastEventBody[@"reason"], testCase[@"expected"]);
   }
 }
 
@@ -897,10 +932,10 @@ static void ClearFakeSharedAudioSession(void)
     engine.onDealloc = ^(__unsafe_unretained AVAudioEngine *deallocating) {
       dispatch_sync(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
         @autoreleasepool {
-          [manager handleEngineConfigurationChange:
-                       [NSNotification
-                           notificationWithName:AVAudioEngineConfigurationChangeNotification
-                                         object:deallocating]];
+          [manager
+              handleEngineConfigurationChange:
+                  [NSNotification notificationWithName:AVAudioEngineConfigurationChangeNotification
+                                                object:deallocating]];
           posted = YES;
         }
       });
@@ -920,7 +955,7 @@ static void ClearFakeSharedAudioSession(void)
   [self.manager checkSecondaryAudioHint];
   [self flushMainQueue];
 
-  XCTAssertEqual(self.module.eventInvocationCount, 0);
+  XCTAssertEqual(self.capturedEvent.eventInvocationCount, 0);
   XCTAssertEqual(self.fakeSessionManager.markInactiveCallCount, 0);
   XCTAssertEqual(self.fakeAudioEngine.interruptionBeginCallCount, 0);
   XCTAssertEqual(self.fakeAudioEngine.interruptionEndCallCount, 0);
@@ -938,11 +973,12 @@ static void ClearFakeSharedAudioSession(void)
   XCTAssertTrue(self.manager.wasOtherAudioPlaying);
   XCTAssertEqual(self.fakeSessionManager.markInactiveCallCount, 1);
   XCTAssertEqual(self.fakeAudioEngine.interruptionBeginCallCount, 1);
-  XCTAssertEqual(self.module.eventInvocationCount, 1);
+  XCTAssertEqual(self.capturedEvent.eventInvocationCount, 1);
   XCTAssertEqual(
-      self.module.lastEventNameRaw, static_cast<NSInteger>(audioapi::AudioEvent::INTERRUPTION));
-  XCTAssertEqualObjects(self.module.lastEventBody[@"type"], @"began");
-  XCTAssertEqualObjects(self.module.lastEventBody[@"shouldResume"], @NO);
+      self.capturedEvent.lastEventNameRaw,
+      static_cast<NSInteger>(audioapi::AudioEvent::INTERRUPTION));
+  XCTAssertEqualObjects(self.capturedEvent.lastEventBody[@"type"], @"began");
+  XCTAssertEqualObjects(self.capturedEvent.lastEventBody[@"shouldResume"], @NO);
 }
 
 - (void)testCheckSecondaryAudioHintResumeTransitionRecoversAndEmitsEventWhenObserved
@@ -957,11 +993,12 @@ static void ClearFakeSharedAudioSession(void)
   XCTAssertFalse(self.manager.wasOtherAudioPlaying);
   XCTAssertEqual(self.fakeAudioEngine.interruptionEndCallCount, 1);
   XCTAssertTrue(self.fakeAudioEngine.lastShouldResume);
-  XCTAssertEqual(self.module.eventInvocationCount, 1);
+  XCTAssertEqual(self.capturedEvent.eventInvocationCount, 1);
   XCTAssertEqual(
-      self.module.lastEventNameRaw, static_cast<NSInteger>(audioapi::AudioEvent::INTERRUPTION));
-  XCTAssertEqualObjects(self.module.lastEventBody[@"type"], @"ended");
-  XCTAssertEqualObjects(self.module.lastEventBody[@"shouldResume"], @YES);
+      self.capturedEvent.lastEventNameRaw,
+      static_cast<NSInteger>(audioapi::AudioEvent::INTERRUPTION));
+  XCTAssertEqualObjects(self.capturedEvent.lastEventBody[@"type"], @"ended");
+  XCTAssertEqualObjects(self.capturedEvent.lastEventBody[@"shouldResume"], @YES);
 }
 
 - (void)testCheckSecondaryAudioHintResumeTransitionDoesNotEmitWhenResumeFails
@@ -975,7 +1012,7 @@ static void ClearFakeSharedAudioSession(void)
   [self flushMainQueue];
 
   XCTAssertEqual(self.fakeAudioEngine.interruptionEndCallCount, 1);
-  XCTAssertEqual(self.module.eventInvocationCount, 0);
+  XCTAssertEqual(self.capturedEvent.eventInvocationCount, 0);
 }
 
 - (void)testCheckSecondaryAudioHintResumeTransitionResumesEngineWhenNotObserved
@@ -987,7 +1024,7 @@ static void ClearFakeSharedAudioSession(void)
   [self flushMainQueue];
 
   XCTAssertFalse(self.manager.wasOtherAudioPlaying);
-  XCTAssertEqual(self.module.eventInvocationCount, 0);
+  XCTAssertEqual(self.capturedEvent.eventInvocationCount, 0);
   XCTAssertEqual(self.fakeAudioEngine.interruptionEndCallCount, 1);
   XCTAssertTrue(self.fakeAudioEngine.lastShouldResume);
 }
@@ -1016,7 +1053,7 @@ static void ClearFakeSharedAudioSession(void)
   XCTAssertEqual(self.fakeAudioEngine.interruptionEndCallCount, 2);
   XCTAssertFalse(self.fakeAudioEngine.lastShouldResume);
   XCTAssertEqualObjects(self.manager.interruptionShouldResume, @NO);
-  XCTAssertEqualObjects(self.module.lastEventBody[@"shouldResume"], @NO);
+  XCTAssertEqualObjects(self.capturedEvent.lastEventBody[@"shouldResume"], @NO);
 }
 
 @end

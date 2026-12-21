@@ -5,6 +5,9 @@ pre-commit:
       run: pnpm format:check
     lint:
       run: pnpm lint
+      # clang-tidy lints only what the staged changes can affect (scripts/clang-tidy.sh --help).
+      env:
+        CHECK_SCOPE: staged
     agent_docs:
       glob: '*.{md,mdc}'
       run: node scripts/check-agent-docs.mjs

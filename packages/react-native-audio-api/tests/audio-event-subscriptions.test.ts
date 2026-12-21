@@ -3,9 +3,9 @@
 /**
  * Event-handler attributes (`onended`, `onloopended`, `onpositionchanged`, ...)
  * must not accumulate listener registrations in the native
- * AudioEventHandlerRegistry.
+ * EventLoop.
  *
- * The registry is process-global and stores each handler as a
+ * It is process-global and stores each handler as a
  * `std::shared_ptr<jsi::Function>`, so a registration that is never removed
  * pins the callback — and, through its closure, the node, its context and every
  * buffer they own — for the lifetime of the runtime. Nothing else can release
@@ -44,7 +44,7 @@ class RecordingEventEmitter {
 
   /**
    * Subscription ids handed out but never removed — i.e. leaked into the native
-   * registry.
+   * event loop.
    */
   outstanding(): string[] {
     const removedIds = new Set(this.removed.map((entry) => entry.id));

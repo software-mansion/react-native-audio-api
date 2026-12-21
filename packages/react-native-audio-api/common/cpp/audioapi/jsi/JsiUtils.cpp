@@ -1,4 +1,5 @@
 #include <audioapi/jsi/JsiUtils.h>
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -27,6 +28,25 @@ throwException(jsi::Runtime &runtime, const char *name, const std::string &messa
   auto errorObject = error.asObject(runtime);
   errorObject.setProperty(runtime, "name", jsi::String::createFromUtf8(runtime, name));
   throw jsi::JSError(runtime, std::move(error));
+}
+
+jsi::Object createHostObject(
+    jsi::Runtime &runtime,
+    std::shared_ptr<jsi::HostObject> hostObject,
+    size_t memoryPressure) {
+  auto object = jsi::Object::createFromHostObject(runtime, std::move(hostObject));
+  object.setExternalMemoryPressure(runtime, memoryPressure);
+  return object;
+}
+
+jsi::Object makeObject(
+    jsi::Runtime &runtime,
+    std::initializer_list<std::pair<const char *, jsi::Value>> properties) {
+  jsi::Object object(runtime);
+  for (const auto &[name, value] : properties) {
+    object.setProperty(runtime, name, value);
+  }
+  return object;
 }
 
 jsi::Object toJsResult(jsi::Runtime &runtime, const Result<NoneType, std::string> &result) {

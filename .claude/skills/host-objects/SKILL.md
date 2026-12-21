@@ -26,7 +26,7 @@ A getter never reads plain (non-atomic) node state.
 ## Rules
 
 - A HostObject that wraps a non-thread-safe engine object owns a `SerialTaskExecutor` lane, built
-  on the JS thread (single producer). Engine logic stays outside `HostObjects/`.
+  on the JS thread (single producer). Engine logic stays outside `jsi/`.
 - The destructor runs inside GC and must not wait: use `ShutdownPolicy::Detach` and hand teardown
   to the lane. Detach skips only the join: scheduling teardown and the shutdown marker still wait
   while the lane's queue (`WAIT_ON_FULL`) is full, so never let a GC-owned lane fill.
@@ -39,7 +39,8 @@ A getter never reads plain (non-atomic) node state.
 
 ## External memory (Hermes)
 
-- Call `setExternalMemoryPressure` once per allocation, on the object whose collection frees it.
+- Credit each allocation once, on the object whose collection frees it: `jsiutils::createHostObject`
+  for a new object, `setExternalMemoryPressure` directly only to change a live object's credit.
   Shared `AudioBuffer` samples are credited by the `AudioBuffer` JS object only, never again by
   each node using them: double credit over-reports until Hermes OOMs. A node's own copies and DSP
   state are credited on the node (`ConvolverNodeHostObject`).

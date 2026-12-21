@@ -8,19 +8,19 @@
 
 namespace audioapi {
 
-/// @brief Wrapper around EventCaller that dispatches position changed events
+/// @brief EventCaller that dispatches position changed events
 /// with interval throttling and optional flush-on-seek behavior.
-class PositionChangedDispatcher {
+class PositionChangedDispatcher : private EventCaller<AudioEvent::POSITION_CHANGED> {
  public:
   PositionChangedDispatcher(
-      const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
+      const std::shared_ptr<EventDispatcher> &eventDispatcher,
       std::shared_ptr<AudioEventProducer> audioEventProducer,
       int intervalInFrames,
       bool shouldFlush = false);
 
-  void assignCallbackId(uint64_t callbackId) noexcept;
-  [[nodiscard]] uint64_t getCallbackId() const noexcept;
-  [[nodiscard]] bool hasCallback() const noexcept;
+  using EventCaller::assignCallbackId;
+  using EventCaller::getCallbackId;
+  using EventCaller::hasCallback;
 
   void setIntervalInFrames(int intervalInFrames);
   void setIntervalMs(int intervalInMs, float sampleRate);
@@ -31,7 +31,6 @@ class PositionChangedDispatcher {
  private:
   void tryDispatch(double position, bool forceFlush);
 
-  EventCaller<AudioEvent::POSITION_CHANGED> positionChangedEvent_;
   std::atomic<bool> shouldFlush_;
   int intervalInFrames_;
   int accumulatedFrames_ = 0;

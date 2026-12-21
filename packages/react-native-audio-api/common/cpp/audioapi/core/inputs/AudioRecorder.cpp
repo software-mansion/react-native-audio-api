@@ -15,7 +15,7 @@
 namespace audioapi {
 
 AudioRecorder::AudioRecorder(
-    const std::shared_ptr<IAudioEventHandlerRegistry> &audioEventHandlerRegistry,
+    const std::shared_ptr<EventDispatcher> &eventDispatcher,
     std::shared_ptr<IRecorderInput> input,
     std::shared_ptr<RecordingSessionManager> sessionManager,
     const std::shared_ptr<const PlatformFileBackend> &fileBackend)
@@ -25,8 +25,7 @@ AudioRecorder::AudioRecorder(
               [this](const float *const *channels, int channelCount, int numFrames) {
                 onInputFrames(channels, channelCount, numFrames);
               })),
-      errorEvent_(
-          std::make_shared<EventCaller<AudioEvent::RECORDER_ERROR>>(audioEventHandlerRegistry)),
+      errorEvent_(std::make_shared<EventCaller<AudioEvent::RECORDER_ERROR>>(eventDispatcher)),
       consumers_(errorEvent_, fileBackend != nullptr ? fileBackend : osFileBackend()),
       sessionManager_(std::move(sessionManager)) {}
 

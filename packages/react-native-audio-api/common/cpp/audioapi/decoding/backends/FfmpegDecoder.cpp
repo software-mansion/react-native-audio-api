@@ -331,15 +331,15 @@ decoding::DecoderResult FfmpegDecoder::feedPipeline() {
     }
     if (r == AVERROR_EOF) {
       // The codec is drained; the resampler still holds the last few frames, so they come out
-      // once before the end is reported (HLS has no end).
-      if (!is_hls_streaming_ && !resamplerFlushed_) {
+      // once before the end is reported (a live stream has no end).
+      if (!isLive() && !resamplerFlushed_) {
         resamplerFlushed_ = true;
         convertAndAppend(nullptr, 0);
       }
       if (!leftover_.empty()) {
         return Ok(None);
       }
-      if (!is_hls_streaming_) {
+      if (!isLive()) {
         return Err("FfmpegDecoder::feedPipeline reached end of stream");
       }
       // HLS live: need more segment data — fall through to av_read_frame.
@@ -351,7 +351,7 @@ decoding::DecoderResult FfmpegDecoder::feedPipeline() {
 
     r = av_read_frame(fmt_ctx_, packet_);
     if (r == AVERROR_EOF) {
-      if (is_hls_streaming_) {
+      if (isLive()) {
         std::this_thread::sleep_for(HLS_READ_RETRY_DELAY);
         continue;
       }
@@ -392,17 +392,21 @@ decoding::DecoderResult FfmpegDecoder::seekToTime(double seconds) {
   if (!isOpen() || audio_stream_index_ < 0 || outputSampleRate_ <= 0) {
     return Err("FfmpegDecoder::seekToTime failed: decoder is not open");
   }
+  if (!std::isfinite(seconds)) {
+    return Err("FfmpegDecoder::seekToTime failed: seconds is not finite");
+  }
   float dur = getDurationInSeconds();
   if (dur > 0 && std::isfinite(dur)) {
     seconds = std::clamp(seconds, 0.0, static_cast<double>(dur));
   } else {
     seconds = std::max(0.0, seconds);
-    if (!std::isfinite(seconds)) {
-      return Err("FfmpegDecoder::seekToTime failed: seconds is not finite");
-    }
   }
 
-  auto ts = static_cast<int64_t>(seconds * static_cast<double>(AV_TIME_BASE));
+  const double timestamp = seconds * static_cast<double>(AV_TIME_BASE);
+  if (timestamp >= static_cast<double>(INT64_MAX)) {
+    return Err("FfmpegDecoder::seekToTime failed: seconds is out of range");
+  }
+  const auto ts = static_cast<int64_t>(timestamp);
   const int seekResult = avformat_seek_file(fmt_ctx_, -1, INT64_MIN, ts, INT64_MAX, 0);
   if (seekResult < 0) {
     return Err(
