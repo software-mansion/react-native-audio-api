@@ -8,10 +8,14 @@ export default class AudioParam {
   public readonly minValue: number;
   public readonly maxValue: number;
 
-  constructor(
-    public readonly audioParam: IAudioParam,
-    public readonly context: BaseAudioContext
-  ) {
+  /** @internal */
+  public readonly audioParam: IAudioParam;
+  /** @internal */
+  public readonly context: BaseAudioContext;
+
+  constructor(audioParam: IAudioParam, context: BaseAudioContext) {
+    this.audioParam = audioParam;
+    this.context = context;
     this.value = audioParam.value;
     this.defaultValue = audioParam.defaultValue;
     this.minValue = audioParam.minValue;

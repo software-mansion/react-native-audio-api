@@ -112,10 +112,15 @@ export default class OfflineAudioContext extends BaseAudioContext {
     this.setControlState('closed');
 
     const renderedBuffer = new AudioBuffer(audioBuffer);
-    this.oncomplete?.({
-      type: 'complete',
-      target: this,
-      renderedBuffer,
+    // A separate task, as the spec orders it: the caller's `await` resumes
+    // before `complete` fires, and a throwing handler is reported instead of
+    // rejecting a finished render.
+    setTimeout(() => {
+      this.oncomplete?.({
+        type: 'complete',
+        target: this,
+        renderedBuffer,
+      });
     });
 
     return renderedBuffer;
