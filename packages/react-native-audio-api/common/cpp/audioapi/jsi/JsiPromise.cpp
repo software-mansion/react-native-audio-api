@@ -32,14 +32,15 @@ void Promise::resolve(std::function<jsi::Value(jsi::Runtime &)> resolver) const 
   });
 }
 
-void Promise::reject(const std::string &errorMessage) const {
+void Promise::reject(std::string errorMessage) const {
   auto inner = inner_;
-  inner->eventLoop->dispatchWork([inner, errorMessage](jsi::Runtime &runtime) {
-    if (auto *reject = inner->reject.get()) {
-      auto error = jsi::JSError(runtime, errorMessage);
-      reject->call(runtime, error.value());
-    }
-  });
+  inner->eventLoop->dispatchWork(
+      [inner, errorMessage = std::move(errorMessage)](jsi::Runtime &runtime) {
+        if (auto *reject = inner->reject.get()) {
+          auto error = jsi::JSError(runtime, errorMessage);
+          reject->call(runtime, error.value());
+        }
+      });
 }
 
 jsi::Value PromiseVendor::createAsyncPromise(std::function<void(Promise)> &&function) {

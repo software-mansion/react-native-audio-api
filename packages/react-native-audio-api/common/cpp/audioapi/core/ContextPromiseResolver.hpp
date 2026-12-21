@@ -23,7 +23,7 @@ class ContextPromise {
   /// Resolves with @p value. @p beforeResolve runs on the JS thread right before the promise
   /// resolves, in the same task, so no reaction to the promise can run before it.
   virtual void resolve(Value value, std::function<void()> beforeResolve) = 0;
-  virtual void reject(const std::string &message) = 0;
+  virtual void reject(std::string message) = 0;
 };
 
 /// Settles one context lifecycle promise (resume / suspend / close / startRendering).
@@ -61,8 +61,8 @@ class ContextPromiseResolver {
     resolve(None);
   }
 
-  void reject(const std::string &message) const {
-    promise_->reject(message);
+  void reject(std::string message) const {
+    promise_->reject(std::move(message));
   }
 
  private:

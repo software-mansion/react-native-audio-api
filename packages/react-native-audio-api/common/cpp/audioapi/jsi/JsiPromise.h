@@ -38,7 +38,7 @@ class Promise {
       jsi::Function &&reject);
 
   void resolve(std::function<jsi::Value(jsi::Runtime &)> resolver) const;
-  void reject(const std::string &errorMessage) const;
+  void reject(std::string errorMessage) const;
 
  private:
   std::shared_ptr<Inner> inner_;
@@ -46,8 +46,9 @@ class Promise {
 
 /// A `createAsyncPromise` body whose returned `Result` settles the promise.
 template <typename Body>
-concept SettlingBody =
-    std::invocable<std::decay_t<Body> &> && IsResult<std::invoke_result_t<std::decay_t<Body> &>>;
+concept SettlingBody = requires(std::decay_t<Body> &body) {
+  { body() } -> IsResult;
+};
 
 class PromiseVendor {
  public:

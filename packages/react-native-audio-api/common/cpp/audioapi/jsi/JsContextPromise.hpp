@@ -25,8 +25,8 @@ class JsContextPromise final : public ContextPromise<Value> {
     });
   }
 
-  void reject(const std::string &message) override {
-    promise_.reject(message);
+  void reject(std::string message) override {
+    promise_.reject(std::move(message));
   }
 
  private:
