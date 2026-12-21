@@ -1,9 +1,9 @@
 import { AudioContext } from 'react-native-audio-api';
 import { isTestRunInterrupted, sleep } from './interruption';
 
-type FileSourceNode = NonNullable<
+type StreamSourceNode = NonNullable<
   // @ts-ignore internal function
-  ReturnType<AudioContext['context']['createFileSource']>
+  ReturnType<AudioContext['context']['createStreamSource']>
 >;
 
 const AUDIO_URL =
@@ -33,7 +33,7 @@ export const loadAudioTagSource = async (): Promise<ArrayBuffer> => {
   return response.arrayBuffer();
 };
 
-const createFileSource = (
+const createStreamSource = (
   ctx: AudioContext,
   options: {
     source: ArrayBuffer;
@@ -42,12 +42,12 @@ const createFileSource = (
     playbackRate?: number;
     preservesPitch?: boolean;
   }
-): FileSourceNode => {
+): StreamSourceNode => {
   // @ts-ignore internal function
-  const node = ctx.context.createFileSource(options);
+  const node = ctx.context.createStreamSource(options);
   if (!node) {
     throw new Error(
-      'AudioTag test: createFileSource returned null (FFmpeg build required).'
+      'AudioTag test: createStreamSource returned null (FFmpeg build required).'
     );
   }
   // @ts-ignore internal function
@@ -57,14 +57,14 @@ const createFileSource = (
 
 // Starting the raw node does not resume a suspended context the way the
 // wrapped source nodes do, so resume it here.
-const play = (ctx: AudioContext, node: FileSourceNode) => {
+const play = (ctx: AudioContext, node: StreamSourceNode) => {
   node.start(ctx.currentTime);
   if (ctx.state === 'suspended') {
     ctx.resume();
   }
 };
 
-const teardown = (node: FileSourceNode) => {
+const teardown = (node: StreamSourceNode) => {
   node.pause();
   node.disconnect();
 };
@@ -74,7 +74,7 @@ export const audioTagBasicTest = async (
   source: ArrayBuffer,
   setInfo: (info: string) => void
 ) => {
-  const node = createFileSource(ctx, { source, volume: 1 });
+  const node = createStreamSource(ctx, { source, volume: 1 });
 
   play(ctx, node);
   setInfo('AudioTag basic: playing 5s...');
@@ -90,7 +90,7 @@ export const audioTagPauseResumeTest = async (
   source: ArrayBuffer,
   setInfo: (info: string) => void
 ) => {
-  const node = createFileSource(ctx, { source, volume: 1 });
+  const node = createStreamSource(ctx, { source, volume: 1 });
 
   play(ctx, node);
   setInfo('AudioTag pause/resume: playing 3s...');
@@ -114,7 +114,7 @@ export const audioTagSeekTest = async (
   source: ArrayBuffer,
   setInfo: (info: string) => void
 ) => {
-  const node = createFileSource(ctx, { source, volume: 1 });
+  const node = createStreamSource(ctx, { source, volume: 1 });
 
   play(ctx, node);
 
@@ -134,7 +134,7 @@ export const audioTagVolumeTest = async (
   source: ArrayBuffer,
   setInfo: (info: string) => void
 ) => {
-  const node = createFileSource(ctx, { source, volume: 1 });
+  const node = createStreamSource(ctx, { source, volume: 1 });
 
   play(ctx, node);
 
@@ -159,7 +159,7 @@ export const audioTagPlaybackRateTest = async (
       setInfo(
         `AudioTag rate: ${rate}x preservesPitch=${preservesPitch} (3s)...`
       );
-      const node = createFileSource(ctx, {
+      const node = createStreamSource(ctx, {
         source,
         volume: 1,
         playbackRate: rate,
@@ -180,7 +180,7 @@ export const audioTagLoopTest = async (
   source: ArrayBuffer,
   setInfo: (info: string) => void
 ) => {
-  const node = createFileSource(ctx, { source, volume: 1, loop: true });
+  const node = createStreamSource(ctx, { source, volume: 1, loop: true });
   const playDuration = 12000;
   setInfo(`AudioTag loop: looping for ${playDuration / 1000}s...`);
 
@@ -208,7 +208,7 @@ export const audioTagFormatsTest = async (
       });
       const arrayBuffer = await response.arrayBuffer();
 
-      const node = createFileSource(ctx, { source: arrayBuffer, volume: 1 });
+      const node = createStreamSource(ctx, { source: arrayBuffer, volume: 1 });
       setInfo(
         `AudioTag formats: playing ${format} (duration=${node.duration.toFixed(2)}s)...`
       );

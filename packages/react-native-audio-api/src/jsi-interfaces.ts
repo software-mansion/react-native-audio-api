@@ -1,6 +1,7 @@
 import { AudioEventCallback, AudioEventName } from './events/types';
 import type {
   AnalyserOptions,
+  AudioNodeOptions,
   AudioTimestamp,
   AudioBufferSourceOptions,
   AudioRecorderCallbackOptions,
@@ -29,7 +30,6 @@ import type {
   PanningModelType,
   DistanceModelType,
   WaveShaperOptions,
-  AudioFileSourceOptions,
   AudioEncoderOptions,
   EncodedFileInfo,
 } from './types';
@@ -41,6 +41,15 @@ export interface IOscillatorOptions extends Omit<
   'periodicWave'
 > {
   periodicWave?: IPeriodicWave;
+}
+
+export interface StreamSourceOptions extends AudioNodeOptions {
+  source: ArrayBuffer | string;
+  headers?: Record<string, string>;
+  loop?: boolean;
+  volume?: number;
+  playbackRate?: number;
+  preservesPitch?: boolean;
 }
 
 export interface IBaseAudioContext {
@@ -88,9 +97,9 @@ export interface IBaseAudioContext {
   createChannelSplitter: (
     channelSplitterOptions: ChannelSplitterOptions
   ) => IChannelSplitterNode;
-  createFileSource: (
-    audioFileOptions: AudioFileSourceOptions
-  ) => IAudioFileSourceNode | null; // null when FFmpeg is not enabled, but needed
+  createStreamSource: (
+    streamSourceOptions: StreamSourceOptions
+  ) => IStreamSourceNode | null; // null when FFmpeg is not enabled, but needed
 }
 
 export interface IAudioContext extends IBaseAudioContext {
@@ -260,7 +269,7 @@ export interface IAudioBufferQueueSourceNode extends IAudioBufferBaseSourceNode 
   onbufferended: string;
 }
 
-export interface IAudioFileSourceNode extends IAudioScheduledSourceNode {
+export interface IStreamSourceNode extends IAudioScheduledSourceNode {
   volume?: number;
   playbackRate: number;
   preservesPitch: boolean;

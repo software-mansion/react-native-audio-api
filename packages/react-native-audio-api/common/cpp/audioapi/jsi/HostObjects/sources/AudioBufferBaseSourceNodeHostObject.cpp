@@ -1,7 +1,7 @@
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/sources/AudioBufferBaseSourceNode.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/dsp/WsolaTimeStretcher.h>
+#include <audioapi/dsp/WsolaStretcher.h>
 #include <audioapi/jsi/HostObjects/AudioParamHostObject.h>
 #include <audioapi/jsi/HostObjects/TypedAudioNodePtr.hpp>
 #include <audioapi/jsi/HostObjects/sources/AudioBufferBaseSourceNodeHostObject.h>
@@ -87,11 +87,11 @@ void AudioBufferBaseSourceNodeHostObject::initStretch(int channelCount, float sa
   }
   stretchHasBeenInit_ = true;
 
-  inputLatency_ = WsolaTimeStretcher::INPUT_LATENCY_MS / 1000.0;
-  outputLatency_ = WsolaTimeStretcher::OUTPUT_LATENCY_MS / 1000.0;
+  inputLatency_ = WsolaStretcher::INPUT_LATENCY_MS / 1000.0;
+  outputLatency_ = WsolaStretcher::OUTPUT_LATENCY_MS / 1000.0;
 
   auto playbackRateBuffer = std::make_shared<DSPAudioBuffer>(
-      WsolaTimeStretcher::MAX_PLAYBACK_RATE * RENDER_QUANTUM_SIZE, channelCount, sampleRate);
+      WsolaStretcher::MAX_PLAYBACK_RATE * RENDER_QUANTUM_SIZE, channelCount, sampleRate);
 
   bufferBaseSourceNode_->initStretch(
       static_cast<size_t>(channelCount), sampleRate, playbackRateBuffer);

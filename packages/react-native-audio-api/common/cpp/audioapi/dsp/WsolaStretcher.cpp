@@ -1,6 +1,6 @@
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/VectorMath.h>
-#include <audioapi/dsp/WsolaTimeStretcher.h>
+#include <audioapi/dsp/WsolaStretcher.h>
 
 #include <algorithm>
 #include <cmath>
@@ -20,7 +20,7 @@ float periodicHann(size_t n, size_t size) {
 
 } // namespace
 
-void WsolaTimeStretcher::configure(size_t channels, float sampleRate) {
+void WsolaStretcher::configure(size_t channels, float sampleRate) {
   channels_ = channels;
   sampleRate_ = sampleRate > 0.0f ? sampleRate : DEFAULT_SAMPLE_RATE;
 
@@ -64,7 +64,7 @@ void WsolaTimeStretcher::configure(size_t channels, float sampleRate) {
   reset();
 }
 
-void WsolaTimeStretcher::reset() {
+void WsolaStretcher::reset() {
   outputTime_ = 0.0;
   synthesisPosition_ = 0.0;
   targetBlockIndex_ = 0;
@@ -78,11 +78,11 @@ void WsolaTimeStretcher::reset() {
     channel.clear();
   }
   for (auto &channel : pendingOverlap_) {
-    std::fill(channel.begin(), channel.end(), 0.0f);
+    std::ranges::fill(channel, 0.0f);
   }
 }
 
-void WsolaTimeStretcher::process(
+void WsolaStretcher::process(
     const DSPAudioBuffer &input,
     size_t inputFrames,
     DSPAudioBuffer &output,
@@ -117,26 +117,30 @@ void WsolaTimeStretcher::process(
 }
 
 size_t
-WsolaTimeStretcher::drainOutput(DSPAudioBuffer &output, size_t outputFrames, float playbackRate) {
+WsolaStretcher::drainOutput(DSPAudioBuffer &output, size_t outputFrames, float playbackRate) {
   if (channels_ == 0 || windowSize_ == 0 || playbackRate <= 0.0f || outputFrames == 0) {
     return 0;
   }
 
+  // Recomputed on every pass: compacting the input queue moves both sides by the same amount.
+  const auto isInputSpent = [this] {
+    return synthesisPosition_ * static_cast<double>(pitchFactor_) >=
+        static_cast<double>(getBufferedInputFrames());
+  };
+
   size_t rendered = 0;
   while (rendered < outputFrames) {
     rendered += writeOutput(output, rendered, outputFrames - rendered);
-    if (rendered >= outputFrames) {
+    if (rendered >= outputFrames || isInputSpent()) {
       break;
     }
-    if (!runOneIteration(playbackRate)) {
-      break;
-    }
+    synthesizeBlock(playbackRate);
   }
 
   return rendered;
 }
 
-void WsolaTimeStretcher::appendInput(const DSPAudioBuffer &input, size_t inputFrames) {
+void WsolaStretcher::appendInput(const DSPAudioBuffer &input, size_t inputFrames) {
   const size_t frames = std::min(inputFrames, input.getSize());
   if (frames == 0) {
     return;
@@ -149,7 +153,7 @@ void WsolaTimeStretcher::appendInput(const DSPAudioBuffer &input, size_t inputFr
   }
 }
 
-size_t WsolaTimeStretcher::availableOutputFrames() const {
+size_t WsolaStretcher::availableOutputFrames() const {
   if (outputQueue_.empty() || outputQueue_[0].size() <= outputReadIndex_) {
     return 0;
   }
@@ -158,7 +162,7 @@ size_t WsolaTimeStretcher::availableOutputFrames() const {
 }
 
 size_t
-WsolaTimeStretcher::writeOutput(DSPAudioBuffer &output, size_t outputOffset, size_t outputFrames) {
+WsolaStretcher::writeOutput(DSPAudioBuffer &output, size_t outputOffset, size_t outputFrames) {
   if (outputFrames == 0 || outputQueue_.empty()) {
     return 0;
   }
@@ -181,7 +185,7 @@ WsolaTimeStretcher::writeOutput(DSPAudioBuffer &output, size_t outputOffset, siz
   return frames;
 }
 
-void WsolaTimeStretcher::compactOutputQueueIfNeeded() {
+void WsolaStretcher::compactOutputQueueIfNeeded() {
   if (outputQueue_.empty() || outputReadIndex_ == 0) {
     return;
   }
@@ -206,11 +210,16 @@ void WsolaTimeStretcher::compactOutputQueueIfNeeded() {
   outputReadIndex_ = 0;
 }
 
-bool WsolaTimeStretcher::runOneIteration(float playbackRate) {
+bool WsolaStretcher::runOneIteration(float playbackRate) {
   if (!canRunIteration()) {
     return false;
   }
 
+  synthesizeBlock(playbackRate);
+  return true;
+}
+
+void WsolaStretcher::synthesizeBlock(float playbackRate) {
   const bool transitionNeeded = !targetIsWithinSearchRegion();
   const int optimalIndex = transitionNeeded ? findOptimalBlockIndex() : targetBlockIndex_;
 
@@ -245,11 +254,9 @@ bool WsolaTimeStretcher::runOneIteration(float playbackRate) {
   targetBlockIndex_ = optimalIndex + static_cast<int>(hopSize_);
   updateOutputTime(playbackRate, static_cast<double>(hopSize_));
   removeOldInputFrames(playbackRate);
-
-  return true;
 }
 
-bool WsolaTimeStretcher::canRunIteration() const {
+bool WsolaStretcher::canRunIteration() const {
   if (inputQueue_.empty()) {
     return false;
   }
@@ -264,13 +271,13 @@ bool WsolaTimeStretcher::canRunIteration() const {
   return maxSourceIndexForBlock(searchBlockIndex_ + searchBlockSize - 1) < inputFrames;
 }
 
-bool WsolaTimeStretcher::targetIsWithinSearchRegion() const {
+bool WsolaStretcher::targetIsWithinSearchRegion() const {
   const int searchBlockSize = static_cast<int>(searchIntervalFrames_ + windowSize_ - 1);
   return targetBlockIndex_ >= searchBlockIndex_ &&
       targetBlockIndex_ + static_cast<int>(windowSize_) <= searchBlockIndex_ + searchBlockSize;
 }
 
-void WsolaTimeStretcher::fillSearchSpan() {
+void WsolaStretcher::fillSearchSpan() {
   const size_t spanLength = searchIntervalFrames_ + windowSize_;
   for (size_t channel = 0; channel < channels_; ++channel) {
     auto &span = searchSpan_[channel];
@@ -280,7 +287,7 @@ void WsolaTimeStretcher::fillSearchSpan() {
   }
 }
 
-int WsolaTimeStretcher::findOptimalBlockIndex() {
+int WsolaStretcher::findOptimalBlockIndex() {
   fillBlock(targetBlock_, targetBlockIndex_);
   computeTargetEnergy();
   fillSearchSpan();
@@ -335,7 +342,7 @@ int WsolaTimeStretcher::findOptimalBlockIndex() {
   return bestIndex;
 }
 
-float WsolaTimeStretcher::similarityAt(int candidateIndex) const {
+float WsolaStretcher::similarityAt(int candidateIndex) const {
   static constexpr float EPSILON = 1e-12f;
   const int offset = candidateIndex - searchBlockIndex_;
   float score = 0.0f;
@@ -353,7 +360,7 @@ float WsolaTimeStretcher::similarityAt(int candidateIndex) const {
   return score;
 }
 
-int WsolaTimeStretcher::maxSourceIndexForBlock(int blockStartFrame) const {
+int WsolaStretcher::maxSourceIndexForBlock(int blockStartFrame) const {
   if (windowSize_ == 0) {
     return blockStartFrame;
   }
@@ -363,7 +370,7 @@ int WsolaTimeStretcher::maxSourceIndexForBlock(int blockStartFrame) const {
   return static_cast<int>(std::ceil(lastFrame));
 }
 
-float WsolaTimeStretcher::sampleAt(size_t channel, int frameIndex) const {
+float WsolaStretcher::sampleAt(size_t channel, int frameIndex) const {
   if (frameIndex < 0 || channel >= inputQueue_.size()) {
     return 0.0f;
   }
@@ -389,7 +396,7 @@ float WsolaTimeStretcher::sampleAt(size_t channel, int frameIndex) const {
   return queue[i0] * (1.0f - frac) + queue[i1] * frac;
 }
 
-void WsolaTimeStretcher::fillBlock(std::vector<std::vector<float>> &block, int frameIndex) const {
+void WsolaStretcher::fillBlock(std::vector<std::vector<float>> &block, int frameIndex) const {
   for (size_t channel = 0; channel < channels_; ++channel) {
     for (size_t frame = 0; frame < windowSize_; ++frame) {
       block[channel][frame] = sampleAt(channel, frameIndex + static_cast<int>(frame));
@@ -397,13 +404,13 @@ void WsolaTimeStretcher::fillBlock(std::vector<std::vector<float>> &block, int f
   }
 }
 
-void WsolaTimeStretcher::computeTargetEnergy() {
+void WsolaStretcher::computeTargetEnergy() {
   for (size_t channel = 0; channel < channels_; ++channel) {
     targetEnergy_[channel] = dsp::sumOfSquares(targetBlock_[channel].data(), windowSize_);
   }
 }
 
-void WsolaTimeStretcher::updateOutputTime(float playbackRate, double timeChange) {
+void WsolaStretcher::updateOutputTime(float playbackRate, double timeChange) {
   outputTime_ += timeChange;
   // The analysis pointer walks the input in block-index frames, where one block
   // frame maps to pitchFactor_ real input frames (the resample folded into
@@ -416,7 +423,7 @@ void WsolaTimeStretcher::updateOutputTime(float playbackRate, double timeChange)
   searchBlockIndex_ = searchBlockCenterIndex - static_cast<int>(searchCenterOffset_);
 }
 
-void WsolaTimeStretcher::removeOldInputFrames(float playbackRate) {
+void WsolaStretcher::removeOldInputFrames(float playbackRate) {
   const int earliestUsedIndex = std::min(targetBlockIndex_, searchBlockIndex_);
   if (earliestUsedIndex <= 0) {
     return;
@@ -430,7 +437,7 @@ void WsolaTimeStretcher::removeOldInputFrames(float playbackRate) {
   compactInputQueue(framesToRemove, playbackRate);
 }
 
-void WsolaTimeStretcher::compactInputQueue(size_t synthesisFramesToRemove, float playbackRate) {
+void WsolaStretcher::compactInputQueue(size_t synthesisFramesToRemove, float playbackRate) {
   if (inputQueue_.empty() || synthesisFramesToRemove == 0) {
     return;
   }

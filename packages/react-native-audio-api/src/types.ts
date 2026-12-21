@@ -353,15 +353,6 @@ export interface ConvolverOptions extends AudioNodeOptions {
   disableNormalization?: boolean;
 }
 
-export interface AudioFileSourceOptions extends AudioNodeOptions {
-  source: ArrayBuffer | string;
-  headers?: Record<string, string>;
-  loop?: boolean;
-  volume?: number;
-  playbackRate?: number;
-  preservesPitch?: boolean;
-}
-
 export interface ConstantSourceOptions extends AudioNodeOptions {
   offset?: number;
 }
