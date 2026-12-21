@@ -86,8 +86,8 @@ class AndroidRecorderInput final : public IRecorderInput,
   /// querying a stream that close() is tearing down.
   mutable std::mutex streamMutex_;
   std::shared_ptr<oboe::AudioStream> stream_;
-  /// Held across reading the device and reporting it, so a report never overtakes a newer one.
-  /// Taken before streamMutex_.
+  /// Held across reading the device and reporting it, so a report never overtakes a newer one or
+  /// close(). Taken before streamMutex_.
   std::mutex deviceReportMutex_;
   /// Those of the open() that opened stream_; guarded by streamMutex_ with it.
   std::optional<RecorderInputEvents> events_;

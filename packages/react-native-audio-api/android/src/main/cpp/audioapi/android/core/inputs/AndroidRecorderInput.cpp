@@ -216,6 +216,8 @@ Result<NoneType, std::string> AndroidRecorderInput::resume() {
 
 void AndroidRecorderInput::close() {
   isStarted_.store(false, std::memory_order_release);
+  // Through the route release, which clears the reported device.
+  std::scoped_lock reportLock(deviceReportMutex_);
 
   {
     std::scoped_lock streamLock(streamMutex_);
