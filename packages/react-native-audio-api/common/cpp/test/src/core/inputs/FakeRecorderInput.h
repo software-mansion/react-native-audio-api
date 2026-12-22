@@ -51,7 +51,6 @@ class FakeRecorderInput final : public IRecorderInput {
   std::optional<RecorderInputEvents> events;
   bool isOpen = false;
   std::atomic<bool> running{false};
-  int32_t sessionId = 0;
 
   RouteLease acquireRoute() noexcept override {
     routesAcquired.fetch_add(1);
@@ -127,10 +126,6 @@ class FakeRecorderInput final : public IRecorderInput {
 
   [[nodiscard]] double latency(double callbackSeconds) const override {
     return callbackSeconds;
-  }
-
-  [[nodiscard]] int32_t getCaptureSessionId() const override {
-    return sessionId;
   }
 
   /// Plays one audio-thread callback of @p numFrames frames; @p channelCount defaults to the

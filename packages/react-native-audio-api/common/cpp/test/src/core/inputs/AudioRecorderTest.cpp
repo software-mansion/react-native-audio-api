@@ -514,8 +514,8 @@ TEST_F(AudioRecorderTest, RefusedResumeKeepsTheSessionPaused) {
   ASSERT_TRUE(result.is_err());
   EXPECT_EQ(result.unwrap_err(), "engine refused to start");
   EXPECT_TRUE(recorder_->isPaused());
-  // Paused again, so the end of an interruption cannot restart the input.
-  EXPECT_EQ(input_->pauseCount.load(), 2);
+  // The input keeps itself paused (IRecorderInput::resume), so the recorder does not pause it again.
+  EXPECT_EQ(input_->pauseCount.load(), 1);
 }
 
 TEST_F(AudioRecorderTest, ARefusedResumeOfASessionTheSystemPausedKeepsItsFramesFlowing) {

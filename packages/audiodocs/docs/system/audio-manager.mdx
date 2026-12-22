@@ -1,6 +1,7 @@
 ---
 sidebar_position: 1
 sidebar_label: AudioManager
+title: AudioManager
 ---
 
 import {
@@ -143,21 +144,9 @@ On iOS, passing `true` or `false` only enables or disables interruption event em
 | :-------: | :-------: | :--------------------------------------------------------------------------------------------------------- |
 | `enabled` | `boolean` | Enables or disables observing interruptions of the active [`AudioRecorder`](../inputs/audio-recorder.mdx). |
 
-Emits the `interruption` event while an [`AudioRecorder`](../inputs/audio-recorder.mdx) is capturing, when the system takes the microphone from it (a phone or VoIP call, the assistant, another app recording, the microphone privacy toggle) and when it gives it back:
+Sends [`interruption`](#oninterruptioneventtype) events with `source: 'recording'`: `began` when the system takes the microphone from a running recorder (for example a phone call or another app recording), and `ended` when it gives it back. While the recording is interrupted, the recorder keeps running but writes nothing.
 
-- `began` (`shouldResume: false`) once per interruption. On Android, this includes a recording that starts already interrupted. On iOS, [`start()`](../inputs/audio-recorder.mdx#start) rejects during another app's call and the recording does not start later on its own, so call `start()` again after the call.
-- `ended` as soon as the system gives the microphone back, even while another app's call is still in progress. `shouldResume` is `true`, except on iOS when playback is also active and the system says it should not resume: the shared engine then stays paused, and so does the recording, until you call `resume()` on the recorder. It is not sent when you pause or stop the recorder during the interruption, so clear any interrupted state in your UI there; on Android, a `resume()` while the microphone is still taken sends a new `began`.
-
-While the recording is interrupted, the recorder keeps running but writes nothing, whether or not you observe these events. The recording continues on its own once the interruption ends when `ended` reports `shouldResume: true`. Don't pause the recorder on `began`: a paused recorder is not resumed when the interruption ends.
-
-
-:::tip Android
-Unlike [`observeAudioInterruptions`](#observeaudiointerruptions), it requests no audio focus, so other apps' playback neither stops nor interrupts the recording. Android below 10 (API 29) reports no recording interruptions.
-
-On iOS both observers listen for the same audio session interruption.
-:::
-
-Events report only changes. To learn whether a recording is interrupted right now, for example one that started on Android while another app already held the microphone, read [`AudioRecorder.isRecordingInterrupted()`](../inputs/audio-recorder.mdx#isrecordinginterrupted) after [`start()`](../inputs/audio-recorder.mdx#start). On Android the value can lag behind `start()` until the system lists the new recording; a recording that starts already interrupted still gets its `began` event, provided you enable observation before calling `start()`. Events from before you enable it are not replayed, so if you enable it during a recording, read `isRecordingInterrupted()` again afterwards.
+To read the current state, call [`AudioRecorder.isRecordingInterrupted()`](../inputs/audio-recorder.mdx#isrecordinginterrupted).
 
 #### Returns `undefined`.
 
@@ -379,6 +368,16 @@ type CommunicationDevice = 'speaker' | 'earpiece' | 'systemDefault';
 
 </details>
 
+### `OnInterruptionEventType`
+
+Payload of the `interruption` event.
+
+|     Field      |           Type            | Description                                                                                                                                                    |
+| :------------: | :-----------------------: | :------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+|     `type`     |   `'began' \| 'ended'`    | Whether the interruption started or ended.                                                                                                                     |
+| `shouldResume` |         `boolean`         | Whether the interruption was temporary and playback or recording can resume.                                                                                   |
+|    `source`    | `'audio' \| 'recording'` | The observer that reported it: [`observeAudioInterruptions`](#observeaudiointerruptions) or [`observeRecordingInterruptions`](#observerecordinginterruptions). |
+
 ### `SystemEventName`
 
 <details>
@@ -389,12 +388,6 @@ interface EventEmptyType {}
 
 interface EventTypeWithValue {
   value: number;
-}
-
-interface OnInterruptionEventType {
-  type: 'ended' | 'began'; // if the interruption event has started or ended
-  shouldResume: boolean; // if the interruption was temporary and we can resume the playback/recording
-  source: 'audio' | 'recording'; // the observer that reported it: observeAudioInterruptions or observeRecordingInterruptions
 }
 
 interface OnRouteChangeEventType {

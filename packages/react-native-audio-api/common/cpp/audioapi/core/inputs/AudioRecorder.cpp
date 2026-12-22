@@ -160,9 +160,6 @@ Result<NoneType, std::string> AudioRecorder::resume() {
   setSessionState(isCapturing ? SessionState{.phase = Phase::Open} : stateBefore);
 
   if (resumeResult.is_err()) {
-    if (stateBefore.isPaused) {
-      input_->pause();
-    }
     return resumeResult;
   }
   return std::move(formatResult)
@@ -313,10 +310,6 @@ double AudioRecorder::getInputLatency() const {
   }
 
   return input_->latency(session_.lastBufferSeconds.load(std::memory_order_relaxed));
-}
-
-int32_t AudioRecorder::getCaptureSessionId() const {
-  return input_->getCaptureSessionId();
 }
 
 void AudioRecorder::onInputFrames(const float *const *channels, int channelCount, int numFrames) {

@@ -158,7 +158,7 @@ class AudioAPIModule(
   }
 
   override fun observeRecordingInterruptions(enabled: Boolean) {
-    AudioSystem.recordingSilence?.isEmitting = enabled
+    AudioSystem.session?.observeRecordingInterruptions(enabled)
   }
 
   override fun isRecordingInterrupted(): Boolean = NativeRecorderControl.isRecordingInterrupted()

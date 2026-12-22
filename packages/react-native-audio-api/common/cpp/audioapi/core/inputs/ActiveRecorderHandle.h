@@ -26,9 +26,6 @@ class ActiveRecorderHandle final {
   /// The occupant's state, or Idle when the slot is empty.
   [[nodiscard]] RecorderState currentState() const;
 
-  /// The occupant's AudioRecorder::getCaptureSessionId(), or 0 when the slot is empty.
-  [[nodiscard]] int32_t getCaptureSessionId() const;
-
   /// The occupant's AudioRecorder::pause(); returns the state it leaves.
   RecorderState pause();
 

@@ -8,6 +8,7 @@
 namespace audioapi {
 
 std::atomic<bool> NativeRecorderControl::isInterrupted_{false};
+std::atomic<int32_t> NativeRecorderControl::captureSessionId_{kNoCaptureSessionId};
 
 namespace {
 
@@ -48,7 +49,17 @@ jint NativeRecorderControl::currentRecorderState(jni::alias_ref<jni::JClass> /*c
 }
 
 jint NativeRecorderControl::activeCaptureSessionId(jni::alias_ref<jni::JClass> /*clazz*/) {
-  return ActiveRecorderHandle::global().getCaptureSessionId();
+  // Without a recorder, a closed stream that is still listed must not be matched.
+  if (ActiveRecorderHandle::global().currentState() == RecorderState::Idle) {
+    return kNoCaptureSessionId;
+  }
+  // Relaxed: the id is only compared with the listed ones, no other memory is read through it.
+  return captureSessionId_.load(std::memory_order_relaxed);
+}
+
+void NativeRecorderControl::setCaptureSessionId(int32_t sessionId) {
+  // Relaxed: the id publishes no other data, and a stale read is corrected by the next callback.
+  captureSessionId_.store(sessionId, std::memory_order_relaxed);
 }
 
 jboolean NativeRecorderControl::publishCaptureInterrupted(

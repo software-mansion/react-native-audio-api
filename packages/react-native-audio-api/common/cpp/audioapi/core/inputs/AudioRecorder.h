@@ -95,9 +95,6 @@ class AudioRecorder final : public std::enable_shared_from_this<AudioRecorder> {
 
   [[nodiscard]] double getInputLatency() const;
 
-  /// IRecorderInput::getCaptureSessionId(). Any thread.
-  [[nodiscard]] int32_t getCaptureSessionId() const;
-
  private:
   /// What the session's input is doing. What holds in each phase:
   ///

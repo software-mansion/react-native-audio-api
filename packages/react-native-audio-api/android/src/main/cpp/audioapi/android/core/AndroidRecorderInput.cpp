@@ -6,7 +6,6 @@
 #include <audioapi/core/inputs/RecorderInputGate.h>
 #include <audioapi/core/utils/Constants.h>
 
-#include <algorithm>
 #include <array>
 #include <cassert>
 #include <exception>
@@ -112,8 +111,10 @@ Result<NoneType, std::string> AndroidRecorderInput::open(
   }
   NativeInputRouting::reportCaptureDevice(stream->getDeviceId());
   // Before start(), so a stream that starts already silenced is matched.
-  captureSessionId_.store(
-      std::max(static_cast<int32_t>(stream->getSessionId()), 0), std::memory_order_relaxed);
+  const auto sessionId = stream->getSessionId();
+  NativeRecorderControl::setCaptureSessionId(
+      sessionId == oboe::SessionId::None ? NativeRecorderControl::kNoCaptureSessionId
+                                         : static_cast<int32_t>(sessionId));
   // The previous recording's interruption can outlast it until the system reports its stream gone.
   // A rerouted recording keeps its own.
   if (purpose == InputOpenPurpose::StartSession) {
@@ -225,10 +226,6 @@ void AndroidRecorderInput::close() {
   }
 
   route_ = nullptr;
-}
-
-int32_t AndroidRecorderInput::getCaptureSessionId() const {
-  return captureSessionId_.load(std::memory_order_relaxed);
 }
 
 Result<StreamFormat, std::string> AndroidRecorderInput::getCurrentFormat() const {

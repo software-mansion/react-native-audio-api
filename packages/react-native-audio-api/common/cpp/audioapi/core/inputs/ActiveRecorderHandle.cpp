@@ -18,11 +18,6 @@ RecorderState ActiveRecorderHandle::currentState() const {
   return recorder != nullptr ? recorder->getState() : RecorderState::Idle;
 }
 
-int32_t ActiveRecorderHandle::getCaptureSessionId() const {
-  auto recorder = sessionManager_->occupant();
-  return recorder != nullptr ? recorder->getCaptureSessionId() : 0;
-}
-
 RecorderState ActiveRecorderHandle::pause() {
   auto recorder = sessionManager_->occupant();
   if (recorder == nullptr) {
