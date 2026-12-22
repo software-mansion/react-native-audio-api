@@ -38,7 +38,6 @@ export default class StressHarness {
 
   private log: (message: string) => void = () => {};
   private stopRequested = false;
-  private knownIssues: string[] = [];
 
   constructor(resources: StressResourceOwner) {
     this.resources = resources;
@@ -47,7 +46,6 @@ export default class StressHarness {
   beginRun(log: (message: string) => void): void {
     this.log = log;
     this.stopRequested = false;
-    this.knownIssues = [];
   }
 
   requestStop(): void {
@@ -58,13 +56,6 @@ export default class StressHarness {
     if (this.stopRequested) {
       throw new StopRequestedError();
     }
-  }
-
-  /** The known issues noted since the last call. */
-  takeKnownIssues(): string[] {
-    const issues = this.knownIssues;
-    this.knownIssues = [];
-    return issues;
   }
 
   async hardReset(reason: string): Promise<void> {
@@ -108,20 +99,6 @@ export default class StressHarness {
       }
 
       await sleep(POSITION_POLL_INTERVAL_MS);
-    }
-
-    // RNAA-586: once the library's event queue runs out of blocks, audio-thread events such as
-    // onpositionchanged are dropped for the rest of the process while playback still renders.
-    // A running clock with no position event at all is that, not a stalled node.
-    const stats = collectStats();
-    if (stats.engineDeltaSeconds >= minimumSeconds && maxObserved === 0) {
-      this.knownIssues.push(
-        `${contextLabel}: ${formatPlaybackProgressStats(stats)}`
-      );
-      this.log(
-        `${contextLabel}: no position events while the clock ran; treated as known issue RNAA-586`
-      );
-      return stats;
     }
 
     const { recorder, callbackCount, lastRecorderError } = this.resources;
@@ -291,26 +268,31 @@ export default class StressHarness {
       await context.resume();
 
       const gain = context.createGain();
-      gain.gain.value = 0.1;
-      gain.connect(context.destination);
-
-      let hasEnded = false;
       const tone = context.createOscillator();
-      tone.onended = () => {
-        hasEnded = true;
-      };
-      tone.connect(gain);
-      tone.start();
-      tone.stop(context.currentTime + TONE_SECONDS);
+      try {
+        gain.gain.value = 0.1;
+        gain.connect(context.destination);
 
-      await this.waitForClock(context, contextLabel);
-      await waitForCondition(
-        () => hasEnded,
-        PLAYBACK_PROGRESS_TIMEOUT_MS,
-        `${contextLabel}: onended never fired`
-      );
-      tone.disconnect();
-      gain.disconnect();
+        let hasEnded = false;
+        tone.onended = () => {
+          hasEnded = true;
+        };
+        tone.connect(gain);
+        tone.start();
+        tone.stop(context.currentTime + TONE_SECONDS);
+
+        await this.waitForClock(context, contextLabel);
+        await waitForCondition(
+          () => hasEnded,
+          PLAYBACK_PROGRESS_TIMEOUT_MS,
+          `${contextLabel}: onended never fired`
+        );
+      } finally {
+        // The subscription outlives the event and would retain the context.
+        tone.onended = null;
+        tone.disconnect();
+        gain.disconnect();
+      }
     } finally {
       await context.close();
     }

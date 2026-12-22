@@ -77,22 +77,22 @@ export const playbackScenarios: StressScenario[] = [
           let endedCount = 0;
           const startAt = context.currentTime + 0.1;
           const sources: AudioBufferSourceNode[] = [];
-          for (let index = 0; index < SOURCE_CHURN_COUNT; index += 1) {
-            const source = context.createBufferSource();
-            source.buffer = assetBuffer;
-            source.onended = () => {
-              endedCount += 1;
-            };
-            source.connect(context.destination);
-            source.start(startAt + index * 0.01, 0, 0.05);
-            // Every third one is stopped before it was due to start.
-            if (index % 3 === 0) {
-              source.stop();
-            }
-            sources.push(source);
-          }
-
           try {
+            for (let index = 0; index < SOURCE_CHURN_COUNT; index += 1) {
+              const source = context.createBufferSource();
+              sources.push(source);
+              source.buffer = assetBuffer;
+              source.onended = () => {
+                endedCount += 1;
+              };
+              source.connect(context.destination);
+              source.start(startAt + index * 0.01, 0, 0.05);
+              // Every third one is stopped before it was due to start.
+              if (index % 3 === 0) {
+                source.stop();
+              }
+            }
+
             await waitForCondition(
               () => endedCount === SOURCE_CHURN_COUNT,
               PLAYBACK_PROGRESS_TIMEOUT_MS,
@@ -100,7 +100,10 @@ export const playbackScenarios: StressScenario[] = [
                 `${endedCount} of ${SOURCE_CHURN_COUNT} sources fired onended`
             );
           } finally {
-            sources.forEach((source) => source.disconnect());
+            sources.forEach((source) => {
+              source.onended = null;
+              source.disconnect();
+            });
           }
           await AudioManager.setAudioSessionActivity(false);
         }
@@ -169,11 +172,19 @@ export const playbackScenarios: StressScenario[] = [
       await run(
         `Play in ${PARALLEL_CONTEXT_COUNT} contexts at once`,
         async () => {
-          await Promise.all(
+          // Not Promise.all: one failure would start the next scenario while
+          // the other contexts are still open.
+          const outcomes = await Promise.allSettled(
             Array.from({ length: PARALLEL_CONTEXT_COUNT }, (_, index) =>
               harness.playToneInNewContext(`Parallel context ${index + 1}`)
             )
           );
+          const failure = outcomes.find(
+            (outcome) => outcome.status === 'rejected'
+          );
+          if (failure) {
+            throw failure.reason;
+          }
         }
       );
       await run('A closed context refuses further calls', async () => {

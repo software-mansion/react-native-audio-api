@@ -84,7 +84,7 @@ export function formatPlaybackProgressStats(
 
 /** Pass `failureMessage` as a function to report the state at the timeout. */
 export async function waitForCondition(
-  condition: () => boolean,
+  condition: () => boolean | Promise<boolean>,
   timeoutMs: number,
   failureMessage: string | (() => string),
   intervalMs: number = POSITION_POLL_INTERVAL_MS
@@ -92,7 +92,7 @@ export async function waitForCondition(
   const startedAt = Date.now();
 
   while (Date.now() - startedAt < timeoutMs) {
-    if (condition()) {
+    if (await condition()) {
       return;
     }
 

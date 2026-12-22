@@ -9,10 +9,10 @@ import {
 } from '../audioSessions';
 import { LONG_PLAYBACK_SECONDS } from '../constants';
 import {
-  check,
   formatPlaybackProgressStats,
   getPlaybackProgressThreshold,
   rejectionOf,
+  waitForCondition,
 } from '../helpers';
 import type { StressScenario } from '../types';
 
@@ -31,6 +31,7 @@ const FOCUS_TYPES: AudioFocusType[] = [
 
 /** Communication sessions and devices need Android 12. */
 const COMMUNICATION_SESSION_API_LEVEL = 31;
+const COMMUNICATION_ROUTE_TIMEOUT_MS = 3000;
 
 /** AVAudioSession on iOS; audio focus and the communication session on Android. */
 export const sessionScenarios: StressScenario[] = [
@@ -263,9 +264,17 @@ export const sessionScenarios: StressScenario[] = [
         );
         await run('Route to the speaker and back', async () => {
           await AudioManager.setCommunicationDevice('speaker');
-          const device = await AudioManager.getCommunicationDevice();
-          check(device !== null, 'No communication device is selected');
-          info('Communication device', `${device.name} (${device.category})`);
+          // Android accepts the request before the route moves.
+          let category: string | undefined;
+          await waitForCondition(
+            async () => {
+              const device = await AudioManager.getCommunicationDevice();
+              category = device?.category;
+              return category === 'Built-in Speaker';
+            },
+            COMMUNICATION_ROUTE_TIMEOUT_MS,
+            () => `The communication device is ${category ?? 'not set'}`
+          );
           await AudioManager.setCommunicationDevice('systemDefault');
         });
       } finally {

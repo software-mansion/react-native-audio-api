@@ -81,18 +81,10 @@ const AudioPipelineStress: FC = () => {
         harness.ensureCanContinue();
         showStep(`${title}: ${message}`);
         appendLog(`[${title}] ${message}`);
-        harness.takeKnownIssues();
 
         try {
           await stepAction();
           addStep({ message, status: 'pass' });
-          harness.takeKnownIssues().forEach((details) => {
-            addStep({
-              message: 'Known issue RNAA-586: position events dropped',
-              status: 'info',
-              details,
-            });
-          });
         } catch (error) {
           const serializedError = serializeUnknownError(error, title);
           addStep({
