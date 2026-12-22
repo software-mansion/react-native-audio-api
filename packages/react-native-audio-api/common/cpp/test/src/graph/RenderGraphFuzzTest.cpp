@@ -1,5 +1,5 @@
-#include <audioapi/core/graph/AudioGraph.h>
 #include <audioapi/core/graph/NodeHandle.h>
+#include <audioapi/core/graph/RenderGraph.h>
 #include <gtest/gtest.h>
 #include "TestGraphUtils.h"
 
@@ -13,19 +13,19 @@
 
 namespace audioapi::graph {
 
-/// Randomized single-threaded AudioGraph test.
-/// Directly mutates the AudioGraph the same way HostGraph events do,
+/// Randomized single-threaded RenderGraph test.
+/// Directly mutates the RenderGraph the same way ControlGraph events do,
 /// then calls process() and verifies invariants:
 ///   1. No input index >= size (dangling index)
 ///   2. No duplicate inputs
 ///   3. No cycles (Kahn's algorithm)
 ///   4. graph.indexOf(*handle) matches actual position
-class AudioGraphFuzzTest : public ::testing::TestWithParam<uint64_t> {
+class RenderGraphFuzzTest : public ::testing::TestWithParam<uint64_t> {
  protected:
   using MNode = MockNode;
 
   DisposerImpl<audioapi::DISPOSER_PAYLOAD_SIZE> disposer_{64};
-  AudioGraph graph;
+  RenderGraph graph;
   std::mt19937_64 rng;
 
   // Track live handles so we can reference them
@@ -50,7 +50,7 @@ class AudioGraphFuzzTest : public ::testing::TestWithParam<uint64_t> {
   void doOrphanNode(size_t handleIdx) {
     auto &h = handles[handleIdx];
     graph[*h].orphaned = true;
-    // Don't null the handle — AudioGraph still has the node.
+    // Don't null the handle — RenderGraph still has the node.
     // pickLive() will skip it because it checks orphaned status.
   }
 
@@ -70,7 +70,7 @@ class AudioGraphFuzzTest : public ::testing::TestWithParam<uint64_t> {
   }
 
   void doRemoveEdge(std::shared_ptr<NodeHandle> &from, std::shared_ptr<NodeHandle> &to) {
-    // Same as what HostGraph's removeEdge event does
+    // Same as what ControlGraph's removeEdge event does
     graph.pool().remove(graph[*to].input_head, graph.indexOf(*from));
     graph.markDirty();
   }
@@ -154,7 +154,7 @@ class AudioGraphFuzzTest : public ::testing::TestWithParam<uint64_t> {
 
   void dumpGraph() const {
     auto n = static_cast<uint32_t>(graph.size());
-    std::cerr << "=== AudioGraph dump (n=" << n << ") ===\n";
+    std::cerr << "=== RenderGraph dump (n=" << n << ") ===\n";
     for (uint32_t i = 0; i < n; i++) {
       std::cerr << "  [" << i << "] id=" << graph[i].test_node_identifier__
                 << " orphaned=" << graph[i].orphaned << " inputs={";
@@ -240,10 +240,10 @@ class AudioGraphFuzzTest : public ::testing::TestWithParam<uint64_t> {
 };
 
 // =========================================================================
-// Test: random operations directly on AudioGraph, verify after each process()
+// Test: random operations directly on RenderGraph, verify after each process()
 // =========================================================================
 
-TEST_P(AudioGraphFuzzTest, RandomOps) {
+TEST_P(RenderGraphFuzzTest, RandomOps) {
   size_t initialCount = std::uniform_int_distribution<size_t>(8, 64)(rng);
   size_t opCount = std::uniform_int_distribution<size_t>(100, 1000)(rng);
 
@@ -344,7 +344,7 @@ TEST_P(AudioGraphFuzzTest, RandomOps) {
 
 INSTANTIATE_TEST_SUITE_P(
     Seeds,
-    AudioGraphFuzzTest,
+    RenderGraphFuzzTest,
     ::testing::Range(uint64_t{0}, uint64_t{100}),
     [](const ::testing::TestParamInfo<uint64_t> &info) {
       return "seed_" + std::to_string(info.param);

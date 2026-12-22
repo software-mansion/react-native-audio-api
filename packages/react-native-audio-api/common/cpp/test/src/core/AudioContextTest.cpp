@@ -4,7 +4,7 @@
 #include <audioapi/core/effects/DelayNode.h>
 #include <audioapi/core/effects/GainNode.h>
 #include <audioapi/core/effects/StereoPannerNode.h>
-#include <audioapi/core/graph/HostNode.h>
+#include <audioapi/core/graph/ControlNode.h>
 #include <audioapi/core/sources/ConstantSourceNode.h>
 #include <audioapi/core/sources/OscillatorNode.h>
 #include <audioapi/core/types/NodeOptions.h>
@@ -215,9 +215,9 @@ TEST_F(AudioContextTest, AnyTeardownOrderIsSafeWhileTheAudioThreadRenders) {
     ASSERT_TRUE(context->startDriver());
     auto player = lastPlayer;
 
-    std::vector<std::unique_ptr<graph::HostNode>> nodes;
+    std::vector<std::unique_ptr<graph::ControlNode>> nodes;
     auto add = [&](std::unique_ptr<AudioNode> node) {
-      nodes.push_back(std::make_unique<graph::HostNode>(context->getGraph(), std::move(node)));
+      nodes.push_back(std::make_unique<graph::ControlNode>(context->getGraph(), std::move(node)));
     };
     add(std::make_unique<AudioDestinationNode>(context->getSampleRate()));
     add(std::make_unique<GainNode>(context->getSampleRate(), GainOptions()));

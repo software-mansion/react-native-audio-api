@@ -2,8 +2,8 @@
 #include <audioapi/core/AudioContext.h>
 #include <audioapi/core/AudioNode.h>
 #include <audioapi/core/analysis/AnalyserNode.h>
+#include <audioapi/core/graph/ControlGraph.h>
 #include <audioapi/core/graph/GraphObject.h>
-#include <audioapi/core/graph/HostGraph.h>
 #include <audioapi/core/types/ChannelCountMode.h>
 #include <audioapi/core/utils/Constants.h>
 #include <algorithm>
@@ -26,7 +26,7 @@ namespace {
 //   downstream — away from AudioDestinationNode (toward sources); node->inputs
 //   upstream   — toward AudioDestinationNode; node->outputs
 
-bool canBreakCycle(const HostGraph::HostVertex *node) {
+bool canBreakCycle(const ControlGraph::ControlVertex *node) {
   return node->handle != nullptr && node->handle->audioNode != nullptr &&
       node->handle->audioNode->canBreakCycle();
 }
@@ -34,7 +34,7 @@ bool canBreakCycle(const HostGraph::HostVertex *node) {
 /// @brief Returns the AudioNode associated with `node`, or nullptr if the
 /// node has no audio payload (e.g. the lightweight `graph->addNode()` used
 /// in tests that exercise topology only).
-inline audioapi::AudioNode *audioNodeOf(const HostGraph::HostVertex *node) {
+inline audioapi::AudioNode *audioNodeOf(const ControlGraph::ControlVertex *node) {
   if (node == nullptr || node->handle == nullptr || node->handle->audioNode == nullptr) {
     return nullptr;
   }
@@ -45,7 +45,7 @@ inline audioapi::AudioNode *audioNodeOf(const HostGraph::HostVertex *node) {
 /// queued swap has landed: a fixed override (StereoPanner's stereo output, a
 /// source's declared width) or else the width of its pending negotiated
 /// buffer. 0 for payloads without an AudioNode (e.g. BridgeNode).
-size_t pendingOutputChannelNumber(const HostGraph::HostVertex *node) {
+size_t pendingOutputChannelNumber(const ControlGraph::ControlVertex *node) {
   auto *audio = audioNodeOf(node);
   if (audio == nullptr) {
     return 0;
@@ -56,7 +56,7 @@ size_t pendingOutputChannelNumber(const HostGraph::HostVertex *node) {
 /// @brief True when `node` is a source: it has no inputs to mix, so it owns
 /// its output buffer and swaps it together with the content that defines its
 /// width (f.e. AudioBufferSourceNode's buffer number of channels).
-bool ownsOutputBuffer(const HostGraph::HostVertex *node) {
+bool ownsOutputBuffer(const ControlGraph::ControlVertex *node) {
   auto *audio = audioNodeOf(node);
   return audio != nullptr && audio->getNumberOfInputs() == 0;
 }
@@ -70,7 +70,7 @@ bool ownsOutputBuffer(const HostGraph::HostVertex *node) {
 ///
 /// When there are no inputs the node keeps its own `channelCount` attribute
 /// (matches the shape the buffer already had at construction time).
-size_t computeNumberOfChannels(const HostGraph::HostVertex *node) {
+size_t computeNumberOfChannels(const ControlGraph::ControlVertex *node) {
   auto *audio = audioNodeOf(node);
   if (audio == nullptr) {
     return 0;
@@ -84,7 +84,7 @@ size_t computeNumberOfChannels(const HostGraph::HostVertex *node) {
   }
 
   size_t maxInputChannels = 0;
-  for (const HostGraph::HostVertex *input : node->inputs) {
+  for (const ControlGraph::ControlVertex *input : node->inputs) {
     maxInputChannels = std::max(pendingOutputChannelNumber(input), maxInputChannels);
   }
 
@@ -100,13 +100,13 @@ size_t computeNumberOfChannels(const HostGraph::HostVertex *node) {
 
 /// @brief Whether `node` mixes its inputs into a negotiated buffer. Sources own
 /// their output buffer and nodes without an audio payload have none.
-bool isNegotiated(const HostGraph::HostVertex *node) {
+bool isNegotiated(const ControlGraph::ControlVertex *node) {
   return audioNodeOf(node) != nullptr && !ownsOutputBuffer(node);
 }
 
 /// @brief Records `computedNumberOfChannels` as `node`'s pending width.
 /// @return whether the pending width changed.
-bool updatePendingChannelCount(HostGraph::HostVertex *node, size_t computedNumberOfChannels) {
+bool updatePendingChannelCount(ControlGraph::ControlVertex *node, size_t computedNumberOfChannels) {
   if (computedNumberOfChannels == 0 || node->pendingChannelCount == computedNumberOfChannels) {
     return false;
   }
@@ -115,7 +115,7 @@ bool updatePendingChannelCount(HostGraph::HostVertex *node, size_t computedNumbe
 }
 
 struct ChannelNegotiation {
-  HostGraph::HostVertex *node = nullptr;
+  ControlGraph::ControlVertex *node = nullptr;
   std::shared_ptr<audioapi::DSPAudioBuffer> buffer;
   /// What `AudioNode::buildNegotiatedStorage` returned, null for most nodes.
   std::shared_ptr<audioapi::AudioBuffer> storage;
@@ -123,9 +123,9 @@ struct ChannelNegotiation {
 
 using NegotiationBatch = std::vector<ChannelNegotiation>;
 
-/// @brief Allocates, on the host thread, everything `node` needs to work at its
+/// @brief Allocates, on the control thread, everything `node` needs to work at its
 /// pending width.
-ChannelNegotiation buildNegotiation(HostGraph::HostVertex *node) {
+ChannelNegotiation buildNegotiation(ControlGraph::ControlVertex *node) {
   auto *audio = audioNodeOf(node);
   const size_t numberOfChannels = node->pendingChannelCount;
   return {
@@ -143,14 +143,14 @@ ChannelNegotiation buildNegotiation(HostGraph::HostVertex *node) {
 /// AudioDestinationNode via `node->outputs`) to `postOrder`, each one after
 /// every node it feeds.
 void collectAffectedPostOrder(
-    HostGraph::HostVertex *node,
+    ControlGraph::ControlVertex *node,
     size_t term,
-    std::vector<HostGraph::HostVertex *> &postOrder) {
+    std::vector<ControlGraph::ControlVertex *> &postOrder) {
   if (node == nullptr || !node->channelLayoutTraversal.visit(term)) {
     return;
   }
 
-  for (HostGraph::HostVertex *upstream : node->outputs) {
+  for (ControlGraph::ControlVertex *upstream : node->outputs) {
     collectAffectedPostOrder(upstream, term, postOrder);
   }
   postOrder.push_back(node);
@@ -183,15 +183,15 @@ void applyChannelNegotiations(
 /// so a node reachable from several of them is negotiated once per pass.
 std::unique_ptr<NegotiationBatch> collectNegotiations(
     size_t term,
-    std::span<HostGraph::HostVertex *const> changedNodes) {
-  std::vector<HostGraph::HostVertex *> postOrder;
-  for (HostGraph::HostVertex *changedNode : changedNodes) {
+    std::span<ControlGraph::ControlVertex *const> changedNodes) {
+  std::vector<ControlGraph::ControlVertex *> postOrder;
+  for (ControlGraph::ControlVertex *changedNode : changedNodes) {
     collectAffectedPostOrder(changedNode, term, postOrder);
   }
 
   std::vector<size_t> widthsBefore;
   widthsBefore.reserve(postOrder.size());
-  for (const HostGraph::HostVertex *node : postOrder) {
+  for (const ControlGraph::ControlVertex *node : postOrder) {
     widthsBefore.push_back(node->pendingChannelCount);
   }
 
@@ -204,7 +204,7 @@ std::unique_ptr<NegotiationBatch> collectNegotiations(
   const bool hasFeedbackLoop = std::ranges::any_of(postOrder, canBreakCycle);
   for (size_t pass = 0; pass < postOrder.size(); ++pass) {
     bool changed = false;
-    for (HostGraph::HostVertex *node : std::views::reverse(postOrder)) {
+    for (ControlGraph::ControlVertex *node : std::views::reverse(postOrder)) {
       if (isNegotiated(node)) {
         changed |= updatePendingChannelCount(node, computeNumberOfChannels(node));
       }
@@ -226,8 +226,8 @@ std::unique_ptr<NegotiationBatch> collectNegotiations(
 /// @brief Single-node convenience overload.
 std::unique_ptr<NegotiationBatch> collectNegotiations(
     size_t term,
-    HostGraph::HostVertex *changedNode) {
-  return collectNegotiations(term, std::span<HostGraph::HostVertex *const>(&changedNode, 1));
+    ControlGraph::ControlVertex *changedNode) {
+  return collectNegotiations(term, std::span<ControlGraph::ControlVertex *const>(&changedNode, 1));
 }
 
 } // namespace
@@ -236,7 +236,7 @@ std::unique_ptr<NegotiationBatch> collectNegotiations(
 // Implementation
 // =========================================================================
 
-bool HostGraph::TraversalState::visit(size_t currentTerm) {
+bool ControlGraph::TraversalState::visit(size_t currentTerm) {
   if (term == currentTerm) {
     return false;
   }
@@ -244,28 +244,28 @@ bool HostGraph::TraversalState::visit(size_t currentTerm) {
   return true;
 }
 
-HostGraph::HostVertex::~HostVertex() {
-  for (HostVertex *input : inputs) {
+ControlGraph::ControlVertex::~ControlVertex() {
+  for (ControlVertex *input : inputs) {
     auto &outs = input->outputs;
     outs.erase(std::ranges::remove(outs, this).begin(), outs.end());
   }
-  for (HostVertex *output : outputs) {
+  for (ControlVertex *output : outputs) {
     auto &inps = output->inputs;
     inps.erase(std::ranges::remove(inps, this).begin(), inps.end());
   }
 }
 
-HostGraph::HostGraph() = default;
+ControlGraph::ControlGraph() = default;
 
-HostGraph::~HostGraph() {
+ControlGraph::~ControlGraph() {
   std::scoped_lock lock(nodesMutex_);
-  for (HostVertex *n : nodes) {
+  for (ControlVertex *n : nodes) {
     delete n;
   }
   nodes.clear();
 }
 
-HostGraph::HostGraph(HostGraph &&other) noexcept
+ControlGraph::ControlGraph(ControlGraph &&other) noexcept
     : nodes(std::move(other.nodes)),
       edgeCount_(other.edgeCount_),
       last_term(other.last_term),
@@ -275,10 +275,10 @@ HostGraph::HostGraph(HostGraph &&other) noexcept
   other.channelLayoutTerm_ = 0;
 }
 
-auto HostGraph::operator=(HostGraph &&other) noexcept -> HostGraph & {
+auto ControlGraph::operator=(ControlGraph &&other) noexcept -> ControlGraph & {
   if (this != &other) {
     std::scoped_lock lock(nodesMutex_, other.nodesMutex_);
-    for (HostVertex *n : nodes) {
+    for (ControlVertex *n : nodes) {
       delete n;
     }
     nodes = std::move(other.nodes);
@@ -292,11 +292,12 @@ auto HostGraph::operator=(HostGraph &&other) noexcept -> HostGraph & {
   return *this;
 }
 
-auto HostGraph::addNode(std::shared_ptr<NodeHandle> handle) -> std::pair<HostVertex *, AGEvent> {
+auto ControlGraph::addNode(std::shared_ptr<NodeHandle> handle)
+    -> std::pair<ControlVertex *, RenderGraphEvent> {
   std::scoped_lock lock(nodesMutex_);
-  HostVertex *newNode = new HostVertex();
+  ControlVertex *newNode = new ControlVertex();
   newNode->handle = handle;
-  // AudioGraph learns about the node only from the event below, so the audio
+  // RenderGraph learns about the node only from the event below, so the audio
   // thread cannot be swapping this buffer yet.
   if (auto *audio = audioNodeOf(newNode)) {
     if (auto negotiatedBuffer = audio->getNegotiatedBuffer()) {
@@ -312,7 +313,7 @@ auto HostGraph::addNode(std::shared_ptr<NodeHandle> handle) -> std::pair<HostVer
   return {newNode, std::move(event)};
 }
 
-auto HostGraph::removeNode(HostVertex *node) -> Result<AGEvent, GraphError> {
+auto ControlGraph::removeNode(ControlVertex *node) -> Result<RenderGraphEvent, GraphError> {
   std::scoped_lock lock(nodesMutex_);
   auto it = std::ranges::find(nodes, node);
   if (it == nodes.end()) {
@@ -321,10 +322,11 @@ auto HostGraph::removeNode(HostVertex *node) -> Result<AGEvent, GraphError> {
 
   node->ghost = true;
 
-  return Ok([h = node->handle](AudioGraph &graph, auto &) mutable { graph[*h].orphaned = true; });
+  return Ok([h = node->handle](RenderGraph &graph, auto &) mutable { graph[*h].orphaned = true; });
 }
 
-auto HostGraph::addEdge(HostVertex *from, HostVertex *to) -> Result<AGEvent, GraphError> {
+auto ControlGraph::addEdge(ControlVertex *from, ControlVertex *to)
+    -> Result<RenderGraphEvent, GraphError> {
   std::scoped_lock lock(nodesMutex_);
   if (std::ranges::find(nodes, from) == nodes.end() ||
       std::ranges::find(nodes, to) == nodes.end()) {
@@ -334,7 +336,7 @@ auto HostGraph::addEdge(HostVertex *from, HostVertex *to) -> Result<AGEvent, Gra
     return Err(GraphError::NODE_NOT_FOUND);
   }
 
-  for (HostVertex *out : from->outputs) {
+  for (ControlVertex *out : from->outputs) {
     if (out == to) {
       return Err(GraphError::EDGE_ALREADY_EXISTS);
     }
@@ -355,13 +357,13 @@ auto HostGraph::addEdge(HostVertex *from, HostVertex *to) -> Result<AGEvent, Gra
 
   // Reserve the destination's input-scratch capacity off the audio thread.
   // `inputBuffers_` is audio-thread-only, so we allocate a replacement here and
-  // swap it in from the AGEvent instead of mutating the live vector (which
+  // swap it in from the RenderGraphEvent instead of mutating the live vector (which
   // `process()` reads concurrently on the audio thread — a data race).
   auto reservedInputs = std::make_unique<std::vector<const audioapi::DSPAudioBuffer *>>();
   reservedInputs->reserve(to->inputs.size());
 
-  // Channel negotiation: computed + allocated on the host thread,
-  // applied on the audio thread by the AGEvent below. Cascade upstream
+  // Channel negotiation: computed + allocated on the control thread,
+  // applied on the audio thread by the RenderGraphEvent below. Cascade upstream
   // (toward AudioDestinationNode) so late downstream connects still propagate.
   auto negotiations = collectNegotiations(++channelLayoutTerm_, to);
   auto cycleBreakers = markCycleBreakers();
@@ -370,7 +372,7 @@ auto HostGraph::addEdge(HostVertex *from, HostVertex *to) -> Result<AGEvent, Gra
              hFrom = from->handle,
              negotiations = std::move(negotiations),
              reservedInputs = std::move(reservedInputs),
-             cycleBreakers = std::move(cycleBreakers)](AudioGraph &graph, auto &disposer) mutable {
+             cycleBreakers = std::move(cycleBreakers)](RenderGraph &graph, auto &disposer) mutable {
     auto *toNode = hTo->audioNode.get();
     applyChannelNegotiations(*negotiations, disposer);
     graph.pool().push(graph[*hTo].input_head, graph.indexOf(*hFrom));
@@ -384,7 +386,8 @@ auto HostGraph::addEdge(HostVertex *from, HostVertex *to) -> Result<AGEvent, Gra
   });
 }
 
-auto HostGraph::removeEdge(HostVertex *from, HostVertex *to) -> Result<AGEvent, GraphError> {
+auto ControlGraph::removeEdge(ControlVertex *from, ControlVertex *to)
+    -> Result<RenderGraphEvent, GraphError> {
   std::scoped_lock lock(nodesMutex_);
   if (std::ranges::find(nodes, from) == nodes.end() ||
       std::ranges::find(nodes, to) == nodes.end()) {
@@ -406,8 +409,8 @@ auto HostGraph::removeEdge(HostVertex *from, HostVertex *to) -> Result<AGEvent, 
   from->outputs.erase(itOut);
   edgeCount_--;
 
-  // Channel negotiation: computed + allocated on the host thread,
-  // applied on the audio thread by the AGEvent below. Cascade upstream
+  // Channel negotiation: computed + allocated on the control thread,
+  // applied on the audio thread by the RenderGraphEvent below. Cascade upstream
   // (toward AudioDestinationNode) so disconnects still propagate.
   auto negotiations = collectNegotiations(++channelLayoutTerm_, to);
   auto cycleBreakers = markCycleBreakers();
@@ -415,7 +418,7 @@ auto HostGraph::removeEdge(HostVertex *from, HostVertex *to) -> Result<AGEvent, 
   return Ok([hFrom = from->handle,
              hTo = to->handle,
              negotiations = std::move(negotiations),
-             cycleBreakers = std::move(cycleBreakers)](AudioGraph &graph, auto &disposer) mutable {
+             cycleBreakers = std::move(cycleBreakers)](RenderGraph &graph, auto &disposer) mutable {
     applyChannelNegotiations(*negotiations, disposer);
     disposer.dispose(std::move(negotiations));
     graph.pool().remove(graph[*hTo].input_head, graph.indexOf(*hFrom));
@@ -425,16 +428,16 @@ auto HostGraph::removeEdge(HostVertex *from, HostVertex *to) -> Result<AGEvent, 
   });
 }
 
-auto HostGraph::removeAllEdges(HostVertex *from) -> Result<AGEvent, GraphError> {
+auto ControlGraph::removeAllEdges(ControlVertex *from) -> Result<RenderGraphEvent, GraphError> {
   std::scoped_lock lock(nodesMutex_);
   if (std::ranges::find(nodes, from) == nodes.end() || from->ghost) {
     return Err(GraphError::NODE_NOT_FOUND);
   }
 
-  auto formerOutputs = std::vector<HostVertex *>();
+  auto formerOutputs = std::vector<ControlVertex *>();
   formerOutputs.reserve(from->outputs.size());
 
-  for (HostVertex *to : from->outputs) {
+  for (ControlVertex *to : from->outputs) {
     auto itIn = std::ranges::find(to->inputs, from);
     if (itIn != to->inputs.end()) {
       to->inputs.erase(itIn);
@@ -444,8 +447,8 @@ auto HostGraph::removeAllEdges(HostVertex *from) -> Result<AGEvent, GraphError> 
   }
   from->outputs.clear();
 
-  // Channel negotiation: computed + allocated on the host thread,
-  // applied on the audio thread by the AGEvent below. Cascade upstream from
+  // Channel negotiation: computed + allocated on the control thread,
+  // applied on the audio thread by the RenderGraphEvent below. Cascade upstream from
   // each former output (toward AudioDestinationNode) so every downstream node
   // that lost this input re-derives its layout.
   auto negotiations = collectNegotiations(++channelLayoutTerm_, formerOutputs);
@@ -460,7 +463,7 @@ auto HostGraph::removeAllEdges(HostVertex *from) -> Result<AGEvent, GraphError> 
   return Ok([hFrom = from->handle,
              formerOutputHandles = std::move(formerOutputHandles),
              negotiations = std::move(negotiations),
-             cycleBreakers = std::move(cycleBreakers)](AudioGraph &graph, auto &disposer) mutable {
+             cycleBreakers = std::move(cycleBreakers)](RenderGraph &graph, auto &disposer) mutable {
     applyChannelNegotiations(*negotiations, disposer);
     disposer.dispose(std::move(negotiations));
     for (const auto &hTo : formerOutputHandles) {
@@ -474,7 +477,8 @@ auto HostGraph::removeAllEdges(HostVertex *from) -> Result<AGEvent, GraphError> 
   });
 }
 
-auto HostGraph::renegotiateNodeChannels(HostVertex *node) -> Result<AGEvent, GraphError> {
+auto ControlGraph::renegotiateNodeChannels(ControlVertex *node)
+    -> Result<RenderGraphEvent, GraphError> {
   std::scoped_lock lock(nodesMutex_);
   if (node == nullptr || std::ranges::find(nodes, node) == nodes.end()) {
     return Err(GraphError::NODE_NOT_FOUND);
@@ -489,15 +493,15 @@ auto HostGraph::renegotiateNodeChannels(HostVertex *node) -> Result<AGEvent, Gra
       ? collectNegotiations(++channelLayoutTerm_, node->outputs)
       : collectNegotiations(++channelLayoutTerm_, node);
 
-  return Ok([negotiations = std::move(negotiations)](AudioGraph &graph, auto &disposer) mutable {
+  return Ok([negotiations = std::move(negotiations)](RenderGraph &graph, auto &disposer) mutable {
     applyChannelNegotiations(*negotiations, disposer);
     disposer.dispose(std::move(negotiations));
     graph.markDirty();
   });
 }
 
-bool HostGraph::hasPath(HostVertex *start, HostVertex *end, bool throughCycleBreakers) {
-  auto mayVisit = [throughCycleBreakers](const HostVertex *node) {
+bool ControlGraph::hasPath(ControlVertex *start, ControlVertex *end, bool throughCycleBreakers) {
+  auto mayVisit = [throughCycleBreakers](const ControlVertex *node) {
     return throughCycleBreakers || !canBreakCycle(node);
   };
   if (!mayVisit(start)) {
@@ -510,19 +514,19 @@ bool HostGraph::hasPath(HostVertex *start, HostVertex *end, bool throughCycleBre
   last_term++;
   size_t term = last_term;
 
-  std::vector<HostVertex *> stack;
+  std::vector<ControlVertex *> stack;
   stack.push_back(start);
   start->traversalState.term = term;
 
   while (!stack.empty()) {
-    HostVertex *curr = stack.back();
+    ControlVertex *curr = stack.back();
     stack.pop_back();
 
     if (curr == end) {
       return true;
     }
 
-    for (HostVertex *out : curr->outputs) {
+    for (ControlVertex *out : curr->outputs) {
       if (mayVisit(out) && out->traversalState.visit(term)) {
         stack.push_back(out);
       }
@@ -531,14 +535,14 @@ bool HostGraph::hasPath(HostVertex *start, HostVertex *end, bool throughCycleBre
   return false;
 }
 
-auto HostGraph::markCycleBreakers() -> std::unique_ptr<CycleBreakerUpdates> {
+auto ControlGraph::markCycleBreakers() -> std::unique_ptr<CycleBreakerUpdates> {
   auto updates = std::make_unique<CycleBreakerUpdates>();
-  for (HostVertex *node : nodes) {
+  for (ControlVertex *node : nodes) {
     if (!canBreakCycle(node)) {
       continue;
     }
     // basically only delay nodes here
-    const bool breaksCycle = std::ranges::any_of(node->outputs, [&](HostVertex *output) {
+    const bool breaksCycle = std::ranges::any_of(node->outputs, [&](ControlVertex *output) {
       return hasPath(output, node, /*throughCycleBreakers=*/true);
     });
     if (breaksCycle == node->breaksCycle) {
@@ -550,33 +554,33 @@ auto HostGraph::markCycleBreakers() -> std::unique_ptr<CycleBreakerUpdates> {
   return updates;
 }
 
-void HostGraph::applyCycleBreakerUpdates(const CycleBreakerUpdates &updates) {
+void ControlGraph::applyCycleBreakerUpdates(const CycleBreakerUpdates &updates) {
   for (const auto &[handle, breaksCycle] : updates) {
     handle->audioNode->breaksCycle_ = breaksCycle;
   }
 }
 
-size_t HostGraph::edgeCount() const {
+size_t ControlGraph::edgeCount() const {
   std::scoped_lock lock(nodesMutex_);
   return edgeCount_;
 }
 
-size_t HostGraph::nodeCount() const {
+size_t ControlGraph::nodeCount() const {
   std::scoped_lock lock(nodesMutex_);
   return nodes.size();
 }
 
-auto HostGraph::vertexOf(const NodeHandle &handle) const -> HostVertex * {
+auto ControlGraph::vertexOf(const NodeHandle &handle) const -> ControlVertex * {
   std::scoped_lock lock(nodesMutex_);
-  const auto it =
-      std::ranges::find(nodes, &handle, [](const HostVertex *node) { return node->handle.get(); });
+  const auto it = std::ranges::find(
+      nodes, &handle, [](const ControlVertex *node) { return node->handle.get(); });
   return it == nodes.end() ? nullptr : *it;
 }
 
-void HostGraph::collectDisposedNodes() {
+void ControlGraph::collectDisposedNodes() {
   std::scoped_lock lock(nodesMutex_);
   for (auto it = nodes.begin(); it != nodes.end();) {
-    HostVertex *n = *it;
+    ControlVertex *n = *it;
     if (n->ghost && n->handle.use_count() == 1) {
       edgeCount_ -= n->outputs.size();
       *it = nodes.back();

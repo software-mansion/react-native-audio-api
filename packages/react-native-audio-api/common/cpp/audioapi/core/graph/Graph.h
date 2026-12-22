@@ -1,9 +1,9 @@
 #pragma once
 
-#include <audioapi/core/graph/AudioGraph.h>
+#include <audioapi/core/graph/ControlGraph.h>
 #include <audioapi/core/graph/Disposer.hpp>
-#include <audioapi/core/graph/HostGraph.h>
 #include <audioapi/core/graph/InputPool.h>
+#include <audioapi/core/graph/RenderGraph.h>
 
 #include <audioapi/utils/Result.hpp>
 #include <audioapi/utils/concurrency/SpscChannel.hpp>
@@ -18,8 +18,8 @@
 
 namespace audioapi::graph {
 
-/// @brief Thread-safe graph coordinator that bridges HostGraph (main thread)
-/// and AudioGraph (audio thread) via two SPSC event channels.
+/// @brief Thread-safe graph coordinator that bridges ControlGraph (main thread)
+/// and RenderGraph (audio thread) via two SPSC event channels.
 ///
 /// Two producer threads are supported:
 ///   - The JS thread produces structural mutations (`addNode`, `addEdge`,
@@ -34,8 +34,8 @@ namespace audioapi::graph {
 /// the two channels carry no cross-ordering by themselves.
 ///
 /// Memory pre-growth: the main thread tracks edge and node counts. When
-/// growth is needed it sends an inline grow AGEvent immediately followed
-/// by the graph-mutation AGEvent through Channel A, guaranteeing FIFO
+/// growth is needed it sends an inline grow RenderGraphEvent immediately followed
+/// by the graph-mutation RenderGraphEvent through Channel A, guaranteeing FIFO
 /// ordering: the audio thread always applies growth before the operation
 /// that needs it.
 ///
@@ -46,17 +46,17 @@ namespace audioapi::graph {
 /// for (auto&& [node, inputs] : graph.iter()) { ... }
 /// ```
 class Graph {
-  using AGEvent = HostGraph::AGEvent;
+  using RenderGraphEvent = ControlGraph::RenderGraphEvent;
 
-  /// Channel B payload: an orphan AGEvent plus a barrier — the value of
-  /// Channel A's `sendCursor()` snapshotted *after* the host-side ghost
+  /// Channel B payload: an orphan RenderGraphEvent plus a barrier — the value of
+  /// Channel A's `sendCursor()` snapshotted *after* the control-side ghost
   /// flip but *before* the orphan is enqueued. The audio thread refuses to
   /// apply the orphan until Channel A's `rcvCursor()` has reached the
   /// barrier, guaranteeing every A event that existed at orphan-enqueue
   /// time is applied first.
   struct OrphanEnvelope {
     std::uint64_t barrier{0};
-    AGEvent action;
+    RenderGraphEvent action;
   };
 
   constexpr static audioapi::spsc::WaitStrategy EVENT_WAIT_STRATEGY =
@@ -67,25 +67,26 @@ class Graph {
   // ── Event channel (main → audio): grow + graph mutations ───────────────
 
   using EventReceiver =
-      audioapi::spsc::Receiver<AGEvent, EVENT_OVERFLOW_STRATEGY, EVENT_WAIT_STRATEGY>;
-  using EventSender = audioapi::spsc::Sender<AGEvent, EVENT_OVERFLOW_STRATEGY, EVENT_WAIT_STRATEGY>;
+      audioapi::spsc::Receiver<RenderGraphEvent, EVENT_OVERFLOW_STRATEGY, EVENT_WAIT_STRATEGY>;
+  using EventSender =
+      audioapi::spsc::Sender<RenderGraphEvent, EVENT_OVERFLOW_STRATEGY, EVENT_WAIT_STRATEGY>;
 
   using GcEventReceiver =
       audioapi::spsc::Receiver<OrphanEnvelope, EVENT_OVERFLOW_STRATEGY, EVENT_WAIT_STRATEGY>;
   using GcEventSender =
       audioapi::spsc::Sender<OrphanEnvelope, EVENT_OVERFLOW_STRATEGY, EVENT_WAIT_STRATEGY>;
 
-  using HostVertex = HostGraph::HostVertex;
+  using ControlVertex = ControlGraph::ControlVertex;
 
  public:
-  using GraphError = HostGraph::GraphError;
+  using GraphError = ControlGraph::GraphError;
   using Res = Result<NoneType, GraphError>;
 
   /// @param eventQueueCapacity capacity of each event channel and of the disposer's queue
   explicit Graph(
       size_t eventQueueCapacity,
-      std::uint32_t initialNodeCapacity = AUDIO_GRAPH_INITIAL_CAPACITY,
-      std::uint32_t initialEdgeCapacity = AUDIO_GRAPH_INITIAL_CAPACITY);
+      std::uint32_t initialNodeCapacity = RENDER_GRAPH_INITIAL_CAPACITY,
+      std::uint32_t initialEdgeCapacity = RENDER_GRAPH_INITIAL_CAPACITY);
 
   /// @brief Destroys audio-thread garbage (old pool buffers, released node buffers) on a worker
   /// thread.
@@ -106,7 +107,7 @@ class Graph {
   /// @note Should be called only from the audio thread.
   void processEvents();
 
-  /// @brief Runs toposort + compaction on the audio graph, then settles every
+  /// @brief Runs toposort + compaction on the render graph, then settles every
   /// node's processable state for the coming quantum (dependency pull from
   /// the always-processable roots).
   /// Allocation-free.
@@ -127,53 +128,53 @@ class Graph {
   ///
   /// @note Should be called only from the audio thread, after process().
   [[nodiscard]] auto iter() {
-    return audioGraph.iter();
+    return renderGraph.iter();
   }
 
-  /// @brief The processable nodes that break a cycle (see AudioGraph::iterCycleBreaking).
+  /// @brief The processable nodes that break a cycle (see RenderGraph::iterCycleBreaking).
   /// @note Should be called only from the audio thread, after the iter() pass.
   [[nodiscard]] auto iterCycleBreaking() {
-    return audioGraph.iterCycleBreaking();
+    return renderGraph.iterCycleBreaking();
   }
 
   // ── Main-thread API ────────────────────────────────────────────────────
 
   /// @brief Adds a new node to the graph and returns a pointer to it.
   /// @param audioNode the audio processing node to add (ownership transferred)
-  /// @return pointer to the newly added HostGraph::HostVertex
-  HostVertex *addNode(std::unique_ptr<GraphObject> audioNode);
+  /// @return pointer to the newly added ControlGraph::ControlVertex
+  ControlVertex *addNode(std::unique_ptr<GraphObject> audioNode);
 
   template <std::derived_from<GraphObject> TObject>
-  HostVertex *addNode(std::unique_ptr<TObject> audioNode) {
+  ControlVertex *addNode(std::unique_ptr<TObject> audioNode) {
     return addNode(std::unique_ptr<GraphObject>(std::move(audioNode)));
   }
 
   /// @brief Removes a node (marks as ghost). Pointer remains valid until
-  /// the ghost is collected after AudioGraph releases its shared_ptr.
-  Res removeNode(HostVertex *node);
+  /// the ghost is collected after RenderGraph releases its shared_ptr.
+  Res removeNode(ControlVertex *node);
 
   /// @brief Adds a directed edge from → to. Rejects duplicates and cycles that
   /// run through no cycle breaker.
-  Res addEdge(HostVertex *from, HostVertex *to);
+  Res addEdge(ControlVertex *from, ControlVertex *to);
 
   /// @brief The vertex of the node `handle` refers to. For a node whose vertex another object
   /// owns: keep its handle as a `weak_ptr`, lock it, then look the vertex up. A raw vertex pointer
   /// kept instead dangles once the owner releases the node, and its address can be reused.
   /// @return nullptr once the vertex is collected; valid while the caller holds `handle`.
-  [[nodiscard]] HostVertex *vertexOf(const NodeHandle &handle) const {
-    return hostGraph.vertexOf(handle);
+  [[nodiscard]] ControlVertex *vertexOf(const NodeHandle &handle) const {
+    return controlGraph.vertexOf(handle);
   }
 
   /// @brief Removes a directed edge from → to.
-  Res removeEdge(HostVertex *from, HostVertex *to);
+  Res removeEdge(ControlVertex *from, ControlVertex *to);
 
   /// @brief Removes all outgoing edges from `from`.
-  Res removeAllEdges(HostVertex *from);
+  Res removeAllEdges(ControlVertex *from);
 
   /// @brief Recomputes channel negotiation for `node` (cascading
   /// downstream) after its `channelCount` / `channelCountMode` changed. Sends
   /// the resulting buffer-swap event through Channel A.
-  Res renegotiateNodeChannels(HostVertex *node);
+  Res renegotiateNodeChannels(ControlVertex *node);
 
   void collectDisposedNodes();
 
@@ -214,14 +215,14 @@ class Graph {
 
  private:
   using OwnedSlotBuffer = std::unique_ptr<InputPool::Slot[]>;
-  using OwnedNodeBuffer = AudioGraph::NodeBuffer;
+  using OwnedNodeBuffer = RenderGraph::NodeBuffer;
 
   // First, so it is destroyed last: everything below may still dispose through it.
   std::unique_ptr<DisposerImpl<audioapi::DISPOSER_PAYLOAD_SIZE>> disposer_;
 
   // Aligning to cache line size to prevent false sharing between audio and main thread
-  alignas(hardware_destructive_interference_size) AudioGraph audioGraph;
-  alignas(hardware_destructive_interference_size) HostGraph hostGraph;
+  alignas(hardware_destructive_interference_size) RenderGraph renderGraph;
+  alignas(hardware_destructive_interference_size) ControlGraph controlGraph;
 
   // ── Channels (immutable after construction — no false sharing) ─────────
   //
@@ -271,15 +272,15 @@ class Graph {
 
   /// @brief Pre-grows the InputPool when the edge count approaches capacity.
   ///
-  /// Queries HostGraph::edgeCount() for the current truth. Allocates a new
-  /// slot buffer on the main thread and sends it as an AGEvent through the
+  /// Queries ControlGraph::edgeCount() for the current truth. Allocates a new
+  /// slot buffer on the main thread and sends it as a RenderGraphEvent through the
   /// event channel. The old buffer is sent to the Disposer for deallocation
   /// on a separate thread — never on the audio thread.
   void sendPoolGrowIfNeeded();
 
-  /// @brief Pre-reserves the AudioGraph node vector when node count exceeds
+  /// @brief Pre-reserves the RenderGraph node vector when node count exceeds
   /// the last ensured capacity. Allocates a new node buffer on the main
-  /// thread and sends it as an AGEvent through the event channel. The old
+  /// thread and sends it as a RenderGraphEvent through the event channel. The old
   /// buffer is sent to the Disposer for deallocation on a separate thread —
   /// never on the audio thread.
   void sendNodeGrowIfNeeded();

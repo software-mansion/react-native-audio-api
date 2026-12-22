@@ -1,6 +1,6 @@
 #pragma once
 
-#include <audioapi/core/graph/HostNode.h>
+#include <audioapi/core/graph/ControlNode.h>
 #include <audioapi/jsi/core/AudioNodeHostObject.h>
 
 #include <memory>
@@ -16,8 +16,8 @@ class ChannelMergerOutputNode;
 /// @brief Composite host object for ChannelMergerNode.
 ///
 /// Mirrors the DelayNode composite pattern: the merger is realised as one
-/// output (bus) host node — this object's own graph node — plus one host node
-/// per input. Incoming connections are routed to the matching input host node;
+/// output (bus) control node — this object's own graph node — plus one control node
+/// per input. Incoming connections are routed to the matching input control node;
 /// outgoing connections originate from the output node (the default).
 class ChannelMergerNodeHostObject : public AudioNodeHostObject {
  public:
@@ -28,10 +28,10 @@ class ChannelMergerNodeHostObject : public AudioNodeHostObject {
   [[nodiscard]] size_t getMemoryPressure() const override;
 
  protected:
-  std::shared_ptr<graph::HostNode> getInput(int inputIndex) override;
+  std::shared_ptr<graph::ControlNode> getInput(int inputIndex) override;
 
  private:
   ChannelMergerOutputNode *outputNode_ = nullptr;
-  std::vector<std::shared_ptr<graph::HostNode>> inputHostNodes_;
+  std::vector<std::shared_ptr<graph::ControlNode>> inputControlNodes_;
 };
 } // namespace audioapi

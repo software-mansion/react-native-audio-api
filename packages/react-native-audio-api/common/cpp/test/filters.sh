@@ -7,7 +7,7 @@
 
 # Slow graph suites only. GraphNodeGrowthTest stays in smoke (short; needs
 # unsanitized AudioThreadAllocationGuard — see TESTING.md).
-CPP_TEST_EXTENDED_GRAPH_FILTER="AudioGraphTest.*:AudioGraphFuzzTest.*:GraphTest.*:GraphFuzzTest.*:GraphCycleDebugTest.*:HostGraphTest.*:Seeds/*"
+CPP_TEST_EXTENDED_GRAPH_FILTER="RenderGraphTest.*:RenderGraphFuzzTest.*:GraphTest.*:GraphFuzzTest.*:GraphCycleDebugTest.*:ControlGraphTest.*:Seeds/*"
 
 # Space-separated registered extended categories (add new names here).
 CPP_TEST_EXTENDED_CATEGORIES="graph"

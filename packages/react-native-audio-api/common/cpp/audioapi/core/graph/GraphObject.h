@@ -17,18 +17,18 @@ struct RenderQuantum;
 
 namespace audioapi::graph {
 
-class AudioGraph;
+class RenderGraph;
 
 /// @brief Base class for graph objects (AudioNode, BridgeNode, etc.).
 ///
-/// GraphObjects are owned by NodeHandles and stored in AudioGraph's flat vector
+/// GraphObjects are owned by NodeHandles and stored in RenderGraph's flat vector
 ///
 /// ## Lifecycle
 /// - Created on the main thread as a unique_ptr
-/// - Transferred to AudioGraph via NodeHandle on node addition
+/// - Transferred to RenderGraph via NodeHandle on node addition
 /// - Accessed on the audio thread during processing
 /// - Destroyed when all below conditions are met:
-///   1. The HostNode is removed and the NodeHandle is marked as a ghost
+///   1. The ControlNode is removed and the NodeHandle is marked as a ghost
 ///   2. The Node has no inputs
 ///   3. canBeDestructed() returns true
 ///
@@ -112,7 +112,7 @@ class GraphObject {
   ///
   /// `inputBuffers_` is audio-thread-only scratch reused by `process()`. To keep
   /// `process()` allocation-free without ever mutating it from the JS thread,
-  /// `HostGraph::addEdge` reserves a replacement vector off the audio thread and
+  /// `ControlGraph::addEdge` reserves a replacement vector off the audio thread and
   /// hands it here from the graph-mutation event. The returned old vector is
   /// then disposed off the audio thread so no `free()` happens during rendering.
   /// @note Audio thread only.
@@ -133,8 +133,8 @@ class GraphObject {
   [[nodiscard]] virtual bool isContextOutput() const;
 
  protected:
-  friend class HostGraph;
-  friend class AudioGraph;
+  friend class ControlGraph;
+  friend class RenderGraph;
   /// @brief Implementation of processing logic with filtered input buffers.
   /// @param inputs Vector of pointers to valid input buffers
   /// @param numFrames Number of audio frames to process
@@ -160,7 +160,7 @@ class GraphObject {
 
   PROCESSABLE_STATE processableState_ = PROCESSABLE_STATE::NOT_PROCESSABLE;
 
-  /// @brief When set, AudioGraph::settleProcessableState() will never promote
+  /// @brief When set, RenderGraph::settleProcessableState() will never promote
   /// this node back to CONDITIONAL_PROCESSABLE during the dependency pull.
   ///
   /// Used to make `disable()` sticky: a source that finished playback while
@@ -197,7 +197,7 @@ class GraphObject {
   std::vector<const DSPAudioBuffer *> inputBuffers_;
 
   /// @brief Whether this node is processable in the quantum being rendered, set by
-  /// AudioGraph::advanceUnpulledNodes(). A node left out keeps its last output in
+  /// RenderGraph::advanceUnpulledNodes(). A node left out keeps its last output in
   /// its buffer, so consumers must skip it. Otherwise a node that keeps rendering
   /// its tail after a disconnect would mix that stale output forever and its tail
   /// would never end.

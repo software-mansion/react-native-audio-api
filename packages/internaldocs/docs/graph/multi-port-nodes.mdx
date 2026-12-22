@@ -18,25 +18,25 @@ Also, implementation of [`AudioWorkletNode`](https://webaudio.github.io/web-audi
 
 ## Required changes
 
-### `HostGraph::HostVertex`
+### `ControlGraph::ControlVertex`
 
 Represent an edge endpoint by its owning node and a port index:
 
 ```cpp
-struct HostGraph::Port {
-  HostGraph::HostVertex *node;
+struct ControlGraph::Port {
+  ControlGraph::ControlVertex *node;
   std::uint32_t index;
 };
-using HostGraph::InputPort = HostGraph::Port;
-using HostGraph::OutputPort = HostGraph::Port;
+using ControlGraph::InputPort = ControlGraph::Port;
+using ControlGraph::OutputPort = ControlGraph::Port;
 ```
 
 Change the node adjacency lists to:
 
 ```cpp
 // diff-remove-start
-std::vector<HostVertex *> inputs;
-std::vector<HostVertex *> outputs;
+std::vector<ControlVertex *> inputs;
+std::vector<ControlVertex *> outputs;
 // diff-remove-end
 // diff-add-start
 std::vector<std::vector<OutputPort>> inputs;
@@ -54,14 +54,14 @@ An edge is therefore identified by `(source node, source output, destination nod
 
 These operations need extra arguments for port indices; the rest of the API stays the same:
 
-- `HostGraph`
+- `ControlGraph`
   - `addNode()`, `removeNode()`, `addEdge()`, `removeEdge()`, ...
-- `AudioGraph`
+- `RenderGraph`
   - `addNode()`, ...
-  - `AGEvent`s created in
+  - `RenderGraphEvent`s created in
     - `Graph`
-    - `HostGraph`
-- `HostNode`
+    - `ControlGraph`
+- `ControlNode`
   - `connect()`
   - `disconnect()`
   - ...
@@ -100,7 +100,7 @@ A single `std::uint32_t val` cannot represent a port. A port needs something lik
 
 - **Up/down-mixing.** Run the mix independently for each port.
 
-### Channel negotiation in `HostGraph.cpp`
+### Channel negotiation in `ControlGraph.cpp`
 
 Generalize the algorithm to operate on ports rather than nodes. That means iterating over every port in several places. One extra pointer dereference should not matter much for this path.
 
@@ -123,15 +123,15 @@ To be added...
 
 ### Edge representation
 
-| Path                                                   | Why                                                                                                                                                                |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `common/cpp/audioapi/core/graph/HostGraph.h` / `.cpp`  | `HostGraph::HostVertex::{inputs,outputs}` are `vector<HostVertex*>` — peer only, no port indices. `addEdge` / `removeEdge` / channel negotiation walk these lists. |
-| `common/cpp/audioapi/core/graph/AudioGraph.h` / `.cpp` | Audio-thread adjacency via `input_head` + `InputPool`; `iter()` yields `(GraphObject, inputs)` with **no** output or input port.                                   |
-| `common/cpp/audioapi/core/graph/InputPool.h` / `.cpp`  | Edge slots store only the peer node index (`val`) + `next` — no port fields.                                                                                       |
-| `common/cpp/audioapi/core/graph/Graph.h` / `.cpp`      | Public `addEdge` / `removeEdge` / `removeAllEdges` / AGEvent replay — unindexed `(from, to)`.                                                                      |
-| `common/cpp/audioapi/core/graph/HostNode.h` / `.cpp`   | `connect(other)` / `disconnect(...)` → `graph_->addEdge` with **no indices**.                                                                                      |
-| `common/cpp/audioapi/core/graph/NodeHandle.h` / `.cpp` | Bridges Host↔Audio; edges reference nodes through this, not ports.                                                                                                 |
-| `common/cpp/audioapi/core/graph/README.md`             | Documents the current HostGraph / AudioGraph / InputPool edge model.                                                                                               |
+| Path                                                     | Why                                                                                                                                                                         |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `common/cpp/audioapi/core/graph/ControlGraph.h` / `.cpp` | `ControlGraph::ControlVertex::{inputs,outputs}` are `vector<ControlVertex*>` — peer only, no port indices. `addEdge` / `removeEdge` / channel negotiation walk these lists. |
+| `common/cpp/audioapi/core/graph/RenderGraph.h` / `.cpp`  | Audio-thread adjacency via `input_head` + `InputPool`; `iter()` yields `(GraphObject, inputs)` with **no** output or input port.                                            |
+| `common/cpp/audioapi/core/graph/InputPool.h` / `.cpp`    | Edge slots store only the peer node index (`val`) + `next` — no port fields.                                                                                                |
+| `common/cpp/audioapi/core/graph/Graph.h` / `.cpp`        | Public `addEdge` / `removeEdge` / `removeAllEdges` / RenderGraphEvent replay — unindexed `(from, to)`.                                                                      |
+| `common/cpp/audioapi/core/graph/ControlNode.h` / `.cpp`  | `connect(other)` / `disconnect(...)` → `graph_->addEdge` with **no indices**.                                                                                               |
+| `common/cpp/audioapi/core/graph/NodeHandle.h` / `.cpp`   | Bridges Control↔Render; edges reference nodes through this, not ports.                                                                                                      |
+| `common/cpp/audioapi/core/graph/README.md`               | Documents the current ControlGraph / RenderGraph / InputPool edge model.                                                                                                    |
 
 ### Processing
 
@@ -158,8 +158,8 @@ To be added...
 
 | Path                                                                                             | Why                                                                                                 |
 | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| `common/cpp/audioapi/jsi/core/effects/channel_merger/ChannelMergerNodeHostObject.h` / `.cpp`     | Composite: N input `HostNode`s + self as output; `getInput(i)` returns a facade node.               |
-| `common/cpp/audioapi/jsi/core/effects/channel_splitter/ChannelSplitterNodeHostObject.h` / `.cpp` | Composite: self as input + N output `HostNode`s; `getOutput(i)` returns a facade node.              |
+| `common/cpp/audioapi/jsi/core/effects/channel_merger/ChannelMergerNodeHostObject.h` / `.cpp`     | Composite: N input `ControlNode`s + self as output; `getInput(i)` returns a facade node.            |
+| `common/cpp/audioapi/jsi/core/effects/channel_splitter/ChannelSplitterNodeHostObject.h` / `.cpp` | Composite: self as input + N output `ControlNode`s; `getOutput(i)` returns a facade node.           |
 | `common/cpp/audioapi/core/effects/channel_merger/ChannelMergerInputNode.*`                       | Per-input mono fan-in into a shared bus; `getOutput()==nullptr` (order-only edge).                  |
 | `common/cpp/audioapi/core/effects/channel_merger/ChannelMergerOutputNode.*`                      | Shared multi-channel bus; custom `processInputs` skips mix.                                         |
 | `common/cpp/audioapi/core/effects/channel_splitter/ChannelSplitterInputNode.*`                   | Shared N-channel bus; not mixed.                                                                    |

@@ -54,60 +54,60 @@ TEST(BridgeNodeContract, BridgeNodeStoresParam) {
 }
 
 // =========================================================================
-// B. Graph structural tests (HostGraph + AudioGraph)
+// B. Graph structural tests (ControlGraph + RenderGraph)
 // =========================================================================
 
 class BridgeGraphTest : public ::testing::Test {
  protected:
-  using HostVertex = HostGraph::HostVertex;
-  using AGEvent = HostGraph::AGEvent;
+  using ControlVertex = ControlGraph::ControlVertex;
+  using RenderGraphEvent = ControlGraph::RenderGraphEvent;
   static constexpr size_t kPayloadSize = audioapi::DISPOSER_PAYLOAD_SIZE;
 
-  AudioGraph audioGraph;
-  HostGraph hostGraph;
+  RenderGraph renderGraph;
+  ControlGraph controlGraph;
   DisposerImpl<kPayloadSize> disposer_{64};
 
-  HostVertex *addMockNode() {
+  ControlVertex *addMockNode() {
     auto obj = std::make_unique<MockNode>();
     auto handle = std::make_shared<NodeHandle>(std::move(obj));
-    auto [hostNode, event] = hostGraph.addNode(handle);
-    event(audioGraph, disposer_);
-    return hostNode;
+    auto [controlNode, event] = controlGraph.addNode(handle);
+    event(renderGraph, disposer_);
+    return controlNode;
   }
 
-  HostVertex *addBridgeNode(std::shared_ptr<AudioParam> param = nullptr) {
+  ControlVertex *addBridgeNode(std::shared_ptr<AudioParam> param = nullptr) {
     auto obj = std::make_unique<BridgeNode>(std::move(param));
     auto handle = std::make_shared<NodeHandle>(std::move(obj));
-    auto [hostNode, event] = hostGraph.addNode(handle);
-    event(audioGraph, disposer_);
-    return hostNode;
+    auto [controlNode, event] = controlGraph.addNode(handle);
+    event(renderGraph, disposer_);
+    return controlNode;
   }
 
-  bool addEdge(HostVertex *from, HostVertex *to) {
-    auto result = hostGraph.addEdge(from, to);
+  bool addEdge(ControlVertex *from, ControlVertex *to) {
+    auto result = controlGraph.addEdge(from, to);
     if (result.is_ok()) {
       auto event = std::move(result).unwrap();
-      event(audioGraph, disposer_);
+      event(renderGraph, disposer_);
       return true;
     }
     return false;
   }
 
-  bool removeEdge(HostVertex *from, HostVertex *to) {
-    auto result = hostGraph.removeEdge(from, to);
+  bool removeEdge(ControlVertex *from, ControlVertex *to) {
+    auto result = controlGraph.removeEdge(from, to);
     if (result.is_ok()) {
       auto event = std::move(result).unwrap();
-      event(audioGraph, disposer_);
+      event(renderGraph, disposer_);
       return true;
     }
     return false;
   }
 
-  bool removeNode(HostVertex *node) {
-    auto result = hostGraph.removeNode(node);
+  bool removeNode(ControlVertex *node) {
+    auto result = controlGraph.removeNode(node);
     if (result.is_ok()) {
       auto event = std::move(result).unwrap();
-      event(audioGraph, disposer_);
+      event(renderGraph, disposer_);
       return true;
     }
     return false;
@@ -123,15 +123,15 @@ TEST_F(BridgeGraphTest, BridgeCreatesThreeNodePath) {
   ASSERT_TRUE(addEdge(bridge, owner));
 
   // 3 nodes in graph
-  EXPECT_EQ(audioGraph.size(), 3u);
+  EXPECT_EQ(renderGraph.size(), 3u);
 
   // Topo sort should place them: source, bridge, owner
-  audioGraph.sortAndCompact();
+  renderGraph.sortAndCompact();
 
   // Verify source comes before bridge comes before owner
-  auto srcIdx = audioGraph.indexOf(*source->handle);
-  auto bridgeIdx = audioGraph.indexOf(*bridge->handle);
-  auto ownerIdx = audioGraph.indexOf(*owner->handle);
+  auto srcIdx = renderGraph.indexOf(*source->handle);
+  auto bridgeIdx = renderGraph.indexOf(*bridge->handle);
+  auto ownerIdx = renderGraph.indexOf(*owner->handle);
   EXPECT_LT(srcIdx, bridgeIdx);
   EXPECT_LT(bridgeIdx, ownerIdx);
 }
@@ -146,9 +146,9 @@ TEST_F(BridgeGraphTest, CycleDetectionThroughBridges) {
   ASSERT_TRUE(addEdge(bridge, nodeB));
 
   // Now B → A should be rejected as a cycle
-  auto result = hostGraph.addEdge(nodeB, nodeA);
+  auto result = controlGraph.addEdge(nodeB, nodeA);
   EXPECT_TRUE(result.is_err());
-  EXPECT_EQ(result.unwrap_err(), HostGraph::GraphError::CYCLE_DETECTED);
+  EXPECT_EQ(result.unwrap_err(), ControlGraph::GraphError::CYCLE_DETECTED);
 }
 
 TEST_F(BridgeGraphTest, DuplicateEdgeRejectionWithBridges) {
@@ -157,35 +157,35 @@ TEST_F(BridgeGraphTest, DuplicateEdgeRejectionWithBridges) {
 
   ASSERT_TRUE(addEdge(source, bridge));
   // Same edge again should be rejected
-  auto result = hostGraph.addEdge(source, bridge);
+  auto result = controlGraph.addEdge(source, bridge);
   EXPECT_TRUE(result.is_err());
-  EXPECT_EQ(result.unwrap_err(), HostGraph::GraphError::EDGE_ALREADY_EXISTS);
+  EXPECT_EQ(result.unwrap_err(), ControlGraph::GraphError::EDGE_ALREADY_EXISTS);
 }
 
 // =========================================================================
-// C. AudioGraph::iter() filtering
+// C. RenderGraph::iter() filtering
 // =========================================================================
 
 class BridgeIterTest : public ::testing::Test {
  protected:
-  using HostVertex = HostGraph::HostVertex;
+  using ControlVertex = ControlGraph::ControlVertex;
   static constexpr size_t kPayloadSize = audioapi::DISPOSER_PAYLOAD_SIZE;
 
-  AudioGraph audioGraph;
-  HostGraph hostGraph;
+  RenderGraph renderGraph;
+  ControlGraph controlGraph;
   DisposerImpl<kPayloadSize> disposer_{64};
 
-  HostVertex *addNode(std::unique_ptr<GraphObject> obj) {
+  ControlVertex *addNode(std::unique_ptr<GraphObject> obj) {
     auto handle = std::make_shared<NodeHandle>(std::move(obj));
-    auto [hostNode, event] = hostGraph.addNode(handle);
-    event(audioGraph, disposer_);
-    return hostNode;
+    auto [controlNode, event] = controlGraph.addNode(handle);
+    event(renderGraph, disposer_);
+    return controlNode;
   }
 
-  bool addEdge(HostVertex *from, HostVertex *to) {
-    auto result = hostGraph.addEdge(from, to);
+  bool addEdge(ControlVertex *from, ControlVertex *to) {
+    auto result = controlGraph.addEdge(from, to);
     if (result.is_ok()) {
-      std::move(result).unwrap()(audioGraph, disposer_);
+      std::move(result).unwrap()(renderGraph, disposer_);
       return true;
     }
     return false;
@@ -203,12 +203,12 @@ TEST_F(BridgeIterTest, IterSkipsNonProcessableNodes) {
 
   ASSERT_TRUE(addEdge(processable1, nonProcessable));
   ASSERT_TRUE(addEdge(nonProcessable, processable2));
-  audioGraph.sortAndCompact();
-  audioGraph.settleProcessableState();
+  renderGraph.sortAndCompact();
+  renderGraph.settleProcessableState();
 
   // iter() should only yield 2 nodes (skip the non-processable one)
   size_t count = 0;
-  for (auto &&[graphObject, inputs] : audioGraph.iter()) {
+  for (auto &&[graphObject, inputs] : renderGraph.iter()) {
     EXPECT_TRUE(graphObject.isProcessable());
     count++;
   }
@@ -225,12 +225,12 @@ TEST_F(BridgeIterTest, AllProcessableNodesInTopoOrder) {
   ASSERT_TRUE(addEdge(a, bridge));
   ASSERT_TRUE(addEdge(bridge, b));
   ASSERT_TRUE(addEdge(b, c));
-  audioGraph.sortAndCompact();
-  audioGraph.settleProcessableState();
+  renderGraph.sortAndCompact();
+  renderGraph.settleProcessableState();
 
   // Should yield A, bridge, B, C in topo order (bridge is now processable)
   size_t count = 0;
-  for (auto &&[graphObject, inputs] : audioGraph.iter()) {
+  for (auto &&[graphObject, inputs] : renderGraph.iter()) {
     count++;
   }
   EXPECT_EQ(count, 4u);
@@ -247,11 +247,11 @@ TEST_F(BridgeIterTest, InputsViewMayReferenceBridgeIndices) {
 
   ASSERT_TRUE(addEdge(source, bridge));
   ASSERT_TRUE(addEdge(bridge, owner));
-  audioGraph.sortAndCompact();
-  audioGraph.settleProcessableState();
+  renderGraph.sortAndCompact();
+  renderGraph.settleProcessableState();
 
   size_t processableCount = 0;
-  for (auto &&[graphObject, inputs] : audioGraph.iter()) {
+  for (auto &&[graphObject, inputs] : renderGraph.iter()) {
     processableCount++;
     // Input could be bridge or source — both are valid GraphObjects
     for (const auto &input : inputs) {
@@ -267,13 +267,13 @@ TEST_F(BridgeIterTest, InputsViewMayReferenceBridgeIndices) {
 
 TEST_F(BridgeGraphTest, OrphanedBridgeWithNoInputsRemoved) {
   auto *bridge = addBridgeNode();
-  EXPECT_EQ(audioGraph.size(), 1u);
+  EXPECT_EQ(renderGraph.size(), 1u);
 
   // Mark orphaned
   removeNode(bridge);
-  audioGraph.sortAndCompact();
+  renderGraph.sortAndCompact();
 
-  EXPECT_EQ(audioGraph.size(), 0u);
+  EXPECT_EQ(renderGraph.size(), 0u);
 }
 
 TEST_F(BridgeGraphTest, SourceRemovalCascadesBridgeRemoval) {
@@ -283,12 +283,12 @@ TEST_F(BridgeGraphTest, SourceRemovalCascadesBridgeRemoval) {
 
   ASSERT_TRUE(addEdge(source, bridge));
   ASSERT_TRUE(addEdge(bridge, owner));
-  audioGraph.sortAndCompact();
-  EXPECT_EQ(audioGraph.size(), 3u);
+  renderGraph.sortAndCompact();
+  EXPECT_EQ(renderGraph.size(), 3u);
 
   // Remove source — bridge loses its only input
   removeNode(source);
-  audioGraph.sortAndCompact();
+  renderGraph.sortAndCompact();
 
   // Source compacted (orphaned, no inputs, destructible)
   // Bridge compacted (orphaned via edge removal cascade — its input was removed)
@@ -300,7 +300,7 @@ TEST_F(BridgeGraphTest, SourceRemovalCascadesBridgeRemoval) {
   // After first process: source removed, bridge has no inputs but not orphaned.
   // Bridge won't be compacted unless it's also orphaned.
   // This is correct — bridge removal needs to be done via disconnectParam or removeNodeWithBridges.
-  EXPECT_EQ(audioGraph.size(), 2u); // bridge + owner remain
+  EXPECT_EQ(renderGraph.size(), 2u); // bridge + owner remain
 }
 
 TEST_F(BridgeGraphTest, BridgeOrphanedAndNoInputsGetsCompacted) {
@@ -310,17 +310,17 @@ TEST_F(BridgeGraphTest, BridgeOrphanedAndNoInputsGetsCompacted) {
 
   ASSERT_TRUE(addEdge(source, bridge));
   ASSERT_TRUE(addEdge(bridge, owner));
-  audioGraph.sortAndCompact();
-  EXPECT_EQ(audioGraph.size(), 3u);
+  renderGraph.sortAndCompact();
+  EXPECT_EQ(renderGraph.size(), 3u);
 
   // Orphan source and bridge
   removeNode(source);
   removeEdge(bridge, owner);
   removeNode(bridge);
-  audioGraph.sortAndCompact();
+  renderGraph.sortAndCompact();
 
   // Both source and bridge should be compacted
-  EXPECT_EQ(audioGraph.size(), 1u); // only owner remains
+  EXPECT_EQ(renderGraph.size(), 1u); // only owner remains
 }
 
 // =========================================================================
@@ -329,7 +329,7 @@ TEST_F(BridgeGraphTest, BridgeOrphanedAndNoInputsGetsCompacted) {
 
 class BridgeGraphWrapperTest : public ::testing::Test {
  protected:
-  using HostVertex = HostGraph::HostVertex;
+  using ControlVertex = ControlGraph::ControlVertex;
   static constexpr size_t kPayloadSize = audioapi::DISPOSER_PAYLOAD_SIZE;
   std::shared_ptr<Graph> graph;
   // Hold real AudioParams to avoid fake pointer crashes
@@ -345,7 +345,7 @@ class BridgeGraphWrapperTest : public ::testing::Test {
   }
 
   /// Simulates AudioParamHostObject: creates bridge, adds to graph, connects bridge→owner
-  HostVertex *createParamBridge(const std::shared_ptr<AudioParam> &param, HostVertex *owner) {
+  ControlVertex *createParamBridge(const std::shared_ptr<AudioParam> &param, ControlVertex *owner) {
     auto *bridge = graph->addNode(std::make_unique<BridgeNode>(param));
     EXPECT_TRUE(graph->addEdge(bridge, owner).is_ok());
     return bridge;
@@ -467,7 +467,7 @@ TEST_F(BridgeGraphWrapperTest, DuplicateEdgeToBridgeRejected) {
   // Same edge again should fail
   auto result = graph->addEdge(source, bridge);
   EXPECT_TRUE(result.is_err());
-  EXPECT_EQ(result.unwrap_err(), HostGraph::GraphError::EDGE_ALREADY_EXISTS);
+  EXPECT_EQ(result.unwrap_err(), ControlGraph::GraphError::EDGE_ALREADY_EXISTS);
 }
 
 TEST_F(BridgeGraphWrapperTest, CycleDetectedThroughBridge) {
@@ -484,7 +484,7 @@ TEST_F(BridgeGraphWrapperTest, CycleDetectedThroughBridge) {
   // Try B → bridge — combined with bridge → A and A → B creates cycle
   auto result = graph->addEdge(nodeB, bridge);
   EXPECT_TRUE(result.is_err());
-  EXPECT_EQ(result.unwrap_err(), HostGraph::GraphError::CYCLE_DETECTED);
+  EXPECT_EQ(result.unwrap_err(), ControlGraph::GraphError::CYCLE_DETECTED);
 }
 
 TEST_F(BridgeGraphWrapperTest, BridgeRemovalWhenParamDestroyed) {
@@ -590,7 +590,7 @@ TEST_F(BridgeGraphWrapperTest, ConcurrentWithMockGraphProcessor) {
 /// no audio payload and must not trigger a channel renegotiation of the source.
 class BridgeIntoSourceTest : public ::testing::Test {
  protected:
-  using HostVertex = HostGraph::HostVertex;
+  using ControlVertex = ControlGraph::ControlVertex;
   static constexpr float kSampleRate = 44100.0f;
 
   std::shared_ptr<test::MockEventDispatcher> eventDispatcher_ =
@@ -599,7 +599,7 @@ class BridgeIntoSourceTest : public ::testing::Test {
       std::make_shared<OfflineAudioContext>(2, RENDER_QUANTUM_SIZE, kSampleRate, eventDispatcher_);
   std::shared_ptr<Graph> graph_ = context_->getGraph();
 
-  HostVertex *oscillatorVertex_ = nullptr;
+  ControlVertex *oscillatorVertex_ = nullptr;
   OscillatorNode *oscillator_ = nullptr;
 
   void SetUp() override {
@@ -611,7 +611,7 @@ class BridgeIntoSourceTest : public ::testing::Test {
   }
 
   /// Mirrors AudioParamHostObject::connectToGraph.
-  HostVertex *addFrequencyBridge() {
+  ControlVertex *addFrequencyBridge() {
     auto *bridge = graph_->addNode(std::make_unique<BridgeNode>(oscillator_->getFrequencyParam()));
     EXPECT_TRUE(graph_->addEdge(bridge, oscillatorVertex_).is_ok());
     return bridge;
@@ -659,13 +659,13 @@ TEST_F(BridgeIntoSourceTest, ModulatorConnectedToParamKeepsSourceOutputBuffer) {
 
 class BridgeFuzzTest : public ::testing::TestWithParam<uint64_t> {
  protected:
-  using HostVertex = HostGraph::HostVertex;
+  using ControlVertex = ControlGraph::ControlVertex;
   static constexpr size_t kPayloadSize = audioapi::DISPOSER_PAYLOAD_SIZE;
 
   std::shared_ptr<Graph> graph;
   std::mt19937_64 rng;
-  std::vector<HostVertex *> liveNodes;
-  std::vector<HostVertex *> bridgeNodes;
+  std::vector<ControlVertex *> liveNodes;
+  std::vector<ControlVertex *> bridgeNodes;
   std::vector<std::shared_ptr<AudioParam>> params_; // Real params
 
   void SetUp() override {
@@ -686,13 +686,13 @@ class BridgeFuzzTest : public ::testing::TestWithParam<uint64_t> {
     }
   }
 
-  HostVertex *pickRandom() {
+  ControlVertex *pickRandom() {
     if (liveNodes.empty())
       return nullptr;
     return liveNodes[std::uniform_int_distribution<size_t>(0, liveNodes.size() - 1)(rng)];
   }
 
-  HostVertex *pickBridge() {
+  ControlVertex *pickBridge() {
     if (bridgeNodes.empty())
       return nullptr;
     return bridgeNodes[std::uniform_int_distribution<size_t>(0, bridgeNodes.size() - 1)(rng)];

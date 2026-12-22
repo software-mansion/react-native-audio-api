@@ -37,12 +37,12 @@ class GraphTest : public ::testing::Test {
     graph = std::make_unique<Graph>(4096);
   }
 
-  const AudioGraph &getAudioGraph() {
-    return graph->audioGraph;
+  const RenderGraph &getRenderGraph() {
+    return graph->renderGraph;
   }
 
-  const HostGraph &getHostGraph() {
-    return graph->hostGraph;
+  const ControlGraph &getControlGraph() {
+    return graph->controlGraph;
   }
 };
 
@@ -82,20 +82,20 @@ struct ChannelOpts {
 
 /// @returns the computed number of channels on the output buffer of the
 /// AudioNode that backs `node`.
-inline size_t channelsOf(const HostGraph::HostVertex *node) {
+inline size_t channelsOf(const ControlGraph::ControlVertex *node) {
   auto *audioNode = node->handle->audioNode->asAudioNode();
   return audioNode->getOutputBuffer()->getNumberOfChannels();
 }
 
-inline size_t inputChannelsOf(const HostGraph::HostVertex *node) {
+inline size_t inputChannelsOf(const ControlGraph::ControlVertex *node) {
   auto *audioNode = node->handle->audioNode->asAudioNode();
   return audioNode->getInputBuffer()->getNumberOfChannels();
 }
 
 /// Adds a ChannelCountTestNode with the given options to the managed
-/// `graph`. Returns the HostGraph::HostVertex pointer; the associated AudioGraph
+/// `graph`. Returns the ControlGraph::ControlVertex pointer; the associated RenderGraph
 /// slot is populated once `graph->processEvents()` is called.
-inline HostGraph::HostVertex *addChannelCountNode(Graph &graph, const ChannelOpts &opts) {
+inline ControlGraph::ControlVertex *addChannelCountNode(Graph &graph, const ChannelOpts &opts) {
   audioapi::AudioNodeOptions audioNodeOpts;
   audioNodeOpts.channelCount = opts.channelCount;
   audioNodeOpts.channelCountMode = opts.mode;
@@ -106,7 +106,7 @@ inline HostGraph::HostVertex *addChannelCountNode(Graph &graph, const ChannelOpt
 
 /// Adds a true source (no inputs) whose emitted width is decoupled from its
 /// `channelCount` attribute, the way OscillatorNode / AudioBufferSourceNode are.
-inline HostGraph::HostVertex *
+inline ControlGraph::ControlVertex *
 addSourceNode(Graph &graph, int channelCountAttribute, int outputChannelNumber) {
   audioapi::AudioNodeOptions audioNodeOpts;
   audioNodeOpts.numberOfInputs = 0;
@@ -117,7 +117,7 @@ addSourceNode(Graph &graph, int channelCountAttribute, int outputChannelNumber) 
   return graph.addNode(std::move(audioNode));
 }
 
-inline HostGraph::HostVertex *addStereoPannerNode(Graph &graph, int channelCount = 2) {
+inline ControlGraph::ControlVertex *addStereoPannerNode(Graph &graph, int channelCount = 2) {
   audioapi::StereoPannerOptions options;
   options.channelCount = channelCount;
   auto audioNode =
@@ -125,7 +125,7 @@ inline HostGraph::HostVertex *addStereoPannerNode(Graph &graph, int channelCount
   return graph.addNode(std::move(audioNode));
 }
 
-inline HostGraph::HostVertex *addPannerNode(Graph &graph) {
+inline ControlGraph::ControlVertex *addPannerNode(Graph &graph) {
   audioapi::PannerOptions options;
   auto listener = std::make_shared<audioapi::AudioListener>(getGraphTestContext()->getSampleRate());
   auto audioNode = std::make_unique<audioapi::PannerNode>(
@@ -138,8 +138,8 @@ TEST_F(GraphTest, EventsAreScheduledButNotExecutedUntilProcess) {
   auto *node = graph->addNode(std::move(audioNode));
   ASSERT_NE(node, nullptr);
 
-  // AudioGraph should not be aware of the node yet (event not processed)
-  const auto &ag = getAudioGraph();
+  // RenderGraph should not be aware of the node yet (event not processed)
+  const auto &ag = getRenderGraph();
 
   size_t sizeBefore = ag.size();
 
@@ -160,10 +160,10 @@ TEST_F(GraphTest, NoUselessEventsScheduled) {
   graph->processEvents();
 
   // Initial state
-  const auto &ag = getAudioGraph();
+  const auto &ag = getRenderGraph();
   // Convert to verify
-  auto initialAdj = TestGraphUtils::convertAudioGraphToAdjacencyList(
-      const_cast<AudioGraph &>(ag)); // casting const away if utils need it, or verifyutils usage
+  auto initialAdj = TestGraphUtils::convertRenderGraphToAdjacencyList(
+      const_cast<RenderGraph &>(ag)); // casting const away if utils need it, or verifyutils usage
 
   // Try adding duplicate edge (should fail and NOT schedule event)
   ASSERT_TRUE(graph->addEdge(node1, node2).is_ok()); // Success first time
@@ -171,18 +171,18 @@ TEST_F(GraphTest, NoUselessEventsScheduled) {
 
   // Result of valid op
   auto intermediateAdj =
-      TestGraphUtils::convertAudioGraphToAdjacencyList(const_cast<AudioGraph &>(ag));
+      TestGraphUtils::convertRenderGraphToAdjacencyList(const_cast<RenderGraph &>(ag));
 
   // Try adding SAME edge (should fail)
   auto result = graph->addEdge(node1, node2);
   EXPECT_TRUE(result.is_err());
-  EXPECT_EQ(result.unwrap_err(), HostGraph::GraphError::EDGE_ALREADY_EXISTS);
+  EXPECT_EQ(result.unwrap_err(), ControlGraph::GraphError::EDGE_ALREADY_EXISTS);
 
   // Even if we call processEvents, state should not change (and no event should be consumed ideally,
   // impossible to check queue count easily without friend or mock, but state check is good enough)
   graph->processEvents();
 
-  auto finalAdj = TestGraphUtils::convertAudioGraphToAdjacencyList(const_cast<AudioGraph &>(ag));
+  auto finalAdj = TestGraphUtils::convertRenderGraphToAdjacencyList(const_cast<RenderGraph &>(ag));
   EXPECT_EQ(intermediateAdj, finalAdj);
 }
 
@@ -192,7 +192,7 @@ TEST_F(GraphTest, ThreadRaceConcurrency) {
   // One thread processes events (consumer)
 
   std::atomic<bool> running{true};
-  std::vector<HostGraph::HostVertex *> nodes;
+  std::vector<ControlGraph::ControlVertex *> nodes;
 
   // Add initial nodes
   for (int i = 0; i < 10; ++i) {
@@ -220,7 +220,7 @@ TEST_F(GraphTest, ThreadRaceConcurrency) {
       nodes.push_back(n);
     } else if (op == 1 && nodes.size() > 2) {
       // Add edge
-      HostGraph::HostVertex *n1, *n2;
+      ControlGraph::ControlVertex *n1, *n2;
       {
         n1 = nodes[rand_r(&seed) % nodes.size()];
         n2 = nodes[rand_r(&seed) % nodes.size()];
@@ -231,7 +231,7 @@ TEST_F(GraphTest, ThreadRaceConcurrency) {
       }
     } else if (op == 2 && nodes.size() > 5) {
       // Remove edge
-      HostGraph::HostVertex *n1, *n2;
+      ControlGraph::ControlVertex *n1, *n2;
       {
         n1 = nodes[rand_r(&seed) % nodes.size()];
         n2 = nodes[rand_r(&seed) % nodes.size()];
@@ -245,20 +245,22 @@ TEST_F(GraphTest, ThreadRaceConcurrency) {
   audioThread.join();
 
   // If we reached here without crash (segfault), we are somewhat good.
-  // Verify graph consistency (Host vs Audio)
+  // Verify graph consistency (Control vs Render)
   {
     // Must wait for all events to flush - already done by final processEvents in thread,
     // but let's do one more to be sure
     graph->processEvents();
 
-    const auto &ag = getAudioGraph();
-    const auto &hg = getHostGraph();
+    const auto &ag = getRenderGraph();
+    const auto &hg = getControlGraph();
 
-    auto audioAdj = TestGraphUtils::convertAudioGraphToAdjacencyList(const_cast<AudioGraph &>(ag));
-    auto hostAdj = TestGraphUtils::convertHostGraphToAdjacencyList(const_cast<HostGraph &>(hg));
+    auto renderAdj =
+        TestGraphUtils::convertRenderGraphToAdjacencyList(const_cast<RenderGraph &>(ag));
+    auto controlAdj =
+        TestGraphUtils::convertControlGraphToAdjacencyList(const_cast<ControlGraph &>(hg));
 
     // They should match
-    EXPECT_EQ(audioAdj, hostAdj);
+    EXPECT_EQ(renderAdj, controlAdj);
   }
 }
 
@@ -272,9 +274,9 @@ TEST_F(GraphTest, ThreadRaceConcurrency) {
 //                         max(output channel number of each connected input))
 //   - EXPLICIT     -> always the channelCount attribute
 //
-// The computation must happen on the HostGraph side at addEdge/removeEdge
-// time, but the actual buffer swap is published through the AGEvent and
-// applied on the AudioGraph side — therefore each test calls
+// The computation must happen on the ControlGraph side at addEdge/removeEdge
+// time, but the actual buffer swap is published through the RenderGraphEvent and
+// applied on the RenderGraph side — therefore each test calls
 // `graph->processEvents()` before inspecting `channelsOf(...)`.
 
 TEST_F(GraphTest, ComputedNumberOfChannels_MaxMode_SingleInput) {

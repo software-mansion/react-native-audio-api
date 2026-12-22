@@ -29,7 +29,7 @@ class AudioNode : public graph::GraphObject, public std::enable_shared_from_this
 
   /// @brief Returns this node's `channelCount` attribute: the width inputs are
   /// mixed to.
-  /// @note Read only on the host thread (channel negotiation), so
+  /// @note Read only on the control thread (channel negotiation), so
   /// `setChannelCount` from the JS thread is race-free with audio processing.
   [[nodiscard]] size_t getChannelCount() const;
 
@@ -43,7 +43,7 @@ class AudioNode : public graph::GraphObject, public std::enable_shared_from_this
   }
 
   /// @brief Returns this node's `channelCountMode` attribute.
-  /// @note Read only on the host thread (channel negotiation) — never on
+  /// @note Read only on the control thread (channel negotiation) — never on
   /// the audio thread — so mutating it from the JS thread via
   /// `setChannelCountMode` is race-free with audio processing.
   [[nodiscard]] ChannelCountMode getChannelCountMode() const {
@@ -55,16 +55,16 @@ class AudioNode : public graph::GraphObject, public std::enable_shared_from_this
   }
 
   /// @brief Sets `channelCount`. Drives channel negotiation, which reads
-  /// this value on the host thread. Callers must trigger a renegotiation so
+  /// this value on the control thread. Callers must trigger a renegotiation so
   /// the change propagates to buffer layouts.
-  /// @note Host (JS) thread only. Overridable for node-specific constraints.
+  /// @note Control (JS) thread only. Overridable for node-specific constraints.
   virtual void setChannelCount(size_t channelCount) {
     channelCount_ = static_cast<int>(channelCount);
   }
 
-  /// @brief Sets `channelCountMode`. Read only on the host thread during
+  /// @brief Sets `channelCountMode`. Read only on the control thread during
   /// negotiation. Callers must trigger a renegotiation afterwards.
-  /// @note Host (JS) thread only. Overridable for node-specific constraints.
+  /// @note Control (JS) thread only. Overridable for node-specific constraints.
   virtual void setChannelCountMode(ChannelCountMode channelCountMode) {
     channelCountMode_ = channelCountMode;
   }
@@ -199,14 +199,14 @@ class AudioNode : public graph::GraphObject, public std::enable_shared_from_this
   const float sampleRate_;
   const int numberOfInputs_ = 1;
   const int numberOfOutputs_ = 1;
-  /// @brief The `channelCount` attribute (input mixing width). Host thread only.
+  /// @brief The `channelCount` attribute (input mixing width). Control thread only.
   int channelCount_ = DEFAULT_CHANNEL_COUNT;
   /// @brief Number of channels this node emits; the width of `audioBuffer_`
   ///
   /// Atomic because it is read on the JS thread during channel negotiation
   /// (`getOutputChannelNumber` overrides) while AudioBufferQueueSource and
   /// RecorderAdapter write it from other threads once they learn their
-  /// channel count. Every other writer is the host thread, which must
+  /// channel count. Every other writer is the control thread, which must
   /// renegotiate after a change.
   std::atomic<int> outputChannelNumber_ = DEFAULT_CHANNEL_COUNT;
   ChannelCountMode channelCountMode_ = ChannelCountMode::MAX;

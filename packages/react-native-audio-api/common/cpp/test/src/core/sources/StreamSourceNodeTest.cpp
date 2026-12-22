@@ -28,7 +28,7 @@ namespace audioapi {
 /// so the rendered output shows which frames of the file were played, and in what order.
 class StreamSourceNodeTest : public ::testing::Test {
  protected:
-  using HostVertex = graph::HostGraph::HostVertex;
+  using ControlVertex = graph::ControlGraph::ControlVertex;
 
   static constexpr int SAMPLE_RATE = 44100;
   static constexpr float FRAME_NUMBER_SCALE = 32768.0F;
@@ -39,14 +39,14 @@ class StreamSourceNodeTest : public ::testing::Test {
   std::shared_ptr<test::MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
   graph::Graph *graph = nullptr;
-  HostVertex *destinationHostNode = nullptr;
+  ControlVertex *destinationControlNode = nullptr;
 
   void SetUp() override {
     eventDispatcher = std::make_shared<test::MockEventDispatcher>();
     context =
         std::make_shared<OfflineAudioContext>(2, 60 * SAMPLE_RATE, SAMPLE_RATE, eventDispatcher);
     graph = context->getGraph().get();
-    destinationHostNode =
+    destinationControlNode =
         graph->addNode(std::make_unique<AudioDestinationNode>(context->getSampleRate()));
   }
 
@@ -70,9 +70,9 @@ class StreamSourceNodeTest : public ::testing::Test {
     test::writeFloatWavFile(path, samples, SAMPLE_RATE, 1);
 
     options.source = decoding::LocalFileSource{.path = path};
-    auto *hostNode = graph->addNode(std::make_unique<StreamSourceNode>(context, options));
-    EXPECT_TRUE(graph->addEdge(hostNode, destinationHostNode).is_ok());
-    return static_cast<StreamSourceNode *>(hostNode->handle->audioNode->asAudioNode());
+    auto *controlNode = graph->addNode(std::make_unique<StreamSourceNode>(context, options));
+    EXPECT_TRUE(graph->addEdge(controlNode, destinationControlNode).is_ok());
+    return static_cast<StreamSourceNode *>(controlNode->handle->audioNode->asAudioNode());
   }
 
   /// Renders one quantum and appends the number of every frame heard in it. Silent samples are

@@ -49,7 +49,7 @@ description: >
 - Nothing on the audio or disposer thread may own the context (an event capture, a `lock()`
   temporary): its destructor waits for in-flight renders, so the last owner must be a HostObject
   or a promise.
-- Graph events (`core/graph/`) must not read `HostGraph` adjacency: the JS thread mutates
+- Graph events (`core/graph/`) must not read `ControlGraph` adjacency: the JS thread mutates
   it under `nodesMutex_`.
 - Convolver tail prefetch (`dsp/Convolver.h`): the deadline is audio time, so a worker gets real
   time only if a host callback boundary falls before it. The unlocked read of the tail delay line

@@ -1,5 +1,5 @@
-#include <audioapi/core/graph/AudioGraph.h>
 #include <audioapi/core/graph/NodeHandle.h>
+#include <audioapi/core/graph/RenderGraph.h>
 #include <gtest/gtest.h>
 #include <memory>
 #include <utility>
@@ -11,10 +11,10 @@ namespace audioapi::graph {
 // ---------------------------------------------------------------------------
 // Test fixture
 // ---------------------------------------------------------------------------
-class AudioGraphTest : public ::testing::Test {
+class RenderGraphTest : public ::testing::Test {
  protected:
   DisposerImpl<audioapi::DISPOSER_PAYLOAD_SIZE> disposer_{64};
-  AudioGraph graph;
+  RenderGraph graph;
 
   // Helpers ----------------------------------------------------------------
 
@@ -67,7 +67,7 @@ class AudioGraphTest : public ::testing::Test {
 // addNode
 // =====================================================================
 
-TEST_F(AudioGraphTest, AddNode_AssignsSequentialIndices) {
+TEST_F(RenderGraphTest, AddNode_AssignsSequentialIndices) {
   auto h0 = makeHandle();
   auto h1 = makeHandle();
   auto h2 = makeHandle();
@@ -81,7 +81,7 @@ TEST_F(AudioGraphTest, AddNode_AssignsSequentialIndices) {
   EXPECT_EQ(graph.size(), 3u);
 }
 
-TEST_F(AudioGraphTest, AddNode_EmptyGraph) {
+TEST_F(RenderGraphTest, AddNode_EmptyGraph) {
   EXPECT_TRUE(graph.empty());
   EXPECT_EQ(graph.size(), 0u);
 }
@@ -90,7 +90,7 @@ TEST_F(AudioGraphTest, AddNode_EmptyGraph) {
 // Topological sort — simple chain
 // =====================================================================
 
-TEST_F(AudioGraphTest, TopoSort_LinearChain) {
+TEST_F(RenderGraphTest, TopoSort_LinearChain) {
   // 0 -> 1 -> 2  (inputs: 1 has 0, 2 has 1)
   auto h = addNodes(3);
   graph.pool().push(graph[*h[1]].input_head, graph.indexOf(*h[0]));
@@ -103,7 +103,7 @@ TEST_F(AudioGraphTest, TopoSort_LinearChain) {
   EXPECT_LT(posOf(1), posOf(2));
 }
 
-TEST_F(AudioGraphTest, TopoSort_ReversedInsertion) {
+TEST_F(RenderGraphTest, TopoSort_ReversedInsertion) {
   // Insert in reverse but edges say 0 -> 1 -> 2
   auto h = addNodes(3);
   // Wire: 2 needs 1, 1 needs 0
@@ -121,7 +121,7 @@ TEST_F(AudioGraphTest, TopoSort_ReversedInsertion) {
 // Topological sort — diamond
 // =====================================================================
 
-TEST_F(AudioGraphTest, TopoSort_Diamond) {
+TEST_F(RenderGraphTest, TopoSort_Diamond) {
   //     0
   //    / \
   //   1   2
@@ -146,7 +146,7 @@ TEST_F(AudioGraphTest, TopoSort_Diamond) {
 // Topological sort — multi-input fan-in
 // =====================================================================
 
-TEST_F(AudioGraphTest, TopoSort_FanIn) {
+TEST_F(RenderGraphTest, TopoSort_FanIn) {
   // 0, 1, 2 all feed into 3
   auto h = addNodes(4);
   graph.pool().push(graph[*h[3]].input_head, graph.indexOf(*h[0]));
@@ -165,7 +165,7 @@ TEST_F(AudioGraphTest, TopoSort_FanIn) {
 // Topological sort — disconnected components
 // =====================================================================
 
-TEST_F(AudioGraphTest, TopoSort_DisconnectedComponents) {
+TEST_F(RenderGraphTest, TopoSort_DisconnectedComponents) {
   // Two separate chains: 0->1   2->3
   auto h = addNodes(4);
   graph.pool().push(graph[*h[1]].input_head, graph.indexOf(*h[0]));
@@ -182,7 +182,7 @@ TEST_F(AudioGraphTest, TopoSort_DisconnectedComponents) {
 // Topological sort — single node (no edges)
 // =====================================================================
 
-TEST_F(AudioGraphTest, TopoSort_SingleNode) {
+TEST_F(RenderGraphTest, TopoSort_SingleNode) {
   auto h = addNodes(1);
 
   graph.markDirty();
@@ -196,7 +196,7 @@ TEST_F(AudioGraphTest, TopoSort_SingleNode) {
 // Topological sort — no-op when not dirty
 // =====================================================================
 
-TEST_F(AudioGraphTest, TopoSort_SkippedWhenNotDirty) {
+TEST_F(RenderGraphTest, TopoSort_SkippedWhenNotDirty) {
   auto h = addNodes(3);
   graph.pool().push(graph[*h[1]].input_head, graph.indexOf(*h[0]));
   graph.pool().push(graph[*h[2]].input_head, graph.indexOf(*h[1]));
@@ -216,7 +216,7 @@ TEST_F(AudioGraphTest, TopoSort_SkippedWhenNotDirty) {
 // Compaction — orphaned leaf with canBeDestructed=true
 // =====================================================================
 
-TEST_F(AudioGraphTest, Compact_RemovesOrphanedDestructibleLeaf) {
+TEST_F(RenderGraphTest, Compact_RemovesOrphanedDestructibleLeaf) {
   // 3 nodes: 0 -> 1 -> 2, mark node 2 as orphaned
   auto h = addNodes(3, /*withAudioNode=*/true);
   graph.pool().push(graph[*h[1]].input_head, graph.indexOf(*h[0]));
@@ -238,7 +238,7 @@ TEST_F(AudioGraphTest, Compact_RemovesOrphanedDestructibleLeaf) {
 // Compaction — orphaned node with inputs is NOT removed
 // =====================================================================
 
-TEST_F(AudioGraphTest, Compact_KeepsOrphanedNodeWithInputs) {
+TEST_F(RenderGraphTest, Compact_KeepsOrphanedNodeWithInputs) {
   auto h = addNodes(2, /*withAudioNode=*/true);
   graph.pool().push(graph[*h[1]].input_head, graph.indexOf(*h[0]));
   graph[*h[1]].orphaned = true;
@@ -254,7 +254,7 @@ TEST_F(AudioGraphTest, Compact_KeepsOrphanedNodeWithInputs) {
 // Compaction — orphaned node with canBeDestructed=false is NOT removed
 // =====================================================================
 
-TEST_F(AudioGraphTest, Compact_KeepsNonDestructible) {
+TEST_F(RenderGraphTest, Compact_KeepsNonDestructible) {
   auto h0 = makeHandleWithNode(/*destructible=*/true);
   auto h1 = makeHandleWithNode(/*destructible=*/false); // can't be destructed
 
@@ -276,7 +276,7 @@ TEST_F(AudioGraphTest, Compact_KeepsNonDestructible) {
 // Compaction — canBeDestructed becomes true later
 // =====================================================================
 
-TEST_F(AudioGraphTest, Compact_RemovesOnceDestructible) {
+TEST_F(RenderGraphTest, Compact_RemovesOnceDestructible) {
   auto h0 = makeHandleWithNode(/*destructible=*/true);
   auto h1 = makeHandleWithNode(/*destructible=*/false);
 
@@ -305,7 +305,7 @@ TEST_F(AudioGraphTest, Compact_RemovesOnceDestructible) {
 // Compaction — handle indices are updated correctly
 // =====================================================================
 
-TEST_F(AudioGraphTest, Compact_UpdatesHandleIndices) {
+TEST_F(RenderGraphTest, Compact_UpdatesHandleIndices) {
   auto h = addNodes(4, /*withAudioNode=*/true);
   // Chain: 0 -> 1 -> 2 -> 3
   graph.pool().push(graph[*h[1]].input_head, graph.indexOf(*h[0]));
@@ -337,7 +337,7 @@ TEST_F(AudioGraphTest, Compact_UpdatesHandleIndices) {
 // Compaction — multiple orphaned nodes at once
 // =====================================================================
 
-TEST_F(AudioGraphTest, Compact_MultipleOrphans) {
+TEST_F(RenderGraphTest, Compact_MultipleOrphans) {
   auto h = addNodes(5, /*withAudioNode=*/true);
   // No edges — all independent
   graph[*h[1]].orphaned = true;
@@ -363,7 +363,7 @@ TEST_F(AudioGraphTest, Compact_MultipleOrphans) {
 // Compaction — cascading removal (input removed causes downstream to become leaf)
 // =====================================================================
 
-TEST_F(AudioGraphTest, Compact_CascadingRemoval) {
+TEST_F(RenderGraphTest, Compact_CascadingRemoval) {
   // 0 -> 1 (orphaned), node 1 has no other inputs
   // After removing 1, no further cascade because 0 is not orphaned
   auto h = addNodes(2, /*withAudioNode=*/true);
@@ -384,7 +384,7 @@ TEST_F(AudioGraphTest, Compact_CascadingRemoval) {
 // Compaction — empty graph after removing all nodes
 // =====================================================================
 
-TEST_F(AudioGraphTest, Compact_RemoveAllNodes) {
+TEST_F(RenderGraphTest, Compact_RemoveAllNodes) {
   auto h = addNodes(3, /*withAudioNode=*/true);
   graph[*h[0]].orphaned = true;
   graph[*h[1]].orphaned = true;
@@ -401,7 +401,7 @@ TEST_F(AudioGraphTest, Compact_RemoveAllNodes) {
 // Process on empty graph — no crash
 // =====================================================================
 
-TEST_F(AudioGraphTest, Process_EmptyGraph) {
+TEST_F(RenderGraphTest, Process_EmptyGraph) {
   graph.sortAndCompact();
   EXPECT_EQ(graph.size(), 0u);
 }
@@ -410,7 +410,7 @@ TEST_F(AudioGraphTest, Process_EmptyGraph) {
 // MarkDirty — multiple calls are idempotent
 // =====================================================================
 
-TEST_F(AudioGraphTest, MarkDirty_Idempotent) {
+TEST_F(RenderGraphTest, MarkDirty_Idempotent) {
   auto h = addNodes(2);
   graph.pool().push(graph[*h[1]].input_head, graph.indexOf(*h[0]));
 
@@ -427,7 +427,7 @@ TEST_F(AudioGraphTest, MarkDirty_Idempotent) {
 // Toposort — complex multi-layer DAG
 // =====================================================================
 
-TEST_F(AudioGraphTest, TopoSort_ComplexDAG) {
+TEST_F(RenderGraphTest, TopoSort_ComplexDAG) {
   //   0    1
   //   |\ / |
   //   | 2  |
@@ -463,9 +463,9 @@ TEST_F(AudioGraphTest, TopoSort_ComplexDAG) {
 // Successive process calls — interleaved add & compact
 // =====================================================================
 
-TEST_F(AudioGraphTest, TopoSort_NodeOnACycleIgnoresItsInputs) {
+TEST_F(RenderGraphTest, TopoSort_NodeOnACycleIgnoresItsInputs) {
   // Feedback delay: 0 = source, 1 = delay, 2 = gain, 3 = destination.
-  // source -> delay -> gain -> delay, delay -> destination. HostGraph marks
+  // source -> delay -> gain -> delay, delay -> destination. ControlGraph marks
   // the delay as lying on a cycle, so only its outgoing edges order it.
   auto breaker = std::make_unique<CycleBreakerMockNode>();
   breaker->setBreaksCycle(true);
@@ -492,7 +492,7 @@ TEST_F(AudioGraphTest, TopoSort_NodeOnACycleIgnoresItsInputs) {
   EXPECT_LT(posOf(1), posOf(3));
 }
 
-TEST_F(AudioGraphTest, Compaction_OrphanedCycleIsRemoved) {
+TEST_F(RenderGraphTest, Compaction_OrphanedCycleIsRemoved) {
   // 0 <-> 1 feed each other and nothing else feeds them.
   auto h = addNodes(2, /*withAudioNode=*/true);
   graph.pool().push(graph[*h[0]].input_head, graph.indexOf(*h[1]));
@@ -505,7 +505,7 @@ TEST_F(AudioGraphTest, Compaction_OrphanedCycleIsRemoved) {
   EXPECT_EQ(graph.size(), 0u);
 }
 
-TEST_F(AudioGraphTest, Compaction_OrphanedCycleWithALiveInputStays) {
+TEST_F(RenderGraphTest, Compaction_OrphanedCycleWithALiveInputStays) {
   // 0 <-> 1 feed each other, and the live node 2 still feeds 0.
   auto h = addNodes(3, /*withAudioNode=*/true);
   graph.pool().push(graph[*h[0]].input_head, graph.indexOf(*h[1]));
@@ -519,7 +519,7 @@ TEST_F(AudioGraphTest, Compaction_OrphanedCycleWithALiveInputStays) {
   EXPECT_EQ(graph.size(), 3u);
 }
 
-TEST_F(AudioGraphTest, Process_AddAndRemoveInterleaved) {
+TEST_F(RenderGraphTest, Process_AddAndRemoveInterleaved) {
   auto h0 = makeHandleWithNode();
   auto h1 = makeHandleWithNode();
   graph.addNode(h0);

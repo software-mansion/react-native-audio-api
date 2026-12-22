@@ -30,9 +30,9 @@ Filters: [`filters.sh`](filters.sh). Override: `GTEST_FILTER=...`.
 
 ### Categories
 
-| Category | Contents                                                         | CI                                          |
-| -------- | ---------------------------------------------------------------- | ------------------------------------------- |
-| `graph`  | Slow graph (`AudioGraph*`, `Graph*`, `HostGraph*`, `Seeds/*`, …) | `affected`, when graph code or tests change |
+| Category | Contents                                                             | CI                                          |
+| -------- | -------------------------------------------------------------------- | ------------------------------------------- |
+| `graph`  | Slow graph (`RenderGraph*`, `Graph*`, `ControlGraph*`, `Seeds/*`, …) | `affected`, when graph code or tests change |
 
 **`GraphNodeGrowthTest` is smoke**, not `graph`: it is short (~100–200 ms) and needs unsanitized `AudioThreadAllocationGuard` (asserts `GTEST_SKIP` under ASan/TSan).
 

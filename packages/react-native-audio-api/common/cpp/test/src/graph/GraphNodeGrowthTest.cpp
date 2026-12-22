@@ -17,7 +17,7 @@ namespace audioapi::graph {
 //
 // The method sends a lambda [newCap](...){ graph.reserveNodes(newCap); }
 // through the SPSC event channel. That lambda is executed by the audio
-// thread inside processEvents() → AudioGraph::reserveNodes() →
+// thread inside processEvents() → RenderGraph::reserveNodes() →
 // std::vector::reserve(), which allocates heap memory ON the audio thread.
 //
 // The tests below expose this by running a MockGraphProcessor (audio thread
@@ -27,7 +27,7 @@ namespace audioapi::graph {
 class GraphNodeGrowthTest : public ::testing::Test {
  protected:
   using PNode = ProcessableMockNode;
-  using HostVertex = HostGraph::HostVertex;
+  using ControlVertex = ControlGraph::ControlVertex;
 };
 
 // ── Test 1: Node grow events must not allocate on the audio thread ─────────
@@ -53,7 +53,7 @@ TEST_F(GraphNodeGrowthTest, NodeGrowEventsDoNotAllocateOnAudioThread) {
   processor.start();
 
   constexpr size_t kNodeCount = 1000;
-  std::vector<HostVertex *> nodes;
+  std::vector<ControlVertex *> nodes;
   nodes.reserve(kNodeCount);
 
   for (size_t i = 0; i < kNodeCount; ++i) {
@@ -101,7 +101,7 @@ TEST_F(GraphNodeGrowthTest, PreReservedCapacityKeepsAudioThreadAllocationFree) {
   test::MockGraphProcessor<PNode> processor(*graph);
   processor.start();
 
-  std::vector<HostVertex *> nodes;
+  std::vector<ControlVertex *> nodes;
   nodes.reserve(kNodeCount);
 
   for (size_t i = 0; i < kNodeCount; ++i) {

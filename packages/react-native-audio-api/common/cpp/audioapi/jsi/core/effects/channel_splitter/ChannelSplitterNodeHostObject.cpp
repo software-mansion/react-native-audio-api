@@ -26,28 +26,28 @@ ChannelSplitterNodeHostObject::ChannelSplitterNodeHostObject(
   // The input node's buffer is the shared bus that each output reads from.
   auto bus = inputNode_->getOutputBuffer();
 
-  outputHostNodes_.reserve(static_cast<size_t>(options.numberOfOutputs));
+  outputControlNodes_.reserve(static_cast<size_t>(options.numberOfOutputs));
   for (int i = 0; i < options.numberOfOutputs; ++i) {
     auto outputNode = std::make_unique<ChannelSplitterOutputNode>(
         context->getSampleRate(), bus, static_cast<size_t>(i));
-    auto outputHostNode = std::make_shared<graph::HostNode>(graph_, std::move(outputNode));
+    auto outputControlNode = std::make_shared<graph::ControlNode>(graph_, std::move(outputNode));
 
     // Edge input → output, so the input (which fills the bus) is always
     // processed before every output that reads from it.
-    (void)connect(*outputHostNode);
+    (void)connect(*outputControlNode);
 
-    outputHostNodes_.push_back(std::move(outputHostNode));
+    outputControlNodes_.push_back(std::move(outputControlNode));
   }
 }
 
-std::shared_ptr<graph::HostNode> ChannelSplitterNodeHostObject::getOutput(int outputIndex) {
-  return outputHostNodes_[static_cast<size_t>(outputIndex)];
+std::shared_ptr<graph::ControlNode> ChannelSplitterNodeHostObject::getOutput(int outputIndex) {
+  return outputControlNodes_[static_cast<size_t>(outputIndex)];
 }
 
 size_t ChannelSplitterNodeHostObject::getMemoryPressure() const {
-  // Base input node buffer + one mono RQ buffer per output host node.
+  // Base input node buffer + one mono RQ buffer per output control node.
   return AudioNodeHostObject::getMemoryPressure() +
-      outputHostNodes_.size() * RENDER_QUANTUM_SIZE * sizeof(float);
+      outputControlNodes_.size() * RENDER_QUANTUM_SIZE * sizeof(float);
 }
 
 } // namespace audioapi

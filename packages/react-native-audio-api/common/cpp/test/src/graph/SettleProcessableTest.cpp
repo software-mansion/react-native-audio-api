@@ -1,7 +1,7 @@
-#include <audioapi/core/graph/AudioGraph.h>
+#include <audioapi/core/graph/ControlGraph.h>
 #include <audioapi/core/graph/Graph.h>
-#include <audioapi/core/graph/HostGraph.h>
 #include <audioapi/core/graph/NodeHandle.h>
+#include <audioapi/core/graph/RenderGraph.h>
 #include <audioapi/core/utils/Constants.h>
 #include <gtest/gtest.h>
 #include <test/src/RenderQuantumTestUtils.h>
@@ -31,60 +31,60 @@ struct DisableMockNode : MockNode {
   }
 };
 
-// ── Low-level fixture: drive AudioGraph + HostGraph directly + settle ───────
+// ── Low-level fixture: drive RenderGraph + ControlGraph directly + settle ───────
 class SettleProcessableTest : public ::testing::Test {
  protected:
-  using HostVertex = HostGraph::HostVertex;
+  using ControlVertex = ControlGraph::ControlVertex;
   static constexpr size_t kPayloadSize = audioapi::DISPOSER_PAYLOAD_SIZE;
 
-  AudioGraph audioGraph;
-  HostGraph hostGraph;
+  RenderGraph renderGraph;
+  ControlGraph controlGraph;
   DisposerImpl<kPayloadSize> disposer_{64};
 
-  HostVertex *addNode(std::unique_ptr<GraphObject> obj) {
+  ControlVertex *addNode(std::unique_ptr<GraphObject> obj) {
     auto handle = std::make_shared<NodeHandle>(std::move(obj));
-    auto [hostNode, event] = hostGraph.addNode(handle);
-    event(audioGraph, disposer_);
-    return hostNode;
+    auto [controlNode, event] = controlGraph.addNode(handle);
+    event(renderGraph, disposer_);
+    return controlNode;
   }
 
-  bool addEdge(HostVertex *from, HostVertex *to) {
-    auto result = hostGraph.addEdge(from, to);
+  bool addEdge(ControlVertex *from, ControlVertex *to) {
+    auto result = controlGraph.addEdge(from, to);
     if (result.is_ok()) {
-      std::move(result).unwrap()(audioGraph, disposer_);
+      std::move(result).unwrap()(renderGraph, disposer_);
       return true;
     }
     return false;
   }
 
-  bool removeEdge(HostVertex *from, HostVertex *to) {
-    auto result = hostGraph.removeEdge(from, to);
+  bool removeEdge(ControlVertex *from, ControlVertex *to) {
+    auto result = controlGraph.removeEdge(from, to);
     if (result.is_ok()) {
-      std::move(result).unwrap()(audioGraph, disposer_);
+      std::move(result).unwrap()(renderGraph, disposer_);
       return true;
     }
     return false;
   }
 
   void settleOnly() {
-    audioGraph.sortAndCompact();
-    audioGraph.settleProcessableState();
+    renderGraph.sortAndCompact();
+    renderGraph.settleProcessableState();
   }
 
   void runQuantum() {
     settleOnly();
-    for (auto &&[node, inputs] : audioGraph.iter()) {
+    for (auto &&[node, inputs] : renderGraph.iter()) {
       node.process(test::nextQuantumOf(*getGraphTestContext()), inputs);
     }
   }
 
-  static bool processable(HostVertex *node) {
+  static bool processable(ControlVertex *node) {
     return node->handle->audioNode->isProcessable();
   }
 };
 
 // Connecting a chain into an ALWAYS seed pulls the whole upstream chain
-// processable — no HostGraph processable walk involved.
+// processable — no ControlGraph processable walk involved.
 TEST_F(SettleProcessableTest, ChainIntoSeedBecomesProcessable) {
   auto *source = addNode(std::make_unique<MockNode>());
   auto *mid = addNode(std::make_unique<MockNode>());
@@ -138,7 +138,7 @@ TEST_F(SettleProcessableTest, TailNodeDoesNotReactivateUpstream) {
   EXPECT_FALSE(processable(upstream));
 
   size_t count = 0;
-  for (auto &&[graphObject, inputs] : audioGraph.iter()) {
+  for (auto &&[graphObject, inputs] : renderGraph.iter()) {
     (void)inputs;
     (void)graphObject;
     count++;
@@ -149,7 +149,7 @@ TEST_F(SettleProcessableTest, TailNodeDoesNotReactivateUpstream) {
 // ── Wrapper fixture: exercise settle through Graph::process() ───────────────
 class SettleLinkTest : public ::testing::Test {
  protected:
-  using HostVertex = HostGraph::HostVertex;
+  using ControlVertex = ControlGraph::ControlVertex;
   static constexpr size_t kPayloadSize = audioapi::DISPOSER_PAYLOAD_SIZE;
   std::shared_ptr<Graph> graph;
 

@@ -26,28 +26,28 @@ ChannelMergerNodeHostObject::ChannelMergerNodeHostObject(
   // The output node's buffer is the shared bus that every input writes into.
   auto bus = outputNode_->getOutputBuffer();
 
-  inputHostNodes_.reserve(static_cast<size_t>(options.numberOfInputs));
+  inputControlNodes_.reserve(static_cast<size_t>(options.numberOfInputs));
   for (int i = 0; i < options.numberOfInputs; ++i) {
     auto inputNode = std::make_unique<ChannelMergerInputNode>(
         context->getSampleRate(), bus, static_cast<size_t>(i));
-    auto inputHostNode = std::make_shared<graph::HostNode>(graph_, std::move(inputNode));
+    auto inputControlNode = std::make_shared<graph::ControlNode>(graph_, std::move(inputNode));
 
     // Edge input → output, so the inputs are always processed before the
     // output node that reads the assembled bus.
-    (void)inputHostNode->connect(*this);
+    (void)inputControlNode->connect(*this);
 
-    inputHostNodes_.push_back(std::move(inputHostNode));
+    inputControlNodes_.push_back(std::move(inputControlNode));
   }
 }
 
-std::shared_ptr<graph::HostNode> ChannelMergerNodeHostObject::getInput(int inputIndex) {
-  return inputHostNodes_[static_cast<size_t>(inputIndex)];
+std::shared_ptr<graph::ControlNode> ChannelMergerNodeHostObject::getInput(int inputIndex) {
+  return inputControlNodes_[static_cast<size_t>(inputIndex)];
 }
 
 size_t ChannelMergerNodeHostObject::getMemoryPressure() const {
-  // Base output node buffer + one mono RQ buffer per input host node.
+  // Base output node buffer + one mono RQ buffer per input control node.
   return AudioNodeHostObject::getMemoryPressure() +
-      inputHostNodes_.size() * RENDER_QUANTUM_SIZE * sizeof(float);
+      inputControlNodes_.size() * RENDER_QUANTUM_SIZE * sizeof(float);
 }
 
 } // namespace audioapi

@@ -1,5 +1,5 @@
 #include <audioapi/core/AudioNode.h>
-#include <audioapi/core/graph/AudioGraph.h>
+#include <audioapi/core/graph/RenderGraph.h>
 #include <algorithm>
 #include <cassert>
 #include <iterator>
@@ -9,58 +9,58 @@ namespace audioapi::graph {
 
 // ── Accessors ─────────────────────────────────────────────────────────────
 
-auto AudioGraph::operator[](std::uint32_t index) -> Vertex & {
+auto RenderGraph::operator[](std::uint32_t index) -> Vertex & {
   return nodes[index];
 }
 
-auto AudioGraph::operator[](std::uint32_t index) const -> const Vertex & {
+auto RenderGraph::operator[](std::uint32_t index) const -> const Vertex & {
   return nodes[index];
 }
 
-auto AudioGraph::operator[](const NodeHandle &handle) -> Vertex & {
+auto RenderGraph::operator[](const NodeHandle &handle) -> Vertex & {
   return nodes[handle.index_];
 }
 
-auto AudioGraph::operator[](const NodeHandle &handle) const -> const Vertex & {
+auto RenderGraph::operator[](const NodeHandle &handle) const -> const Vertex & {
   return nodes[handle.index_];
 }
 
-std::uint32_t AudioGraph::indexOf(const NodeHandle &handle) const {
+std::uint32_t RenderGraph::indexOf(const NodeHandle &handle) const {
   return handle.index_;
 }
 
-size_t AudioGraph::size() const {
+size_t RenderGraph::size() const {
   return nodes.size();
 }
 
-bool AudioGraph::empty() const {
+bool RenderGraph::empty() const {
   return nodes.empty();
 }
 
-InputPool &AudioGraph::pool() {
+InputPool &RenderGraph::pool() {
   return pool_;
 }
 
-const InputPool &AudioGraph::pool() const {
+const InputPool &RenderGraph::pool() const {
   return pool_;
 }
 
 // ── Mutators & processing ─────────────────────────────────────────────────
 
-void AudioGraph::reserveNodes(std::uint32_t capacity) {
+void RenderGraph::reserveNodes(std::uint32_t capacity) {
   nodes.reserve(capacity);
 }
 
-void AudioGraph::markDirty() {
+void RenderGraph::markDirty() {
   topo_order_dirty = true;
 }
 
-void AudioGraph::addNode(std::shared_ptr<NodeHandle> handle) {
+void RenderGraph::addNode(std::shared_ptr<NodeHandle> handle) {
   handle->index_ = static_cast<std::uint32_t>(nodes.size());
   nodes.emplace_back(std::move(handle));
 }
 
-void AudioGraph::markDeletions() {
+void RenderGraph::markDeletions() {
   auto flagged = [this](std::uint32_t idx) {
     return nodes[idx].will_be_deleted;
   };
@@ -94,7 +94,7 @@ void AudioGraph::markDeletions() {
   }
 }
 
-void AudioGraph::remapListsToTargetIndex() {
+void RenderGraph::remapListsToTargetIndex() {
   // Must run BEFORE nodes move: once they do, an index stored in a list no
   // longer names the node it was written for.
   for (auto &node : nodes) {
@@ -104,7 +104,7 @@ void AudioGraph::remapListsToTargetIndex() {
   }
 }
 
-void AudioGraph::sortAndCompact() {
+void RenderGraph::sortAndCompact() {
   if (topo_order_dirty) {
     topo_order_dirty = false;
     kahn_toposort();
@@ -146,7 +146,7 @@ void AudioGraph::sortAndCompact() {
   }
 
   // Truncate — dropping shared_ptr decrements refcount (2 → 1);
-  // HostGraph detects this and destroys the ghost on the main thread.
+  // ControlGraph detects this and destroys the ghost on the main thread.
   // Handles may have been moved-from during compaction, so just null them.
   for (std::uint32_t i = b; i < n; i++) {
     nodes[i].handle = nullptr;
@@ -160,7 +160,7 @@ void AudioGraph::sortAndCompact() {
   }
 }
 
-void AudioGraph::settleProcessableState() {
+void RenderGraph::settleProcessableState() {
   using PS = GraphObject::PROCESSABLE_STATE;
 
   std::int32_t top = -1;
@@ -195,7 +195,7 @@ void AudioGraph::settleProcessableState() {
   }
 }
 
-void AudioGraph::advanceUnpulledNodes(const RenderQuantum &quantum) {
+void RenderGraph::advanceUnpulledNodes(const RenderQuantum &quantum) {
   for (auto &node : nodes) {
     auto &graphObject = *node.handle->audioNode;
     graphObject.rendersThisQuantum_ = graphObject.isProcessable();
@@ -207,12 +207,12 @@ void AudioGraph::advanceUnpulledNodes(const RenderQuantum &quantum) {
 
 // ── Kahn's toposort ───────────────────────────────────────────────────────
 
-bool AudioGraph::breaksCycle(const Vertex &node) {
+bool RenderGraph::breaksCycle(const Vertex &node) {
   const GraphObject *graphObject = node.handle->audioNode.get();
   return graphObject != nullptr && graphObject->breaksCycle_;
 }
 
-void AudioGraph::kahn_toposort() {
+void RenderGraph::kahn_toposort() {
   const auto n = static_cast<std::uint32_t>(nodes.size());
   if (n <= 1) {
     return;
@@ -280,7 +280,7 @@ void AudioGraph::kahn_toposort() {
   }
 }
 
-AudioGraph::NodeBuffer AudioGraph::adoptNodeBuffer(NodeBuffer preAllocated) {
+RenderGraph::NodeBuffer RenderGraph::adoptNodeBuffer(NodeBuffer preAllocated) {
   // Move live nodes into the pre-allocated (empty, large-capacity) buffer.
   // No reallocation: preAllocated.data.capacity() >= nodes.size() guaranteed
   // by the main thread before sending this event.

@@ -238,8 +238,8 @@ class DelayGraphTest : public ::testing::Test {
   std::shared_ptr<test::MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
   std::shared_ptr<graph::Graph> graph;
-  graph::HostGraph::HostVertex *destinationVertex = nullptr;
-  graph::HostGraph::HostVertex *delayVertex = nullptr;
+  graph::ControlGraph::ControlVertex *destinationVertex = nullptr;
+  graph::ControlGraph::ControlVertex *delayVertex = nullptr;
   DelayNode *delayNode = nullptr;
 
   void SetUp() override {
@@ -251,7 +251,7 @@ class DelayGraphTest : public ::testing::Test {
     destinationVertex = graph->addNode(std::move(destination));
   }
 
-  graph::HostGraph::HostVertex *addDelay(float delayTime) {
+  graph::ControlGraph::ControlVertex *addDelay(float delayTime) {
     DelayOptions options;
     options.channelCount = 1;
     options.maxDelayTime = kMaxDelayTime;

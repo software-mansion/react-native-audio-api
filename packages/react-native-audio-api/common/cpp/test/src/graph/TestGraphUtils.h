@@ -8,10 +8,10 @@
 #include <audioapi/core/AudioNode.h>
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
-#include <audioapi/core/graph/AudioGraph.h>
 #include <audioapi/core/graph/BridgeNode.h>
-#include <audioapi/core/graph/HostGraph.h>
-#include <audioapi/core/graph/HostNode.h>
+#include <audioapi/core/graph/ControlGraph.h>
+#include <audioapi/core/graph/ControlNode.h>
+#include <audioapi/core/graph/RenderGraph.h>
 #include <audioapi/core/param/AudioParam.h>
 #include <audioapi/core/utils/Constants.h>
 #include <test/src/MockEventDispatcher.h>
@@ -58,7 +58,7 @@ struct MockNode : AudioNode {
   }
 
   // Marks this node as a processable seed. Uses ALWAYS_PROCESSABLE so the
-  // node survives AudioGraph::settleProcessableState()'s reverse-topo reset and
+  // node survives RenderGraph::settleProcessableState()'s reverse-topo reset and
   // acts as a pull root (mirrors AudioDestinationNode / AnalyserNode).
   void setProcessable() {
     setProcessableState(PROCESSABLE_STATE::ALWAYS_PROCESSABLE);
@@ -89,7 +89,7 @@ struct CycleBreakerMockNode : MockNode {
 
 // ── NonProcessableMockNode ────────────────────────────────────────────────
 // Pure GraphObject subclass that is not processable. Used to test
-// iter() filtering at the AudioGraph level without depending on BridgeNode.
+// iter() filtering at the RenderGraph level without depending on BridgeNode.
 
 struct NonProcessableMockNode : GraphObject {
   [[nodiscard]] bool isProcessable() const override {
@@ -101,13 +101,13 @@ struct NonProcessableMockNode : GraphObject {
   }
 };
 
-// ── MockHostNode ──────────────────────────────────────────────────────────
-// RAII wrapper around HostNode for testing the HostNode lifecycle.
+// ── MockControlNode ──────────────────────────────────────────────────────────
+// RAII wrapper around ControlNode for testing the ControlNode lifecycle.
 
-class MockHostNode : public HostNode {
+class MockControlNode : public ControlNode {
  public:
-  explicit MockHostNode(std::shared_ptr<Graph> graph, bool destructible = true)
-      : HostNode(std::move(graph), std::make_unique<MockNode>(destructible)) {}
+  explicit MockControlNode(std::shared_ptr<Graph> graph, bool destructible = true)
+      : ControlNode(std::move(graph), std::make_unique<MockNode>(destructible)) {}
 };
 
 // ── ProcessableMockNode ──────────────────────────────────────────────────
@@ -170,24 +170,24 @@ struct ProcessableMockNode : MockNode {
 
 class TestGraphUtils {
  public:
-  /// @brief Creates a paired AudioGraph + HostGraph from an adjacency list.
+  /// @brief Creates a paired RenderGraph + ControlGraph from an adjacency list.
   /// @param adjacencyList adjacencyList[i] = {j, k} means edges i→j, i→k
-  /// @return (AudioGraph, HostGraph) pair with consistent structure
-  static std::pair<AudioGraph, HostGraph> createTestGraph(
+  /// @return (RenderGraph, ControlGraph) pair with consistent structure
+  static std::pair<RenderGraph, ControlGraph> createTestGraph(
       std::vector<std::vector<size_t>> adjacencyList);
 
-  /// @brief Converts AudioGraph to adjacency list for equality comparison.
-  static std::vector<std::vector<size_t>> convertAudioGraphToAdjacencyList(
-      const AudioGraph &audioGraph);
+  /// @brief Converts RenderGraph to adjacency list for equality comparison.
+  static std::vector<std::vector<size_t>> convertRenderGraphToAdjacencyList(
+      const RenderGraph &renderGraph);
 
-  /// @brief Converts HostGraph to adjacency list for equality comparison.
-  static std::vector<std::vector<size_t>> convertHostGraphToAdjacencyList(
-      const HostGraph &hostGraph);
+  /// @brief Converts ControlGraph to adjacency list for equality comparison.
+  static std::vector<std::vector<size_t>> convertControlGraphToAdjacencyList(
+      const ControlGraph &controlGraph);
 
  private:
-  static HostGraph makeFromAdjacencyList(const std::vector<std::vector<size_t>> &adjacencyList);
+  static ControlGraph makeFromAdjacencyList(const std::vector<std::vector<size_t>> &adjacencyList);
 
-  static AudioGraph createAudioGraphFromHostGraph(const HostGraph &hostGraph);
+  static RenderGraph createRenderGraphFromControlGraph(const ControlGraph &controlGraph);
 };
 
 } // namespace audioapi::graph

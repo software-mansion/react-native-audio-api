@@ -19,11 +19,11 @@ namespace audioapi::graph {
 class GraphFuzzTest : public ::testing::TestWithParam<uint64_t> {
  protected:
   using PNode = ProcessableMockNode;
-  using HostVertex = HostGraph::HostVertex;
+  using ControlVertex = ControlGraph::ControlVertex;
 
   std::mt19937_64 rng;
   std::unique_ptr<Graph> graph;
-  std::vector<HostVertex *> nodes; // tracks live (non-removed) nodes
+  std::vector<ControlVertex *> nodes; // tracks live (non-removed) nodes
   size_t initialNodeCount;
   size_t operationCount;
 
@@ -83,7 +83,7 @@ class GraphFuzzTest : public ::testing::TestWithParam<uint64_t> {
   }
 
   /// @brief Pick two distinct random nodes from the live set.
-  std::pair<HostVertex *, HostVertex *> pickTwoNodes() {
+  std::pair<ControlVertex *, ControlVertex *> pickTwoNodes() {
     if (nodes.size() < 2) {
       return {nullptr, nullptr};
     }
@@ -106,7 +106,7 @@ class GraphFuzzTest : public ::testing::TestWithParam<uint64_t> {
 
   /// @brief Performs a single random graph mutation using only the public API.
   /// @return (operation, node) — node is present for add/remove, nullptr otherwise
-  std::pair<Operation, HostVertex *> performRandomOperation() {
+  std::pair<Operation, ControlVertex *> performRandomOperation() {
     size_t op = std::uniform_int_distribution<size_t>(0, 99)(rng);
 
     if (op < chances.addNode) {
@@ -118,7 +118,7 @@ class GraphFuzzTest : public ::testing::TestWithParam<uint64_t> {
     if (op < chances.addNode + chances.removeNode) {
       if (!nodes.empty()) {
         size_t idx = std::uniform_int_distribution<size_t>(0, nodes.size() - 1)(rng);
-        HostVertex *target = nodes[idx];
+        ControlVertex *target = nodes[idx];
         nodes.erase(nodes.begin() + static_cast<std::ptrdiff_t>(idx));
         (void)graph->removeNode(target);
         return {Operation::RemoveNode, target};
@@ -148,7 +148,7 @@ class GraphFuzzTest : public ::testing::TestWithParam<uint64_t> {
 };
 
 // =========================================================================
-// Test: Audio thread processes while host thread mutates the graph
+// Test: Audio thread processes while control thread mutates the graph
 // =========================================================================
 
 TEST_P(GraphFuzzTest, AudioThreadDoesNotAllocate) {
@@ -158,7 +158,7 @@ TEST_P(GraphFuzzTest, AudioThreadDoesNotAllocate) {
   test::MockGraphProcessor<PNode> processor(*graph);
   processor.start();
 
-  // Host thread: perform random mutations with small intervals
+  // Control thread: perform random mutations with small intervals
   for (size_t i = 0; i < operationCount; ++i) {
     performRandomOperation();
     // Small sleep to spread mutations over time (50–200 µs)
@@ -186,7 +186,7 @@ TEST_P(GraphFuzzTest, GraphRemainsConsistentUnderConcurrency) {
   test::MockGraphProcessor<PNode> processor(*graph);
   processor.start();
 
-  // Host thread: heavy burst of mutations
+  // Control thread: heavy burst of mutations
   for (size_t i = 0; i < operationCount; ++i) {
     performRandomOperation();
     // Occasional yield to let audio thread run

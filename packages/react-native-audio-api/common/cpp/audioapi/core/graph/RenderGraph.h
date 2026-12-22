@@ -21,14 +21,14 @@ namespace audioapi::graph {
 /// orphaned nodes and O(1)-extra-space Kahn's toposort.
 ///
 /// @note Can store at most 2^30 nodes due to bit-packed indices (~10^9).
-class AudioGraph {
+class RenderGraph {
   // ── Vertex ──────────────────────────────────────────────────────────────
 
   struct Vertex {
     Vertex() = default;
     explicit Vertex(std::shared_ptr<NodeHandle> handle) : handle(std::move(handle)) {}
 
-    std::shared_ptr<NodeHandle> handle = nullptr; // owned handle bridging to HostGraph
+    std::shared_ptr<NodeHandle> handle = nullptr; // owned handle bridging to ControlGraph
     std::uint32_t input_head = InputPool::kNull;  // head of input linked list in pool_
 
     std::uint32_t topo_out_degree : 31 = 0; // scratch — Kahn's out-degree counter
@@ -36,7 +36,7 @@ class AudioGraph {
     std::int32_t target_place : 31 = -1;    // scratch - new index after compaction
 
     /// Vertex is removed when: orphaned && inputs.empty() && canBeDestructed()
-    unsigned orphaned : 1 = 0; // means this node was removed from host graph
+    unsigned orphaned : 1 = 0; // means this node was removed from control graph
 
 #if RN_AUDIO_API_TEST
     size_t test_node_identifier__ = 0;
@@ -44,14 +44,14 @@ class AudioGraph {
   };
 
  public:
-  AudioGraph() = default;
-  ~AudioGraph() = default;
+  RenderGraph() = default;
+  ~RenderGraph() = default;
 
-  AudioGraph(const AudioGraph &) = delete;
-  AudioGraph &operator=(const AudioGraph &) = delete;
+  RenderGraph(const RenderGraph &) = delete;
+  RenderGraph &operator=(const RenderGraph &) = delete;
 
-  AudioGraph(AudioGraph &&) noexcept = default;
-  AudioGraph &operator=(AudioGraph &&) noexcept = default;
+  RenderGraph(RenderGraph &&) noexcept = default;
+  RenderGraph &operator=(RenderGraph &&) noexcept = default;
 
   // ── Node buffer pre-allocation (main-thread → audio-thread handoff) ─────
 
@@ -149,8 +149,8 @@ class AudioGraph {
   /// sortAndCompact() recomputes it.
   void markDirty();
 
-  /// @brief Adds a new node. AudioGraph takes shared ownership of the handle.
-  /// @param handle shared NodeHandle bridging to HostGraph
+  /// @brief Adds a new node. RenderGraph takes shared ownership of the handle.
+  /// @param handle shared NodeHandle bridging to ControlGraph
   void addNode(std::shared_ptr<NodeHandle> handle);
 
   /// @brief Recomputes topological order (if dirty), then compacts the graph
@@ -158,7 +158,7 @@ class AudioGraph {
   /// skipped entirely when no node is orphaned.
   ///
   /// When a node is compacted out its `shared_ptr<NodeHandle>` is released
-  /// (refcount drops 2 → 1). HostGraph detects this via `use_count() == 1`
+  /// (refcount drops 2 → 1). ControlGraph detects this via `use_count() == 1`
   /// and destroys the ghost + GraphObject on the main thread.
   ///
   /// Uses a two-pass approach: pass 1 marks deletions (cascading in topo
@@ -227,7 +227,7 @@ class AudioGraph {
   [[nodiscard]] auto entries(Filter filter);
 
   /// @brief In-place Kahn's toposort (sources first, sinks last). Skips the
-  /// input edges of every node that breaks a cycle. HostGraph accepts a cycle
+  /// input edges of every node that breaks a cycle. ControlGraph accepts a cycle
   /// only through such a node, so the remaining edges always form a DAG.
   ///
   /// Uses `target_place` as an embedded linked-list stack for the
@@ -240,7 +240,7 @@ class AudioGraph {
 };
 
 template <typename Filter>
-auto AudioGraph::entries(Filter filter) {
+auto RenderGraph::entries(Filter filter) {
   return nodes | std::views::filter([filter](const Vertex &n) {
            const GraphObject &graphObject = *n.handle->audioNode;
            return graphObject.isProcessable() && filter(graphObject);
@@ -256,11 +256,11 @@ auto AudioGraph::entries(Filter filter) {
          });
 }
 
-inline auto AudioGraph::iter() {
+inline auto RenderGraph::iter() {
   return entries([](const GraphObject &) { return true; });
 }
 
-inline auto AudioGraph::iterCycleBreaking() {
+inline auto RenderGraph::iterCycleBreaking() {
   return entries([](const GraphObject &graphObject) { return graphObject.breaksCycle_; });
 }
 

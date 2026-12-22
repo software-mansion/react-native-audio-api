@@ -2,8 +2,8 @@
 #include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
+#include <audioapi/core/graph/ControlGraph.h>
 #include <audioapi/core/graph/Graph.h>
-#include <audioapi/core/graph/HostGraph.h>
 #include <audioapi/core/sources/AudioBufferQueueSourceNode.h>
 #include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/core/utils/Constants.h>
@@ -49,8 +49,8 @@ class TestableQueueSourceNode : public AudioBufferQueueSourceNode {
 /// Recovers the concrete audio node owned by a graph node that was just added
 /// via Graph::addNode (the unique_ptr payload lives inside the NodeHandle).
 template <typename NodeT>
-NodeT *nodeOf(graph::HostGraph::HostVertex *hostNode) {
-  return static_cast<NodeT *>(hostNode->handle->audioNode->asAudioNode());
+NodeT *nodeOf(graph::ControlGraph::ControlVertex *controlNode) {
+  return static_cast<NodeT *>(controlNode->handle->audioNode->asAudioNode());
 }
 
 /// A mono queue source wired to the destination of its own context, rendered
@@ -74,14 +74,14 @@ GraphQueueSource makeGraphQueueSource(
       std::make_shared<OfflineAudioContext>(1, 5 * SAMPLE_RATE, SAMPLE_RATE, eventDispatcher);
   auto graph = context->getGraph();
 
-  auto *destinationHostNode =
+  auto *destinationControlNode =
       graph->addNode(std::make_unique<AudioDestinationNode>(context->getSampleRate()));
 
-  auto *sourceHostNode = graph->addNode(
+  auto *sourceControlNode = graph->addNode(
       std::make_unique<AudioBufferQueueSourceNode>(context, BaseAudioBufferSourceOptions()));
-  EXPECT_TRUE(graph->addEdge(sourceHostNode, destinationHostNode).is_ok());
+  EXPECT_TRUE(graph->addEdge(sourceControlNode, destinationControlNode).is_ok());
 
-  auto *node = nodeOf<AudioBufferQueueSourceNode>(sourceHostNode);
+  auto *node = nodeOf<AudioBufferQueueSourceNode>(sourceControlNode);
   if (frames > 0) {
     // Starts at 1 so a played frame is never 0.0f, which marks silence below.
     node->enqueueBuffer(makeRampBuffer(frames, 1), 0, nullptr);
@@ -205,15 +205,15 @@ TEST_F(AudioBufferQueueSourceTest, FullGraphRenderPreservesPaceAndSilence) {
 
   // The destination must live in the graph so processGraph() renders through
   // it and copies its output buffer back.
-  auto *destinationHostNode =
+  auto *destinationControlNode =
       graph->addNode(std::make_unique<AudioDestinationNode>(stereoContext->getSampleRate()));
 
   // Mono queue source -> stereo destination, exactly like the production graph.
-  auto *sourceHostNode = graph->addNode(
+  auto *sourceControlNode = graph->addNode(
       std::make_unique<AudioBufferQueueSourceNode>(stereoContext, BaseAudioBufferSourceOptions()));
-  auto *node = nodeOf<AudioBufferQueueSourceNode>(sourceHostNode);
+  auto *node = nodeOf<AudioBufferQueueSourceNode>(sourceControlNode);
 
-  ASSERT_TRUE(graph->addEdge(sourceHostNode, destinationHostNode).is_ok());
+  ASSERT_TRUE(graph->addEdge(sourceControlNode, destinationControlNode).is_ok());
 
   constexpr size_t CHUNK_FRAMES = 10080;
   constexpr size_t IMPULSE_PERIOD = 1000;

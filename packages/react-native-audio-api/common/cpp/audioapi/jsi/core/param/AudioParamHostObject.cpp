@@ -14,7 +14,7 @@ namespace audioapi {
 
 AudioParamHostObject::AudioParamHostObject(
     const std::shared_ptr<BaseAudioContext> &context,
-    HostVertex *ownerNode,
+    ControlVertex *ownerNode,
     const std::shared_ptr<AudioParam> &param)
     : graph_(context->getGraph()),
       context_(context),

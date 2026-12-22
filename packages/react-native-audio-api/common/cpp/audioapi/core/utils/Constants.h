@@ -43,8 +43,8 @@ inline constexpr size_t CONVOLVER_THREAD_POOL_WORKER_QUEUE_SIZE = 128;
 // Disposer payload size (= sizeof(std::vector<T>))
 inline constexpr size_t DISPOSER_PAYLOAD_SIZE = 24;
 
-inline constexpr size_t AUDIO_GRAPH_EVENT_SIZE = 56;
-inline constexpr std::uint32_t AUDIO_GRAPH_INITIAL_CAPACITY = 64;
+inline constexpr size_t RENDER_GRAPH_EVENT_SIZE = 56;
+inline constexpr std::uint32_t RENDER_GRAPH_INITIAL_CAPACITY = 64;
 
 // Cache line size
 #ifdef __cpp_lib_hardware_interference_size

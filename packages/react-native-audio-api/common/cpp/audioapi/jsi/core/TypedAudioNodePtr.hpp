@@ -1,7 +1,7 @@
 #pragma once
 
 #include <audioapi/core/AudioNode.h>
-#include <audioapi/core/graph/HostGraph.h>
+#include <audioapi/core/graph/ControlGraph.h>
 
 namespace audioapi {
 
@@ -9,7 +9,7 @@ namespace audioapi {
 /// Valid for the HostObject lifetime — the concrete type is fixed at construction.
 template <typename NodeT>
   requires std::derived_from<NodeT, AudioNode>
-[[nodiscard]] NodeT *typedAudioNode(graph::HostGraph::HostVertex *graphNode) noexcept {
+[[nodiscard]] NodeT *typedAudioNode(graph::ControlGraph::ControlVertex *graphNode) noexcept {
   return static_cast<NodeT *>(graphNode->handle->audioNode->asAudioNode());
 }
 

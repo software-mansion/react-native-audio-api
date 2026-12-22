@@ -188,7 +188,7 @@ AudioBufferSourceNodeHostObject::NodeBuffers AudioBufferSourceNodeHostObject::pr
 void AudioBufferSourceNodeHostObject::setBuffer(const std::shared_ptr<SharedAudioBuffer> &buffer) {
   assignedBuffer_ = buffer;
 
-  // Publish the new output width on the host thread before renegotiation so
+  // Publish the new output width on the control thread before renegotiation so
   // MAX / CLAMPED_MAX downstream nodes see it immediately
   const size_t newOutputChannelNumber = buffer == nullptr
       ? AudioBufferSourceOptions::kDefaultOutputChannelNumber

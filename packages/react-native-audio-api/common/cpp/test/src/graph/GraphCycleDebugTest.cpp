@@ -18,16 +18,16 @@ namespace audioapi::graph {
 class GraphCycleDebugTest : public ::testing::TestWithParam<uint64_t> {
  protected:
   using MNode = MockNode;
-  using HostVertex = HostGraph::HostVertex;
-  using AGEvent = HostGraph::AGEvent;
+  using ControlVertex = ControlGraph::ControlVertex;
+  using RenderGraphEvent = ControlGraph::RenderGraphEvent;
 
   static constexpr size_t kPayloadSize = audioapi::DISPOSER_PAYLOAD_SIZE;
 
   std::mt19937_64 rng;
-  AudioGraph audioGraph;
-  HostGraph hostGraph;
+  RenderGraph renderGraph;
+  ControlGraph controlGraph;
   DisposerImpl<kPayloadSize> disposer_{64};
-  std::vector<HostVertex *> liveNodes;
+  std::vector<ControlVertex *> liveNodes;
   size_t nextId = 0;
 
   void SetUp() override {
@@ -36,62 +36,62 @@ class GraphCycleDebugTest : public ::testing::TestWithParam<uint64_t> {
 
   // ── Helpers ─────────────────────────────────────────────────────────────
 
-  HostVertex *doAddNode() {
+  ControlVertex *doAddNode() {
     std::unique_ptr<GraphObject> obj = std::make_unique<MNode>();
     auto handle = std::make_shared<NodeHandle>(std::move(obj));
-    auto [hostNode, event] = hostGraph.addNode(handle);
+    auto [controlNode, event] = controlGraph.addNode(handle);
     size_t id = nextId++;
-    hostNode->test_node_identifier__ = id;
-    event(audioGraph, disposer_);
-    audioGraph[*handle].test_node_identifier__ = id;
-    liveNodes.push_back(hostNode);
-    return hostNode;
+    controlNode->test_node_identifier__ = id;
+    event(renderGraph, disposer_);
+    renderGraph[*handle].test_node_identifier__ = id;
+    liveNodes.push_back(controlNode);
+    return controlNode;
   }
 
-  void doRemoveNode(HostVertex *node) {
-    auto result = hostGraph.removeNode(node);
+  void doRemoveNode(ControlVertex *node) {
+    auto result = controlGraph.removeNode(node);
     if (result.is_ok()) {
       auto event = std::move(result).unwrap();
-      event(audioGraph, disposer_);
+      event(renderGraph, disposer_);
     }
     // Remove from live tracking
     liveNodes.erase(std::remove(liveNodes.begin(), liveNodes.end(), node), liveNodes.end());
   }
 
-  bool doAddEdge(HostVertex *from, HostVertex *to) {
-    auto result = hostGraph.addEdge(from, to);
+  bool doAddEdge(ControlVertex *from, ControlVertex *to) {
+    auto result = controlGraph.addEdge(from, to);
     if (result.is_ok()) {
       auto event = std::move(result).unwrap();
-      event(audioGraph, disposer_);
+      event(renderGraph, disposer_);
       return true;
     }
     return false;
   }
 
-  bool doRemoveEdge(HostVertex *from, HostVertex *to) {
-    auto result = hostGraph.removeEdge(from, to);
+  bool doRemoveEdge(ControlVertex *from, ControlVertex *to) {
+    auto result = controlGraph.removeEdge(from, to);
     if (result.is_ok()) {
       auto event = std::move(result).unwrap();
-      event(audioGraph, disposer_);
+      event(renderGraph, disposer_);
       return true;
     }
     return false;
   }
 
   void doProcess() {
-    audioGraph.sortAndCompact();
-    // Note: this test only triggers audioGraph processing here.
+    renderGraph.sortAndCompact();
+    // Note: this test only triggers renderGraph processing here.
     // Disposed-node collection is handled by higher-level wrappers in production code,
-    // not directly inside the HostGraph addEdge/removeEdge methods used in this test.
+    // not directly inside the ControlGraph addEdge/removeEdge methods used in this test.
   }
 
-  HostVertex *pickRandom() {
+  ControlVertex *pickRandom() {
     if (liveNodes.empty())
       return nullptr;
     return liveNodes[std::uniform_int_distribution<size_t>(0, liveNodes.size() - 1)(rng)];
   }
 
-  std::pair<HostVertex *, HostVertex *> pickTwo() {
+  std::pair<ControlVertex *, ControlVertex *> pickTwo() {
     if (liveNodes.size() < 2)
       return {nullptr, nullptr};
     auto dist = std::uniform_int_distribution<size_t>(0, liveNodes.size() - 1);
@@ -102,18 +102,18 @@ class GraphCycleDebugTest : public ::testing::TestWithParam<uint64_t> {
     return {liveNodes[a], liveNodes[b]};
   }
 
-  // ── Cycle check on AudioGraph ───────────────────────────────────────────
+  // ── Cycle check on RenderGraph ───────────────────────────────────────────
 
-  /// Returns true if AudioGraph has a cycle (via Kahn's out-degree check).
-  bool audioGraphHasCycle() const {
-    auto n = static_cast<uint32_t>(audioGraph.size());
+  /// Returns true if RenderGraph has a cycle (via Kahn's out-degree check).
+  bool renderGraphHasCycle() const {
+    auto n = static_cast<uint32_t>(renderGraph.size());
     if (n <= 1)
       return false;
 
     // Compute out-degree
     std::vector<uint32_t> outDeg(n, 0);
     for (uint32_t i = 0; i < n; i++) {
-      for (auto inp : audioGraph.pool().view(audioGraph[i].input_head)) {
+      for (auto inp : renderGraph.pool().view(renderGraph[i].input_head)) {
         if (inp < n)
           outDeg[inp]++;
       }
@@ -131,7 +131,7 @@ class GraphCycleDebugTest : public ::testing::TestWithParam<uint64_t> {
     while (head < queue.size()) {
       auto idx = queue[head++];
       visited++;
-      for (auto inp : audioGraph.pool().view(audioGraph[idx].input_head)) {
+      for (auto inp : renderGraph.pool().view(renderGraph[idx].input_head)) {
         if (inp < n && --outDeg[inp] == 0)
           queue.push_back(inp);
       }
@@ -141,10 +141,10 @@ class GraphCycleDebugTest : public ::testing::TestWithParam<uint64_t> {
   }
 
   void dumpCycle() const {
-    auto n = static_cast<uint32_t>(audioGraph.size());
+    auto n = static_cast<uint32_t>(renderGraph.size());
     std::vector<uint32_t> outDeg(n, 0);
     for (uint32_t i = 0; i < n; i++)
-      for (auto inp : audioGraph.pool().view(audioGraph[i].input_head))
+      for (auto inp : renderGraph.pool().view(renderGraph[i].input_head))
         if (inp < n)
           outDeg[inp]++;
 
@@ -156,54 +156,54 @@ class GraphCycleDebugTest : public ::testing::TestWithParam<uint64_t> {
     size_t head = 0;
     while (head < queue.size()) {
       auto idx = queue[head++];
-      for (auto inp : audioGraph.pool().view(audioGraph[idx].input_head))
+      for (auto inp : renderGraph.pool().view(renderGraph[idx].input_head))
         if (inp < n && --outDeg[inp] == 0)
           queue.push_back(inp);
     }
 
     // Collect cycle node IDs
     std::set<size_t> cycleIds;
-    std::cerr << "=== CYCLE DETECTED in AudioGraph (n=" << n << ") ===\n";
+    std::cerr << "=== CYCLE DETECTED in RenderGraph (n=" << n << ") ===\n";
     std::cerr << "Nodes in cycle (non-zero remaining out-degree):\n";
     for (uint32_t i = 0; i < n; i++) {
       if (outDeg[i] > 0) {
-        cycleIds.insert(audioGraph[i].test_node_identifier__);
-        std::cerr << "  node[" << i << "] id=" << audioGraph[i].test_node_identifier__
+        cycleIds.insert(renderGraph[i].test_node_identifier__);
+        std::cerr << "  node[" << i << "] id=" << renderGraph[i].test_node_identifier__
                   << " inputs={";
         bool first = true;
-        for (auto inp : audioGraph.pool().view(audioGraph[i].input_head)) {
+        for (auto inp : renderGraph.pool().view(renderGraph[i].input_head)) {
           if (!first)
             std::cerr << ",";
           first = false;
-          std::cerr << inp << "(id=" << audioGraph[inp].test_node_identifier__ << ")";
+          std::cerr << inp << "(id=" << renderGraph[inp].test_node_identifier__ << ")";
         }
-        std::cerr << "} orphaned=" << audioGraph[i].orphaned << "\n";
+        std::cerr << "} orphaned=" << renderGraph[i].orphaned << "\n";
       }
     }
 
-    // Dump HostGraph adjacency for cycle nodes + all ghost info
-    std::cerr << "\n=== HostGraph state ===\n";
-    auto hostAdj = TestGraphUtils::convertHostGraphToAdjacencyList(hostGraph);
+    // Dump ControlGraph adjacency for cycle nodes + all ghost info
+    std::cerr << "\n=== ControlGraph state ===\n";
+    auto controlAdj = TestGraphUtils::convertControlGraphToAdjacencyList(controlGraph);
     for (auto id : cycleIds) {
-      if (id < hostAdj.size()) {
+      if (id < controlAdj.size()) {
         std::cerr << "  id=" << id << " outputs={";
-        for (size_t j = 0; j < hostAdj[id].size(); j++) {
+        for (size_t j = 0; j < controlAdj[id].size(); j++) {
           if (j)
             std::cerr << ",";
-          std::cerr << hostAdj[id][j];
+          std::cerr << controlAdj[id][j];
         }
         std::cerr << "}\n";
       } else {
-        std::cerr << "  id=" << id << " NOT IN HostGraph adj list\n";
+        std::cerr << "  id=" << id << " NOT IN ControlGraph adj list\n";
       }
     }
 
-    // Also show ghost status of all HostGraph nodes involved
-    std::cerr << "\n=== HostGraph node details ===\n";
-    for (auto *hn : hostGraph.nodes) {
+    // Also show ghost status of all ControlGraph nodes involved
+    std::cerr << "\n=== ControlGraph node details ===\n";
+    for (auto *hn : controlGraph.nodes) {
       if (cycleIds.count(hn->test_node_identifier__)) {
         std::cerr << "  id=" << hn->test_node_identifier__ << " ghost=" << hn->ghost
-                  << " handle.idx=" << audioGraph.indexOf(*hn->handle)
+                  << " handle.idx=" << renderGraph.indexOf(*hn->handle)
                   << " use_count=" << hn->handle.use_count() << " inputs={";
         for (size_t j = 0; j < hn->inputs.size(); j++) {
           if (j)
@@ -225,21 +225,21 @@ class GraphCycleDebugTest : public ::testing::TestWithParam<uint64_t> {
     }
   }
 
-  /// Verify consistency between HostGraph and AudioGraph adjacency.
+  /// Verify consistency between ControlGraph and RenderGraph adjacency.
   void verifyConsistency() const {
-    auto hostAdj = TestGraphUtils::convertHostGraphToAdjacencyList(hostGraph);
-    auto audioAdj = TestGraphUtils::convertAudioGraphToAdjacencyList(audioGraph);
+    auto controlAdj = TestGraphUtils::convertControlGraphToAdjacencyList(controlGraph);
+    auto renderAdj = TestGraphUtils::convertRenderGraphToAdjacencyList(renderGraph);
 
     // Only compare live (non-ghost) edges
-    if (hostAdj.size() != audioAdj.size()) {
-      std::cerr << "  [WARN] Adj list size mismatch: host=" << hostAdj.size()
-                << " audio=" << audioAdj.size() << "\n";
+    if (controlAdj.size() != renderAdj.size()) {
+      std::cerr << "  [WARN] Adj list size mismatch: control=" << controlAdj.size()
+                << " render=" << renderAdj.size() << "\n";
     }
   }
 };
 
 // ── collectDisposedNodes is private; tests access it via friend declarations ──
-// We call it directly in doProcess(), using HostGraph's friend declarations
+// We call it directly in doProcess(), using ControlGraph's friend declarations
 // for TestGraphUtils and these test classes (it is not publicly exposed).
 
 // =========================================================================
@@ -264,7 +264,7 @@ TEST_P(GraphCycleDebugTest, FindCycleFormation) {
 
   // Process once to establish baseline
   doProcess();
-  ASSERT_FALSE(audioGraphHasCycle()) << "Cycle after initial seeding!";
+  ASSERT_FALSE(renderGraphHasCycle()) << "Cycle after initial seeding!";
 
   for (size_t i = 0; i < opCount; i++) {
     size_t op = std::uniform_int_distribution<size_t>(0, 99)(rng);
@@ -305,7 +305,7 @@ TEST_P(GraphCycleDebugTest, FindCycleFormation) {
     }
 
     // Check for cycle BEFORE process (events applied, toposort not yet)
-    if (audioGraphHasCycle()) {
+    if (renderGraphHasCycle()) {
       std::cerr << "\n!!! CYCLE FOUND at operation " << i << ": " << opName << "\n";
       dumpCycle();
       FAIL() << "Cycle found at operation " << i << ": " << opName;
@@ -314,7 +314,7 @@ TEST_P(GraphCycleDebugTest, FindCycleFormation) {
     // Process (toposort + compaction) every few operations
     if (i % 3 == 0) {
       doProcess();
-      if (audioGraphHasCycle()) {
+      if (renderGraphHasCycle()) {
         std::cerr << "\n!!! CYCLE FOUND after process() at operation " << i << ": " << opName
                   << "\n";
         dumpCycle();
@@ -325,7 +325,7 @@ TEST_P(GraphCycleDebugTest, FindCycleFormation) {
 
   // Final process
   doProcess();
-  ASSERT_FALSE(audioGraphHasCycle()) << "Cycle after all operations!";
+  ASSERT_FALSE(renderGraphHasCycle()) << "Cycle after all operations!";
 }
 
 INSTANTIATE_TEST_SUITE_P(

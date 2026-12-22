@@ -1,7 +1,7 @@
 #pragma once
 
+#include <audioapi/core/graph/ControlNode.h>
 #include <audioapi/core/graph/Graph.h>
-#include <audioapi/core/graph/HostNode.h>
 #include <audioapi/jsi/utils/HostObject.h>
 
 #include <jsi/jsi.h>
@@ -21,7 +21,7 @@ class BaseAudioContext;
 /// topological ordering when params are connected to other nodes.
 ///
 /// Deprecated `setPosition` / `setOrientation` are intentionally omitted.
-class AudioListenerHostObject : public HostObject, public graph::HostNode {
+class AudioListenerHostObject : public HostObject, public graph::ControlNode {
  public:
   explicit AudioListenerHostObject(const std::shared_ptr<BaseAudioContext> &context);
   ~AudioListenerHostObject() override;

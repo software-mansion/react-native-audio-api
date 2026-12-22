@@ -17,7 +17,7 @@ Graph::Graph(
   using namespace audioapi::spsc;
 
   auto [es, er] =
-      channel<AGEvent, EVENT_OVERFLOW_STRATEGY, EVENT_WAIT_STRATEGY>(eventQueueCapacity);
+      channel<RenderGraphEvent, EVENT_OVERFLOW_STRATEGY, EVENT_WAIT_STRATEGY>(eventQueueCapacity);
   eventSender_ = std::move(es);
   eventReceiver_ = std::move(er);
 
@@ -26,10 +26,10 @@ Graph::Graph(
   gcEventSender_ = std::move(gs);
   gcEventReceiver_ = std::move(gr);
   if (nodeCapacity_ > 0) {
-    audioGraph.reserveNodes(nodeCapacity_);
+    renderGraph.reserveNodes(nodeCapacity_);
   }
   if (poolCapacity_ > 0) {
-    audioGraph.pool().grow(poolCapacity_);
+    renderGraph.pool().grow(poolCapacity_);
   }
 }
 
@@ -38,10 +38,10 @@ void Graph::processEvents() {
   using audioapi::spsc::ResponseStatus;
 
   auto drainA = [&] {
-    AGEvent ev;
+    RenderGraphEvent ev;
     while (eventReceiver_.try_receive(ev) == ResponseStatus::SUCCESS) {
       if (ev) {
-        ev(audioGraph, *disposer_);
+        ev(renderGraph, *disposer_);
       }
     }
   };
@@ -67,42 +67,42 @@ void Graph::processEvents() {
     OrphanEnvelope consumed;
     gcEventReceiver_.try_receive(consumed);
     if (consumed.action) {
-      consumed.action(audioGraph, *disposer_);
+      consumed.action(renderGraph, *disposer_);
     }
   }
 }
 
 void Graph::process() {
-  audioGraph.sortAndCompact();
-  audioGraph.settleProcessableState();
+  renderGraph.sortAndCompact();
+  renderGraph.settleProcessableState();
 }
 
 void Graph::advanceUnpulledNodes(const RenderQuantum &quantum) {
-  audioGraph.advanceUnpulledNodes(quantum);
+  renderGraph.advanceUnpulledNodes(quantum);
 }
 
-Graph::HostVertex *Graph::addNode(std::unique_ptr<GraphObject> audioNode) {
+Graph::ControlVertex *Graph::addNode(std::unique_ptr<GraphObject> audioNode) {
   // collectDisposedNodes();
 
   auto handle = std::make_shared<NodeHandle>(std::move(audioNode));
-  auto [hostNode, event] = hostGraph.addNode(handle);
+  auto [controlNode, event] = controlGraph.addNode(handle);
 
   sendNodeGrowIfNeeded();
 
   eventSender_.send(std::move(event));
   drainProducedEventsIfSelfDraining();
-  return hostNode;
+  return controlNode;
 }
 
-Graph::Res Graph::removeNode(HostVertex *node) {
+Graph::Res Graph::removeNode(ControlVertex *node) {
   // collectDisposedNodes();
-  // Routed through Channel B: HostNode destructors (and therefore this
+  // Routed through Channel B: ControlNode destructors (and therefore this
   // call) may fire on the JS runtime's finalizer thread (e.g. Hermes GC).
   // Sending through the dedicated SPSC channel keeps the single-producer
   // invariant for both channels.
-  return hostGraph.removeNode(node).map([&](AGEvent event) {
-    // Snapshot Channel A's send cursor *after* the host-side ghost flip
-    // performed inside `hostGraph.removeNode`. Any subsequent JS-thread
+  return controlGraph.removeNode(node).map([&](RenderGraphEvent event) {
+    // Snapshot Channel A's send cursor *after* the control-side ghost flip
+    // performed inside `controlGraph.removeNode`. Any subsequent JS-thread
     // attempt to enqueue an A event referencing this node is guaranteed
     // to see ghost=true (the JS thread re-acquires nodesMutex_ in
     // addEdge/removeEdge and bails out). Therefore every A event that
@@ -114,9 +114,9 @@ Graph::Res Graph::removeNode(HostVertex *node) {
   });
 }
 
-Graph::Res Graph::addEdge(HostVertex *from, HostVertex *to) {
+Graph::Res Graph::addEdge(ControlVertex *from, ControlVertex *to) {
   // collectDisposedNodes();
-  return hostGraph.addEdge(from, to).map([&](AGEvent event) {
+  return controlGraph.addEdge(from, to).map([&](RenderGraphEvent event) {
     sendPoolGrowIfNeeded();
     eventSender_.send(std::move(event));
     drainProducedEventsIfSelfDraining();
@@ -124,26 +124,26 @@ Graph::Res Graph::addEdge(HostVertex *from, HostVertex *to) {
   });
 }
 
-Graph::Res Graph::removeEdge(HostVertex *from, HostVertex *to) {
+Graph::Res Graph::removeEdge(ControlVertex *from, ControlVertex *to) {
   // collectDisposedNodes();
-  return hostGraph.removeEdge(from, to).map([&](AGEvent event) {
+  return controlGraph.removeEdge(from, to).map([&](RenderGraphEvent event) {
     eventSender_.send(std::move(event));
     drainProducedEventsIfSelfDraining();
     return NoneType{};
   });
 }
 
-Graph::Res Graph::removeAllEdges(HostVertex *from) {
+Graph::Res Graph::removeAllEdges(ControlVertex *from) {
   // collectDisposedNodes();
-  return hostGraph.removeAllEdges(from).map([&](AGEvent event) {
+  return controlGraph.removeAllEdges(from).map([&](RenderGraphEvent event) {
     eventSender_.send(std::move(event));
     drainProducedEventsIfSelfDraining();
     return NoneType{};
   });
 }
 
-Graph::Res Graph::renegotiateNodeChannels(HostVertex *node) {
-  return hostGraph.renegotiateNodeChannels(node).map([&](AGEvent event) {
+Graph::Res Graph::renegotiateNodeChannels(ControlVertex *node) {
+  return controlGraph.renegotiateNodeChannels(node).map([&](RenderGraphEvent event) {
     eventSender_.send(std::move(event));
     drainProducedEventsIfSelfDraining();
     return NoneType{};
@@ -151,18 +151,18 @@ Graph::Res Graph::renegotiateNodeChannels(HostVertex *node) {
 }
 
 void Graph::collectDisposedNodes() {
-  hostGraph.collectDisposedNodes();
+  controlGraph.collectDisposedNodes();
 }
 
 void Graph::sendPoolGrowIfNeeded() {
-  auto slots = static_cast<std::uint32_t>(hostGraph.edgeCount());
+  auto slots = static_cast<std::uint32_t>(controlGraph.edgeCount());
   // slots > poolCapacity_ / 2 || (poolCapacity_ == 0 && slots > 0) left for clarity
   if (slots > poolCapacity_ / 2) {
     std::uint32_t newCap = slots * 2;
     auto buf = std::make_unique<InputPool::Slot[]>(newCap);
     eventSender_.send(
         [buf = std::move(buf), newCap](
-            AudioGraph &graph, Disposer<audioapi::DISPOSER_PAYLOAD_SIZE> &disposer) mutable {
+            RenderGraph &graph, Disposer<audioapi::DISPOSER_PAYLOAD_SIZE> &disposer) mutable {
           auto *old = graph.pool().adoptBuffer(buf.release(), newCap);
           if (old) {
             disposer.dispose(OwnedSlotBuffer(old));
@@ -173,13 +173,13 @@ void Graph::sendPoolGrowIfNeeded() {
 }
 
 void Graph::sendNodeGrowIfNeeded() {
-  auto nodes = static_cast<std::uint32_t>(hostGraph.nodeCount());
+  auto nodes = static_cast<std::uint32_t>(controlGraph.nodeCount());
   if (nodes > nodeCapacity_) {
     std::uint32_t newCap = nodes * 2;
-    auto buf = AudioGraph::makeNodeBuffer(newCap);
+    auto buf = RenderGraph::makeNodeBuffer(newCap);
     eventSender_.send(
         [buf = std::move(buf)](
-            AudioGraph &graph, Disposer<audioapi::DISPOSER_PAYLOAD_SIZE> &disposer) mutable {
+            RenderGraph &graph, Disposer<audioapi::DISPOSER_PAYLOAD_SIZE> &disposer) mutable {
           auto old = graph.adoptNodeBuffer(std::move(buf));
           disposer.dispose(std::move(old));
         });

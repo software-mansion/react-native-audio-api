@@ -1,6 +1,6 @@
 #pragma once
 
-#include <audioapi/core/graph/HostNode.h>
+#include <audioapi/core/graph/ControlNode.h>
 #include <audioapi/core/param/ParamControlQueue.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/jsi/utils/HostObject.h>
@@ -31,15 +31,15 @@ inline constexpr size_t kAudioParamBytes =
 /// When destroyed, the BridgeNode is removed from the graph.
 class AudioParamHostObject : public HostObject {
  public:
-  using HostVertex = graph::HostGraph::HostVertex;
+  using ControlVertex = graph::ControlGraph::ControlVertex;
 
   /// @brief Creates an AudioParamHostObject with its BridgeNode.
   /// @param context The context the param belongs to
-  /// @param ownerNode The HostVertex* of the AudioNode that owns this param
+  /// @param ownerNode The ControlVertex* of the AudioNode that owns this param
   /// @param param The AudioParam this host object represents
   explicit AudioParamHostObject(
       const std::shared_ptr<BaseAudioContext> &context,
-      HostVertex *ownerNode,
+      ControlVertex *ownerNode,
       const std::shared_ptr<AudioParam> &param);
 
   ~AudioParamHostObject() override;
@@ -61,7 +61,7 @@ class AudioParamHostObject : public HostObject {
   JSI_HOST_FUNCTION_DECL(checkCurveExclusion);
 
   /// @brief Returns the bridge node for this param (for source → bridge connections).
-  [[nodiscard]] HostVertex *bridgeNode() const {
+  [[nodiscard]] ControlVertex *bridgeNode() const {
     return bridgeNode_;
   }
 
@@ -75,7 +75,7 @@ class AudioParamHostObject : public HostObject {
   /// The owner's vertex belongs to the owner's HostObject, which JS may release before this one,
   /// so it is referred to by its handle and looked up when needed.
   std::weak_ptr<graph::NodeHandle> owner_;
-  HostVertex *bridgeNode_ = nullptr;
+  ControlVertex *bridgeNode_ = nullptr;
   bool isConnectedToGraph_ = false;
   std::shared_ptr<AudioParam> param_;
   ParamControlQueue controlQueue_;
