@@ -23,32 +23,41 @@ jobs:
           REF: refs/pull/${{ github.event.pull_request.number }}/merge
         run: gh cache delete --all --ref "$REF" --succeed-on-no-caches
 
-      # Every native build on main saves a new ccache entry and only the newest is restored.
-      - name: Delete main's superseded ccache entries
+      # Only the newest cache of each kind is of use on main: ccache entries are restored by age,
+      # node_modules and Pods by the current lockfile. Recently used ones stay, because a running
+      # native build fails when its node_modules cache disappears.
+      - name: Delete main's superseded caches
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           list_caches() {
             gh api --method GET 'repos/{owner}/{repo}/actions/caches' \
-              -f key=ccache-ios- -f ref=refs/heads/main -f sort=created_at -f direction=desc \
+              -f key="$1" -f ref=refs/heads/main -f sort=created_at -f direction=desc \
               -F per_page=100 --paginate --slurp
           }
 
-          ids=$(list_caches | jq -r '[.[].actions_caches[]][1:][].id')
+          prefixes=(
+            ccache-ios- ccache-release-ios- ccache-android-Debug- ccache-android-Release-
+            node-modules-xplat- pods-
+          )
+          for prefix in "${prefixes[@]}"; do
+            ids=$(list_caches "$prefix" | jq -r '(now - 3 * 3600 | todate) as $cutoff
+              | [.[].actions_caches[]][1:][] | select(.last_accessed_at < $cutoff) | .id')
 
-          while IFS= read -r id; do
-            [[ -n "$id" ]] || continue
-            if ! response=$(gh api --include --method DELETE "repos/{owner}/{repo}/actions/caches/$id" 2>&1); then
-              if [[ ! "$response" =~ ^HTTP/[0-9.]+\ 404([[:space:]]|$) ]]; then
-                printf '%s\n' "$response" >&2
-                exit 1
+            while IFS= read -r id; do
+              [[ -n "$id" ]] || continue
+              if ! response=$(gh api --include --method DELETE "repos/{owner}/{repo}/actions/caches/$id" 2>&1); then
+                if [[ ! "$response" =~ ^HTTP/[0-9.]+\ 404([[:space:]]|$) ]]; then
+                  printf '%s\n' "$response" >&2
+                  exit 1
+                fi
+                # GitHub may return 404 for authorization errors too.
+                still_exists=$(list_caches "$prefix" | jq -r --arg id "$id" 'any(.[].actions_caches[]; (.id | tostring) == $id)')
+                if [[ "$still_exists" != false ]]; then
+                  printf '%s\n' "$response" >&2
+                  exit 1
+                fi
               fi
-              # GitHub may return 404 for authorization errors too.
-              still_exists=$(list_caches | jq -r --arg id "$id" 'any(.[].actions_caches[]; (.id | tostring) == $id)')
-              if [[ "$still_exists" != false ]]; then
-                printf '%s\n' "$response" >&2
-                exit 1
-              fi
-            fi
-          done <<< "$ids"
+            done <<< "$ids"
+          done
