@@ -76,29 +76,13 @@ TEST(EncoderCapabilitiesTest, ResolveMatchesIsSupported) {
   }
 }
 
-TEST(EncoderCapabilitiesTest, SupportedFormatsResolve) {
-  for (FileFormat format : kSupportedFormats) {
-    EXPECT_TRUE(resolveOutputSpec(format).is_ok()) << "format index: " << static_cast<int>(format);
+// The test build has neither a system encoder nor the bundled Ogg/Opus one. IOSEncoderTests covers
+// the iOS formats.
+TEST(EncoderCapabilitiesTest, NothingIsSupportedWithoutAnEncoder) {
+  for (FileFormat format : kAllFormats) {
+    EXPECT_TRUE(resolveOutputSpec(format).is_err()) << "format index: " << static_cast<int>(format);
   }
 }
-
-#if defined(__APPLE__)
-TEST(EncoderCapabilitiesTest, ApplePlatformSupportsCoreFormats) {
-  EXPECT_TRUE(isSupported(AudioContainer::WAV, AudioCodec::PCM));
-  EXPECT_TRUE(isSupported(AudioContainer::CAF, AudioCodec::PCM));
-  EXPECT_TRUE(isSupported(AudioContainer::M4A, AudioCodec::AAC));
-  EXPECT_TRUE(isSupported(AudioContainer::ADTS, AudioCodec::AAC));
-  EXPECT_FALSE(isSupported(AudioContainer::WEBM, AudioCodec::OPUS));
-}
-#elif defined(__ANDROID__)
-TEST(EncoderCapabilitiesTest, AndroidPlatformSupportsCoreFormats) {
-  EXPECT_TRUE(isSupported(AudioContainer::WAV, AudioCodec::PCM));
-  EXPECT_TRUE(isSupported(AudioContainer::M4A, AudioCodec::AAC));
-  EXPECT_TRUE(isSupported(AudioContainer::WEBM, AudioCodec::OPUS));
-  EXPECT_TRUE(isSupported(AudioContainer::ADTS, AudioCodec::AAC));
-  EXPECT_FALSE(isSupported(AudioContainer::CAF, AudioCodec::PCM));
-}
-#endif
 
 // NOLINTEND
 

@@ -1,7 +1,7 @@
 #include <audioapi/encoding/EncoderCapabilities.h>
 #include <audioapi/encoding/EncoderFactory.h>
-#include <audioapi/encoding/OSFilePath.h>
 #include <audioapi/encoding/PlatformFileBackend.h>
+#include <audioapi/encoding/PlatformFilePath.h>
 #include <audioapi/utils/files/FileSystem.hpp>
 
 #include <memory>
@@ -11,10 +11,10 @@
 
 namespace audioapi::encoding {
 
-const std::shared_ptr<const PlatformFileBackend> &osFileBackend() {
+const std::shared_ptr<const PlatformFileBackend> &platformFileBackend() {
   static const auto backend = std::make_shared<const PlatformFileBackend>(PlatformFileBackend{
       .resolveOutputSpec = &resolveOutputSpec,
-      .resolvePath = &resolveOsFilePath,
+      .resolvePath = &resolvePlatformFilePath,
       .createEncoder = &createEncoder,
   });
   return backend;

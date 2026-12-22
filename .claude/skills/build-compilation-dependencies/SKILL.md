@@ -52,8 +52,10 @@ those exclusions. The extension ABI is described in
 - A hot includer of header-only r8brain needs its own `-O3`.
 - JSI internals keep distinct names (`HostObject`, `RuntimeBound`) so they don't
   clash with react-native-skia headers.
-- A platform selector header (`decoding/OSDecoding.h`, `encoding/OSEncoding.h`) names only the
-  platform type; the library choice belongs in the factory.
+- The engine never includes a platform header (`<audioapi/android/...>`, `<audioapi/ios/...>`). It
+  declares what it needs (`createPlatformDecoder()`, `createPlatformAudioPlayer()`) and each
+  platform defines it. The codec and file ones also need a desktop definition, in
+  `test/src/DesktopPlatform.cpp`, shared with the WPT addon.
 
 ## Test build
 

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <audioapi/decoding/DecoderSource.h>
-#include <audioapi/decoding/backends/OsDecoderBase.h>
+#include <audioapi/decoding/PlatformDecoder.h>
 #include <audioapi/utils/Macros.h>
 
 #include <cstddef>
@@ -21,16 +21,16 @@ struct AndroidDecoderState;
  * sources use AMediaDataSource on API 28+ (runtime check); API 21–27 falls
  * back to a temp file + fd. Remote URL / HLS decoding stays on FFmpeg.
  */
-class AndroidDecoder : public audioapi::decoding::OsDecoderBase {
+class AndroidDecoder : public audioapi::decoding::PlatformDecoder {
  public:
   AndroidDecoder();
   ~AndroidDecoder() override;
   DELETE_COPY_AND_MOVE(AndroidDecoder);
 
   [[nodiscard]] audioapi::decoding::DecoderResult open(
-      const audioapi::decoding::LocalFileSource &source);
+      const audioapi::decoding::LocalFileSource &source) override;
   [[nodiscard]] audioapi::decoding::DecoderResult open(
-      const audioapi::decoding::EncodedMemorySource &source);
+      const audioapi::decoding::EncodedMemorySource &source) override;
   [[nodiscard]] size_t readPcmFrames(float *outInterleaved, size_t frameCount) override;
   [[nodiscard]] audioapi::decoding::DecoderResult seekToTime(double seconds) override;
   /// While on, boosts CPU clocks for the decoding threads through an ADPF
@@ -44,7 +44,7 @@ class AndroidDecoder : public audioapi::decoding::OsDecoderBase {
 
   void releaseImpl() override;
 
-  // Opaque NDK state (defined in AndroidDecoding.cpp).
+  // Opaque NDK state (defined in AndroidDecoder.cpp).
   std::unique_ptr<AndroidDecoderState> impl_;
   bool preferThroughput_ = false;
 };

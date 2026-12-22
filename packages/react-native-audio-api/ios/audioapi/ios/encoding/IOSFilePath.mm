@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 
-#include <audioapi/ios/encoding/IOSFilePath.h>
+#include <audioapi/encoding/PlatformFilePath.h>
 #define LOG_MODULE IOSFilePath
 #include <audioapi/encoding/AudioFileProperties.h>
 #import <audioapi/ios/utils/Log.h>
@@ -8,25 +8,24 @@
 #include <memory>
 #include <string>
 
-namespace audioapi::ios::encoding {
+namespace audioapi::encoding {
 
 namespace {
 
-NSSearchPathDirectory getDirectory(
-    const std::shared_ptr<audioapi::encoding::AudioFileProperties> &properties)
+NSSearchPathDirectory getDirectory(const std::shared_ptr<AudioFileProperties> &properties)
 {
   switch (properties->path.directory) {
-    case audioapi::encoding::AudioFileProperties::FileDirectory::Document:
+    case AudioFileProperties::FileDirectory::Document:
       return NSDocumentDirectory;
 
-    case audioapi::encoding::AudioFileProperties::FileDirectory::Cache:
+    case AudioFileProperties::FileDirectory::Cache:
     default:
       return NSCachesDirectory;
   }
 }
 
 NSURL *getFileURL(
-    const std::shared_ptr<audioapi::encoding::AudioFileProperties> &properties,
+    const std::shared_ptr<AudioFileProperties> &properties,
     const std::string &fileName)
 {
   NSError *error = nil;
@@ -55,8 +54,8 @@ NSURL *getFileURL(
 
 } // namespace
 
-ResolveFilePathResult resolveFilePath(
-    const std::shared_ptr<audioapi::encoding::AudioFileProperties> &properties,
+Result<std::string, std::string> resolvePlatformFilePath(
+    const std::shared_ptr<AudioFileProperties> &properties,
     const std::string &fileName)
 {
   @autoreleasepool {
@@ -75,4 +74,4 @@ ResolveFilePathResult resolveFilePath(
   }
 }
 
-} // namespace audioapi::ios::encoding
+} // namespace audioapi::encoding

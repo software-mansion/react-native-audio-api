@@ -1,5 +1,5 @@
-#include <audioapi/android/encoding/concat/AndroidRemux.h>
 #include <audioapi/android/utils/AndroidMediaFormat.h>
+#include <audioapi/encoding/concat/PlatformRemux.h>
 
 #include <media/NdkMediaCodec.h>
 #include <media/NdkMediaExtractor.h>
@@ -16,7 +16,7 @@
 #include <utility>
 #include <vector>
 
-namespace audioapi::android::encoding {
+namespace audioapi::encoding {
 namespace {
 
 constexpr size_t SAMPLE_BUFFER_BYTES = 256 * 1024;
@@ -30,7 +30,7 @@ constexpr int AUDIO_OBJECT_TYPE_AAC_LC = 2;
 constexpr int AUDIO_OBJECT_TYPE_ESCAPE = 31;
 
 struct TrackInfo {
-  audioapi::encoding::AudioCodec codec{audioapi::encoding::AudioCodec::AAC};
+  AudioCodec codec{AudioCodec::AAC};
   int32_t sampleRate{0};
   int32_t channelCount{0};
   int audioObjectType{0};
@@ -69,8 +69,7 @@ struct AudioTrack {
 
 // Mirrors IOSRemux's `isAacFormatId`: only plain AAC-LC is remuxable.
 [[nodiscard]] bool isAacLcTrack(const TrackInfo &info) {
-  return info.codec == audioapi::encoding::AudioCodec::AAC &&
-      info.audioObjectType == AUDIO_OBJECT_TYPE_AAC_LC;
+  return info.codec == AudioCodec::AAC && info.audioObjectType == AUDIO_OBJECT_TYPE_AAC_LC;
 }
 
 class ExtractorGuard {
@@ -216,12 +215,12 @@ class MuxerGuard {
       continue;
     }
 
-    if (!isAudioMime(mime)) {
+    if (!android::isAudioMime(mime)) {
       AMediaFormat_delete(format);
       continue;
     }
 
-    const std::optional<audioapi::encoding::AudioCodec> codec = codecForMime(mime);
+    const std::optional<AudioCodec> codec = android::codecForMime(mime);
     if (!codec.has_value()) {
       AMediaFormat_delete(format);
       return Err("Input audio track is not AAC-LC; only AAC-LC concat is supported.");
@@ -283,7 +282,7 @@ class MuxerGuard {
 
 [[nodiscard]] AMediaFormat *buildOutputFormat(const TrackInfo &info) {
   AMediaFormat *format = AMediaFormat_new();
-  if (const auto mime = mimeForCodec(info.codec); mime.has_value()) {
+  if (const auto mime = android::mimeForCodec(info.codec); mime.has_value()) {
     // The NDK takes a null-terminated string, which a string_view does not promise.
     AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, std::string(*mime).c_str());
   }
@@ -359,7 +358,8 @@ class MuxerGuard {
 
 } // namespace
 
-Result<std::string, std::string> concatAudioFiles(
+// Copies the AAC packets via AMediaExtractor + AMediaMuxer, without re-encoding.
+Result<std::string, std::string> remuxOnPlatform(
     const std::vector<std::string> &inputPaths,
     const std::string &outputPath) {
   if (inputPaths.empty()) {
@@ -434,4 +434,4 @@ Result<std::string, std::string> concatAudioFiles(
   return Ok(outputPath);
 }
 
-} // namespace audioapi::android::encoding
+} // namespace audioapi::encoding

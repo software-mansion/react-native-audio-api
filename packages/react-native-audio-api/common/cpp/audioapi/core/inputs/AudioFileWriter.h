@@ -44,7 +44,7 @@ class AudioFileWriter final : public ProducingAudioConsumer<ClosedSession> {
       std::shared_ptr<EventCaller<AudioEvent::RECORDER_ERROR>> errorEvent,
       const std::shared_ptr<encoding::AudioFileProperties> &fileProperties,
       const std::shared_ptr<const encoding::PlatformFileBackend> &backend =
-          encoding::osFileBackend());
+          encoding::platformFileBackend());
   ~AudioFileWriter() override;
   DELETE_COPY_AND_MOVE(AudioFileWriter);
 

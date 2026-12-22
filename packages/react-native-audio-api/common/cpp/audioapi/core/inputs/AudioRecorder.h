@@ -37,7 +37,7 @@ class AudioRecorder final : public std::enable_shared_from_this<AudioRecorder> {
  public:
   /// Reports its sessions to @p sessionManager (RecordingSessionManager::global() for the app's
   /// recorders). Writes files through @p fileBackend; nullptr selects the platform's
-  /// (osFileBackend()).
+  /// (platformFileBackend()).
   AudioRecorder(
       const std::shared_ptr<EventDispatcher> &eventDispatcher,
       std::shared_ptr<IRecorderInput> input,

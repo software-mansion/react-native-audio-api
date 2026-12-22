@@ -4,15 +4,19 @@
 
 #include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/encoding/EncoderOutputSpec.h>
+#include <audioapi/encoding/PlatformEncoder.h>
 #include <audioapi/encoding/utils/ChannelRemixer.h>
 #include <audioapi/ios/encoding/IOSEncoder.h>
 #include <audioapi/ios/utils/WaveChannelOrder.h>
 #include <audioapi/utils/files/FileSystem.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -678,4 +682,29 @@ size_t IOSEncoder::getFileSizeBytes() const
 }
 
 } // namespace audioapi::ios::encoding
+
+namespace audioapi::encoding {
+
+std::unique_ptr<AudioEncoder> createPlatformEncoder(const EncoderSettings &settings)
+{
+  return std::make_unique<ios::encoding::IOSEncoder>(settings);
+}
+
+std::span<const AudioFileProperties::FileFormat> platformEncoderFormats()
+{
+  static constexpr std::array FORMATS = {
+      AudioFileProperties::FileFormat::WAV,
+      AudioFileProperties::FileFormat::CAF,
+      AudioFileProperties::FileFormat::AIFF,
+      AudioFileProperties::FileFormat::M4A,
+      AudioFileProperties::FileFormat::ALAC,
+      AudioFileProperties::FileFormat::FLAC,
+      AudioFileProperties::FileFormat::ULAW,
+      AudioFileProperties::FileFormat::ALAW,
+      AudioFileProperties::FileFormat::ADTS,
+  };
+  return FORMATS;
+}
+
+} // namespace audioapi::encoding
 // NOLINTEND

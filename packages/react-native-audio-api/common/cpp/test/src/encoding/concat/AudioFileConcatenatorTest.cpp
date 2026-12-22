@@ -275,8 +275,8 @@ TEST(AudioFileConcatenatorTest, RemovesTheOutputWhenEncodingFails) {
   removeFile(input);
 }
 
-TEST(AudioFileConcatenatorTest, ReturnsUnavailableErrorForWAVOnDesktop) {
-  auto result = concatAudioFiles({"/tmp/input.wav"}, "/tmp/output.wav");
+TEST(AudioFileConcatenatorTest, ReturnsUnavailableErrorForWAVWithoutAnEncoder) {
+  auto result = concatAudioFiles({"/tmp/input.wav"}, "/tmp/output.wav", EncoderFactory{});
 
   EXPECT_TRUE(result.is_err());
   EXPECT_EQ(result.unwrap_err(), "concatAudioFiles WAV output requires iOS or Android.");
@@ -291,8 +291,8 @@ TEST(AudioFileConcatenatorTest, RejectsUnsupportedOutputFormat) {
       "concatAudioFiles supports WAV, M4A, FLAC, ADTS, and OGG (Opus) output.");
 }
 
-TEST(AudioFileConcatenatorTest, ReturnsUnavailableErrorForFLACOnDesktop) {
-  auto result = concatAudioFiles({"/tmp/input.flac"}, "/tmp/output.flac");
+TEST(AudioFileConcatenatorTest, ReturnsUnavailableErrorForFLACWithoutAnEncoder) {
+  auto result = concatAudioFiles({"/tmp/input.flac"}, "/tmp/output.flac", EncoderFactory{});
 
   EXPECT_TRUE(result.is_err());
   EXPECT_EQ(result.unwrap_err(), "concatAudioFiles FLAC output requires iOS or Android.");

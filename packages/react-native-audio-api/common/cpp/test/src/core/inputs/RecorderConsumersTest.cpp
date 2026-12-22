@@ -151,7 +151,7 @@ TEST_F(RecorderConsumersTest, InvalidFilePropertiesAreRejectedAndNoFileIsWritten
 }
 
 TEST(RecorderConsumersPlatformTest, AFormatThePlatformCannotWriteIsRejected) {
-  RecorderConsumers consumers(nullptr, encoding::osFileBackend());
+  RecorderConsumers consumers(nullptr, encoding::platformFileBackend());
   auto properties = test::wavFileProperties();
   properties->encoding.format = encoding::AudioFileProperties::FileFormat::OPUS_WEBM;
 

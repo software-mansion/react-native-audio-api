@@ -1,13 +1,13 @@
 #include <android/log.h>
-#include <audioapi/android/encoding/AndroidFilePath.h>
 #include <audioapi/android/system/NativeFileInfo.hpp>
 #include <audioapi/encoding/AudioFileProperties.h>
+#include <audioapi/encoding/PlatformFilePath.h>
 #include <filesystem>
 #include <format>
 #include <memory>
 #include <string>
 
-namespace audioapi::android::encoding {
+namespace audioapi::encoding {
 
 namespace {
 
@@ -31,10 +31,8 @@ Result<NoneType, std::string> createDirectoryIfNotExists(const std::string &dire
   return Ok(None);
 }
 
-std::string getDirectory(
-    const std::shared_ptr<audioapi::encoding::AudioFileProperties> &properties) {
-  if (!properties ||
-      properties->path.directory == audioapi::encoding::AudioFileProperties::FileDirectory::Cache) {
+std::string getDirectory(const std::shared_ptr<AudioFileProperties> &properties) {
+  if (!properties || properties->path.directory == AudioFileProperties::FileDirectory::Cache) {
     return NativeFileInfo::getCacheDir();
   }
   return NativeFileInfo::getFilesDir();
@@ -42,8 +40,8 @@ std::string getDirectory(
 
 } // namespace
 
-ResolveFilePathResult resolveFilePath(
-    const std::shared_ptr<audioapi::encoding::AudioFileProperties> &properties,
+Result<std::string, std::string> resolvePlatformFilePath(
+    const std::shared_ptr<AudioFileProperties> &properties,
     const std::string &fileName) {
   std::string directoryPath = getDirectory(properties);
   if (properties && !properties->path.subDirectory.empty()) {
@@ -55,4 +53,4 @@ ResolveFilePathResult resolveFilePath(
   });
 }
 
-} // namespace audioapi::android::encoding
+} // namespace audioapi::encoding

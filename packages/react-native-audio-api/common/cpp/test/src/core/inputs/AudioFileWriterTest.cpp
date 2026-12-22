@@ -133,9 +133,8 @@ TEST_F(AudioFileWriterTest, OpensTheSessionUnderItsPlainName) {
   EXPECT_EQ(writer_->getSessionFilePaths(), expectedPaths);
 }
 
-// The platform capability table is empty unless the host is iOS or Android, so a writer that
-// consulted it could not open any file on a Linux CI runner while passing on a macOS desktop.
-// Opus in WebM is absent from every platform's table, so this pins the writer to its backend.
+// The desktop build has no system encoder formats, so a writer that consulted them instead of its
+// backend could not open this file.
 TEST_F(AudioFileWriterTest, NamesTheFileFromTheBackendSpecNotThePlatformTable) {
   createWriter(/*rotates=*/false);
   log_.outputSpec = {

@@ -26,7 +26,9 @@ AudioRecorder::AudioRecorder(
                 onInputFrames(channels, channelCount, numFrames);
               })),
       errorEvent_(std::make_shared<EventCaller<AudioEvent::RECORDER_ERROR>>(eventDispatcher)),
-      consumers_(errorEvent_, fileBackend != nullptr ? fileBackend : encoding::osFileBackend()),
+      consumers_(
+          errorEvent_,
+          fileBackend != nullptr ? fileBackend : encoding::platformFileBackend()),
       sessionManager_(std::move(sessionManager)) {}
 
 /// The platform input can outlive the recorder and keeps calling the gate, whose sink holds a raw

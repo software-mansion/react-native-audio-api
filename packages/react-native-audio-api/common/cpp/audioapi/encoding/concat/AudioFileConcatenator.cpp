@@ -4,10 +4,9 @@
 #include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/encoding/EncoderCapabilities.h>
 #include <audioapi/encoding/EncoderFactory.h>
-#include <audioapi/encoding/OSEncoding.h>
 #include <audioapi/encoding/concat/AudioFileConcatenator.h>
-#include <audioapi/encoding/concat/OSRemux.h>
 #include <audioapi/encoding/concat/OggOpusRemux.h>
+#include <audioapi/encoding/concat/PlatformRemux.h>
 #include <audioapi/encoding/utils/AdtsHeader.h>
 #include <audioapi/utils/Constants.h>
 #include <audioapi/utils/files/FileSystem.hpp>
@@ -276,12 +275,6 @@ ValidationResult validateRiffWaveOutputSize(
   }
 
   return Ok(None);
-}
-
-AudioFileConcatResult concatAudioFilesWithOsRemux(
-    const std::vector<std::string> &inputPaths,
-    const std::string &outputPath) {
-  return remuxConcatAudioFiles(inputPaths, outputPath);
 }
 
 /// Ogg/Opus has no OS remux on either platform; the bundled libogg re-pages the packets.
@@ -554,7 +547,7 @@ AudioFileConcatResult concatAudioFilesAs(
     const EncoderFactory &createEncoder) {
   switch (format) {
     case FileFormat::M4A:
-      return concatAudioFilesWithOsRemux(inputPaths, outputPath);
+      return remuxOnPlatform(inputPaths, outputPath);
     case FileFormat::ADTS:
       return concatAudioFilesWithFrameAppend(inputPaths, outputPath);
     case FileFormat::OPUS_OGG:
@@ -567,20 +560,12 @@ AudioFileConcatResult concatAudioFilesAs(
   }
 }
 
-EncoderFactory platformEncoderFactory() {
-#if RN_AUDIO_API_HAS_OS_ENCODER
-  return &createEncoder;
-#else
-  return {};
-#endif
-}
-
 } // namespace
 
 AudioFileConcatResult concatAudioFiles(
     const std::vector<std::string> &inputPaths,
     const std::string &outputPath) {
-  return concatAudioFiles(inputPaths, outputPath, platformEncoderFactory());
+  return concatAudioFiles(inputPaths, outputPath, &createEncoder);
 }
 
 AudioFileConcatResult concatAudioFiles(

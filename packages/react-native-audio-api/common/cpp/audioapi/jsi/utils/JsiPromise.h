@@ -68,6 +68,8 @@ class PromiseVendor {
   /// @brief Runs @p body on the executor and returns the JS promise that its result settles.
   /// An Err rejects with its message; an Ok resolves with its value as `jsiutils::toJsiValue`
   /// converts it on the JS thread, so every Ok type needs an overload in `JsiUtils.h`.
+  /// @note On Android the executor's threads are not attached to the JVM: code that calls Java
+  /// attaches itself, as `NativeInputRouting` does.
   template <SettlingBody Body>
   jsi::Value runAsync(Body &&body) {
     return runAsync([body = std::forward<Body>(body)](const JsPromiseSettler &settler) mutable {

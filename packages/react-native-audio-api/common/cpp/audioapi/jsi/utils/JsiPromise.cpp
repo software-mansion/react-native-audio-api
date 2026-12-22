@@ -1,9 +1,5 @@
 #include <audioapi/jsi/utils/JsiPromise.h>
 
-#ifdef ANDROID
-#include <fbjni/fbjni.h>
-#endif
-
 #include <memory>
 #include <string>
 #include <utility>
@@ -60,11 +56,7 @@ jsi::Value PromiseVendor::runAsync(std::function<void(JsPromiseSettler)> &&funct
         runtime, std::move(eventLoop), std::move(resolveLocal), std::move(rejectLocal));
 
     executor->schedule([function = std::move(function), settler = std::move(settler)]() mutable {
-#ifdef ANDROID
-      facebook::jni::ThreadScope::WithClassLoader([&] { function(std::move(settler)); });
-#else
       function(std::move(settler));
-#endif
     });
 
     return jsi::Value::undefined();

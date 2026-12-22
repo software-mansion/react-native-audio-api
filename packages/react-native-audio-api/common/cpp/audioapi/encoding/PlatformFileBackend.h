@@ -30,7 +30,7 @@ struct PlatformFileBackend {
 };
 
 /// The iOS and Android backend, built once and shared by every writer.
-[[nodiscard]] const std::shared_ptr<const PlatformFileBackend> &osFileBackend();
+[[nodiscard]] const std::shared_ptr<const PlatformFileBackend> &platformFileBackend();
 
 /// Creates the encoder for @p properties and opens it on a file named @p stem, in the format's
 /// extension, in the directory the properties select. When a file already holds the name, user

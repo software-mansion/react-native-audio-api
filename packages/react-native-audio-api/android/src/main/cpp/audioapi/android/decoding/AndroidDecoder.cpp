@@ -1048,3 +1048,17 @@ void AndroidDecoder::releaseImpl() {
 }
 
 } // namespace audioapi::android::decoding
+
+namespace audioapi::decoding {
+
+std::unique_ptr<PlatformDecoder> createPlatformDecoder() {
+  return std::make_unique<android::decoding::AndroidDecoder>();
+}
+
+bool prefersPlatformDecoder() {
+  // MediaCodec is very slow compared to miniaudio; it is left with what miniaudio can't decode
+  // (AAC/M4A).
+  return false;
+}
+
+} // namespace audioapi::decoding

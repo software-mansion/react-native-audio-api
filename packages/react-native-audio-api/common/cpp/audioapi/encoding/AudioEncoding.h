@@ -21,6 +21,6 @@ using EncodeAudioDataResult = Result<EncodedFileInfo, std::string>;
 [[nodiscard]] EncodeAudioDataResult encodeAudioData(
     const std::vector<std::shared_ptr<const AudioBuffer>> &buffers,
     const std::shared_ptr<AudioFileProperties> &properties,
-    const PlatformFileBackend &backend = *osFileBackend());
+    const PlatformFileBackend &backend = *platformFileBackend());
 
 } // namespace audioapi::encoding

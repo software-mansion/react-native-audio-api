@@ -2,11 +2,11 @@
 #import <CoreMedia/CoreMedia.h>
 #import <Foundation/Foundation.h>
 
-#include <audioapi/ios/encoding/concat/IOSRemux.h>
+#include <audioapi/encoding/concat/PlatformRemux.h>
 
 #include <string>
 
-namespace audioapi::ios::encoding {
+namespace audioapi::encoding {
 namespace {
 
 struct TrackFormat {
@@ -68,7 +68,9 @@ struct TrackFormat {
 
 } // namespace
 
-IOSRemuxResult concatAudioFiles(
+// Goes through AVMutableComposition, which re-encodes: passthrough fails on rotated recorder
+// segments.
+Result<std::string, std::string> remuxOnPlatform(
     const std::vector<std::string> &inputPaths,
     const std::string &outputPath)
 {
@@ -185,4 +187,4 @@ IOSRemuxResult concatAudioFiles(
   }
 }
 
-} // namespace audioapi::ios::encoding
+} // namespace audioapi::encoding

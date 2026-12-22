@@ -460,3 +460,17 @@ void IOSDecoder::releaseImpl()
 }
 
 } // namespace audioapi::ios::decoding
+
+namespace audioapi::decoding {
+
+std::unique_ptr<PlatformDecoder> createPlatformDecoder()
+{
+  return std::make_unique<ios::decoding::IOSDecoder>();
+}
+
+bool prefersPlatformDecoder()
+{
+  return true;
+}
+
+} // namespace audioapi::decoding

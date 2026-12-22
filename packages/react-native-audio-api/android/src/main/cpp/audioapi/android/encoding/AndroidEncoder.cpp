@@ -1,4 +1,5 @@
 #include <audioapi/android/encoding/AndroidEncoder.h>
+#include <audioapi/encoding/PlatformEncoder.h>
 
 #include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/dsp/r8brain/Resampler.hpp>
@@ -31,6 +32,7 @@
 #include <memory>
 #include <numeric>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -1565,4 +1567,26 @@ size_t AndroidEncoder::getFileSizeBytes() const {
 }
 
 } // namespace audioapi::android::encoding
+
+namespace audioapi::encoding {
+
+std::unique_ptr<AudioEncoder> createPlatformEncoder(const EncoderSettings &settings) {
+  return std::make_unique<android::encoding::AndroidEncoder>(settings);
+}
+
+std::span<const AudioFileProperties::FileFormat> platformEncoderFormats() {
+  static constexpr std::array FORMATS = {
+      AudioFileProperties::FileFormat::WAV,
+      AudioFileProperties::FileFormat::M4A,
+      AudioFileProperties::FileFormat::FLAC,
+      // Only without the bundled encoder: AMediaMuxer writes it on Android 14 and later.
+      AudioFileProperties::FileFormat::OPUS_OGG,
+      AudioFileProperties::FileFormat::OPUS_WEBM,
+      AudioFileProperties::FileFormat::VORBIS_WEBM,
+      AudioFileProperties::FileFormat::ADTS,
+  };
+  return FORMATS;
+}
+
+} // namespace audioapi::encoding
 // NOLINTEND

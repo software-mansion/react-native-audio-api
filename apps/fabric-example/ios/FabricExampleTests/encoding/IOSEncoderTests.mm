@@ -340,3 +340,22 @@ struct EncoderInputSegment {
 }
 
 @end
+
+@interface IOSEncoderFormatsTests : XCTestCase
+@end
+
+@implementation IOSEncoderFormatsTests
+
+- (void)testSupportsTheCoreFormats
+{
+  using encoding::AudioCodec;
+  using encoding::AudioContainer;
+
+  XCTAssertTrue(encoding::isSupported(AudioContainer::WAV, AudioCodec::PCM));
+  XCTAssertTrue(encoding::isSupported(AudioContainer::CAF, AudioCodec::PCM));
+  XCTAssertTrue(encoding::isSupported(AudioContainer::M4A, AudioCodec::AAC));
+  XCTAssertTrue(encoding::isSupported(AudioContainer::ADTS, AudioCodec::AAC));
+  XCTAssertFalse(encoding::isSupported(AudioContainer::WEBM, AudioCodec::OPUS));
+}
+
+@end
