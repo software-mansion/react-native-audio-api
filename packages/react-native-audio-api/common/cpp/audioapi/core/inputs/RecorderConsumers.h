@@ -2,7 +2,7 @@
 
 #include <audioapi/audiodata/AudioBufferOffloader.hpp>
 #include <audioapi/audiodata/StreamFormat.h>
-#include <audioapi/core/AudioConsumer.h>
+#include <audioapi/core/inputs/AudioConsumer.h>
 #include <audioapi/core/inputs/AudioFileWriter.h>
 #include <audioapi/core/inputs/FileInfo.h>
 #include <audioapi/events/AudioEvent.h>

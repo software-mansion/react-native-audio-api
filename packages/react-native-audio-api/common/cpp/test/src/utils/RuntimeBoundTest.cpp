@@ -1,4 +1,4 @@
-#include <audioapi/jsi/RuntimeBound.h>
+#include <audioapi/jsi/utils/RuntimeBound.h>
 #include <gtest/gtest.h>
 
 #include <atomic>

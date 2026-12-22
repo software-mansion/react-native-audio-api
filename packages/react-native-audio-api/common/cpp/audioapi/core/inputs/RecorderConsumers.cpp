@@ -1,6 +1,6 @@
 #include <audioapi/core/inputs/RecorderConsumers.h>
 
-#include <audioapi/core/AudioConsumer.h>
+#include <audioapi/core/inputs/AudioConsumer.h>
 #include <audioapi/core/inputs/AudioFileWriter.h>
 #include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/events/AudioEventPayload.h>

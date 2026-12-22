@@ -10,9 +10,9 @@
 
 #include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/audiodata/CircularArray.hpp>
-#include <audioapi/core/AudioConsumer.h>
 #include <audioapi/core/AudioNode.h>
 #include <audioapi/core/BaseAudioContext.h>
+#include <audioapi/core/inputs/AudioConsumer.h>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
 #include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/core/utils/Constants.h>

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <ReactCommon/CallInvoker.h>
-#include <audioapi/jsi/JsEventLoop.h>
+#include <audioapi/jsi/events/JsEventLoop.h>
 
 #include <memory>
 #include <utility>

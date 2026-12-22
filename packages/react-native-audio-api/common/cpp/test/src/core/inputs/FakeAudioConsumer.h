@@ -1,6 +1,6 @@
 #pragma once
 
-#include <audioapi/core/AudioConsumer.h>
+#include <audioapi/core/inputs/AudioConsumer.h>
 
 #include <atomic>
 #include <cstddef>

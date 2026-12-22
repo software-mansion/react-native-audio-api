@@ -120,14 +120,14 @@ obvious in the podspec:
 
 ## Added by `jsi/StableAPI.h` (JSI layer)
 
-| Type / header (transitive)                                                        | Purpose                                                                                                                  |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `audioapi::BaseAudioContextHostObject`                                            | Resolve `AudioContext` from a JSI object via `getContext()`                                                              |
-| `audioapi::AudioNodeHostObject`                                                   | Base HostObject for custom nodes exposed to JS                                                                           |
-| `audioapi::AudioScheduledSourceNodeHostObject`                                    | HostObject base for scheduled source nodes (`start`/`stop`/`onended`)                                                    |
-| `audioapi::AudioConsumerHostObject`                                               | HostObject that hands an `AudioConsumer` to JS `AudioRecorder.addConsumer`; subclass it to expose properties             |
-| `audioapi::typedAudioNode<NodeT>()` (via `jsi/HostObjects/TypedAudioNodePtr.hpp`) | Downcast a HostObject's graph node to its concrete `AudioNode` type                                                      |
-| `audioapi::AudioArrayView` (via `jsi/AudioArrayView.h`)                           | Zero-copy `jsi::MutableBuffer` over a shared `AudioArray`, for a JSI `ArrayBuffer` handoff (replaces `AudioArrayBuffer`) |
+| Type / header (transitive)                                                 | Purpose                                                                                                                  |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `audioapi::BaseAudioContextHostObject`                                     | Resolve `AudioContext` from a JSI object via `getContext()`                                                              |
+| `audioapi::AudioNodeHostObject`                                            | Base HostObject for custom nodes exposed to JS                                                                           |
+| `audioapi::AudioScheduledSourceNodeHostObject`                             | HostObject base for scheduled source nodes (`start`/`stop`/`onended`)                                                    |
+| `audioapi::AudioConsumerHostObject`                                        | HostObject that hands an `AudioConsumer` to JS `AudioRecorder.addConsumer`; subclass it to expose properties             |
+| `audioapi::typedAudioNode<NodeT>()` (via `jsi/core/TypedAudioNodePtr.hpp`) | Downcast a HostObject's graph node to its concrete `AudioNode` type                                                      |
+| `audioapi::AudioArrayView` (via `jsi/audiodata/AudioArrayView.h`)          | Zero-copy `jsi::MutableBuffer` over a shared `AudioArray`, for a JSI `ArrayBuffer` handoff (replaces `AudioArrayBuffer`) |
 
 ---
 

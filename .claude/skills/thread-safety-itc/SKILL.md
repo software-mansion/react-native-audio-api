@@ -40,7 +40,7 @@ description: >
 - A finished context must `release()` its `AudioEventProducer` under `driverMutex_` once quiesced:
   only a released token returns its queue blocks, and nodes keep the producer alive.
 - Never keep a JS value in C++ as a plain `jsi::Function` / `jsi::Object`: wrap it in
-  `RuntimeBound<T>` (`jsi/RuntimeBound.h`), or it can be destroyed after its runtime.
+  `RuntimeBound<T>` (`jsi/utils/RuntimeBound.h`), or it can be destroyed after its runtime.
 
 ## Pitfalls
 

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <audioapi/audiodata/AudioBufferOffloader.hpp>
-#include <audioapi/core/AudioConsumer.h>
+#include <audioapi/core/inputs/AudioConsumer.h>
 #include <audioapi/core/inputs/FileInfo.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/encoding/AudioEncoder.h>

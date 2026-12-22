@@ -1,0 +1,48 @@
+#include <audioapi/encoding/AudioEncoding.h>
+#include <audioapi/encoding/AudioFileProperties.h>
+#include <audioapi/jsi/audiodata/AudioBufferHostObject.h>
+#include <audioapi/jsi/encoding/AudioEncoderHostObject.h>
+#include <audioapi/jsi/encoding/AudioFileJsi.h>
+#include <audioapi/jsi/utils/JsiPromise.h>
+
+#include <jsi/jsi.h>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace audioapi {
+AudioEncoderHostObject::AudioEncoderHostObject(
+    jsi::Runtime *runtime,
+    const std::shared_ptr<JsEventLoop> &eventLoop) {
+  promiseVendor_ = std::make_shared<PromiseVendor>(runtime, eventLoop);
+  addFunctions(JSI_EXPORT_FUNCTION(AudioEncoderHostObject, encode));
+}
+
+JSI_HOST_FUNCTION_IMPL(AudioEncoderHostObject, encode) {
+  if (count < 2) {
+    throw jsi::JSError(runtime, "encodeAudioData expects AudioBuffers and options.");
+  }
+
+  auto bufferArray = args[0].asObject(runtime).asArray(runtime);
+  const auto bufferCount = bufferArray.size(runtime);
+  std::vector<std::shared_ptr<const AudioBuffer>> buffers;
+  buffers.reserve(bufferCount);
+
+  for (size_t i = 0; i < bufferCount; ++i) {
+    // A snapshot: JS writes made after this call reach a copy, not the encoder.
+    buffers.push_back(bufferArray.getValueAtIndex(runtime, i)
+                          .asObject(runtime)
+                          .asHostObject<AudioBufferHostObject>(runtime)
+                          ->sharedBuffer_->acquireContent());
+  }
+
+  auto properties = option_parser::parseAudioFileProperties(runtime, args[1]);
+
+  return promiseVendor_->runAsync(
+      [buffers = std::move(buffers), properties = std::move(properties)] {
+        return encoding::encodeAudioData(buffers, properties);
+      });
+}
+
+} // namespace audioapi

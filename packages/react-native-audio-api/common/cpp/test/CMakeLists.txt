@@ -42,10 +42,10 @@ file(GLOB_RECURSE RNAUDIOAPI_SRC
 )
 
 # exclude HostObjects from tests
-list(FILTER RNAUDIOAPI_SRC EXCLUDE REGEX ".*/audioapi/jsi/HostObjects/.*\\.cpp$")
+list(FILTER RNAUDIOAPI_SRC EXCLUDE REGEX ".*/audioapi/jsi/.*([A-Za-z]HostObject|AudioFileJsi)\\.cpp$")
 
 list(APPEND RNAUDIOAPI_SRC
-  "${REACT_NATIVE_AUDIO_API_DIR}/common/cpp/audioapi/jsi/HostObjects/sources/AudioBufferHostObject.cpp"
+  "${REACT_NATIVE_AUDIO_API_DIR}/common/cpp/audioapi/jsi/audiodata/AudioBufferHostObject.cpp"
 )
 
 # AudioThreadAllocationGuard provides global operator new/delete overrides. Compile it into
