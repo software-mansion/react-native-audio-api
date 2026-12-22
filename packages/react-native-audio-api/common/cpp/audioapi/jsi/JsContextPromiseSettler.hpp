@@ -10,15 +10,15 @@
 
 namespace audioapi {
 
-/// A context lifecycle promise backed by a JS promise: resolves with `undefined`, or with the
+/// Settles a context lifecycle promise that is a JS promise: resolves with `undefined`, or with the
 /// rendered buffer as a JS `AudioBuffer`.
 template <typename Value>
-class JsContextPromise final : public ContextPromise<Value> {
+class JsContextPromiseSettler final : public ContextPromiseSettler<Value> {
  public:
-  explicit JsContextPromise(Promise &&promise) : promise_(std::move(promise)) {}
+  explicit JsContextPromiseSettler(JsPromiseSettler &&settler) : settler_(std::move(settler)) {}
 
   void resolve(Value value, std::function<void()> beforeResolve) override {
-    promise_.resolve([value = std::move(value),
+    settler_.resolve([value = std::move(value),
                       beforeResolve = std::move(beforeResolve)](jsi::Runtime &runtime) {
       beforeResolve();
       return jsiutils::toJsiValue(runtime, value);
@@ -26,11 +26,11 @@ class JsContextPromise final : public ContextPromise<Value> {
   }
 
   void reject(std::string message) override {
-    promise_.reject(std::move(message));
+    settler_.reject(std::move(message));
   }
 
  private:
-  Promise promise_;
+  JsPromiseSettler settler_;
 };
 
 } // namespace audioapi

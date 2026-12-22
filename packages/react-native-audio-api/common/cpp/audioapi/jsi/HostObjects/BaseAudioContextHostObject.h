@@ -4,7 +4,7 @@
 #include <audioapi/core/types/ContextState.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/jsi/HostObject.h>
-#include <audioapi/jsi/JsContextPromise.hpp>
+#include <audioapi/jsi/JsContextPromiseSettler.hpp>
 #include <audioapi/jsi/JsiPromise.h>
 
 #include <jsi/jsi.h>
@@ -71,13 +71,14 @@ class BaseAudioContextHostObject : public HostObject {
       typename Value = NoneType,
       LifecycleOperation<std::unique_ptr<ContextPromiseResolver<Value>>> Operation>
   jsi::Value createLifecyclePromise(ContextState nextState, Operation &&operation) {
-    return promiseVendor_->createAsyncPromise(
-        [context = context_, nextState, operation = std::forward<Operation>(operation)](
-            Promise promise) {
-          auto resolver = std::make_unique<ContextPromiseResolver<Value>>(
-              std::make_unique<JsContextPromise<Value>>(std::move(promise)), context, nextState);
-          context->runLifecycleOperation(operation, std::move(resolver));
-        });
+    return promiseVendor_->runAsync([context = context_,
+                                     nextState,
+                                     operation = std::forward<Operation>(operation)](
+                                        JsPromiseSettler settler) {
+      auto resolver = std::make_unique<ContextPromiseResolver<Value>>(
+          std::make_unique<JsContextPromiseSettler<Value>>(std::move(settler)), context, nextState);
+      context->runLifecycleOperation(operation, std::move(resolver));
+    });
   }
 
   std::shared_ptr<BaseAudioContext> context_;

@@ -80,7 +80,7 @@ JSI_HOST_FUNCTION_IMPL(AudioDecodeStreamHostObject, read) {
       requested >= 1.0 ? static_cast<size_t>(std::min(requested, MAX_FRAME_COUNT)) : size_t{0};
 
   // Resolves with null at the end of the stream, when no buffer is read.
-  return promiseVendor_->createAsyncPromise(
+  return promiseVendor_->runAsync(
       [stream = stream_, frameCount] { return stream->read(frameCount); });
 }
 
@@ -91,8 +91,7 @@ JSI_HOST_FUNCTION_IMPL(AudioDecodeStreamHostObject, seek) {
 
   const auto seconds = args[0].getNumber();
 
-  return promiseVendor_->createAsyncPromise(
-      [stream = stream_, seconds] { return stream->seek(seconds); });
+  return promiseVendor_->runAsync([stream = stream_, seconds] { return stream->seek(seconds); });
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioDecodeStreamHostObject, close) {

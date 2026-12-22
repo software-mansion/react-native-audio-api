@@ -357,6 +357,6 @@ template <typename T, typename E>
 inline constexpr bool isResult<Result<T, E>> = true;
 
 template <typename T>
-concept IsResult = isResult<std::remove_cvref_t<T>>;
+concept ResultConcept = isResult<std::remove_cvref_t<T>>;
 
 } // namespace audioapi

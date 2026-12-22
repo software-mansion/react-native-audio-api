@@ -44,35 +44,34 @@ class AudioFileUtils {
     input: ArrayBuffer | string,
     sampleRate?: number,
     headers?: Record<string, string>
-  ): Promise<number | null> {
-    const probe = this.fileUtils.probeDuration(input, sampleRate, headers);
-    return probe.catch(() => null);
+  ): Promise<number> {
+    try {
+      return await this.fileUtils.probeDuration(input, sampleRate, headers);
+    } catch (error) {
+      throw new AudioApiError(
+        `Audio duration metadata is unavailable: ${(error as Error).message}`
+      );
+    }
   }
 
   public async getAudioDurationInstance(
     input: AudioDurationInput,
     fetchOptions?: RequestInit
   ): Promise<number> {
-    let duration: number | null;
-
     if (input instanceof ArrayBuffer) {
-      duration = await this.probeDurationInstance(input);
-    } else if (typeof input !== 'string') {
+      return this.probeDurationInstance(input);
+    }
+
+    if (typeof input !== 'string') {
       throw new TypeError(
         'Input must be a local file path, remote URL, or ArrayBuffer.'
       );
-    } else {
-      assertUnsupportedDecodeStringFormats(input);
-
-      const headers = headersFromRequestInit(fetchOptions);
-      duration = await this.probeDurationInstance(input, 0, headers);
     }
 
-    if (duration === null) {
-      throw new AudioApiError('Audio duration metadata is unavailable');
-    }
+    assertUnsupportedDecodeStringFormats(input);
 
-    return duration;
+    const headers = headersFromRequestInit(fetchOptions);
+    return this.probeDurationInstance(input, 0, headers);
   }
 }
 
@@ -90,7 +89,7 @@ export async function probeDuration(
   input: ArrayBuffer | string,
   sampleRate?: number,
   headers?: Record<string, string>
-): Promise<number | null> {
+): Promise<number> {
   return AudioFileUtils.getInstance().probeDurationInstance(
     input,
     sampleRate,

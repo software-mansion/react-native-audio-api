@@ -17,12 +17,13 @@ namespace audioapi {
 
 using namespace facebook;
 
-/// A JS promise that C++ settles later, from any thread.
+/// Settles one JS promise, now or later, from any thread. It is the C++ end of the promise, not the
+/// promise itself: JS holds that one.
 ///
 /// Its resolve and reject functions are `RuntimeBound`: a settling task that the JS-thread invoker
 /// drops at a runtime teardown is destroyed whenever and wherever its owner gets to it, and must not
 /// destroy a `jsi::Function` of a runtime that is gone.
-class Promise {
+class JsPromiseSettler {
   struct Inner {
     std::shared_ptr<JsEventLoop> eventLoop;
     RuntimeBound<jsi::Function> resolve;
@@ -31,32 +32,32 @@ class Promise {
 
  public:
   /// @note JS thread only.
-  Promise(
+  JsPromiseSettler(
       jsi::Runtime &runtime,
       std::shared_ptr<JsEventLoop> &&eventLoop,
       jsi::Function &&resolve,
       jsi::Function &&reject);
 
-  void resolve(std::function<jsi::Value(jsi::Runtime &)> resolver) const;
+  void resolve(std::function<jsi::Value(jsi::Runtime &)> makeValue) const;
   void reject(std::string errorMessage) const;
 
  private:
   std::shared_ptr<Inner> inner_;
 };
 
-/// A `createAsyncPromise` body whose returned `Result` settles the promise.
+/// A `runAsync` body whose returned `Result` settles the promise.
 template <typename Body>
 concept SettlingBody = requires(std::decay_t<Body> &body) {
-  { body() } -> IsResult;
+  { body() } -> ResultConcept;
 };
 
 class PromiseVendor {
  public:
-  /// @brief Vendor whose `createAsyncPromise` bodies run on a multi-worker pool.
+  /// @brief Vendor whose `runAsync` bodies run on a multi-worker pool.
   PromiseVendor(jsi::Runtime *runtime, const std::shared_ptr<JsEventLoop> &eventLoop)
       : PromiseVendor(runtime, eventLoop, std::make_shared<PooledTaskExecutor>()) {}
 
-  /// @param executor Runs `createAsyncPromise` bodies. A `SerialTaskExecutor` makes the vendor
+  /// @param executor Runs `runAsync` bodies. A `SerialTaskExecutor` makes the vendor
   /// a lane: bodies run in the order the promises were created.
   PromiseVendor(
       jsi::Runtime *runtime,
@@ -64,27 +65,27 @@ class PromiseVendor {
       std::shared_ptr<ITaskExecutor> executor)
       : runtime_(runtime), eventLoop_(eventLoop), executor_(std::move(executor)) {}
 
-  /// @brief Runs @p body on the executor and settles the promise with what it returns.
+  /// @brief Runs @p body on the executor and returns the JS promise that its result settles.
   /// An Err rejects with its message; an Ok resolves with its value as `jsiutils::toJsiValue`
   /// converts it on the JS thread, so every Ok type needs an overload in `JsiUtils.h`.
   template <SettlingBody Body>
-  jsi::Value createAsyncPromise(Body &&body) {
-    return createAsyncPromise([body = std::forward<Body>(body)](const Promise &promise) mutable {
+  jsi::Value runAsync(Body &&body) {
+    return runAsync([body = std::forward<Body>(body)](const JsPromiseSettler &settler) mutable {
       auto result = body();
       if (result.is_err()) {
-        promise.reject(std::move(result).unwrap_err());
+        settler.reject(std::move(result).unwrap_err());
         return;
       }
-      promise.resolve([value = std::move(result).unwrap()](jsi::Runtime &runtime) {
+      settler.resolve([value = std::move(result).unwrap()](jsi::Runtime &runtime) {
         return jsiutils::toJsiValue(runtime, value);
       });
     });
   }
 
-  /// @brief Runs @p function on the executor with a `Promise` it settles, now or later (the
-  /// context lifecycle keeps it until the state change happens).
+  /// @brief Runs @p function on the executor with the settler of the returned promise. It settles
+  /// it now or keeps it for later (the context lifecycle keeps it until the state change happens).
   /// @note JS thread only: it builds the JS promise.
-  jsi::Value createAsyncPromise(std::function<void(Promise)> &&function);
+  jsi::Value runAsync(std::function<void(JsPromiseSettler)> &&function);
 
  private:
   jsi::Runtime *runtime_;

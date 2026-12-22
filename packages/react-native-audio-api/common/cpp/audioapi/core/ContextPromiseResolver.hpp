@@ -13,12 +13,13 @@
 
 namespace audioapi {
 
-/// A context lifecycle promise as the host holds it (a JS promise for the JSI layer).
+/// Settles a context lifecycle promise the way the host needs (a JS promise for the JSI layer), and
+/// does nothing else: `ContextPromiseResolver` adds the state change.
 /// @tparam Value What the promise resolves with.
 template <typename Value>
-class ContextPromise {
+class ContextPromiseSettler {
  public:
-  virtual ~ContextPromise() = default;
+  virtual ~ContextPromiseSettler() = default;
 
   /// Resolves with @p value. @p beforeResolve runs on the JS thread right before the promise
   /// resolves, in the same task, so no reaction to the promise can run before it.
@@ -38,16 +39,16 @@ class ContextPromiseResolver {
   using Value = ResolvedValue;
 
   ContextPromiseResolver(
-      std::unique_ptr<ContextPromise<Value>> promise,
+      std::unique_ptr<ContextPromiseSettler<Value>> settler,
       std::shared_ptr<BaseAudioContext> context,
       ContextState nextState)
-      : promise_(std::move(promise)), context_(std::move(context)), nextState_(nextState) {}
+      : settler_(std::move(settler)), context_(std::move(context)), nextState_(nextState) {}
 
   void resolve(Value value) const {
     // Spec: update the state attribute in the same follow-up task that resolves the promise
     // (before statechange reactions).
     context_->setState(nextState_);
-    promise_->resolve(std::move(value), [context = context_, nextState = nextState_] {
+    settler_->resolve(std::move(value), [context = context_, nextState = nextState_] {
       context->setPublishedState(nextState);
     });
     // Behind the resolve enqueue; the TS layer orders the offline `complete` event after this
@@ -62,11 +63,11 @@ class ContextPromiseResolver {
   }
 
   void reject(std::string message) const {
-    promise_->reject(std::move(message));
+    settler_->reject(std::move(message));
   }
 
  private:
-  std::unique_ptr<ContextPromise<Value>> promise_;
+  std::unique_ptr<ContextPromiseSettler<Value>> settler_;
   std::shared_ptr<BaseAudioContext> context_;
   ContextState nextState_;
 };

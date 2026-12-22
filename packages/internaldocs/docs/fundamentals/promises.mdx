@@ -1,0 +1,140 @@
+---
+sidebar_position: 4
+---
+
+# Promises
+
+How a C++ operation started from JS settles a JS promise.
+
+There are two paths. Most methods run a function off the JS thread and settle the promise with the `Result` it returns. The context
+lifecycle methods (`resume`, `suspend`, `close`, `startRendering`) need more: the promise may settle long after the function has returned, and
+settling it also changes the context's state. The second path is built on top of the first.
+
+Promises returned by the TurboModule (permissions, audio session, notifications) use neither. React Native creates and settles those.
+
+## Vocabulary
+
+Only the JS object is called a promise. Everything C++ holds is named after what it does to that promise.
+
+| Word | Meaning | Types |
+| --- | --- | --- |
+| Promise | The JS object the caller awaits. C++ creates it, returns it and does not keep it. | `jsi::Value` |
+| Vendor | Creates a JS promise and runs the work that will settle it. | `PromiseVendor` |
+| Executor | Decides which thread runs the work, and in what order. | `PooledTaskExecutor`, `SerialTaskExecutor` |
+| Settler | Resolves or rejects one promise and does nothing else. | `JsPromiseSettler`, `ContextPromiseSettler`, `JsContextPromiseSettler` |
+| Resolver | Settles one context lifecycle promise and moves the context to its next state. | `ContextPromiseResolver` |
+
+## Layers
+
+```mermaid
+flowchart TB
+    subgraph JSI["jsi/ (knows about JS)"]
+        HO["HostObject method"]
+        V["PromiseVendor::runAsync"]
+        S["JsPromiseSettler"]
+        CLP["createLifecyclePromise"]
+        JCS["JsContextPromiseSettler"]
+    end
+    subgraph CORE["core/ (does not know about JS)"]
+        R["ContextPromiseResolver"]
+        CS["ContextPromiseSettler (interface)"]
+        CTX["AudioContext / OfflineAudioContext"]
+    end
+    EL["JsEventLoop::dispatchWork"]
+    HO -->|"most methods"| V
+    HO -->|"context lifecycle"| CLP
+    CLP --> V
+    V -->|creates| S
+    CTX -->|"resolve / reject"| R
+    R -->|owns| CS
+    JCS -.->|implements| CS
+    JCS -->|owns| S
+    S --> EL
+```
+
+`core/` must not depend on JSI, which is the only reason the lifecycle path has two settlers. `ContextPromiseSettler` is the interface `core/`
+sees, and `JsContextPromiseSettler` implements it with a `JsPromiseSettler`.
+
+`ContextPromiseResolver` has several aliases, all declared in `core/BaseAudioContext.h`:
+
+| Resolves with | Resolver | Owning pointer |
+| --- | --- | --- |
+| nothing (`resume`, `suspend`, `close`) | `ContextStateResolver` | `LifecycleResolver` |
+| the rendered buffer (`startRendering`) | `ContextRenderResolver` | `RenderResolver` |
+
+## Running a function: `runAsync`
+
+```cpp
+JSI_HOST_FUNCTION_IMPL(AudioRecorderHostObject, start) {
+  auto audioRecorder = audioRecorder_;
+
+  return promiseVendor_->runAsync([audioRecorder] { return audioRecorder->start(); });
+}
+```
+
+JS gets a pending promise right away. The function runs on another thread, and its `Result` comes back to the JS thread to settle that promise:
+
+```mermaid
+sequenceDiagram
+    participant JS as JS thread
+    participant W as Executor thread
+    Note over JS: recorder.start() calls runAsync,<br/>which creates a pending promise
+    JS->>W: function to run
+    Note over JS: JS has the promise<br/>and carries on
+    Note over W: function runs and<br/>returns a Result
+    W->>JS: Ok or Err
+    Note over JS: promise resolves or rejects,<br/>await continues
+```
+
+The way back goes through `JsEventLoop`, the queue that also carries audio events to JS. That keeps the order: an event sent before the promise
+was settled reaches JS first.
+
+- `Err(message)` rejects with a JS `Error` that has that message.
+- `Ok(value)` resolves with `jsiutils::toJsiValue(runtime, value)`, called on the JS thread. `Ok(None)` resolves with `undefined`.
+
+A second overload takes a function that receives the `JsPromiseSettler` and may keep it to settle later. Only the context lifecycle uses it.
+
+## Changing context state: `createLifecyclePromise`
+
+```cpp
+JSI_HOST_FUNCTION_IMPL(AudioContextHostObject, suspend) {
+  return createLifecyclePromise(
+      ContextState::SUSPENDED, [](BaseAudioContext &context, LifecycleResolver resolver) {
+        dynamic_cast<AudioContext &>(context).suspend(std::move(resolver));
+      });
+}
+```
+
+The operation runs on the context's serial executor, under `driverMutex_`. It hands the resolver to the core method, which settles it or
+stores it. `OfflineAudioContext` stores all three kinds: a scheduled suspend until its frame is rendered, a resume until the render thread
+wakes up, and the render promise until rendering ends.
+
+`ContextPromiseResolver::resolve` does three things, in this order:
+
+1. Sets the internal state (`setState`), on the thread that calls it.
+2. Queues one JS-thread task that updates the JS `state` attribute (`setPublishedState`) and then resolves the promise. The spec wants both
+   in the same task, so code after `await context.suspend()` reads the new state.
+3. Queues the `statechange` event behind that task. It is skipped if that state was already dispatched.
+
+`reject` only rejects. It changes no state and fires no event.
+
+## Choosing an executor
+
+The vendor's constructor decides how its functions run.
+
+| Vendor built with | Order | Used by |
+| --- | --- | --- |
+| no executor (`PooledTaskExecutor`, 4 threads) | none, functions may run in parallel | decoder, encoder, file utils |
+| `SerialTaskExecutor` | the order of the JS calls | contexts, recorder, decode stream |
+
+Use a serial executor when a call must see the effect of the one before it, as `stop()` after `start()` does. The code calls such an executor
+a lane.
+
+## Traps
+
+- **Copy JS arguments before calling `runAsync`.** The function runs on another thread, and the caller may reuse its buffer by then.
+- **Capture the engine object by `shared_ptr`, never `this`.** The HostObject can be collected before the function runs.
+- **Return errors, don't throw them.** Nothing on the executor thread catches exceptions, so one that escapes terminates the app.
+- **Lifecycle methods must settle on every path.** A resolver dropped without settling leaves the promise pending forever, with no error.
+- **A stored resolver keeps its context alive.** It holds a `shared_ptr` to the context, so dropping it may destroy the context. Touch nothing
+  after that.

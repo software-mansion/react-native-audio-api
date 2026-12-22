@@ -12,7 +12,7 @@ namespace audioapi {
 
 using namespace facebook;
 
-Promise::Promise(
+JsPromiseSettler::JsPromiseSettler(
     jsi::Runtime &runtime,
     std::shared_ptr<JsEventLoop> &&eventLoop,
     jsi::Function &&resolve,
@@ -23,16 +23,16 @@ Promise::Promise(
               .resolve = RuntimeBound<jsi::Function>(runtime, std::move(resolve)),
               .reject = RuntimeBound<jsi::Function>(runtime, std::move(reject))})) {}
 
-void Promise::resolve(std::function<jsi::Value(jsi::Runtime &)> resolver) const {
+void JsPromiseSettler::resolve(std::function<jsi::Value(jsi::Runtime &)> makeValue) const {
   auto inner = inner_;
-  inner->eventLoop->dispatchWork([inner, resolver = std::move(resolver)](jsi::Runtime &runtime) {
+  inner->eventLoop->dispatchWork([inner, makeValue = std::move(makeValue)](jsi::Runtime &runtime) {
     if (auto *resolve = inner->resolve.get()) {
-      resolve->call(runtime, resolver(runtime));
+      resolve->call(runtime, makeValue(runtime));
     }
   });
 }
 
-void Promise::reject(std::string errorMessage) const {
+void JsPromiseSettler::reject(std::string errorMessage) const {
   auto inner = inner_;
   inner->eventLoop->dispatchWork(
       [inner, errorMessage = std::move(errorMessage)](jsi::Runtime &runtime) {
@@ -43,7 +43,7 @@ void Promise::reject(std::string errorMessage) const {
       });
 }
 
-jsi::Value PromiseVendor::createAsyncPromise(std::function<void(Promise)> &&function) {
+jsi::Value PromiseVendor::runAsync(std::function<void(JsPromiseSettler)> &&function) {
   auto &runtime = *runtime_;
   auto executor = executor_;
   auto promiseCtor = runtime.global().getPropertyAsFunction(runtime, "Promise");
@@ -56,13 +56,14 @@ jsi::Value PromiseVendor::createAsyncPromise(std::function<void(Promise)> &&func
     auto resolveLocal = arguments[0].asObject(runtime).asFunction(runtime);
     auto rejectLocal = arguments[1].asObject(runtime).asFunction(runtime);
 
-    Promise promise(runtime, std::move(eventLoop), std::move(resolveLocal), std::move(rejectLocal));
+    JsPromiseSettler settler(
+        runtime, std::move(eventLoop), std::move(resolveLocal), std::move(rejectLocal));
 
-    executor->schedule([function = std::move(function), promise = std::move(promise)]() mutable {
+    executor->schedule([function = std::move(function), settler = std::move(settler)]() mutable {
 #ifdef ANDROID
-      facebook::jni::ThreadScope::WithClassLoader([&] { function(std::move(promise)); });
+      facebook::jni::ThreadScope::WithClassLoader([&] { function(std::move(settler)); });
 #else
-      function(std::move(promise));
+      function(std::move(settler));
 #endif
     });
 

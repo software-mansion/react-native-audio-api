@@ -56,7 +56,7 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, decodeWithMemoryBlock) {
 
   auto sampleRate = static_cast<float>(args[1].getNumber());
 
-  return promiseVendor_->createAsyncPromise(
+  return promiseVendor_->runAsync(
       [bytes = decoding::EncodedBytes(encoded.begin(), encoded.end()), sampleRate] {
         return audiodecoding::decodeWithMemoryBlock(bytes.data(), bytes.size(), sampleRate);
       });
@@ -66,7 +66,7 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, decodeWithFilePath) {
   auto sourcePath = path::fromFileUrl(args[0].getString(runtime).utf8(runtime));
   auto sampleRate = static_cast<float>(args[1].getNumber());
 
-  return promiseVendor_->createAsyncPromise([sourcePath, sampleRate] {
+  return promiseVendor_->runAsync([sourcePath, sampleRate] {
     return audiodecoding::decodeWithFilePath(sourcePath, sampleRate);
   });
 }
@@ -77,21 +77,20 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, openStreamWithMemoryBlock) {
 
   // Copied here, on the JS thread: the caller may reuse its buffer as soon as this returns.
   // The copy is then handed over to the stream rather than copied again.
-  return promiseVendor_->createAsyncPromise(
-      [bytes = decoding::EncodedBytes(encoded.begin(), encoded.end()),
-       sampleRate,
-       eventLoop = eventLoop_]() mutable {
-        return toDecodeStreamFactory(
-            audiodecoding::AudioDecodeStream::openWithMemoryBlock(std::move(bytes), sampleRate),
-            eventLoop);
-      });
+  return promiseVendor_->runAsync([bytes = decoding::EncodedBytes(encoded.begin(), encoded.end()),
+                                   sampleRate,
+                                   eventLoop = eventLoop_]() mutable {
+    return toDecodeStreamFactory(
+        audiodecoding::AudioDecodeStream::openWithMemoryBlock(std::move(bytes), sampleRate),
+        eventLoop);
+  });
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, openStreamWithFilePath) {
   auto sourcePath = path::fromFileUrl(args[0].getString(runtime).utf8(runtime));
   auto sampleRate = static_cast<float>(args[1].getNumber());
 
-  return promiseVendor_->createAsyncPromise([sourcePath, sampleRate, eventLoop = eventLoop_] {
+  return promiseVendor_->runAsync([sourcePath, sampleRate, eventLoop = eventLoop_] {
     return toDecodeStreamFactory(
         audiodecoding::AudioDecodeStream::openWithFilePath(sourcePath, sampleRate), eventLoop);
   });
@@ -103,7 +102,7 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, decodeWithPCMInBase64) {
   auto inputChannelCount = static_cast<int>(args[2].getNumber());
   auto interleaved = args[3].getBool();
 
-  return promiseVendor_->createAsyncPromise([b64, inputSampleRate, inputChannelCount, interleaved] {
+  return promiseVendor_->runAsync([b64, inputSampleRate, inputChannelCount, interleaved] {
     return audiodecoding::decodeWithPCMInBase64(
         b64, inputSampleRate, inputChannelCount, interleaved);
   });
