@@ -36,6 +36,7 @@ export interface AudioTagHandle {
   setVolume: (volume: number) => void;
   setMuted: (muted: boolean) => void;
   setPlaybackRate: (playbackRate: number) => void;
+  setPreservesPitch: (preservesPitch: boolean) => void;
 }
 
 /**
@@ -57,6 +58,10 @@ interface AudioControlProps {
   autoPlay: boolean;
   controls: boolean; // TBD: should we support control display at all?
   loop: boolean;
+  /**
+   * Whether the tag starts muted. Read once, when the tag mounts, like the HTML
+   * `muted` attribute: use `setMuted` to change it afterwards.
+   */
   muted: boolean;
   preload: PreloadType;
   /**
@@ -65,9 +70,6 @@ interface AudioControlProps {
    */
   forceDownload: boolean;
   source: AudioSource;
-  playbackRate: number;
-  preservesPitch: boolean;
-  volume: number;
   children?: ReactNode;
   context?: BaseAudioContext; // optional on web, since web do not use AudioContext for audio tag
 }
@@ -80,8 +82,11 @@ interface AudioEventProps {
   onEnded: () => void;
   onPlay: () => void;
   onPause: () => void;
-  /** Receives the audible volume: `0` while muted. */
-  onVolumeChange: (volume: number) => void;
+  /**
+   * Fires when the volume or the muted state changes. `volume` is the level set
+   * with `setVolume`, kept while muted.
+   */
+  onVolumeChange: (volume: number, muted: boolean) => void;
   /**
    * Fires on a genuine stall (not a deliberate pause) — mirrors HTML media's
    * `waiting`.

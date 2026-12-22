@@ -175,12 +175,13 @@ jobs:
           save: ${{ github.event_name != 'pull_request' }}
           evict-old-files: job
 
+      # Exact key only: `pod install` over Pods from another lockfile keeps stale :podspec pods
+      # (hermes-engine, React-Core-prebuilt) and fails, so no restore-keys fallback.
       - name: Restore Pods
         id: pods
         uses: actions/cache/restore@v6
         with:
           key: pods-${{ hashFiles('apps/fabric-example/ios/Podfile.lock', 'packages/react-native-audio-api/RNAudioAPI.podspec') }}
-          restore-keys: pods-
           path: apps/fabric-example/ios/Pods
 
       - name: Install Pods
