@@ -3,9 +3,9 @@
 #include <audioapi/dsp/LinearStretcher.h>
 #include <gtest/gtest.h>
 
-// NOLINTBEGIN
+namespace audioapi::dsp {
 
-using namespace audioapi;
+// NOLINTBEGIN
 
 namespace {
 
@@ -85,3 +85,5 @@ TEST_F(LinearStretcherTest, ResetForgetsEarlierInput) {
 } // namespace
 
 // NOLINTEND
+
+} // namespace audioapi::dsp

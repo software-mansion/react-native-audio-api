@@ -15,7 +15,7 @@
 // nullptr on older devices instead of failing library load; every use is guarded
 // with __builtin_available. Requires NDK r26+.
 
-namespace audioapi::android::decoder {
+namespace audioapi::android::decoding {
 
 namespace {
 
@@ -76,12 +76,12 @@ void AndroidMemoryDataSource::reset() {
   handle_ = nullptr;
 }
 
-decoding::DecoderResult attachMemoryExtractorViaDataSource(
+audioapi::decoding::DecoderResult attachMemoryExtractorViaDataSource(
     AMediaExtractor *extractor,
     AndroidMemoryDataSource &dataSource,
-    decoding::EncodedBytes &encodedMemory,
+    audioapi::decoding::EncodedBytes &encodedMemory,
     MemoryDataSourceContext &memorySourceContext,
-    decoding::EncodedBytes data) {
+    audioapi::decoding::EncodedBytes data) {
   if (__builtin_available(android 28, *)) {
     encodedMemory = std::move(data);
     memorySourceContext = {encodedMemory.data(), encodedMemory.size()};
@@ -108,4 +108,4 @@ decoding::DecoderResult attachMemoryExtractorViaDataSource(
   return Err("AndroidDecoder: AMediaDataSource is not supported on this device (requires API 28)");
 }
 
-} // namespace audioapi::android::decoder
+} // namespace audioapi::android::decoding

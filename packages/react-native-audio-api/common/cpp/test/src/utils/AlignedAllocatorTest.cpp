@@ -21,7 +21,7 @@
 #define RN_AUDIO_API_TEST_ASAN 1
 #endif
 
-namespace audioapi::test {
+namespace audioapi {
 
 namespace {
 
@@ -168,4 +168,4 @@ TEST(AlignedAllocatorDeathTest, AddressSanitizerCatchesOverflowOfALargeBlock) {
 
 #endif
 
-} // namespace audioapi::test
+} // namespace audioapi

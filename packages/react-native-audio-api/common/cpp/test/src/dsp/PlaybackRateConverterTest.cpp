@@ -3,9 +3,9 @@
 #include <audioapi/dsp/PlaybackRateConverter.h>
 #include <gtest/gtest.h>
 
-// NOLINTBEGIN
+namespace audioapi::dsp {
 
-using namespace audioapi;
+// NOLINTBEGIN
 
 namespace {
 
@@ -99,3 +99,5 @@ TEST_F(PlaybackRateConverterTest, InputBufferHoldsTheMostAnyModeRequires) {
 } // namespace
 
 // NOLINTEND
+
+} // namespace audioapi::dsp

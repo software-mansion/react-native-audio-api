@@ -30,7 +30,7 @@ namespace audioapi::graph {
 
 inline std::shared_ptr<BaseAudioContext> getGraphTestContext() {
   static std::shared_ptr<BaseAudioContext> context = [] {
-    auto eventDispatcher = std::make_shared<MockEventDispatcher>();
+    auto eventDispatcher = std::make_shared<test::MockEventDispatcher>();
     auto ctx = std::make_shared<OfflineAudioContext>(2, 1024, 44100.0f, eventDispatcher);
     return ctx;
   }();

@@ -6,7 +6,7 @@
 #include <cmath>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi::encoding {
 
 // NOLINTBEGIN
 
@@ -93,3 +93,5 @@ TEST(ChannelRemixerTest, RemixingReplacesThePreviousBlock) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi::encoding

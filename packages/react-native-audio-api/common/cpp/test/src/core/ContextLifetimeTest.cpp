@@ -17,7 +17,7 @@
 #include <random>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 
@@ -27,7 +27,7 @@ constexpr int SAMPLE_RATE = 44100;
 
 std::shared_ptr<OfflineAudioContext> makeContext() {
   return std::make_shared<OfflineAudioContext>(
-      1, SAMPLE_RATE, SAMPLE_RATE, std::make_shared<MockEventDispatcher>());
+      1, SAMPLE_RATE, SAMPLE_RATE, std::make_shared<test::MockEventDispatcher>());
 }
 
 void renderQuantum(BaseAudioContext &context) {
@@ -136,3 +136,5 @@ TEST(ContextLifetimeTest, AnyTeardownOrderOfContextAndNodesIsSafe) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi

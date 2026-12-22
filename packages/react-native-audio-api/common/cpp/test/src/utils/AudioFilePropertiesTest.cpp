@@ -4,7 +4,7 @@
 #include <string>
 #include <tuple>
 
-using namespace audioapi;
+namespace audioapi::encoding {
 
 // NOLINTBEGIN
 
@@ -111,3 +111,5 @@ TEST(AudioFilePropertiesTest, RejectsAFlacLevelOutsideZeroToEight) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi::encoding

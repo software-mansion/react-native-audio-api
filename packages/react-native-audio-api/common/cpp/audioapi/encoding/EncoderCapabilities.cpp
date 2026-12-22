@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <string>
 
-namespace audioapi::encoder_capabilities {
+namespace audioapi::encoding {
 
 using FileFormat = AudioFileProperties::FileFormat;
 
@@ -32,4 +32,4 @@ Result<EncoderOutputSpec, std::string> resolveOutputSpec(FileFormat format) {
   return Err(message);
 }
 
-} // namespace audioapi::encoder_capabilities
+} // namespace audioapi::encoding

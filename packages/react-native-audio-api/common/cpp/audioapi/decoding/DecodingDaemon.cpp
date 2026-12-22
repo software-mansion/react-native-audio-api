@@ -8,12 +8,12 @@
 #include <utility>
 #include <variant>
 
-namespace audioapi {
+namespace audioapi::decoding {
 
 DecodingDaemon::DecodingDaemon(DecodingDaemonOptions options)
     : DecodingDaemon(
           std::move(options),
-          channels::spsc::channel<DecodedChunk, FRAME_OVERFLOW_STRATEGY, FRAME_WAIT_STRATEGY>(
+          spsc::channel<DecodedChunk, FRAME_OVERFLOW_STRATEGY, FRAME_WAIT_STRATEGY>(
               FRAME_CHANNEL_CAPACITY)) {}
 
 DecodingDaemon::DecodingDaemon(
@@ -28,7 +28,7 @@ DecodingDaemon::DecodingDaemon(
       },
       options.source);
 
-  auto decoderResult = decoding::createDecoder(options.source);
+  auto decoderResult = createDecoder(options.source);
   if (decoderResult.is_err()) {
     return;
   }
@@ -203,7 +203,7 @@ void DecodingDaemon::threadFunction() {
       continue;
     }
 
-    if (frameSender_.try_send(localData) == ResponseStatus::SUCCESS) {
+    if (frameSender_.try_send(localData) == spsc::ResponseStatus::SUCCESS) {
       hasPendingChunk = false;
     } else if (idle_.load()) {
       // Nothing will consume frames: wait for start, a seek or stop.
@@ -218,4 +218,4 @@ void DecodingDaemon::threadFunction() {
   }
 }
 
-} // namespace audioapi
+} // namespace audioapi::decoding

@@ -10,7 +10,7 @@
 #include <thread>
 #include <vector>
 
-namespace audioapi::test {
+namespace audioapi {
 
 namespace {
 
@@ -81,7 +81,7 @@ TEST(SerialTaskExecutorTest, DetachedLaneRunsQueuedTasksWithoutBlockingItsDestru
   auto mayRun = std::make_shared<std::atomic<bool>>(false);
   auto latch = std::make_shared<CompletionLatch>();
   {
-    SerialTaskExecutor lane(8, task_offloader::ShutdownPolicy::Detach);
+    SerialTaskExecutor lane(8, ShutdownPolicy::Detach);
     for (int i = 0; i < 4; ++i) {
       lane.schedule([counter, mayRun, latch] {
         while (!mayRun->load(std::memory_order_acquire)) {
@@ -118,4 +118,4 @@ TEST(PooledTaskExecutorTest, RunsScheduledTasks) {
   EXPECT_EQ(counter.load(std::memory_order_relaxed), kTaskCount);
 }
 
-} // namespace audioapi::test
+} // namespace audioapi

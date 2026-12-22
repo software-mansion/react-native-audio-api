@@ -9,19 +9,19 @@
 #include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 
 class StereoPannerTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockEventDispatcher> eventDispatcher;
+  std::shared_ptr<test::MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
   std::shared_ptr<AudioDestinationNode> destination;
   static constexpr int sampleRate = 44100;
 
   void SetUp() override {
-    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    eventDispatcher = std::make_shared<test::MockEventDispatcher>();
     context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventDispatcher);
     destination = std::make_shared<AudioDestinationNode>(context->getSampleRate());
   }
@@ -140,3 +140,5 @@ TEST_F(StereoPannerTest, PanModulatesInputStereoCorrectlyWithPositivePan) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi

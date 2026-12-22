@@ -59,22 +59,21 @@ class Graph {
     AGEvent action;
   };
 
-  constexpr static audioapi::channels::spsc::WaitStrategy EVENT_WAIT_STRATEGY =
-      audioapi::channels::spsc::WaitStrategy::ATOMIC_WAIT;
-  constexpr static audioapi::channels::spsc::OverflowStrategy EVENT_OVERFLOW_STRATEGY =
-      audioapi::channels::spsc::OverflowStrategy::WAIT_ON_FULL;
+  constexpr static audioapi::spsc::WaitStrategy EVENT_WAIT_STRATEGY =
+      audioapi::spsc::WaitStrategy::ATOMIC_WAIT;
+  constexpr static audioapi::spsc::OverflowStrategy EVENT_OVERFLOW_STRATEGY =
+      audioapi::spsc::OverflowStrategy::WAIT_ON_FULL;
 
   // ── Event channel (main → audio): grow + graph mutations ───────────────
 
   using EventReceiver =
-      audioapi::channels::spsc::Receiver<AGEvent, EVENT_OVERFLOW_STRATEGY, EVENT_WAIT_STRATEGY>;
-  using EventSender =
-      audioapi::channels::spsc::Sender<AGEvent, EVENT_OVERFLOW_STRATEGY, EVENT_WAIT_STRATEGY>;
+      audioapi::spsc::Receiver<AGEvent, EVENT_OVERFLOW_STRATEGY, EVENT_WAIT_STRATEGY>;
+  using EventSender = audioapi::spsc::Sender<AGEvent, EVENT_OVERFLOW_STRATEGY, EVENT_WAIT_STRATEGY>;
 
-  using GcEventReceiver = audioapi::channels::spsc::
-      Receiver<OrphanEnvelope, EVENT_OVERFLOW_STRATEGY, EVENT_WAIT_STRATEGY>;
-  using GcEventSender = audioapi::channels::spsc::
-      Sender<OrphanEnvelope, EVENT_OVERFLOW_STRATEGY, EVENT_WAIT_STRATEGY>;
+  using GcEventReceiver =
+      audioapi::spsc::Receiver<OrphanEnvelope, EVENT_OVERFLOW_STRATEGY, EVENT_WAIT_STRATEGY>;
+  using GcEventSender =
+      audioapi::spsc::Sender<OrphanEnvelope, EVENT_OVERFLOW_STRATEGY, EVENT_WAIT_STRATEGY>;
 
   using HostVertex = HostGraph::HostVertex;
 

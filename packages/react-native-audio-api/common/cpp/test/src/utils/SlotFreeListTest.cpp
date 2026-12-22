@@ -2,10 +2,10 @@
 #include <gtest/gtest.h>
 #include <limits>
 
-namespace audioapi::test {
+namespace audioapi {
 
 TEST(SlotFreeListTest, SeedAcquireRelease) {
-  slots::SlotFreeList<4> freeList;
+  SlotFreeList<4> freeList;
   freeList.seed();
 
   auto slot0 = freeList.tryAcquire();
@@ -27,7 +27,7 @@ TEST(SlotFreeListTest, SeedAcquireRelease) {
 }
 
 TEST(SlotFreeListTest, DoubleReleaseDoesNotDuplicateSlot) {
-  slots::SlotFreeList<4> freeList;
+  SlotFreeList<4> freeList;
   freeList.seed();
 
   for (size_t i = 0; i < 4; ++i) {
@@ -43,7 +43,7 @@ TEST(SlotFreeListTest, DoubleReleaseDoesNotDuplicateSlot) {
 }
 
 TEST(SlotFreeListTest, OutOfRangeReleaseIsIgnored) {
-  slots::SlotFreeList<4> freeList;
+  SlotFreeList<4> freeList;
   freeList.seed();
 
   for (size_t i = 0; i < 4; ++i) {
@@ -51,22 +51,22 @@ TEST(SlotFreeListTest, OutOfRangeReleaseIsIgnored) {
   }
 
   freeList.release(4);
-  freeList.release(slots::SlotFreeList<4>::kSentinel);
+  freeList.release(SlotFreeList<4>::kSentinel);
 
   EXPECT_FALSE(freeList.tryAcquire().has_value());
 }
 
 TEST(SlotFreeListTest, SentinelValueIsOutOfRange) {
-  slots::SlotFreeList<8> freeList;
+  SlotFreeList<8> freeList;
   freeList.seed();
 
-  EXPECT_EQ(slots::SlotFreeList<8>::kSentinel, std::numeric_limits<size_t>::max());
+  EXPECT_EQ(SlotFreeList<8>::kSentinel, std::numeric_limits<size_t>::max());
 
   for (size_t i = 0; i < 8; ++i) {
     auto slot = freeList.tryAcquire();
     ASSERT_TRUE(slot.has_value());
-    EXPECT_NE(slot.value(), slots::SlotFreeList<8>::kSentinel);
+    EXPECT_NE(slot.value(), SlotFreeList<8>::kSentinel);
   }
 }
 
-} // namespace audioapi::test
+} // namespace audioapi

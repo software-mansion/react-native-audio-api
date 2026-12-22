@@ -7,6 +7,8 @@
 
 namespace audioapi::graph {
 
+namespace {
+
 class BasicAudioNode : public audioapi::AudioNode {
  public:
   BasicAudioNode(
@@ -16,6 +18,8 @@ class BasicAudioNode : public audioapi::AudioNode {
 
   void processNode(const RenderQuantum & /*quantum*/) override {}
 };
+
+} // namespace
 
 std::pair<AudioGraph, HostGraph> TestGraphUtils::createTestGraph(
     std::vector<std::vector<size_t>> adjacencyList) {

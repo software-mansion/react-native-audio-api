@@ -7,7 +7,7 @@
 #include <gmock/gmock.h>
 #include <memory>
 
-using namespace audioapi;
+namespace audioapi::test {
 
 class MockEventDispatcher : public EventDispatcher {
  public:
@@ -36,3 +36,5 @@ class MockEventDispatcher : public EventDispatcher {
   /// Only ever a binding target for the producers handed out above; nothing is enqueued.
   moodycamel::ConcurrentQueue<int> producerQueue_;
 };
+
+} // namespace audioapi::test

@@ -105,7 +105,7 @@ class AudioBufferPool final : public AudioBufferPoolBase {
 
  private:
   std::vector<AudioBuffer> buffers_;
-  slots::SlotFreeList<Capacity> freeSlots_;
+  SlotFreeList<Capacity> freeSlots_;
 };
 
 } // namespace audioapi

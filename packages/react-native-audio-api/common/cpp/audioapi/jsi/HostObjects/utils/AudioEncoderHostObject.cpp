@@ -41,7 +41,7 @@ JSI_HOST_FUNCTION_IMPL(AudioEncoderHostObject, encode) {
 
   return promiseVendor_->runAsync(
       [buffers = std::move(buffers), properties = std::move(properties)] {
-        return audioencoding::encodeAudioData(buffers, properties);
+        return encoding::encodeAudioData(buffers, properties);
       });
 }
 

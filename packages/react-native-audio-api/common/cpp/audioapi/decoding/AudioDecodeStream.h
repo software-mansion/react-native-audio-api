@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-namespace audioapi::audiodecoding {
+namespace audioapi::decoding {
 
 /// @brief A decoder kept open so its PCM can be pulled a bounded number of frames at a time,
 /// instead of decoding the whole source into one buffer. Memory then follows the size of a
@@ -27,9 +27,7 @@ class AudioDecodeStream {
   /// @param sampleRate Output sample rate; 0 keeps the rate of the source.
   [[nodiscard]] static OpenResult openWithFilePath(const std::string &path, float sampleRate);
   /// @note Takes ownership of @p encodedBytes and keeps them for as long as the stream is open.
-  [[nodiscard]] static OpenResult openWithMemoryBlock(
-      decoding::EncodedBytes encodedBytes,
-      float sampleRate);
+  [[nodiscard]] static OpenResult openWithMemoryBlock(EncodedBytes encodedBytes, float sampleRate);
 
   ~AudioDecodeStream();
   DELETE_COPY_AND_MOVE(AudioDecodeStream);
@@ -64,16 +62,16 @@ class AudioDecodeStream {
   }
 
  private:
-  AudioDecodeStream(decoding::DecoderPtr decoder, size_t encodedSizeInBytes);
+  AudioDecodeStream(DecoderPtr decoder, size_t encodedSizeInBytes);
 
   [[nodiscard]] static OpenResult
-  open(const decoding::DecoderSource &source, size_t encodedSizeInBytes, const char *errorMessage);
+  open(const DecoderSource &source, size_t encodedSizeInBytes, const char *errorMessage);
 
-  decoding::DecoderPtr decoder_;
+  DecoderPtr decoder_;
   const int numberOfChannels_;
   const float sampleRate_;
   const float duration_;
   const size_t encodedSizeInBytes_;
 };
 
-} // namespace audioapi::audiodecoding
+} // namespace audioapi::decoding

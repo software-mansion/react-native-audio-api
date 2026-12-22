@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-namespace audioapi::audioencoding {
+namespace audioapi::encoding {
 
 namespace {
 
@@ -122,4 +122,4 @@ EncodeAudioDataResult encodeAudioData(
           .path = path::toFileUrl(filePath), .size = sizeMB, .duration = durationSeconds});
 }
 
-} // namespace audioapi::audioencoding
+} // namespace audioapi::encoding

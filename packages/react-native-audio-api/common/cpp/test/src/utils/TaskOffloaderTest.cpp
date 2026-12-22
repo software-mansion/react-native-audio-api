@@ -7,7 +7,7 @@
 #include <thread>
 #include <vector>
 
-namespace audioapi::test {
+namespace audioapi {
 
 struct TestWriterData {
   int numFrames = 0;
@@ -18,10 +18,7 @@ TEST(TaskOffloaderTest, ShutdownDrainsQueuedTasks) {
   std::vector<int> processedFrames;
   processedFrames.reserve(8);
 
-  task_offloader::TaskOffloader<
-      TestWriterData,
-      channels::spsc::OverflowStrategy::WAIT_ON_FULL,
-      channels::spsc::WaitStrategy::YIELD>
+  TaskOffloader<TestWriterData, spsc::OverflowStrategy::WAIT_ON_FULL, spsc::WaitStrategy::YIELD>
       offloader(8, [&](TestWriterData data) {
         processedFrames.push_back(data.numFrames);
         processedCount.fetch_add(1, std::memory_order_relaxed);
@@ -44,10 +41,10 @@ TEST(TaskOffloaderTest, DestructorDrainsQueuedTasks) {
   std::atomic<int> processedCount{0};
 
   {
-    auto offloader = std::make_unique<task_offloader::TaskOffloader<
+    auto offloader = std::make_unique<TaskOffloader<
         TestWriterData,
-        channels::spsc::OverflowStrategy::WAIT_ON_FULL,
-        channels::spsc::WaitStrategy::YIELD>>(4, [&](TestWriterData data) {
+        spsc::OverflowStrategy::WAIT_ON_FULL,
+        spsc::WaitStrategy::YIELD>>(4, [&](TestWriterData data) {
       processedCount.fetch_add(1, std::memory_order_relaxed);
       std::this_thread::sleep_for(std::chrono::milliseconds(5));
     });
@@ -66,10 +63,7 @@ TEST(TaskOffloaderTest, DetachedWorkerRunsQueuedTasksAfterTheOffloaderIsGone) {
   auto mayRun = std::make_shared<std::atomic<bool>>(false);
 
   {
-    task_offloader::TaskOffloader<
-        TestWriterData,
-        channels::spsc::OverflowStrategy::WAIT_ON_FULL,
-        channels::spsc::WaitStrategy::YIELD>
+    TaskOffloader<TestWriterData, spsc::OverflowStrategy::WAIT_ON_FULL, spsc::WaitStrategy::YIELD>
         offloader(
             4,
             [processedCount, mayRun](TestWriterData data) {
@@ -78,7 +72,7 @@ TEST(TaskOffloaderTest, DetachedWorkerRunsQueuedTasksAfterTheOffloaderIsGone) {
               }
               processedCount->fetch_add(1, std::memory_order_relaxed);
             },
-            task_offloader::ShutdownPolicy::Detach);
+            ShutdownPolicy::Detach);
 
     for (int i = 0; i < 3; ++i) {
       offloader.send(TestWriterData{.numFrames = 128});
@@ -97,4 +91,4 @@ TEST(TaskOffloaderTest, DetachedWorkerRunsQueuedTasksAfterTheOffloaderIsGone) {
   EXPECT_EQ(processedCount->load(std::memory_order_relaxed), 3);
 }
 
-} // namespace audioapi::test
+} // namespace audioapi

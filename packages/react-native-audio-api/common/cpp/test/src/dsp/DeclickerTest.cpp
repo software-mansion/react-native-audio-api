@@ -6,9 +6,9 @@
 #include <algorithm>
 #include <cmath>
 
-// NOLINTBEGIN
+namespace audioapi::dsp {
 
-using namespace audioapi;
+// NOLINTBEGIN
 
 namespace {
 
@@ -111,3 +111,5 @@ TEST(DeclickerLongBlockTest, RampKeepsItsLengthAndLeavesTheRestAlone) {
 } // namespace
 
 // NOLINTEND
+
+} // namespace audioapi::dsp

@@ -12,21 +12,20 @@
 
 #include <memory>
 
-using namespace audioapi;
-using namespace audioapi::panner;
+namespace audioapi {
 
 // NOLINTBEGIN
 
 class PannerTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockEventDispatcher> eventDispatcher;
+  std::shared_ptr<test::MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
   std::shared_ptr<AudioDestinationNode> destination;
   std::shared_ptr<AudioListener> listener;
   static constexpr int sampleRate = 44100;
 
   void SetUp() override {
-    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    eventDispatcher = std::make_shared<test::MockEventDispatcher>();
     context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventDispatcher);
     destination = std::make_shared<AudioDestinationNode>(context->getSampleRate());
     listener = std::make_shared<AudioListener>(context->getSampleRate());
@@ -68,11 +67,11 @@ TEST_F(PannerTest, PannerKeepsItsListenerAliveAfterItsOtherOwnersAreGone) {
 }
 
 struct PannerTestParams {
-  Vec3 sourcePosition;
-  Vec3 sourceOrientation;
-  Vec3 listenerPosition;
-  Vec3 listenerForward;
-  Vec3 listenerUp;
+  panner::Vec3 sourcePosition;
+  panner::Vec3 sourceOrientation;
+  panner::Vec3 listenerPosition;
+  panner::Vec3 listenerForward;
+  panner::Vec3 listenerUp;
   float expectedGainL;
   float expectedGainR;
 };
@@ -371,3 +370,5 @@ TEST_F(PannerTest, ConeAngles) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi

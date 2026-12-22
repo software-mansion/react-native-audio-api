@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace audioapi::audioencoding {
+namespace audioapi::encoding {
 
 using EncodeAudioDataResult = Result<EncodedFileInfo, std::string>;
 
@@ -23,4 +23,4 @@ using EncodeAudioDataResult = Result<EncodedFileInfo, std::string>;
     const std::shared_ptr<AudioFileProperties> &properties,
     const PlatformFileBackend &backend = *osFileBackend());
 
-} // namespace audioapi::audioencoding
+} // namespace audioapi::encoding

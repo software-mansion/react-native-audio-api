@@ -6,7 +6,6 @@
 #include <utility>
 
 namespace audioapi {
-using namespace channels::spsc;
 
 /// @brief A scheduler for cross-thread events.
 /// @tparam T The type of data to be processed by the events.
@@ -29,7 +28,7 @@ class CrossThreadEventScheduler {
 
  public:
   explicit CrossThreadEventScheduler(size_t capacity) {
-    auto [sender, receiver] = channel<EventType>(capacity);
+    auto [sender, receiver] = spsc::channel<EventType>(capacity);
     eventSender_ = std::move(sender);
     eventReceiver_ = std::move(receiver);
   }
@@ -42,21 +41,21 @@ class CrossThreadEventScheduler {
   /// @note Requires that sizeof(lambda) <= FunctionSize.
   bool scheduleEvent(EventType &&event) noexcept(
       noexcept(eventSender_.try_send(std::move(event)))) {
-    return eventSender_.try_send(std::move(event)) == ResponseStatus::SUCCESS;
+    return eventSender_.try_send(std::move(event)) == spsc::ResponseStatus::SUCCESS;
   }
 
   /// @brief Processes all scheduled events.
   /// @param data The data to pass to each event.
   void processAllEvents(T &data) noexcept {
     EventType event;
-    while (eventReceiver_.try_receive(event) == ResponseStatus::SUCCESS) {
+    while (eventReceiver_.try_receive(event) == spsc::ResponseStatus::SUCCESS) {
       event(data);
     }
   }
 
  private:
-  Sender<EventType> eventSender_;
-  Receiver<EventType> eventReceiver_;
+  spsc::Sender<EventType> eventSender_;
+  spsc::Receiver<EventType> eventReceiver_;
 };
 
 } // namespace audioapi

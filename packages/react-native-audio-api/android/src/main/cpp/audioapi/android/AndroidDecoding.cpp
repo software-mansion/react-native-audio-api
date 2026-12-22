@@ -37,7 +37,7 @@
 #include <utility>
 #include <vector>
 
-namespace audioapi::android::decoder {
+namespace audioapi::android::decoding {
 namespace {
 
 // Codec output PCM encodings (android.media.AudioFormat constants).
@@ -175,7 +175,7 @@ void onAsyncError(
   events.ready.notify_one();
 }
 
-bool writeAll(int fd, const decoding::EncodedBytes &data) {
+bool writeAll(int fd, const audioapi::decoding::EncodedBytes &data) {
   size_t written = 0;
   while (written < data.size()) {
     const ssize_t chunk = ::write(fd, data.data() + written, data.size() - written);
@@ -192,9 +192,9 @@ bool writeAll(int fd, const decoding::EncodedBytes &data) {
 
 // tmpfile() tries /data/local/tmp and /tmp, which app processes cannot write to,
 // so the file goes to the app's cache directory instead.
-decoding::DecoderResult attachMemoryExtractorViaTempFile(
+audioapi::decoding::DecoderResult attachMemoryExtractorViaTempFile(
     AMediaExtractor *extractor,
-    const decoding::EncodedBytes &data) {
+    const audioapi::decoding::EncodedBytes &data) {
   std::string path = NativeFileInfo::getCacheDir() + "/audioapi-decode-XXXXXX";
   const int fd = ::mkostemp(path.data(), O_CLOEXEC);
   if (fd < 0) {
@@ -228,7 +228,7 @@ decoding::DecoderResult attachMemoryExtractorViaTempFile(
 struct AndroidDecoderState {
   // Declaration order matters: destroy codec before extractor; keep encoded
   // bytes / data source alive until the extractor is torn down.
-  decoding::EncodedBytes encodedMemory;
+  audioapi::decoding::EncodedBytes encodedMemory;
   MemoryDataSourceContext memorySourceContext{};
   AndroidMemoryDataSource dataSource;
   MediaExtractorPtr extractor;
@@ -416,11 +416,11 @@ bool queueNextPacket(AndroidDecoderState &state, size_t index) {
 /// Android's Vorbis decoder hands channels out in the order the file stores them, Vorbis order,
 /// where every other decoder gives WAVE order.
 void reorderVorbisToWave(std::span<float> interleaved, int channels) {
-  if (channels < 3 || channels > vorbis_order::MAX_CHANNELS) {
+  if (channels < 3 || channels > audioapi::encoding::vorbis_order::MAX_CHANNELS) {
     return;
   }
-  const auto &sourceChannel = vorbis_order::kSourceChannel[channels - 1];
-  std::array<float, vorbis_order::MAX_CHANNELS> frame{};
+  const auto &sourceChannel = audioapi::encoding::vorbis_order::kSourceChannel[channels - 1];
+  std::array<float, audioapi::encoding::vorbis_order::MAX_CHANNELS> frame{};
   for (size_t start = 0; start + channels <= interleaved.size(); start += channels) {
     for (int channel = 0; channel < channels; ++channel) {
       frame[sourceChannel[channel]] = interleaved[start + channel];
@@ -670,7 +670,7 @@ size_t produceResampled(AndroidDecoderState &state) {
 // Selects the audio track and reads container metadata. Metadata channels/rate
 // are provisional — settleCodecOutputFormat() replaces them with what MediaCodec
 // actually produces before open() publishes them.
-decoding::DecoderResult configureExtractorMetadata(
+audioapi::decoding::DecoderResult configureExtractorMetadata(
     AndroidDecoderState &state,
     int outputSampleRate) {
   auto *extractor = state.extractor.get();
@@ -681,7 +681,7 @@ decoding::DecoderResult configureExtractorMetadata(
     AMediaFormat *candidate = AMediaExtractor_getTrackFormat(extractor, i);
     const char *mime = nullptr;
     if (AMediaFormat_getString(candidate, AMEDIAFORMAT_KEY_MIME, &mime) && mime != nullptr &&
-        media_format::isAudioMime(mime)) {
+        isAudioMime(mime)) {
       state.audioTrackIndex = i;
       format = candidate;
       break;
@@ -756,7 +756,7 @@ void startThroughputHint(AndroidDecoderState &state) {
   state.throughputHint = ThroughputHintSession::create(threadIds);
 }
 
-decoding::DecoderResult ensureCodecStarted(AndroidDecoderState &state) {
+audioapi::decoding::DecoderResult ensureCodecStarted(AndroidDecoderState &state) {
   if (state.codec != nullptr || state.rawPcmTrack) {
     return Ok(None);
   }
@@ -804,7 +804,7 @@ decoding::DecoderResult ensureCodecStarted(AndroidDecoderState &state) {
 // one channel in the container and decodes to two — and learning that only
 // during the first read would overflow buffers already sized from the metadata.
 // Frames decoded here stay in nativeLeftover and are served by the first read.
-decoding::DecoderResult settleCodecOutputFormat(AndroidDecoderState &state) {
+audioapi::decoding::DecoderResult settleCodecOutputFormat(AndroidDecoderState &state) {
   if (auto started = ensureCodecStarted(state); started.is_err()) {
     return started;
   }
@@ -816,9 +816,9 @@ decoding::DecoderResult settleCodecOutputFormat(AndroidDecoderState &state) {
   return Ok(None);
 }
 
-decoding::DecoderResult attachMemoryExtractor(
+audioapi::decoding::DecoderResult attachMemoryExtractor(
     AndroidDecoderState &state,
-    decoding::EncodedBytes data) {
+    audioapi::decoding::EncodedBytes data) {
   state.extractor.reset(AMediaExtractor_new());
   if (state.extractor == nullptr) {
     return Err("AndroidDecoder::open: AMediaExtractor_new failed");
@@ -845,7 +845,8 @@ AndroidDecoder::~AndroidDecoder() {
   close();
 }
 
-decoding::DecoderResult AndroidDecoder::open(const decoding::LocalFileSource &source) {
+audioapi::decoding::DecoderResult AndroidDecoder::open(
+    const audioapi::decoding::LocalFileSource &source) {
   close();
   if (source.path.empty()) {
     return Err("AndroidDecoder::open failed: path is empty");
@@ -887,7 +888,8 @@ decoding::DecoderResult AndroidDecoder::open(const decoding::LocalFileSource &so
   return finishOpeningDecoder(std::move(state), source.sampleRate);
 }
 
-decoding::DecoderResult AndroidDecoder::open(const decoding::EncodedMemorySource &source) {
+audioapi::decoding::DecoderResult AndroidDecoder::open(
+    const audioapi::decoding::EncodedMemorySource &source) {
   close();
   if (source.data.empty()) {
     return Err("AndroidDecoder::open failed: empty input");
@@ -900,7 +902,7 @@ decoding::DecoderResult AndroidDecoder::open(const decoding::EncodedMemorySource
   });
 }
 
-decoding::DecoderResult AndroidDecoder::finishOpeningDecoder(
+audioapi::decoding::DecoderResult AndroidDecoder::finishOpeningDecoder(
     std::unique_ptr<AndroidDecoderState> state,
     int sampleRate) {
   if (auto configured = configureExtractorMetadata(*state, sampleRate); configured.is_err()) {
@@ -985,7 +987,7 @@ size_t AndroidDecoder::readPcmFrames(float *outInterleaved, size_t frameCount) {
   return filled;
 }
 
-decoding::DecoderResult AndroidDecoder::seekToTime(double seconds) {
+audioapi::decoding::DecoderResult AndroidDecoder::seekToTime(double seconds) {
   if (!open_ || impl_ == nullptr || impl_->extractor == nullptr) {
     return Err("AndroidDecoder::seekToTime failed: decoder is not open");
   }
@@ -1045,4 +1047,4 @@ void AndroidDecoder::releaseImpl() {
   impl_.reset();
 }
 
-} // namespace audioapi::android::decoder
+} // namespace audioapi::android::decoding

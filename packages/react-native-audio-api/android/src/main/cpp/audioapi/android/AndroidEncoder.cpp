@@ -44,7 +44,7 @@
 
 // NOLINTBEGIN
 
-namespace audioapi::android::encoder {
+namespace audioapi::android::encoding {
 namespace {
 
 int16_t floatToS16(float sample) {
@@ -216,8 +216,8 @@ class IEncoderBackend {
   virtual Result<NoneType, std::string> open(
       const AudioLayout &desired,
       const std::string &filePath,
-      const AudioFileProperties::EncodingConfig &encoding,
-      const EncoderOutputSpec &outputSpec,
+      const audioapi::encoding::AudioFileProperties::EncodingConfig &encoding,
+      const audioapi::encoding::EncoderOutputSpec &outputSpec,
       AudioLayout &effective) = 0;
 
   // Encodes the first numFrames frames of a buffer already in the backend's effective format.
@@ -245,8 +245,8 @@ class WavBackend : public IEncoderBackend {
   Result<NoneType, std::string> open(
       const AudioLayout &desired,
       const std::string &filePath,
-      const AudioFileProperties::EncodingConfig &encoding,
-      const EncoderOutputSpec &outputSpec,
+      const audioapi::encoding::AudioFileProperties::EncodingConfig &encoding,
+      const audioapi::encoding::EncoderOutputSpec &outputSpec,
       AudioLayout &effective) override {
     (void)outputSpec;
     sampleRate_ = static_cast<int>(desired.sampleRate);
@@ -254,15 +254,15 @@ class WavBackend : public IEncoderBackend {
     effective = desired;
 
     switch (encoding.bitDepth) {
-      case AudioFileProperties::BitDepth::Bit16:
+      case audioapi::encoding::AudioFileProperties::BitDepth::Bit16:
         bytesPerSample_ = 2;
         isFloat_ = false;
         break;
-      case AudioFileProperties::BitDepth::Bit24:
+      case audioapi::encoding::AudioFileProperties::BitDepth::Bit24:
         bytesPerSample_ = 3;
         isFloat_ = false;
         break;
-      case AudioFileProperties::BitDepth::Bit32:
+      case audioapi::encoding::AudioFileProperties::BitDepth::Bit32:
       default:
         bytesPerSample_ = 4;
         isFloat_ = true;
@@ -797,7 +797,7 @@ class MuxerFile {
 
 // ---------------------------------------------------------------------------
 // Muxed backend — AAC in M4A, Opus and Vorbis in WebM, and Opus in Ogg (Android 14 and later)
-// via AMediaMuxer. encoding::createEncoder (EncoderFactory.cpp) sends Opus in Ogg to the bundled
+// via AMediaMuxer. audioapi::encoding::createEncoder (EncoderFactory.cpp) sends Opus in Ogg to the bundled
 // encoder instead whenever the build has it, so Ogg reaches this backend only without it. The same
 // holds for Vorbis, which goes to VorbisWebmBackend.
 // ---------------------------------------------------------------------------
@@ -811,8 +811,8 @@ class MuxedBackend : public MediaCodecBackend {
   Result<NoneType, std::string> open(
       const AudioLayout &desired,
       const std::string &filePath,
-      const AudioFileProperties::EncodingConfig &encoding,
-      const EncoderOutputSpec &outputSpec,
+      const audioapi::encoding::AudioFileProperties::EncodingConfig &encoding,
+      const audioapi::encoding::EncoderOutputSpec &outputSpec,
       AudioLayout &effective) override {
     effective = desired;
     const char *mime = "audio/mp4a-latm";
@@ -820,24 +820,24 @@ class MuxedBackend : public MediaCodecBackend {
     int bitRate = static_cast<int>(encoding.bitRate);
 
     switch (outputSpec.codec) {
-      case AudioCodec::AAC:
+      case audioapi::encoding::AudioCodec::AAC:
         mime = "audio/mp4a-latm";
         isAac = true;
         muxerFormat_ = AMEDIAMUXER_OUTPUT_FORMAT_MPEG_4;
         break;
-      case AudioCodec::OPUS:
+      case audioapi::encoding::AudioCodec::OPUS:
         mime = "audio/opus";
         effective.sampleRate = 48000;
         if (bitRate <= 0) {
           bitRate = 96000;
         }
-        if (outputSpec.container == AudioContainer::WEBM) {
+        if (outputSpec.container == audioapi::encoding::AudioContainer::WEBM) {
           muxerFormat_ = AMEDIAMUXER_OUTPUT_FORMAT_WEBM;
         } else {
           muxerFormat_ = AMEDIAMUXER_OUTPUT_FORMAT_OGG;
         }
         break;
-      case AudioCodec::VORBIS:
+      case audioapi::encoding::AudioCodec::VORBIS:
         mime = "audio/vorbis";
         if (bitRate <= 0) {
           bitRate = 128000;
@@ -925,14 +925,14 @@ class VorbisWebmBackend : public IEncoderBackend {
   Result<NoneType, std::string> open(
       const AudioLayout &desired,
       const std::string &filePath,
-      const AudioFileProperties::EncodingConfig &encoding,
-      const EncoderOutputSpec &outputSpec,
+      const audioapi::encoding::AudioFileProperties::EncodingConfig &encoding,
+      const audioapi::encoding::EncoderOutputSpec &outputSpec,
       AudioLayout &effective) override {
     (void)outputSpec;
     effective = desired;
     channelCount_ = desired.channelCount;
     sampleRate_ = static_cast<int>(desired.sampleRate);
-    if (channelCount_ < 1 || channelCount_ > vorbis_order::MAX_CHANNELS) {
+    if (channelCount_ < 1 || channelCount_ > audioapi::encoding::vorbis_order::MAX_CHANNELS) {
       return Err("Vorbis files hold 1 to 8 channels");
     }
 
@@ -976,7 +976,7 @@ class VorbisWebmBackend : public IEncoderBackend {
       return Err("VorbisWebmBackend: encoder not open");
     }
     float **buffer = vorbis_analysis_buffer(&dsp_, numFrames);
-    const auto &sourceChannel = vorbis_order::kSourceChannel[channelCount_ - 1];
+    const auto &sourceChannel = audioapi::encoding::vorbis_order::kSourceChannel[channelCount_ - 1];
     for (int channel = 0; channel < channelCount_; ++channel) {
       const float *source = frames.getChannel(sourceChannel[channel])->begin();
       std::copy(source, source + numFrames, buffer[channel]);
@@ -1126,8 +1126,8 @@ class FlacBackend : public MediaCodecBackend {
   Result<NoneType, std::string> open(
       const AudioLayout &desired,
       const std::string &filePath,
-      const AudioFileProperties::EncodingConfig &encoding,
-      const EncoderOutputSpec &outputSpec,
+      const audioapi::encoding::AudioFileProperties::EncodingConfig &encoding,
+      const audioapi::encoding::EncoderOutputSpec &outputSpec,
       AudioLayout &effective) override {
     (void)outputSpec;
     effective = desired;
@@ -1143,7 +1143,8 @@ class FlacBackend : public MediaCodecBackend {
     // .flac file.
     int bitRate = 0; // lossless; ignored
     // 24-bit is the deepest the system encoder writes, so 32 bits ask for 24 as well.
-    const bool deeperThan16Bit = encoding.bitDepth != AudioFileProperties::BitDepth::Bit16;
+    const bool deeperThan16Bit =
+        encoding.bitDepth != audioapi::encoding::AudioFileProperties::BitDepth::Bit16;
     auto started = startCodec(
         "audio/flac",
         static_cast<int>(desired.sampleRate),
@@ -1213,17 +1214,18 @@ class AdtsBackend : public MediaCodecBackend {
   Result<NoneType, std::string> open(
       const AudioLayout &desired,
       const std::string &filePath,
-      const AudioFileProperties::EncodingConfig &encoding,
-      const EncoderOutputSpec &outputSpec,
+      const audioapi::encoding::AudioFileProperties::EncodingConfig &encoding,
+      const audioapi::encoding::EncoderOutputSpec &outputSpec,
       AudioLayout &effective) override {
     (void)outputSpec;
     effective = desired;
 
-    auto layoutResult = adts::validateLayout(desired);
+    auto layoutResult = audioapi::encoding::adts::validateLayout(desired);
     if (layoutResult.is_err()) {
       return Err("AdtsBackend: " + layoutResult.unwrap_err());
     }
-    samplingFrequencyIndex_ = *adts::samplingFrequencyIndex(static_cast<int>(desired.sampleRate));
+    samplingFrequencyIndex_ =
+        *audioapi::encoding::adts::samplingFrequencyIndex(static_cast<int>(desired.sampleRate));
 
     file_.reset(std::fopen(filePath.c_str(), "wb"));
     if (file_ == nullptr) {
@@ -1267,7 +1269,8 @@ class AdtsBackend : public MediaCodecBackend {
     }
 
     const auto payloadSize = static_cast<size_t>(info.size);
-    auto header = adts::makeHeader(samplingFrequencyIndex_, channelCount_, payloadSize);
+    auto header =
+        audioapi::encoding::adts::makeHeader(samplingFrequencyIndex_, channelCount_, payloadSize);
     if (!header.has_value()) {
       return Err("AdtsBackend: encoded frame too long for an ADTS header");
     }
@@ -1324,7 +1327,7 @@ struct AndroidEncoder::ConversionState {
 
   size_t maxInputFrames;
   float inputSampleRate;
-  ChannelRemixer remixer;
+  audioapi::encoding::ChannelRemixer remixer;
   // Rate conversion only.
   std::unique_ptr<r8b::MultiChannelResampler> resampler;
   std::unique_ptr<AudioBuffer> resampled;
@@ -1338,7 +1341,8 @@ struct AndroidEncoder::ConversionState {
 // AndroidEncoder
 // ---------------------------------------------------------------------------
 
-AndroidEncoder::AndroidEncoder(const EncoderSettings &settings) : AudioEncoder(settings) {}
+AndroidEncoder::AndroidEncoder(const audioapi::encoding::EncoderSettings &settings)
+    : audioapi::encoding::AudioEncoder(settings) {}
 
 AndroidEncoder::~AndroidEncoder() {
   if (isOpen()) {
@@ -1346,9 +1350,9 @@ AndroidEncoder::~AndroidEncoder() {
   }
 }
 
-OpenEncoderResult AndroidEncoder::open(
+audioapi::encoding::OpenEncoderResult AndroidEncoder::open(
     const StreamFormat &inputFormat,
-    const EncoderOutputSpec &outputSpec,
+    const audioapi::encoding::EncoderOutputSpec &outputSpec,
     const std::string &filePath) {
   if (isOpen()) {
     return Err("Encoder already open");
@@ -1363,23 +1367,23 @@ OpenEncoderResult AndroidEncoder::open(
   resetEncodedDuration();
 
   switch (outputSpec.codec) {
-    case AudioCodec::PCM:
+    case audioapi::encoding::AudioCodec::PCM:
       backend_ = std::make_unique<WavBackend>();
       break;
-    case AudioCodec::FLAC:
+    case audioapi::encoding::AudioCodec::FLAC:
       backend_ = std::make_unique<FlacBackend>();
       break;
-    case AudioCodec::AAC:
-      if (outputSpec.container == AudioContainer::ADTS) {
+    case audioapi::encoding::AudioCodec::AAC:
+      if (outputSpec.container == audioapi::encoding::AudioContainer::ADTS) {
         backend_ = std::make_unique<AdtsBackend>();
       } else {
         backend_ = std::make_unique<MuxedBackend>();
       }
       break;
-    case AudioCodec::OPUS:
+    case audioapi::encoding::AudioCodec::OPUS:
       backend_ = std::make_unique<MuxedBackend>();
       break;
-    case AudioCodec::VORBIS:
+    case audioapi::encoding::AudioCodec::VORBIS:
 #if !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED
       backend_ = std::make_unique<VorbisWebmBackend>();
 #else
@@ -1409,7 +1413,8 @@ OpenEncoderResult AndroidEncoder::open(
       });
 }
 
-OpenEncoderResult AndroidEncoder::reprepareInput(const StreamFormat &inputFormat) {
+audioapi::encoding::OpenEncoderResult AndroidEncoder::reprepareInput(
+    const StreamFormat &inputFormat) {
   if (!isOpen() || backend_ == nullptr) {
     return Err("Encoder is not open");
   }
@@ -1432,7 +1437,7 @@ Result<NoneType, std::string> AndroidEncoder::prepareConversion(const StreamForm
   if (conversion_ != nullptr && conversion_->resampler != nullptr &&
       conversion_->inputSampleRate == inputLayout.sampleRate) {
     conversion_->maxInputFrames = maxInputFrames;
-    conversion_->remixer = ChannelRemixer(
+    conversion_->remixer = audioapi::encoding::ChannelRemixer(
         inputLayout.channelCount,
         outputLayout_.channelCount,
         maxInputFrames,
@@ -1509,7 +1514,7 @@ Result<NoneType, std::string> AndroidEncoder::encodeConverted(
   return Ok(None);
 }
 
-EncodeResult AndroidEncoder::encode(const AudioBuffer &input, int numFrames) {
+audioapi::encoding::EncodeResult AndroidEncoder::encode(const AudioBuffer &input, int numFrames) {
   if (!isOpen() || backend_ == nullptr) {
     return Err("Encoder is not open");
   }
@@ -1527,7 +1532,7 @@ EncodeResult AndroidEncoder::encode(const AudioBuffer &input, int numFrames) {
   });
 }
 
-CloseEncoderResult AndroidEncoder::close() {
+audioapi::encoding::CloseEncoderResult AndroidEncoder::close() {
   if (!isOpen() || backend_ == nullptr) {
     return Err("Encoder is not open");
   }
@@ -1559,5 +1564,5 @@ size_t AndroidEncoder::getFileSizeBytes() const {
   return backend_->getFileSizeBytes();
 }
 
-} // namespace audioapi::android::encoder
+} // namespace audioapi::android::encoding
 // NOLINTEND

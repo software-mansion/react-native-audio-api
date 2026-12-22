@@ -1,16 +1,16 @@
 #pragma once
 
+#include <audioapi/audiodata/StreamFormat.h>
 #include <audioapi/encoding/AudioEncoder.h>
 #include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/encoding/EncoderOutputSpec.h>
-#include <audioapi/encoding/StreamFormat.h>
 #include <audioapi/utils/Result.hpp>
 
 #include <functional>
 #include <memory>
 #include <string>
 
-namespace audioapi {
+namespace audioapi::encoding {
 
 /// What a file output needs from the platform, so a test can swap the system pieces out.
 struct PlatformFileBackend {
@@ -42,4 +42,4 @@ struct PlatformFileBackend {
     const std::string &stem,
     const StreamFormat &inputFormat);
 
-} // namespace audioapi
+} // namespace audioapi::encoding

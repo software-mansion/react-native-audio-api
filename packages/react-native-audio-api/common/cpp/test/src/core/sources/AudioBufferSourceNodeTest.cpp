@@ -14,7 +14,7 @@
 #include <test/src/MockEventDispatcher.h>
 #include <memory>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 
@@ -53,12 +53,12 @@ NodeT *nodeOf(graph::HostGraph::HostVertex *hostNode) {
 
 class AudioBufferSourceNodeTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockEventDispatcher> eventDispatcher;
+  std::shared_ptr<test::MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
   graph::HostGraph::HostVertex *destinationHostNode = nullptr;
 
   void SetUp() override {
-    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    eventDispatcher = std::make_shared<test::MockEventDispatcher>();
     context =
         std::make_shared<OfflineAudioContext>(1, 5 * SAMPLE_RATE, SAMPLE_RATE, eventDispatcher);
     auto destination = std::make_unique<AudioDestinationNode>(context->getSampleRate());
@@ -110,7 +110,7 @@ class AudioBufferSourceNodeTest : public ::testing::Test {
       bool pitchCorrection) {
     if (pitchCorrection) {
       auto playbackRateBuffer = std::make_shared<DSPAudioBuffer>(
-          static_cast<size_t>(WsolaStretcher::MAX_PLAYBACK_RATE * QUANTUM),
+          static_cast<size_t>(dsp::WsolaStretcher::MAX_PLAYBACK_RATE * QUANTUM),
           1,
           static_cast<float>(SAMPLE_RATE));
       node->initStretch(1, static_cast<float>(SAMPLE_RATE), playbackRateBuffer);
@@ -286,7 +286,7 @@ TEST_F(AudioBufferSourceNodeTest, PitchCorrectedSourceDrainsStretcherTailAfterBu
   // At the modulated 2x rate the whole buffer is consumed in two quanta.
   static constexpr size_t BUFFER_FRAMES = 2 * QUANTUM * 2;
   static constexpr size_t QUANTA_TO_CONSUME_BUFFER = 2;
-  const size_t tailFrames = WsolaStretcher::latencyTailFrames(SAMPLE_RATE);
+  const size_t tailFrames = dsp::WsolaStretcher::latencyTailFrames(SAMPLE_RATE);
   const size_t quantaToDrainTail = tailFrames / (2 * QUANTUM) + 1;
 
   auto *node = addNode(startWithBuffer(
@@ -486,7 +486,7 @@ TEST_F(AudioBufferSourceNodeTest, StartDurationCountsBufferTimeWithPitchCorrecti
       std::make_unique<TestableAudioBufferSourceNode>(
           context, AudioBufferSourceOptions(baseOptions)));
   auto playbackRateBuffer = std::make_shared<DSPAudioBuffer>(
-      static_cast<size_t>(WsolaStretcher::MAX_PLAYBACK_RATE * QUANTUM),
+      static_cast<size_t>(dsp::WsolaStretcher::MAX_PLAYBACK_RATE * QUANTUM),
       1,
       static_cast<float>(SAMPLE_RATE));
   node->initStretch(1, static_cast<float>(SAMPLE_RATE), playbackRateBuffer);
@@ -568,7 +568,7 @@ TEST_F(AudioBufferSourceNodeTest, PitchCorrectionReadsBufferAtItsOwnSampleRate) 
       std::make_unique<TestableAudioBufferSourceNode>(
           context, AudioBufferSourceOptions(baseOptions)));
   auto playbackRateBuffer = std::make_shared<DSPAudioBuffer>(
-      static_cast<size_t>(WsolaStretcher::MAX_PLAYBACK_RATE * QUANTUM),
+      static_cast<size_t>(dsp::WsolaStretcher::MAX_PLAYBACK_RATE * QUANTUM),
       1,
       static_cast<float>(SAMPLE_RATE));
   node->initStretch(1, static_cast<float>(SAMPLE_RATE), playbackRateBuffer);
@@ -675,3 +675,5 @@ TEST_F(AudioBufferSourceNodeTest, LoopFromConstructorOptionsKeepsPlayingPastBuff
 }
 
 // NOLINTEND
+
+} // namespace audioapi

@@ -7,7 +7,7 @@
 #include <string>
 #include <utility>
 
-namespace audioapi {
+namespace audioapi::encoding {
 
 AudioFileProperties::AudioFileProperties(
     PathConfig path,
@@ -110,4 +110,4 @@ Result<NoneType, std::string> AudioFileProperties::validate() const {
   });
 }
 
-} // namespace audioapi
+} // namespace audioapi::encoding

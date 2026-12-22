@@ -29,21 +29,21 @@ using namespace audioapi;
   [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
 
   const AudioLayout layout{.sampleRate = 44100, .channelCount = 1};
-  ios::encoder::IOSEncoder encoder(
-      EncoderSettings{
+  ios::encoding::IOSEncoder encoder(
+      encoding::EncoderSettings{
           .fileLayout = layout,
           .encoding =
-              AudioFileProperties::EncodingConfig{
-                  .format = AudioFileProperties::FileFormat::ADTS,
+              encoding::AudioFileProperties::EncodingConfig{
+                  .format = encoding::AudioFileProperties::FileFormat::ADTS,
                   .bitRate = 64000,
-                  .bitDepth = AudioFileProperties::BitDepth::Bit16,
+                  .bitDepth = encoding::AudioFileProperties::BitDepth::Bit16,
                   .flacCompressionLevel = 0,
-                  .iosAudioQuality = AudioFileProperties::IOSAudioQuality::High,
+                  .iosAudioQuality = encoding::AudioFileProperties::IOSAudioQuality::High,
               },
       });
-  const EncoderOutputSpec spec =
-      encoder_capabilities::specForFormat(AudioFileProperties::FileFormat::ADTS);
-  XCTAssertEqual(spec.container, AudioContainer::ADTS);
+  const encoding::EncoderOutputSpec spec =
+      encoding::specForFormat(encoding::AudioFileProperties::FileFormat::ADTS);
+  XCTAssertEqual(spec.container, encoding::AudioContainer::ADTS);
 
   auto openResult = encoder.open(
       StreamFormat{.layout = layout, .maxFramesPerBuffer = 1024}, spec, path.UTF8String);
@@ -58,21 +58,21 @@ using namespace audioapi;
   XCTAssertTrue(encoder.close().is_ok());
 
   NSData *data = [NSData dataWithContentsOfFile:path];
-  XCTAssertGreaterThan(data.length, adts::HEADER_SIZE);
+  XCTAssertGreaterThan(data.length, encoding::adts::HEADER_SIZE);
   const auto *bytes = static_cast<const uint8_t *>(data.bytes);
 
   size_t offset = 0;
   size_t frames = 0;
-  while (offset + adts::HEADER_SIZE <= data.length) {
-    adts::HeaderBytes header{};
-    std::memcpy(header.data(), bytes + offset, adts::HEADER_SIZE);
+  while (offset + encoding::adts::HEADER_SIZE <= data.length) {
+    encoding::adts::HeaderBytes header{};
+    std::memcpy(header.data(), bytes + offset, encoding::adts::HEADER_SIZE);
     XCTAssertEqual(header[0], 0xFF, @"frame %zu", frames);
     XCTAssertEqual(header[1] & 0xF6, 0xF0, @"frame %zu", frames);
     // 13-bit frame length straddles bytes 3..5; computed here because nothing in the iOS
     // library references the ADTS helpers, so they are not linked into the test host.
     const size_t frameLength = ((static_cast<size_t>(header[3]) & 0x3U) << 11) |
         (static_cast<size_t>(header[4]) << 3) | (static_cast<size_t>(header[5]) >> 5);
-    XCTAssertGreaterThan(frameLength, adts::HEADER_SIZE, @"frame %zu", frames);
+    XCTAssertGreaterThan(frameLength, encoding::adts::HEADER_SIZE, @"frame %zu", frames);
     offset += frameLength;
     frames += 1;
   }
@@ -106,23 +106,23 @@ static const float kTolerance = 1e-5f;
   constexpr int framesPerBlock = 512;
   const int inputChannelCount = static_cast<int>(inputLevels.size());
 
-  ios::encoder::IOSEncoder encoder(
-      EncoderSettings{
+  ios::encoding::IOSEncoder encoder(
+      encoding::EncoderSettings{
           .fileLayout = {.sampleRate = sampleRate, .channelCount = fileChannelCount},
           .encoding =
-              AudioFileProperties::EncodingConfig{
-                  .format = AudioFileProperties::FileFormat::WAV,
+              encoding::AudioFileProperties::EncodingConfig{
+                  .format = encoding::AudioFileProperties::FileFormat::WAV,
                   .bitRate = 0,
-                  .bitDepth = AudioFileProperties::BitDepth::Bit32,
+                  .bitDepth = encoding::AudioFileProperties::BitDepth::Bit32,
                   .flacCompressionLevel = 0,
-                  .iosAudioQuality = AudioFileProperties::IOSAudioQuality::High,
+                  .iosAudioQuality = encoding::AudioFileProperties::IOSAudioQuality::High,
               },
       });
   auto openResult = encoder.open(
       StreamFormat{
           .layout = {.sampleRate = sampleRate, .channelCount = inputChannelCount},
           .maxFramesPerBuffer = framesPerBlock},
-      encoder_capabilities::specForFormat(AudioFileProperties::FileFormat::WAV),
+      encoding::specForFormat(encoding::AudioFileProperties::FileFormat::WAV),
       path.UTF8String);
   XCTAssertTrue(
       openResult.is_ok(), @"%s", openResult.is_err() ? openResult.unwrap_err().c_str() : "");
@@ -253,21 +253,21 @@ struct EncoderInputSegment {
   };
 
   @autoreleasepool {
-    ios::encoder::IOSEncoder encoder(
-        EncoderSettings{
+    ios::encoding::IOSEncoder encoder(
+        encoding::EncoderSettings{
             .fileLayout = {.sampleRate = 48000, .channelCount = 2},
             .encoding =
-                AudioFileProperties::EncodingConfig{
-                    .format = AudioFileProperties::FileFormat::WAV,
+                encoding::AudioFileProperties::EncodingConfig{
+                    .format = encoding::AudioFileProperties::FileFormat::WAV,
                     .bitRate = 0,
-                    .bitDepth = AudioFileProperties::BitDepth::Bit32,
+                    .bitDepth = encoding::AudioFileProperties::BitDepth::Bit32,
                     .flacCompressionLevel = 0,
-                    .iosAudioQuality = AudioFileProperties::IOSAudioQuality::High,
+                    .iosAudioQuality = encoding::AudioFileProperties::IOSAudioQuality::High,
                 },
         });
     auto openResult = encoder.open(
         streamFormatOf(segments.front()),
-        encoder_capabilities::specForFormat(AudioFileProperties::FileFormat::WAV),
+        encoding::specForFormat(encoding::AudioFileProperties::FileFormat::WAV),
         path.UTF8String);
     XCTAssertTrue(
         openResult.is_ok(), @"%s", openResult.is_err() ? openResult.unwrap_err().c_str() : "");

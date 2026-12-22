@@ -25,7 +25,7 @@
 #include <tuple>
 #include <vector>
 
-namespace audioapi::ogg_opus {
+namespace audioapi::encoding::ogg_opus {
 
 namespace {
 
@@ -503,6 +503,6 @@ void OggOpusEncoder::discardOutputFile() {
   file_system::removeFile(filePath_);
 }
 
-} // namespace audioapi::ogg_opus
+} // namespace audioapi::encoding::ogg_opus
 
 #endif // !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED

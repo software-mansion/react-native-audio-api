@@ -53,7 +53,7 @@ class StreamSourceNode : public AudioScheduledSourceNode {
     volume_ = v;
   }
 
-  /// Ignores rates outside [0, PlaybackRateConverter::MAX_PLAYBACK_RATE]. 0 holds the playhead.
+  /// Ignores rates outside [0, dsp::PlaybackRateConverter::MAX_PLAYBACK_RATE]. 0 holds the playhead.
   /// Ignores every rate on a live source, which always plays at 1.
   /// @note Audio thread only.
   void setPlaybackRate(float v);
@@ -129,12 +129,12 @@ class StreamSourceNode : public AudioScheduledSourceNode {
   /// Playback rate 0: fades out and takes no frames, so they play once the rate is nonzero.
   void renderHeldPlayhead();
 
-  void continueFromSeek(DecodedFrameReader &reader);
+  void continueFromSeek(decoding::DecodedFrameReader &reader);
 
   /// For when the rate converter dropped the audio it held.
   void dropReadAhead();
 
-  void renderFrames(DecodedFrameReader &reader, int framesToProcess);
+  void renderFrames(decoding::DecodedFrameReader &reader, int framesToProcess);
 
   /// Renders a quantum of the end of the stream: what the rate converter still holds, then a fade,
   /// which schedules the stop. The end stays at the head of the reader, so pausing, rate 0 and
@@ -148,14 +148,14 @@ class StreamSourceNode : public AudioScheduledSourceNode {
   /// Fills the rate converter's input. Also arms @ref framesUntilLoopStart_ when the read runs
   /// through a loop restart.
   /// @return Frames read; fewer than requested at a seek, at the end or when the decoder runs dry.
-  size_t readFrames(DecodedFrameReader &reader, size_t frameCount);
+  size_t readFrames(decoding::DecodedFrameReader &reader, size_t frameCount);
 
   /// @param framesPlayed source frames, not output frames.
   void advancePosition(int framesPlayed);
 
   float volume_;
-  PlaybackRateConverter rateConverter_;
-  Declicker declicker_;
+  dsp::PlaybackRateConverter rateConverter_;
+  dsp::Declicker declicker_;
 
   double duration_{0};
   double sampleRate_{0};
@@ -176,7 +176,7 @@ class StreamSourceNode : public AudioScheduledSourceNode {
 
   /// Null once released. Its destructor joins the decoding thread, so it must never run on the audio
   /// thread.
-  std::unique_ptr<DecodingDaemon> decodingDaemon_;
+  std::unique_ptr<decoding::DecodingDaemon> decodingDaemon_;
 };
 
 } // namespace audioapi

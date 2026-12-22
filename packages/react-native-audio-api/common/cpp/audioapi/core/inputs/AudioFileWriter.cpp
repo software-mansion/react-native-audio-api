@@ -1,7 +1,7 @@
+#include <audioapi/audiodata/StreamFormat.h>
 #include <audioapi/core/inputs/AudioFileWriter.h>
 #include <audioapi/core/inputs/RecordingFileName.h>
 #include <audioapi/encoding/AudioFileProperties.h>
-#include <audioapi/encoding/StreamFormat.h>
 #include <audioapi/events/AudioEventPayload.h>
 #include <audioapi/utils/files/FileSystem.hpp>
 
@@ -17,8 +17,8 @@ namespace audioapi {
 
 AudioFileWriter::AudioFileWriter(
     std::shared_ptr<EventCaller<AudioEvent::RECORDER_ERROR>> errorEvent,
-    const std::shared_ptr<AudioFileProperties> &fileProperties,
-    const std::shared_ptr<const PlatformFileBackend> &backend)
+    const std::shared_ptr<encoding::AudioFileProperties> &fileProperties,
+    const std::shared_ptr<const encoding::PlatformFileBackend> &backend)
     : fileProperties_(fileProperties), backend_(backend), errorEvent_(std::move(errorEvent)) {}
 
 AudioFileWriter::~AudioFileWriter() {
@@ -140,7 +140,7 @@ Result<std::string, std::string> AudioFileWriter::startNextFile(const StreamForm
   return openResult;
 }
 
-CloseEncoderResult AudioFileWriter::finishCurrentFile() {
+encoding::CloseEncoderResult AudioFileWriter::finishCurrentFile() {
   // Drains and joins the worker while the file still counts as open, so buffers already
   // queued are encoded rather than dropped. Must run without fileMutex_: the worker takes
   // it, and joining while holding it would deadlock.
@@ -151,7 +151,7 @@ CloseEncoderResult AudioFileWriter::finishCurrentFile() {
   // Already finished by a failed format change, or by a rotation that could not open the next
   // file, possibly one the drain above just ran.
   if (currentEncoder_ == nullptr) {
-    return CloseEncoderResult::Ok({0.0, 0.0});
+    return encoding::CloseEncoderResult::Ok({0.0, 0.0});
   }
 
   auto closeResult = closeCurrentFile();
@@ -171,8 +171,8 @@ std::string AudioFileWriter::fileStem(size_t fileNumber) const {
 }
 
 Result<std::string, std::string> AudioFileWriter::openNextFile() {
-  auto encoderResult =
-      openFileEncoder(*backend_, fileProperties_, fileStem(openedFileCount_ + 1), streamFormat_);
+  auto encoderResult = encoding::openFileEncoder(
+      *backend_, fileProperties_, fileStem(openedFileCount_ + 1), streamFormat_);
   if (encoderResult.is_err()) {
     return Err(std::move(encoderResult).unwrap_err());
   }
@@ -193,7 +193,7 @@ Result<std::string, std::string> AudioFileWriter::changeCurrentFileInputFormat()
       .prefix_err("Failed to switch the recording to the new input format: ");
 }
 
-CloseEncoderResult AudioFileWriter::closeCurrentFile() {
+encoding::CloseEncoderResult AudioFileWriter::closeCurrentFile() {
   if (currentEncoder_ == nullptr) {
     return Err("file is not open");
   }

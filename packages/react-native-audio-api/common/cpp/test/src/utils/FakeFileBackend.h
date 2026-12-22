@@ -14,7 +14,7 @@
 
 // NOLINTBEGIN
 
-namespace audioapi::test_support {
+namespace audioapi::test {
 
 /// Shared by every encoder a session opens. Written on the worker thread; read by the test
 /// after close(), which joins that worker.
@@ -43,23 +43,23 @@ struct FakeEncoderLog {
   size_t lastOpenedMaxFramesPerBuffer = 0;
   StreamFormat lastRepreparedFormat{};
   size_t lastRepreparedMaxFramesPerBuffer = 0;
-  EncoderOutputSpec outputSpec{
-      .container = AudioContainer::WAV,
-      .codec = AudioCodec::PCM,
+  encoding::EncoderOutputSpec outputSpec{
+      .container = encoding::AudioContainer::WAV,
+      .codec = encoding::AudioCodec::PCM,
       .extension = "wav"};
 };
 
-class FakeEncoder final : public AudioEncoder {
+class FakeEncoder final : public encoding::AudioEncoder {
  public:
-  FakeEncoder(const EncoderSettings &settings, FakeEncoderLog &log)
-      : AudioEncoder(settings), log_(log) {}
+  FakeEncoder(const encoding::EncoderSettings &settings, FakeEncoderLog &log)
+      : encoding::AudioEncoder(settings), log_(log) {}
 
-  OpenEncoderResult open(
+  encoding::OpenEncoderResult open(
       const StreamFormat &inputFormat,
-      const EncoderOutputSpec & /*outputSpec*/,
+      const encoding::EncoderOutputSpec & /*outputSpec*/,
       const std::string &filePath) override {
     if (log_.failNextOpen.exchange(false)) {
-      return OpenEncoderResult::Err("encoder refused to open");
+      return encoding::OpenEncoderResult::Err("encoder refused to open");
     }
     inputFormat_ = inputFormat;
     filePath_ = filePath;
@@ -69,20 +69,20 @@ class FakeEncoder final : public AudioEncoder {
       log_.lastOpenedMaxFramesPerBuffer = inputFormat.maxFramesPerBuffer;
     }
     markOpen();
-    return OpenEncoderResult::Ok(filePath);
+    return encoding::OpenEncoderResult::Ok(filePath);
   }
 
   /// Mirrors IOSEncoder::reprepareInput.
-  OpenEncoderResult reprepareInput(const StreamFormat &inputFormat) override {
+  encoding::OpenEncoderResult reprepareInput(const StreamFormat &inputFormat) override {
     if (!isOpen()) {
-      return OpenEncoderResult::Err("encoder is not open");
+      return encoding::OpenEncoderResult::Err("encoder is not open");
     }
     if (log_.loseAudioAtNextReprepare.exchange(false)) {
       noteFormatChangeLoss("encoder could not flush the old conversion");
-      return OpenEncoderResult::Err("encoder refused the new input format");
+      return encoding::OpenEncoderResult::Err("encoder refused the new input format");
     }
     if (log_.failNextReprepare.exchange(false)) {
-      return OpenEncoderResult::Err("encoder refused the new input format");
+      return encoding::OpenEncoderResult::Err("encoder refused the new input format");
     }
     inputFormat_ = inputFormat;
     {
@@ -90,25 +90,25 @@ class FakeEncoder final : public AudioEncoder {
       log_.lastRepreparedFormat = inputFormat;
       log_.lastRepreparedMaxFramesPerBuffer = inputFormat.maxFramesPerBuffer;
     }
-    return OpenEncoderResult::Ok(filePath_);
+    return encoding::OpenEncoderResult::Ok(filePath_);
   }
 
-  EncodeResult encode(const AudioBuffer & /*input*/, int numFrames) override {
+  encoding::EncodeResult encode(const AudioBuffer & /*input*/, int numFrames) override {
     if (log_.failNextEncode.exchange(false)) {
-      return EncodeResult::Err("encoder failed to write the buffer");
+      return encoding::EncodeResult::Err("encoder failed to write the buffer");
     }
     addEncodedFrames(static_cast<size_t>(numFrames));
     log_.encodedBuffers.fetch_add(1, std::memory_order_acq_rel);
-    return EncodeResult::Ok(static_cast<size_t>(numFrames));
+    return encoding::EncodeResult::Ok(static_cast<size_t>(numFrames));
   }
 
-  CloseEncoderResult close() override {
+  encoding::CloseEncoderResult close() override {
     markClosed();
     log_.closedFiles.fetch_add(1, std::memory_order_acq_rel);
     if (log_.failNextClose.exchange(false)) {
-      return CloseEncoderResult::Err("encoder failed to finalize the file");
+      return encoding::CloseEncoderResult::Err("encoder failed to finalize the file");
     }
-    return CloseEncoderResult::Ok({log_.fileSizeMB, log_.fileDurationSec});
+    return encoding::CloseEncoderResult::Ok({log_.fileSizeMB, log_.fileDurationSec});
   }
 
   [[nodiscard]] size_t getFileSizeBytes() const override {
@@ -121,16 +121,16 @@ class FakeEncoder final : public AudioEncoder {
 
 /// Stands in for the platform steps the desktop test build cannot perform. Resolved paths are
 /// the bare file names, so a test can assert on them directly.
-inline PlatformFileBackend makeFakeBackend(FakeEncoderLog &log) {
-  return PlatformFileBackend{
+inline encoding::PlatformFileBackend makeFakeBackend(FakeEncoderLog &log) {
+  return encoding::PlatformFileBackend{
       .resolveOutputSpec =
-          [&log](AudioFileProperties::FileFormat /*format*/) {
+          [&log](encoding::AudioFileProperties::FileFormat /*format*/) {
             std::scoped_lock lock(log.mutex);
-            return Result<EncoderOutputSpec, std::string>::Ok(log.outputSpec);
+            return Result<encoding::EncoderOutputSpec, std::string>::Ok(log.outputSpec);
           },
       .resolvePath =
           [&log](
-              const std::shared_ptr<AudioFileProperties> & /*properties*/,
+              const std::shared_ptr<encoding::AudioFileProperties> & /*properties*/,
               const std::string &fileName) {
             std::scoped_lock lock(log.mutex);
             log.openedFileNames.push_back(fileName);
@@ -140,31 +140,33 @@ inline PlatformFileBackend makeFakeBackend(FakeEncoderLog &log) {
             }
             return Result<std::string, std::string>::Ok(path);
           },
-      .createEncoder = [&log](const EncoderSettings &settings) -> CreateEncoderResult {
-        return CreateEncoderResult::Ok(std::make_unique<FakeEncoder>(settings, log));
+      .createEncoder =
+          [&log](const encoding::EncoderSettings &settings) -> encoding::CreateEncoderResult {
+        return encoding::CreateEncoderResult::Ok(std::make_unique<FakeEncoder>(settings, log));
       },
   };
 }
 
 /// WAV properties for a recording in the cache directory; the fake backend never writes them.
-inline std::shared_ptr<AudioFileProperties> wavFileProperties(int channelCount = 1) {
-  return std::make_shared<AudioFileProperties>(
-      AudioFileProperties::PathConfig{
-          .directory = AudioFileProperties::FileDirectory::Cache,
+inline std::shared_ptr<encoding::AudioFileProperties> wavFileProperties(int channelCount = 1) {
+  return std::make_shared<encoding::AudioFileProperties>(
+      encoding::AudioFileProperties::PathConfig{
+          .directory = encoding::AudioFileProperties::FileDirectory::Cache,
           .subDirectory = "",
           .fileName = "",
       },
       AudioLayout{.sampleRate = 48000.0F, .channelCount = channelCount},
-      AudioFileProperties::EncodingConfig{
-          .format = AudioFileProperties::FileFormat::WAV,
+      encoding::AudioFileProperties::EncodingConfig{
+          .format = encoding::AudioFileProperties::FileFormat::WAV,
           .bitRate = 0,
-          .bitDepth = AudioFileProperties::BitDepth::Bit16,
+          .bitDepth = encoding::AudioFileProperties::BitDepth::Bit16,
           .flacCompressionLevel = 0,
-          .iosAudioQuality = AudioFileProperties::IOSAudioQuality::High,
+          .iosAudioQuality = encoding::AudioFileProperties::IOSAudioQuality::High,
       },
-      AudioFileProperties::WriterConfig{.rotateIntervalBytes = 0, .androidFlushIntervalMs = 0});
+      encoding::AudioFileProperties::WriterConfig{
+          .rotateIntervalBytes = 0, .androidFlushIntervalMs = 0});
 }
 
-} // namespace audioapi::test_support
+} // namespace audioapi::test
 
 // NOLINTEND

@@ -3,7 +3,7 @@
 
 #include <array>
 
-namespace audioapi::test {
+namespace audioapi {
 
 // TODO: replace this testcase with more meaningful ones.
 TEST(CircularOverflowableAudioArrayTest, WriteThenReadRoundTrips) {
@@ -20,4 +20,4 @@ TEST(CircularOverflowableAudioArrayTest, WriteThenReadRoundTrips) {
   EXPECT_EQ(output, input);
 }
 
-} // namespace audioapi::test
+} // namespace audioapi

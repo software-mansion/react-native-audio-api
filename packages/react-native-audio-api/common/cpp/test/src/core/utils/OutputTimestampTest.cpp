@@ -3,7 +3,7 @@
 
 #include <cstdint>
 
-using namespace audioapi;
+namespace audioapi {
 
 namespace {
 
@@ -92,3 +92,5 @@ TEST(OutputTimestampTest, KeepsBothCoordinatesOnOneMoment) {
         << "presentation offset = " << offsetMs << " ms";
   }
 }
+
+} // namespace audioapi

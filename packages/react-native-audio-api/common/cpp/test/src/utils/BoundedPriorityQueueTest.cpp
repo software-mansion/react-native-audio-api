@@ -5,7 +5,7 @@
 #include <utility>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi {
 
 namespace {
 
@@ -163,3 +163,5 @@ TYPED_TEST(BoundedPriorityQueueCapacityTest, AcceptsExactlyCapacityElements) {
   EXPECT_FALSE(q.push(extra));
   EXPECT_EQ(q.size(), capacity);
 }
+
+} // namespace audioapi

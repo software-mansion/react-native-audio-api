@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi::encoding {
 
 // NOLINTBEGIN
 
@@ -118,3 +118,5 @@ TEST(AudioEncoderTest, ReopeningStartsTheCountFromZero) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi::encoding

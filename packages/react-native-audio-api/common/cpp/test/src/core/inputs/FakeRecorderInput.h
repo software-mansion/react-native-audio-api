@@ -15,7 +15,7 @@
 
 // NOLINTBEGIN
 
-namespace audioapi::test_support {
+namespace audioapi::test {
 
 /// Scripted stand-in for the platform capture stream. The test sets its fields between recorder
 /// calls and plays the audio thread through deliverFrames().
@@ -148,6 +148,6 @@ class FakeRecorderInput final : public IRecorderInput {
   RouteLease route_;
 };
 
-} // namespace audioapi::test_support
+} // namespace audioapi::test
 
 // NOLINTEND

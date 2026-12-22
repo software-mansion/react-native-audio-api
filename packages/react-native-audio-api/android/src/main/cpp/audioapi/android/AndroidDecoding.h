@@ -7,7 +7,7 @@
 #include <cstddef>
 #include <memory>
 
-namespace audioapi::android::decoder {
+namespace audioapi::android::decoding {
 
 struct AndroidDecoderState;
 
@@ -21,22 +21,24 @@ struct AndroidDecoderState;
  * sources use AMediaDataSource on API 28+ (runtime check); API 21–27 falls
  * back to a temp file + fd. Remote URL / HLS decoding stays on FFmpeg.
  */
-class AndroidDecoder : public decoding::OsDecoderBase {
+class AndroidDecoder : public audioapi::decoding::OsDecoderBase {
  public:
   AndroidDecoder();
   ~AndroidDecoder() override;
   DELETE_COPY_AND_MOVE(AndroidDecoder);
 
-  [[nodiscard]] decoding::DecoderResult open(const decoding::LocalFileSource &source);
-  [[nodiscard]] decoding::DecoderResult open(const decoding::EncodedMemorySource &source);
+  [[nodiscard]] audioapi::decoding::DecoderResult open(
+      const audioapi::decoding::LocalFileSource &source);
+  [[nodiscard]] audioapi::decoding::DecoderResult open(
+      const audioapi::decoding::EncodedMemorySource &source);
   [[nodiscard]] size_t readPcmFrames(float *outInterleaved, size_t frameCount) override;
-  [[nodiscard]] decoding::DecoderResult seekToTime(double seconds) override;
+  [[nodiscard]] audioapi::decoding::DecoderResult seekToTime(double seconds) override;
   /// While on, boosts CPU clocks for the decoding threads through an ADPF
   /// performance hint session on API 33+; does nothing below that.
   void setPreferThroughput(bool preferThroughput) override;
 
  private:
-  [[nodiscard]] decoding::DecoderResult finishOpeningDecoder(
+  [[nodiscard]] audioapi::decoding::DecoderResult finishOpeningDecoder(
       std::unique_ptr<AndroidDecoderState> state,
       int sampleRate);
 
@@ -47,4 +49,4 @@ class AndroidDecoder : public decoding::OsDecoderBase {
   bool preferThroughput_ = false;
 };
 
-} // namespace audioapi::android::decoder
+} // namespace audioapi::android::decoding

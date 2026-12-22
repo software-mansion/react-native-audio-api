@@ -2,9 +2,9 @@
 
 #include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/audiodata/AudioLayout.h>
+#include <audioapi/audiodata/StreamFormat.h>
 #include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/encoding/EncoderOutputSpec.h>
-#include <audioapi/encoding/StreamFormat.h>
 #include <audioapi/utils/Macros.h>
 #include <audioapi/utils/Result.hpp>
 
@@ -15,7 +15,7 @@
 #include <string>
 #include <tuple>
 
-namespace audioapi {
+namespace audioapi::encoding {
 
 using OpenEncoderResult = Result<std::string, std::string>;
 using EncodeResult = Result<size_t, std::string>;
@@ -138,4 +138,4 @@ class AudioEncoder {
   std::string formatChangeLoss_;
 };
 
-} // namespace audioapi
+} // namespace audioapi::encoding

@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <tuple>
 
-using namespace audioapi;
+namespace audioapi::dsp {
 
 // NOLINTBEGIN
 
@@ -58,3 +58,5 @@ INSTANTIATE_TEST_SUITE_P(
         std::make_tuple(768000.0, 3000.0)));
 
 // NOLINTEND
+
+} // namespace audioapi::dsp

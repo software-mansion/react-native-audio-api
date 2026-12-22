@@ -11,18 +11,18 @@
 #include <memory>
 #include <utility>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 
 class WaveShaperNodeTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockEventDispatcher> eventDispatcher;
+  std::shared_ptr<test::MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
   static constexpr int sampleRate = 44100;
 
   void SetUp() override {
-    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    eventDispatcher = std::make_shared<test::MockEventDispatcher>();
     context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventDispatcher);
   }
 };
@@ -105,3 +105,5 @@ TEST_F(WaveShaperNodeTest, NoneOverSamplingProcessesCorrectly) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi

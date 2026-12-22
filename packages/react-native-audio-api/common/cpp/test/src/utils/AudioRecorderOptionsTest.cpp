@@ -3,7 +3,7 @@
 
 #include <string>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 
@@ -42,3 +42,5 @@ TEST(AudioRecorderOptionsTest, DefaultsLeaveThePlatformChainAlone) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi

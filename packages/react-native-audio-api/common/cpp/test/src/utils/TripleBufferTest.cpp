@@ -5,7 +5,7 @@
 #include <chrono>
 #include <thread>
 
-using namespace audioapi;
+namespace audioapi {
 
 struct IntVal {
   int value{0};
@@ -269,3 +269,5 @@ TEST_F(TripleBufferTest, StressBothSidesMakeProgress) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi

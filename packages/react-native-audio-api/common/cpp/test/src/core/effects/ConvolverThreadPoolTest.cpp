@@ -10,7 +10,7 @@
 
 #include "../../MockEventDispatcher.h"
 
-using namespace audioapi;
+namespace audioapi {
 
 namespace {
 
@@ -29,14 +29,14 @@ class RealtimeContext : public BaseAudioContext {
 
 class ConvolverThreadPoolTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockEventDispatcher> eventDispatcher;
+  std::shared_ptr<test::MockEventDispatcher> eventDispatcher;
 
   std::shared_ptr<BaseAudioContext> makeContext() {
     return std::make_shared<RealtimeContext>(kSampleRate, eventDispatcher);
   }
 
   void SetUp() override {
-    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    eventDispatcher = std::make_shared<test::MockEventDispatcher>();
   }
 };
 
@@ -82,3 +82,5 @@ TEST_F(ConvolverThreadPoolTest, ReassigningBufferKeepsTheSharedPoolAlive) {
 }
 
 } // namespace
+
+} // namespace audioapi

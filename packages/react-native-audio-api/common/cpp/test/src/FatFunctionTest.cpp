@@ -6,7 +6,7 @@
 #include <type_traits>
 #include <utility>
 
-using namespace audioapi;
+namespace audioapi {
 
 using IntOp = int(int, int); // NOLINT(readability/casting)
 
@@ -246,3 +246,5 @@ TEST(FatFunctionTest, MutableLambdaVoidReturn) {
   func(1, 2); // calls=2, accumulator += 3*2 = 9
   EXPECT_EQ(accumulator, 9);
 }
+
+} // namespace audioapi

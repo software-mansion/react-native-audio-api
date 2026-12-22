@@ -14,8 +14,6 @@
 #include <utility>
 #include <vector>
 
-class GraphCycleDebugTest;
-
 namespace audioapi::graph {
 
 class Graph;

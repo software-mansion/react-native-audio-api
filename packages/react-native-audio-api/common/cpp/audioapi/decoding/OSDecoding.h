@@ -14,15 +14,15 @@
 #if defined(__ANDROID__)
 #include <audioapi/android/AndroidDecoding.h>
 #define RN_AUDIO_API_HAS_OS_DECODER 1
-namespace audioapi::os_decoder {
-using Decoder = android::decoder::AndroidDecoder;
-} // namespace audioapi::os_decoder
+namespace audioapi::decoding {
+using OsDecoder = android::decoding::AndroidDecoder;
+} // namespace audioapi::decoding
 #elif defined(__APPLE__) && !defined(RN_AUDIO_API_TEST) && !defined(RN_AUDIO_API_NODE)
 #include <audioapi/ios/core/utils/IOSDecoding.h>
 #define RN_AUDIO_API_HAS_OS_DECODER 1
-namespace audioapi::os_decoder {
-using Decoder = ios::decoder::IOSDecoder;
-} // namespace audioapi::os_decoder
+namespace audioapi::decoding {
+using OsDecoder = ios::decoding::IOSDecoder;
+} // namespace audioapi::decoding
 #else
 #define RN_AUDIO_API_HAS_OS_DECODER 0
 #endif

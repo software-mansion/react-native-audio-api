@@ -18,7 +18,7 @@
 #include <utility>
 #include <vector>
 
-namespace audioapi::ios::decoder {
+namespace audioapi::ios::decoding {
 namespace {
 
 template <auto DisposeFn>
@@ -44,7 +44,7 @@ struct IosDecoderState {
   // wraps AudioFile for openMemory(), so extFile must be destroyed first, and
   // both may read through memoryReadProc while closing — so the buffer that
   // callback serves has to outlive them and must be declared first.
-  decoding::EncodedBytes memory;
+  audioapi::decoding::EncodedBytes memory;
   AudioFilePtr audioFile;
   ExtAudioFilePtr extFile;
   // File-native sample rate, used to translate seek time into file frames
@@ -285,7 +285,7 @@ IOSDecoder::~IOSDecoder()
   close();
 }
 
-decoding::DecoderResult IOSDecoder::finishOpeningDecoder(
+audioapi::decoding::DecoderResult IOSDecoder::finishOpeningDecoder(
     std::unique_ptr<IosDecoderState> state,
     int requestedSampleRate)
 {
@@ -350,7 +350,8 @@ decoding::DecoderResult IOSDecoder::finishOpeningDecoder(
   return Ok(None);
 }
 
-decoding::DecoderResult IOSDecoder::open(const decoding::LocalFileSource &source)
+audioapi::decoding::DecoderResult IOSDecoder::open(
+    const audioapi::decoding::LocalFileSource &source)
 {
   close();
   if (source.path.empty()) {
@@ -376,7 +377,8 @@ decoding::DecoderResult IOSDecoder::open(const decoding::LocalFileSource &source
   }
 }
 
-decoding::DecoderResult IOSDecoder::open(const decoding::EncodedMemorySource &source)
+audioapi::decoding::DecoderResult IOSDecoder::open(
+    const audioapi::decoding::EncodedMemorySource &source)
 {
   close();
   if (source.data.empty()) {
@@ -433,7 +435,7 @@ size_t IOSDecoder::readPcmFrames(float *outInterleaved, size_t frameCount)
   return framesToRead;
 }
 
-decoding::DecoderResult IOSDecoder::seekToTime(double seconds)
+audioapi::decoding::DecoderResult IOSDecoder::seekToTime(double seconds)
 {
   if (!open_ || impl_ == nullptr || impl_->extFile == nullptr) {
     return Err("IOSDecoder::seekToTime failed: decoder is not open");
@@ -457,4 +459,4 @@ void IOSDecoder::releaseImpl()
   impl_.reset();
 }
 
-} // namespace audioapi::ios::decoder
+} // namespace audioapi::ios::decoding

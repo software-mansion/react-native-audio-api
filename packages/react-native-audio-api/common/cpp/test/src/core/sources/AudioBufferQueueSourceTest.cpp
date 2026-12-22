@@ -14,7 +14,7 @@
 #include <span>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 
@@ -68,7 +68,7 @@ struct GraphQueueSource {
 };
 
 GraphQueueSource makeGraphQueueSource(
-    const std::shared_ptr<MockEventDispatcher> &eventDispatcher,
+    const std::shared_ptr<test::MockEventDispatcher> &eventDispatcher,
     size_t frames = SAMPLE_RATE) {
   auto context =
       std::make_shared<OfflineAudioContext>(1, 5 * SAMPLE_RATE, SAMPLE_RATE, eventDispatcher);
@@ -93,12 +93,12 @@ GraphQueueSource makeGraphQueueSource(
 
 class AudioBufferQueueSourceTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockEventDispatcher> eventDispatcher;
+  std::shared_ptr<test::MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
   std::shared_ptr<AudioDestinationNode> destination;
 
   void SetUp() override {
-    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    eventDispatcher = std::make_shared<test::MockEventDispatcher>();
     context =
         std::make_shared<OfflineAudioContext>(1, 5 * SAMPLE_RATE, SAMPLE_RATE, eventDispatcher);
     destination = std::make_shared<AudioDestinationNode>(context->getSampleRate());
@@ -765,3 +765,5 @@ TEST_F(AudioBufferQueueSourceTest, StartsAtZeroAfterResampledQueueDrains) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi

@@ -4,13 +4,13 @@
 
 #include <memory>
 
-namespace audioapi::test {
+namespace audioapi::graph {
 
 // TODO: replace this testcase with more meaningful ones.
 TEST(HostNodeTest, TrivialConstruct) {
-  auto graph = std::make_shared<graph::Graph>(64);
-  graph::MockHostNode node(graph);
+  auto graph = std::make_shared<Graph>(64);
+  MockHostNode node(graph);
   EXPECT_NE(node.rawNode(), nullptr);
 }
 
-} // namespace audioapi::test
+} // namespace audioapi::graph

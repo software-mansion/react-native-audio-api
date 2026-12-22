@@ -9,7 +9,7 @@
 #include <memory>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 
@@ -20,11 +20,11 @@ constexpr int kFrames = 128;
 
 class ChannelSplitterTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockEventDispatcher> eventDispatcher;
+  std::shared_ptr<test::MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
 
   void SetUp() override {
-    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    eventDispatcher = std::make_shared<test::MockEventDispatcher>();
     context =
         std::make_shared<OfflineAudioContext>(2, 5 * kSampleRate, kSampleRate, eventDispatcher);
   }
@@ -128,3 +128,5 @@ TEST_F(ChannelSplitterTest, InactiveOutputIsSilent) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi

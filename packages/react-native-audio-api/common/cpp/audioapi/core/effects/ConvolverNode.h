@@ -28,7 +28,7 @@ class ConvolverNode : public AudioNode {
   /// @note Audio Thread only
   void setBuffer(
       const std::shared_ptr<AudioBuffer> &buffer,
-      std::vector<std::shared_ptr<Convolver>> convolvers,
+      std::vector<std::shared_ptr<dsp::Convolver>> convolvers,
       const std::shared_ptr<ConvolverThreadPool> &threadPool,
       const std::shared_ptr<DSPAudioBuffer> &internalBuffer,
       const std::shared_ptr<DSPAudioBuffer> &intermediateBuffer,
@@ -57,7 +57,7 @@ class ConvolverNode : public AudioNode {
   // buffer to hold internal processed data
   std::shared_ptr<DSPAudioBuffer> internalBuffer_;
   // vectors of convolvers, one per channel
-  std::vector<std::shared_ptr<Convolver>> convolvers_;
+  std::vector<std::shared_ptr<dsp::Convolver>> convolvers_;
   std::shared_ptr<ConvolverThreadPool> threadPool_;
   std::array<int, 4> inputChannelMap_;
   std::array<int, 4> outputChannelMap_;

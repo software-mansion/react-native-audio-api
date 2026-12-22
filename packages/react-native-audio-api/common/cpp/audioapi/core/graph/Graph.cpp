@@ -14,7 +14,7 @@ Graph::Graph(
           std::make_unique<DisposerImpl<audioapi::DISPOSER_PAYLOAD_SIZE>>(eventQueueCapacity)),
       poolCapacity_(initialEdgeCapacity),
       nodeCapacity_(initialNodeCapacity) {
-  using namespace audioapi::channels::spsc;
+  using namespace audioapi::spsc;
 
   auto [es, er] =
       channel<AGEvent, EVENT_OVERFLOW_STRATEGY, EVENT_WAIT_STRATEGY>(eventQueueCapacity);
@@ -35,7 +35,7 @@ Graph::Graph(
 
 void Graph::processEvents() {
   std::atomic_thread_fence(std::memory_order_acquire);
-  using audioapi::channels::spsc::ResponseStatus;
+  using audioapi::spsc::ResponseStatus;
 
   auto drainA = [&] {
     AGEvent ev;

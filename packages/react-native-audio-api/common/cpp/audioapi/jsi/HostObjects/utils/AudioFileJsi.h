@@ -23,7 +23,7 @@ Result<AudioRecorderOptions, std::string> parseAudioRecorderOptions(
 
 /// Reads the file properties that `AudioRecorder.enableFileOutput` and `encodeAudioData` take.
 /// Values are not checked here: `AudioFileProperties::validate` does that.
-std::shared_ptr<AudioFileProperties> parseAudioFileProperties(
+std::shared_ptr<encoding::AudioFileProperties> parseAudioFileProperties(
     facebook::jsi::Runtime &runtime,
     const facebook::jsi::Value &value);
 

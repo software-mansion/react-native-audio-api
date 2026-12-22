@@ -6,7 +6,7 @@
 #include <array>
 #include <cstddef>
 
-namespace audioapi {
+namespace audioapi::dsp {
 
 /// @brief Hides jumps between consecutive blocks of a signal, which are heard as clicks, by ramping
 /// from the last sample played over RAMP_FRAMES, or the whole block if it is shorter.
@@ -36,4 +36,4 @@ class Declicker {
   bool rampRequested_{false};
 };
 
-} // namespace audioapi
+} // namespace audioapi::dsp

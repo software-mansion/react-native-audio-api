@@ -17,7 +17,7 @@ CreateEncoderResult createEncoder(const EncoderSettings &settings) {
   }
 #endif
 #if RN_AUDIO_API_HAS_OS_ENCODER
-  return Ok(std::make_unique<os_encoder::Encoder>(settings));
+  return Ok(std::make_unique<OsEncoder>(settings));
 #else
   (void)settings;
   return Err("Audio file recording requires iOS or Android.");

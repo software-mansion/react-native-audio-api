@@ -27,7 +27,7 @@ ConvolverNode::ConvolverNode(float sampleRate, const ConvolverOptions &options)
 
 void ConvolverNode::setBuffer(
     const std::shared_ptr<AudioBuffer> &buffer,
-    std::vector<std::shared_ptr<Convolver>> convolvers,
+    std::vector<std::shared_ptr<dsp::Convolver>> convolvers,
     const std::shared_ptr<ConvolverThreadPool> &threadPool,
     const std::shared_ptr<DSPAudioBuffer> &internalBuffer,
     const std::shared_ptr<DSPAudioBuffer> &intermediateBuffer,

@@ -4,8 +4,7 @@
 
 #include <cmath>
 
-using namespace audioapi;
-using audioapi::dsp::SpectrumAnalyser;
+namespace audioapi::dsp {
 
 // NOLINTBEGIN
 
@@ -138,3 +137,5 @@ TEST_F(SpectrumAnalyserTest, SetFFTSizeIsNoOpWhenUnchanged) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi::dsp

@@ -33,7 +33,7 @@ std::string sessionTimestamp() {
   return {timestamp.data()};
 }
 
-std::string sessionStem(const std::shared_ptr<AudioFileProperties> &properties) {
+std::string sessionStem(const std::shared_ptr<encoding::AudioFileProperties> &properties) {
   if (!properties->path.fileName.empty()) {
     return properties->path.fileName;
   }

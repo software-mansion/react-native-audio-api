@@ -10,7 +10,7 @@
 #include <optional>
 #include <vector>
 
-namespace audioapi {
+namespace audioapi::dsp {
 
 /// @brief Two-stage partitioned FFT convolver. The head of the impulse response runs in
 /// block-size partitions on the audio thread; the tail runs in `TAIL_BLOCK_FRAMES` partitions
@@ -136,4 +136,4 @@ class Convolver {
       const aligned_vec_complex &audio,
       aligned_vec_complex &pre);
 };
-} // namespace audioapi
+} // namespace audioapi::dsp

@@ -28,7 +28,7 @@ template <typename Source>
 concept OsFallbackOpenableSource = requires(
     const Source &source,
     miniaudio::MiniAudioDecoder &miniAudioDecoder,
-    os_decoder::Decoder &platformDecoder) {
+    OsDecoder &platformDecoder) {
   { miniAudioDecoder.open(source) } -> std::same_as<DecoderResult>;
   { platformDecoder.open(source) } -> std::same_as<DecoderResult>;
 };
@@ -56,12 +56,12 @@ CreateDecoderResult tryOpenWithOsFallback(const Source &source, const char *erro
   if (auto result = createAndOpen<miniaudio::MiniAudioDecoder>(source); result.is_ok()) {
     return result;
   }
-  if (auto result = createAndOpen<os_decoder::Decoder>(source); result.is_ok()) {
+  if (auto result = createAndOpen<OsDecoder>(source); result.is_ok()) {
     return result;
   }
 #else
 #if RN_AUDIO_API_HAS_OS_DECODER
-  if (auto result = createAndOpen<os_decoder::Decoder>(source); result.is_ok()) {
+  if (auto result = createAndOpen<OsDecoder>(source); result.is_ok()) {
     return result;
   }
 #endif

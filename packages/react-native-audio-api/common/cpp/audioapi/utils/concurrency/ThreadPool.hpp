@@ -34,14 +34,10 @@ class ThreadPool {
     std::atomic<size_t> tasksScheduled{0};
   };
 
-  using Sender = channels::spsc::Sender<
-      Event,
-      channels::spsc::OverflowStrategy::WAIT_ON_FULL,
-      channels::spsc::WaitStrategy::ATOMIC_WAIT>;
-  using Receiver = channels::spsc::Receiver<
-      Event,
-      channels::spsc::OverflowStrategy::WAIT_ON_FULL,
-      channels::spsc::WaitStrategy::ATOMIC_WAIT>;
+  using Sender =
+      spsc::Sender<Event, spsc::OverflowStrategy::WAIT_ON_FULL, spsc::WaitStrategy::ATOMIC_WAIT>;
+  using Receiver =
+      spsc::Receiver<Event, spsc::OverflowStrategy::WAIT_ON_FULL, spsc::WaitStrategy::ATOMIC_WAIT>;
 
  public:
   /// @brief Construct a new ThreadPool
@@ -52,18 +48,16 @@ class ThreadPool {
       size_t numThreads,
       size_t loadBalancerQueueSize = 32,
       size_t workerQueueSize = 32) {
-    auto [sender, receiver] = channels::spsc::channel<
-        Event,
-        channels::spsc::OverflowStrategy::WAIT_ON_FULL,
-        channels::spsc::WaitStrategy::ATOMIC_WAIT>(loadBalancerQueueSize);
+    auto [sender, receiver] =
+        spsc::channel<Event, spsc::OverflowStrategy::WAIT_ON_FULL, spsc::WaitStrategy::ATOMIC_WAIT>(
+            loadBalancerQueueSize);
     loadBalancerSender = std::move(sender);
     std::vector<Sender> workerSenders;
     workerSenders.reserve(numThreads);
     for (size_t i = 0; i < numThreads; ++i) {
-      auto [workerSender, workerReceiver] = channels::spsc::channel<
-          Event,
-          channels::spsc::OverflowStrategy::WAIT_ON_FULL,
-          channels::spsc::WaitStrategy::ATOMIC_WAIT>(workerQueueSize);
+      auto [workerSender, workerReceiver] = spsc::
+          channel<Event, spsc::OverflowStrategy::WAIT_ON_FULL, spsc::WaitStrategy::ATOMIC_WAIT>(
+              workerQueueSize);
       workers.emplace_back(&ThreadPool::workerThreadFunc, this, std::move(workerReceiver));
       workerSenders.emplace_back(std::move(workerSender));
     }
@@ -127,7 +121,7 @@ class ThreadPool {
     requires(std::is_invocable_r_v<void, Func, Args...>)
   {
     TaskEvent event{bindTask(std::forward<Func>(task), std::forward<Args>(args)...)};
-    if (loadBalancerSender.try_send(std::move(event)) == channels::spsc::ResponseStatus::SUCCESS) {
+    if (loadBalancerSender.try_send(std::move(event)) == spsc::ResponseStatus::SUCCESS) {
       return true;
     }
     markTaskFinished(controlBlock_.get());
@@ -216,14 +210,10 @@ class ThreadPool {
 };
 
 /// Max inline storage (bytes) for scheduled task closures.
-namespace thread_pool {
-
 inline constexpr std::size_t kSmallTaskStorageBytes = 32;
 inline constexpr std::size_t kPromiseTaskStorageBytes = 128;
 
-} // namespace thread_pool
-
-using ConvolverThreadPool = ThreadPool<thread_pool::kSmallTaskStorageBytes>;
-using PromiseVendorThreadPool = ThreadPool<thread_pool::kPromiseTaskStorageBytes>;
+using ConvolverThreadPool = ThreadPool<kSmallTaskStorageBytes>;
+using PromiseVendorThreadPool = ThreadPool<kPromiseTaskStorageBytes>;
 
 }; // namespace audioapi

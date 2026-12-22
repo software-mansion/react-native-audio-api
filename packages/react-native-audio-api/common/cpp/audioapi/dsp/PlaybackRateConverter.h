@@ -7,7 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace audioapi {
+namespace audioapi::dsp {
 
 /// @brief Plays audio that arrives in blocks at a changing playback rate, with or without
 /// preserving its pitch. Per block: updateMode(), put getRequiredInputFrames() frames into
@@ -59,4 +59,4 @@ class PlaybackRateConverter {
   DSPAudioBuffer inputBuffer_;
 };
 
-} // namespace audioapi
+} // namespace audioapi::dsp

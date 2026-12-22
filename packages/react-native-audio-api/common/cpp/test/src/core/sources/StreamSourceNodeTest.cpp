@@ -36,13 +36,13 @@ class StreamSourceNodeTest : public ::testing::Test {
   static constexpr size_t FADED_FRAMES = 2 * RENDER_QUANTUM_SIZE;
 
   std::string path = test::testFilePath("stream-source-node.wav");
-  std::shared_ptr<MockEventDispatcher> eventDispatcher;
+  std::shared_ptr<test::MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
   graph::Graph *graph = nullptr;
   HostVertex *destinationHostNode = nullptr;
 
   void SetUp() override {
-    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    eventDispatcher = std::make_shared<test::MockEventDispatcher>();
     context =
         std::make_shared<OfflineAudioContext>(2, 60 * SAMPLE_RATE, SAMPLE_RATE, eventDispatcher);
     graph = context->getGraph().get();
@@ -111,7 +111,7 @@ class StreamSourceNodeTest : public ::testing::Test {
       }
       const auto queuedChunks =
           daemon.frameSender_.sendCursor() - daemon.frameReader_.frameReceiver_.rcvCursor();
-      return queuedChunks >= FRAME_CHANNEL_CAPACITY - 1;
+      return queuedChunks >= decoding::FRAME_CHANNEL_CAPACITY - 1;
     };
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (!isReady() && std::chrono::steady_clock::now() < deadline) {
@@ -392,7 +392,7 @@ TEST_F(StreamSourceNodeTest, GapsInPlaybackDoNotClick) {
   ASSERT_TRUE(streamSource->isPlaying());
 
   // More than the frame channel holds, faster than the decoder refills it.
-  expectNoClick("decoder running dry", 3 * static_cast<size_t>(FRAME_CHANNEL_CAPACITY));
+  expectNoClick("decoder running dry", 3 * static_cast<size_t>(decoding::FRAME_CHANNEL_CAPACITY));
   waitForDecoder(*streamSource);
   expectNoClick("decoder back", 8);
 }

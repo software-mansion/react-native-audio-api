@@ -6,7 +6,7 @@
 
 #include <memory>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 
@@ -16,7 +16,7 @@ constexpr int kThresholdFrames = 6615; // 150ms @ 44100Hz, matching production u
 } // namespace
 
 TEST(BufferingStateDispatcherTest, NoCallbackMeansNoDispatchRegardlessOfStarvation) {
-  auto eventDispatcher = std::make_shared<MockEventDispatcher>();
+  auto eventDispatcher = std::make_shared<test::MockEventDispatcher>();
   BufferingStateDispatcher dispatcher(
       eventDispatcher, eventDispatcher->createAudioEventProducer(), kThresholdFrames);
 
@@ -32,7 +32,7 @@ TEST(BufferingStateDispatcherTest, NoCallbackMeansNoDispatchRegardlessOfStarvati
 }
 
 TEST(BufferingStateDispatcherTest, StarvationBelowThresholdDoesNotDispatch) {
-  auto eventDispatcher = std::make_shared<MockEventDispatcher>();
+  auto eventDispatcher = std::make_shared<test::MockEventDispatcher>();
   BufferingStateDispatcher dispatcher(
       eventDispatcher, eventDispatcher->createAudioEventProducer(), kThresholdFrames);
   dispatcher.assignCallbackId(kCallbackId);
@@ -49,7 +49,7 @@ TEST(BufferingStateDispatcherTest, StarvationBelowThresholdDoesNotDispatch) {
 }
 
 TEST(BufferingStateDispatcherTest, StarvationCrossingThresholdDispatchesTrueExactlyOnce) {
-  auto eventDispatcher = std::make_shared<MockEventDispatcher>();
+  auto eventDispatcher = std::make_shared<test::MockEventDispatcher>();
   BufferingStateDispatcher dispatcher(
       eventDispatcher, eventDispatcher->createAudioEventProducer(), kThresholdFrames);
   dispatcher.assignCallbackId(kCallbackId);
@@ -77,7 +77,7 @@ TEST(BufferingStateDispatcherTest, StarvationCrossingThresholdDispatchesTrueExac
 }
 
 TEST(BufferingStateDispatcherTest, RecoveryDispatchesFalseImmediatelyWithNoDebounce) {
-  auto eventDispatcher = std::make_shared<MockEventDispatcher>();
+  auto eventDispatcher = std::make_shared<test::MockEventDispatcher>();
   BufferingStateDispatcher dispatcher(
       eventDispatcher, eventDispatcher->createAudioEventProducer(), kThresholdFrames);
   dispatcher.assignCallbackId(kCallbackId);
@@ -106,7 +106,7 @@ TEST(BufferingStateDispatcherTest, RecoveryDispatchesFalseImmediatelyWithNoDebou
 }
 
 TEST(BufferingStateDispatcherTest, ResetEndsAReportedStallAndItsStarvationCount) {
-  auto registry = std::make_shared<MockEventDispatcher>();
+  auto registry = std::make_shared<test::MockEventDispatcher>();
   BufferingStateDispatcher dispatcher(
       registry, registry->createAudioEventProducer(), kThresholdFrames);
   dispatcher.assignCallbackId(kCallbackId);
@@ -129,7 +129,7 @@ TEST(BufferingStateDispatcherTest, ResetEndsAReportedStallAndItsStarvationCount)
 }
 
 TEST(BufferingStateDispatcherTest, ResetWithoutACallbackLetsTheNextListenerSeeANewStall) {
-  auto registry = std::make_shared<testing::NiceMock<MockEventDispatcher>>();
+  auto registry = std::make_shared<testing::NiceMock<test::MockEventDispatcher>>();
   BufferingStateDispatcher dispatcher(
       registry, registry->createAudioEventProducer(), kThresholdFrames);
   dispatcher.assignCallbackId(kCallbackId);
@@ -155,7 +155,7 @@ TEST(BufferingStateDispatcherTest, ResetWithoutACallbackLetsTheNextListenerSeeAN
 }
 
 TEST(BufferingStateDispatcherTest, HasDataWhileNotBufferingNeverDispatches) {
-  auto eventDispatcher = std::make_shared<MockEventDispatcher>();
+  auto eventDispatcher = std::make_shared<test::MockEventDispatcher>();
   BufferingStateDispatcher dispatcher(
       eventDispatcher, eventDispatcher->createAudioEventProducer(), kThresholdFrames);
   dispatcher.assignCallbackId(kCallbackId);
@@ -173,7 +173,7 @@ TEST(BufferingStateDispatcherTest, HasDataWhileNotBufferingNeverDispatches) {
 }
 
 TEST(BufferingStateDispatcherTest, IntermittentDataResetsStarvationCounter) {
-  auto eventDispatcher = std::make_shared<MockEventDispatcher>();
+  auto eventDispatcher = std::make_shared<test::MockEventDispatcher>();
   BufferingStateDispatcher dispatcher(
       eventDispatcher, eventDispatcher->createAudioEventProducer(), kThresholdFrames);
   dispatcher.assignCallbackId(kCallbackId);
@@ -195,7 +195,7 @@ TEST(BufferingStateDispatcherTest, IntermittentDataResetsStarvationCounter) {
 }
 
 TEST(BufferingStateDispatcherTest, AssignCallbackIdUnregistersPreviousCallback) {
-  auto eventDispatcher = std::make_shared<MockEventDispatcher>();
+  auto eventDispatcher = std::make_shared<test::MockEventDispatcher>();
   BufferingStateDispatcher dispatcher(
       eventDispatcher, eventDispatcher->createAudioEventProducer(), kThresholdFrames);
 
@@ -211,3 +211,5 @@ TEST(BufferingStateDispatcherTest, AssignCallbackIdUnregistersPreviousCallback) 
 }
 
 // NOLINTEND
+
+} // namespace audioapi

@@ -9,13 +9,13 @@
 #include <string>
 #include <utility>
 
-namespace audioapi {
+namespace audioapi::encoding {
 
 const std::shared_ptr<const PlatformFileBackend> &osFileBackend() {
   static const auto backend = std::make_shared<const PlatformFileBackend>(PlatformFileBackend{
-      .resolveOutputSpec = &encoder_capabilities::resolveOutputSpec,
+      .resolveOutputSpec = &resolveOutputSpec,
       .resolvePath = &resolveOsFilePath,
-      .createEncoder = &encoding::createEncoder,
+      .createEncoder = &createEncoder,
   });
   return backend;
 }
@@ -77,4 +77,4 @@ CreateEncoderResult openFileEncoder(
   return Ok(std::move(encoder));
 }
 
-} // namespace audioapi
+} // namespace audioapi::encoding

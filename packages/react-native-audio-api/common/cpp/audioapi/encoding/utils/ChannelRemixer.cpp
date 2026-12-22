@@ -2,7 +2,7 @@
 
 #include <memory>
 
-namespace audioapi {
+namespace audioapi::encoding {
 
 ChannelRemixer::ChannelRemixer(
     int inputChannelCount,
@@ -24,4 +24,4 @@ const AudioBuffer &ChannelRemixer::remix(const AudioBuffer &input, size_t frames
   return *remixed_;
 }
 
-} // namespace audioapi
+} // namespace audioapi::encoding

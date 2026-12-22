@@ -1,7 +1,7 @@
+#include <audioapi/audiodata/StreamFormat.h>
 #include <audioapi/core/inputs/AudioFileWriter.h>
 #include <audioapi/core/inputs/RecorderConsumers.h>
 #include <audioapi/encoding/AudioFileProperties.h>
-#include <audioapi/encoding/StreamFormat.h>
 #include <audioapi/events/EventCaller.hpp>
 #include <gtest/gtest.h>
 #include <test/src/MockEventDispatcher.h>
@@ -19,8 +19,7 @@
 #include <utility>
 #include <vector>
 
-using namespace audioapi;
-using namespace audioapi::test_support;
+namespace audioapi {
 
 // NOLINTBEGIN
 
@@ -98,7 +97,7 @@ class FrameCountingConsumer final : public ProducingAudioConsumer<size_t> {
 
 class RecorderConsumersTest : public ::testing::Test {
  protected:
-  using Call = FakeAudioConsumer::Call;
+  using Call = test::FakeAudioConsumer::Call;
 
   /// Feeds one buffer of FRAMES frames in @p channelCount channels, as the audio thread does.
   void writeFrames(int channelCount = 1) {
@@ -112,9 +111,9 @@ class RecorderConsumersTest : public ::testing::Test {
     return RecorderConsumers::finalize(consumers_.detach());
   }
 
-  std::shared_ptr<FakeAudioConsumer> addFakeConsumer(
+  std::shared_ptr<test::FakeAudioConsumer> addFakeConsumer(
       const std::optional<StreamFormat> &currentFormat = std::nullopt) {
-    auto consumer = std::make_shared<FakeAudioConsumer>();
+    auto consumer = std::make_shared<test::FakeAudioConsumer>();
     EXPECT_TRUE(consumers_.add(consumer, currentFormat).is_ok());
     return consumer;
   }
@@ -129,18 +128,18 @@ class RecorderConsumersTest : public ::testing::Test {
       .maxFramesPerBuffer = 256,
   };
 
-  std::shared_ptr<testing::NiceMock<MockEventDispatcher>> registry_ =
-      std::make_shared<testing::NiceMock<MockEventDispatcher>>();
-  FakeEncoderLog log_;
-  std::shared_ptr<const PlatformFileBackend> backend_ =
-      std::make_shared<const PlatformFileBackend>(makeFakeBackend(log_));
+  std::shared_ptr<testing::NiceMock<test::MockEventDispatcher>> registry_ =
+      std::make_shared<testing::NiceMock<test::MockEventDispatcher>>();
+  test::FakeEncoderLog log_;
+  std::shared_ptr<const encoding::PlatformFileBackend> backend_ =
+      std::make_shared<const encoding::PlatformFileBackend>(test::makeFakeBackend(log_));
   std::shared_ptr<EventCaller<AudioEvent::RECORDER_ERROR>> errorEvent_ =
       std::make_shared<EventCaller<AudioEvent::RECORDER_ERROR>>(registry_);
   RecorderConsumers consumers_{errorEvent_, backend_};
 };
 
 TEST_F(RecorderConsumersTest, InvalidFilePropertiesAreRejectedAndNoFileIsWritten) {
-  auto properties = wavFileProperties();
+  auto properties = test::wavFileProperties();
   properties->fileLayout.sampleRate = 0.0F;
 
   EXPECT_TRUE(consumers_.enableFile(properties).is_err());
@@ -152,9 +151,9 @@ TEST_F(RecorderConsumersTest, InvalidFilePropertiesAreRejectedAndNoFileIsWritten
 }
 
 TEST(RecorderConsumersPlatformTest, AFormatThePlatformCannotWriteIsRejected) {
-  RecorderConsumers consumers(nullptr, osFileBackend());
-  auto properties = wavFileProperties();
-  properties->encoding.format = AudioFileProperties::FileFormat::OPUS_WEBM;
+  RecorderConsumers consumers(nullptr, encoding::osFileBackend());
+  auto properties = test::wavFileProperties();
+  properties->encoding.format = encoding::AudioFileProperties::FileFormat::OPUS_WEBM;
 
   EXPECT_TRUE(consumers.enableFile(properties).is_err());
 }
@@ -202,7 +201,7 @@ TEST_F(RecorderConsumersTest, AConsumerAddedMidSessionIsFedAtOnce) {
 
 TEST_F(RecorderConsumersTest, AConsumerThatCannotBePreparedMidSessionIsNotAdded) {
   ASSERT_TRUE(consumers_.prepare(MONO_48K).is_ok());
-  auto consumer = std::make_shared<FakeAudioConsumer>();
+  auto consumer = std::make_shared<test::FakeAudioConsumer>();
   consumer->failPrepare.store(true);
 
   EXPECT_TRUE(consumers_.add(consumer, MONO_48K).is_err());
@@ -300,7 +299,7 @@ TEST_F(RecorderConsumersTest, AConsumerThatCannotBePreparedFailsEverySessionUnti
 }
 
 TEST_F(RecorderConsumersTest, DisablingTheFileClosesItMidSession) {
-  ASSERT_TRUE(consumers_.enableFile(wavFileProperties()).is_ok());
+  ASSERT_TRUE(consumers_.enableFile(test::wavFileProperties()).is_ok());
   ASSERT_TRUE(consumers_.prepare(MONO_48K).is_ok());
   writeFrames();
   // A buffer still queued for the effects worker when the file is disabled is not written, so
@@ -360,3 +359,5 @@ TEST_F(RecorderConsumersTest, AListedProducingConsumerKeepsItsOutputForWhoeverAd
 }
 
 // NOLINTEND
+
+} // namespace audioapi

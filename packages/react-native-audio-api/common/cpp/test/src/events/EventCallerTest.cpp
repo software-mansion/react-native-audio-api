@@ -6,7 +6,7 @@
 
 #include <memory>
 
-using namespace audioapi;
+namespace audioapi {
 
 namespace {
 constexpr uint64_t FIRST_CALLBACK_ID = 123;
@@ -25,7 +25,7 @@ static_assert(!EventPayloadFor<AudioEvent::BUFFERING_STATE_CHANGE, EmptyPayload>
 } // namespace
 
 TEST(EventCallerTest, AssignAndGetCallbackId) {
-  auto eventDispatcher = std::make_shared<MockEventDispatcher>();
+  auto eventDispatcher = std::make_shared<test::MockEventDispatcher>();
   EventCaller<AudioEvent::ENDED> eventCaller(eventDispatcher);
 
   eventCaller.assignCallbackId(FIRST_CALLBACK_ID);
@@ -35,7 +35,7 @@ TEST(EventCallerTest, AssignAndGetCallbackId) {
 }
 
 TEST(EventCallerTest, DispatchEmptySkipsWithoutCallback) {
-  auto eventDispatcher = std::make_shared<MockEventDispatcher>();
+  auto eventDispatcher = std::make_shared<test::MockEventDispatcher>();
   EventCaller<AudioEvent::ENDED> eventCaller(eventDispatcher);
 
   EXPECT_CALL(*eventDispatcher, dispatchEvent(testing::_, testing::_, testing::_)).Times(0);
@@ -44,7 +44,7 @@ TEST(EventCallerTest, DispatchEmptySkipsWithoutCallback) {
 }
 
 TEST(EventCallerTest, DispatchEmptyForwardsEventAndCallbackId) {
-  auto eventDispatcher = std::make_shared<MockEventDispatcher>();
+  auto eventDispatcher = std::make_shared<test::MockEventDispatcher>();
   EventCaller<AudioEvent::ENDED> eventCaller(eventDispatcher);
   eventCaller.assignCallbackId(ENDED_CALLBACK_ID);
 
@@ -55,7 +55,7 @@ TEST(EventCallerTest, DispatchEmptyForwardsEventAndCallbackId) {
 }
 
 TEST(EventCallerTest, DispatchForwardsPayload) {
-  auto eventDispatcher = std::make_shared<MockEventDispatcher>();
+  auto eventDispatcher = std::make_shared<test::MockEventDispatcher>();
   EventCaller<AudioEvent::RECORDER_ERROR> eventCaller(eventDispatcher);
   eventCaller.assignCallbackId(ERROR_CALLBACK_ID);
 
@@ -73,7 +73,7 @@ TEST(EventCallerTest, DispatchForwardsPayload) {
 }
 
 TEST(EventCallerTest, UnregisterForwardsEventAndCallbackId) {
-  auto eventDispatcher = std::make_shared<MockEventDispatcher>();
+  auto eventDispatcher = std::make_shared<test::MockEventDispatcher>();
   EventCaller<AudioEvent::POSITION_CHANGED> eventCaller(eventDispatcher);
   eventCaller.assignCallbackId(POSITION_CALLBACK_ID);
 
@@ -86,7 +86,7 @@ TEST(EventCallerTest, UnregisterForwardsEventAndCallbackId) {
 }
 
 TEST(EventCallerTest, ReassigningSameCallbackIdKeepsHandlerRegistered) {
-  auto eventDispatcher = std::make_shared<MockEventDispatcher>();
+  auto eventDispatcher = std::make_shared<test::MockEventDispatcher>();
   EventCaller<AudioEvent::ENDED> eventCaller(eventDispatcher);
   eventCaller.assignCallbackId(ENDED_CALLBACK_ID);
 
@@ -100,7 +100,7 @@ TEST(EventCallerTest, ReassigningSameCallbackIdKeepsHandlerRegistered) {
 }
 
 TEST(EventCallerTest, AssignCallbackIdUnregistersPreviousCallback) {
-  auto eventDispatcher = std::make_shared<MockEventDispatcher>();
+  auto eventDispatcher = std::make_shared<test::MockEventDispatcher>();
 
   testing::InSequence sequence;
   EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, FIRST_CALLBACK_ID)).Times(1);
@@ -113,7 +113,7 @@ TEST(EventCallerTest, AssignCallbackIdUnregistersPreviousCallback) {
 }
 
 TEST(EventCallerTest, DestructorUnregistersAssignedCallback) {
-  auto eventDispatcher = std::make_shared<MockEventDispatcher>();
+  auto eventDispatcher = std::make_shared<test::MockEventDispatcher>();
 
   EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::POSITION_CHANGED, POSITION_CALLBACK_ID))
       .Times(1);
@@ -123,3 +123,5 @@ TEST(EventCallerTest, DestructorUnregistersAssignedCallback) {
     eventCaller.assignCallbackId(POSITION_CALLBACK_ID);
   }
 }
+
+} // namespace audioapi

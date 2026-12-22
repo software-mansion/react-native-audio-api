@@ -8,7 +8,7 @@
 
 struct AMediaExtractor;
 
-namespace audioapi::android::decoder {
+namespace audioapi::android::decoding {
 
 // AMediaDataSource / setDataSourceCustom require API 28. minSdk may be lower, so
 // AndroidDecodingDataSource.cpp weak-links these symbols and guards every call;
@@ -34,21 +34,21 @@ class AndroidMemoryDataSource {
   void reset();
 
  private:
-  friend decoding::DecoderResult attachMemoryExtractorViaDataSource(
+  friend audioapi::decoding::DecoderResult attachMemoryExtractorViaDataSource(
       AMediaExtractor *extractor,
       AndroidMemoryDataSource &dataSource,
-      decoding::EncodedBytes &encodedMemory,
+      audioapi::decoding::EncodedBytes &encodedMemory,
       MemoryDataSourceContext &memorySourceContext,
-      decoding::EncodedBytes data);
+      audioapi::decoding::EncodedBytes data);
 
   void *handle_ = nullptr;
 };
 
-[[nodiscard]] decoding::DecoderResult attachMemoryExtractorViaDataSource(
+[[nodiscard]] audioapi::decoding::DecoderResult attachMemoryExtractorViaDataSource(
     AMediaExtractor *extractor,
     AndroidMemoryDataSource &dataSource,
-    decoding::EncodedBytes &encodedMemory,
+    audioapi::decoding::EncodedBytes &encodedMemory,
     MemoryDataSourceContext &memorySourceContext,
-    decoding::EncodedBytes data);
+    audioapi::decoding::EncodedBytes data);
 
-} // namespace audioapi::android::decoder
+} // namespace audioapi::android::decoding

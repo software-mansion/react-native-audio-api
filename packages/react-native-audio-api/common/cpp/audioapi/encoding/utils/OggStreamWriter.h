@@ -13,7 +13,7 @@
 
 #include <audioapi/external/include/ogg/ogg.h>
 
-namespace audioapi::ogg_opus {
+namespace audioapi::encoding::ogg_opus {
 
 /// One Ogg logical stream written straight to a file through libogg, as the encoder and the
 /// remux both need: packets go in, and the pages they complete go out to the file.
@@ -57,6 +57,6 @@ class OggStreamWriter {
   std::string path_;
 };
 
-} // namespace audioapi::ogg_opus
+} // namespace audioapi::encoding::ogg_opus
 
 #endif // !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED

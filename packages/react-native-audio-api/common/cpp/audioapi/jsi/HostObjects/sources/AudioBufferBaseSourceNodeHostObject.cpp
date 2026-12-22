@@ -87,11 +87,11 @@ void AudioBufferBaseSourceNodeHostObject::initStretch(int channelCount, float sa
   }
   stretchHasBeenInit_ = true;
 
-  inputLatency_ = WsolaStretcher::INPUT_LATENCY_MS / 1000.0;
-  outputLatency_ = WsolaStretcher::OUTPUT_LATENCY_MS / 1000.0;
+  inputLatency_ = dsp::WsolaStretcher::INPUT_LATENCY_MS / 1000.0;
+  outputLatency_ = dsp::WsolaStretcher::OUTPUT_LATENCY_MS / 1000.0;
 
   auto playbackRateBuffer = std::make_shared<DSPAudioBuffer>(
-      WsolaStretcher::MAX_PLAYBACK_RATE * RENDER_QUANTUM_SIZE, channelCount, sampleRate);
+      dsp::WsolaStretcher::MAX_PLAYBACK_RATE * RENDER_QUANTUM_SIZE, channelCount, sampleRate);
 
   bufferBaseSourceNode_->initStretch(
       static_cast<size_t>(channelCount), sampleRate, playbackRateBuffer);

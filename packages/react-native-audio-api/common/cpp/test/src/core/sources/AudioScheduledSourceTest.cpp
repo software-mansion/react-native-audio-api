@@ -10,7 +10,7 @@
 #include <memory>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 
@@ -20,13 +20,13 @@ static constexpr double RENDER_QUANTUM_TIME = static_cast<double>(RENDER_QUANTUM
 
 class AudioScheduledSourceTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockEventDispatcher> eventDispatcher;
+  std::shared_ptr<test::MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
   std::shared_ptr<AudioDestinationNode> destination;
   static constexpr int sampleRate = 44100;
 
   void SetUp() override {
-    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    eventDispatcher = std::make_shared<test::MockEventDispatcher>();
     context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventDispatcher);
     destination = std::make_shared<AudioDestinationNode>(context->getSampleRate());
   }
@@ -366,3 +366,5 @@ TEST_F(AudioScheduledSourceTest, EveryNodeStoppedBeforeStartFiresEnded) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi

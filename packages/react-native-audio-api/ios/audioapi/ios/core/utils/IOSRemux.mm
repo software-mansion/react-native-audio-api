@@ -6,7 +6,7 @@
 
 #include <string>
 
-namespace audioapi::ios::remux {
+namespace audioapi::ios::encoding {
 namespace {
 
 struct TrackFormat {
@@ -185,4 +185,4 @@ IOSRemuxResult concatAudioFiles(
   }
 }
 
-} // namespace audioapi::ios::remux
+} // namespace audioapi::ios::encoding

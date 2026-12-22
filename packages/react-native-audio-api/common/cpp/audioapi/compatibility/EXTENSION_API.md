@@ -107,7 +107,7 @@ obvious in the podspec:
 | `audioapi::RenderQuantum` (via `core/utils/RenderQuantum.h`)          | Argument of `AudioNode::processNode`: the context clock (`startFrame`, `startTime`) and the number of `frames` to render               |
 | `audioapi::AudioScheduledSourceNode`                                  | Base class for scheduled sources (e.g. worklet generators)                                                                             |
 | `audioapi::AudioConsumer`                                             | Base class for a custom consumer: receives every recorded buffer off the audio thread                                                  |
-| `audioapi::StreamFormat` (via `encoding/StreamFormat.h`)              | The recorder's input format an `AudioConsumer` is prepared for                                                                         |
+| `audioapi::StreamFormat` (via `audiodata/StreamFormat.h`)             | The recorder's input format an `AudioConsumer` is prepared for                                                                         |
 | `audioapi::Result` (via `utils/Result.hpp`)                           | Success or error message returned by `AudioConsumer` calls                                                                             |
 | Node option structs (via `core/types/NodeOptions.h`)                  | `AudioScheduledSourceNodeOptions` for scheduled source HostObjects; `AnalyserOptions` defaults such as `kDefaultSmoothingTimeConstant` |
 | `audioapi::graph::Graph`                                              | Audio graph owned by the context                                                                                                       |

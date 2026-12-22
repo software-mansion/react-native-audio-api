@@ -7,7 +7,7 @@
 #include <limits>
 #include <optional>
 
-namespace audioapi::slots {
+namespace audioapi {
 
 /// Lock-free free-list of preallocated buffer slot indices (0..Capacity-1),
 /// backed by a single atomic bitmask (bit i set == slot i is free).
@@ -62,4 +62,4 @@ class SlotFreeList {
   std::atomic<uint64_t> freeMask_{0};
 };
 
-} // namespace audioapi::slots
+} // namespace audioapi

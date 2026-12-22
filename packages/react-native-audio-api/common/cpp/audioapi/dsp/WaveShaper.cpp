@@ -6,7 +6,7 @@
 #include <memory>
 #include <utility>
 
-namespace audioapi {
+namespace audioapi::dsp {
 
 WaveShaper::WaveShaper(const std::shared_ptr<AudioArray> &curve, float sampleRate)
     : curve_(curve), sampleRate_(sampleRate) {
@@ -103,4 +103,4 @@ void WaveShaper::processResampled(DSPAudioArray &channelData, int framesToProces
   downSampler_->process(outArray, outputFrames, channelData);
 }
 
-} // namespace audioapi
+} // namespace audioapi::dsp

@@ -14,7 +14,7 @@
 #include <utility>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 
@@ -54,12 +54,12 @@ class ConvolverHarness : public ConvolverNode {
 
 class ConvolverTrueStereoTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockEventDispatcher> eventDispatcher;
+  std::shared_ptr<test::MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
   std::shared_ptr<AudioDestinationNode> destination;
 
   void SetUp() override {
-    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    eventDispatcher = std::make_shared<test::MockEventDispatcher>();
     context =
         std::make_shared<OfflineAudioContext>(2, 5 * kSampleRate, kSampleRate, eventDispatcher);
     destination = std::make_shared<AudioDestinationNode>(context->getSampleRate());
@@ -73,10 +73,10 @@ class ConvolverTrueStereoTest : public ::testing::Test {
       (*response->getChannel(channel))[0] = kResponseGains[channel];
     }
 
-    std::vector<std::shared_ptr<Convolver>> convolvers;
+    std::vector<std::shared_ptr<dsp::Convolver>> convolvers;
     for (size_t channel = 0; channel < 4; ++channel) {
       AudioArray channelData(*response->getChannel(channel));
-      convolvers.push_back(std::make_shared<Convolver>());
+      convolvers.push_back(std::make_shared<dsp::Convolver>());
       EXPECT_TRUE(convolvers.back()->init(kQuantum, channelData, response->getSize()));
     }
 
@@ -139,3 +139,5 @@ TEST_F(ConvolverTrueStereoTest, MonoBusIsHalvedByNormalization) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi

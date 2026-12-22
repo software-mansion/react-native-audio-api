@@ -17,8 +17,7 @@
 #include <tuple>
 #include <vector>
 
-using namespace audioapi;
-using namespace audioapi::test_support;
+namespace audioapi {
 
 // NOLINTBEGIN
 
@@ -36,7 +35,7 @@ constexpr size_t kRotateIntervalBytes = 1024;
 class AudioFileWriterTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    eventDispatcher_ = std::make_shared<MockEventDispatcher>();
+    eventDispatcher_ = std::make_shared<test::MockEventDispatcher>();
   }
 
   void TearDown() override {
@@ -59,21 +58,21 @@ class AudioFileWriterTest : public ::testing::Test {
   }
 
   void createWriter(bool rotates, const std::string &fileName = "session") {
-    properties_ = std::make_shared<AudioFileProperties>(
-        AudioFileProperties::PathConfig{
-            .directory = AudioFileProperties::FileDirectory::Cache,
+    properties_ = std::make_shared<encoding::AudioFileProperties>(
+        encoding::AudioFileProperties::PathConfig{
+            .directory = encoding::AudioFileProperties::FileDirectory::Cache,
             .subDirectory = "",
             .fileName = fileName,
         },
         AudioLayout{.sampleRate = 48000.0F, .channelCount = kChannelCount},
-        AudioFileProperties::EncodingConfig{
-            .format = AudioFileProperties::FileFormat::WAV,
+        encoding::AudioFileProperties::EncodingConfig{
+            .format = encoding::AudioFileProperties::FileFormat::WAV,
             .bitRate = 128000,
-            .bitDepth = AudioFileProperties::BitDepth::Bit16,
+            .bitDepth = encoding::AudioFileProperties::BitDepth::Bit16,
             .flacCompressionLevel = 5,
-            .iosAudioQuality = AudioFileProperties::IOSAudioQuality::High,
+            .iosAudioQuality = encoding::AudioFileProperties::IOSAudioQuality::High,
         },
-        AudioFileProperties::WriterConfig{
+        encoding::AudioFileProperties::WriterConfig{
             .rotateIntervalBytes = rotates ? kRotateIntervalBytes : size_t{0},
             .androidFlushIntervalMs = 0,
         });
@@ -114,11 +113,11 @@ class AudioFileWriterTest : public ::testing::Test {
     return log_.openedFileNames;
   }
 
-  std::shared_ptr<MockEventDispatcher> eventDispatcher_;
-  std::shared_ptr<AudioFileProperties> properties_;
-  FakeEncoderLog log_;
-  std::shared_ptr<const PlatformFileBackend> backend_ =
-      std::make_shared<const PlatformFileBackend>(makeFakeBackend(log_));
+  std::shared_ptr<test::MockEventDispatcher> eventDispatcher_;
+  std::shared_ptr<encoding::AudioFileProperties> properties_;
+  test::FakeEncoderLog log_;
+  std::shared_ptr<const encoding::PlatformFileBackend> backend_ =
+      std::make_shared<const encoding::PlatformFileBackend>(test::makeFakeBackend(log_));
   std::unique_ptr<AudioFileWriter> writer_;
   std::filesystem::path scratchDir_;
 };
@@ -140,7 +139,9 @@ TEST_F(AudioFileWriterTest, OpensTheSessionUnderItsPlainName) {
 TEST_F(AudioFileWriterTest, NamesTheFileFromTheBackendSpecNotThePlatformTable) {
   createWriter(/*rotates=*/false);
   log_.outputSpec = {
-      .container = AudioContainer::WEBM, .codec = AudioCodec::OPUS, .extension = "webm"};
+      .container = encoding::AudioContainer::WEBM,
+      .codec = encoding::AudioCodec::OPUS,
+      .extension = "webm"};
 
   auto openResult = open();
   ASSERT_TRUE(openResult.is_ok());
@@ -527,3 +528,5 @@ TEST_F(AudioFileWriterTest, AFailedRotationStopsTheWriter) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi

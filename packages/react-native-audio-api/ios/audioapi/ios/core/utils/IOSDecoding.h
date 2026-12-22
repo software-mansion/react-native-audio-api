@@ -9,7 +9,7 @@
 #include <memory>
 #include <string>
 
-namespace audioapi::ios::decoder {
+namespace audioapi::ios::decoding {
 
 struct IosDecoderState;
 
@@ -19,19 +19,21 @@ struct IosDecoderState;
  * Opens local files or in-memory buffers and pulls interleaved float PCM on
  * demand. Remote URL / HLS decoding stays on FFmpeg.
  */
-class IOSDecoder : public decoding::OsDecoderBase {
+class IOSDecoder : public audioapi::decoding::OsDecoderBase {
  public:
   IOSDecoder();
   ~IOSDecoder() override;
   DELETE_COPY_AND_MOVE(IOSDecoder);
 
-  [[nodiscard]] decoding::DecoderResult open(const decoding::LocalFileSource &source);
-  [[nodiscard]] decoding::DecoderResult open(const decoding::EncodedMemorySource &source);
+  [[nodiscard]] audioapi::decoding::DecoderResult open(
+      const audioapi::decoding::LocalFileSource &source);
+  [[nodiscard]] audioapi::decoding::DecoderResult open(
+      const audioapi::decoding::EncodedMemorySource &source);
   [[nodiscard]] size_t readPcmFrames(float *outInterleaved, size_t frameCount) override;
-  [[nodiscard]] decoding::DecoderResult seekToTime(double seconds) override;
+  [[nodiscard]] audioapi::decoding::DecoderResult seekToTime(double seconds) override;
 
  private:
-  [[nodiscard]] decoding::DecoderResult finishOpeningDecoder(
+  [[nodiscard]] audioapi::decoding::DecoderResult finishOpeningDecoder(
       std::unique_ptr<IosDecoderState> state,
       int requestedSampleRate);
 
@@ -41,4 +43,4 @@ class IOSDecoder : public decoding::OsDecoderBase {
   std::unique_ptr<IosDecoderState> impl_;
 };
 
-} // namespace audioapi::ios::decoder
+} // namespace audioapi::ios::decoding

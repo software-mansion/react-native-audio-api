@@ -18,7 +18,7 @@ namespace audioapi {
 
 RecorderConsumers::RecorderConsumers(
     std::shared_ptr<EventCaller<AudioEvent::RECORDER_ERROR>> errorEvent,
-    const std::shared_ptr<const PlatformFileBackend> &fileBackend)
+    const std::shared_ptr<const encoding::PlatformFileBackend> &fileBackend)
     : errorEvent_(std::move(errorEvent)), fileBackend_(fileBackend) {}
 
 void RecorderConsumers::write(const float *const *channels, int numFrames) {
@@ -136,7 +136,7 @@ Result<FileInfo, std::string> RecorderConsumers::finalize(
 }
 
 Result<NoneType, std::string> RecorderConsumers::enableFile(
-    std::shared_ptr<AudioFileProperties> properties) {
+    std::shared_ptr<encoding::AudioFileProperties> properties) {
   if (properties == nullptr) {
     return Err("File output requires file properties");
   }

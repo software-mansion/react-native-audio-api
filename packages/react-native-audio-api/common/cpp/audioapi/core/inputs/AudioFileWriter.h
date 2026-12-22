@@ -18,9 +18,11 @@
 #include <utility>
 #include <vector>
 
-namespace audioapi {
-
+namespace audioapi::encoding {
 class AudioFileProperties;
+} // namespace audioapi::encoding
+
+namespace audioapi {
 
 /// What a session wrote: the writer's output, taken with takeOutput() after close().
 struct ClosedSession {
@@ -41,8 +43,9 @@ class AudioFileWriter final : public ProducingAudioConsumer<ClosedSession> {
   /// Reports its errors through @p errorEvent, the recorder's.
   AudioFileWriter(
       std::shared_ptr<EventCaller<AudioEvent::RECORDER_ERROR>> errorEvent,
-      const std::shared_ptr<AudioFileProperties> &fileProperties,
-      const std::shared_ptr<const PlatformFileBackend> &backend = osFileBackend());
+      const std::shared_ptr<encoding::AudioFileProperties> &fileProperties,
+      const std::shared_ptr<const encoding::PlatformFileBackend> &backend =
+          encoding::osFileBackend());
   ~AudioFileWriter() override;
   DELETE_COPY_AND_MOVE(AudioFileWriter);
 
@@ -85,7 +88,7 @@ class AudioFileWriter final : public ProducingAudioConsumer<ClosedSession> {
   Result<std::string, std::string> startNextFile(const StreamFormat &streamFormat);
   /// JS thread. Joins the worker, then closes the current file into the session totals. Ok,
   /// adding nothing, when no file is left to close.
-  CloseEncoderResult finishCurrentFile();
+  encoding::CloseEncoderResult finishCurrentFile();
 
   /// @p fileNumber is 1-based. A rotated session numbers every file; one that is not has a
   /// single file under the plain stem.
@@ -95,7 +98,7 @@ class AudioFileWriter final : public ProducingAudioConsumer<ClosedSession> {
   /// The caller must hold fileMutex_.
   Result<std::string, std::string> changeCurrentFileInputFormat();
   /// The caller must hold fileMutex_.
-  CloseEncoderResult closeCurrentFile();
+  encoding::CloseEncoderResult closeCurrentFile();
   /// The caller must hold fileMutex_. Keeps only the first error per file.
   void noteIncompleteFile(const std::string &path, const std::string &error);
   /// The caller must hold fileMutex_.
@@ -112,9 +115,9 @@ class AudioFileWriter final : public ProducingAudioConsumer<ClosedSession> {
 
   void runWriterTask(PendingFrames pending);
 
-  std::shared_ptr<AudioFileProperties> fileProperties_;
+  std::shared_ptr<encoding::AudioFileProperties> fileProperties_;
   /// Declared before worker_, so the worker thread that calls into it is joined first.
-  std::shared_ptr<const PlatformFileBackend> backend_;
+  std::shared_ptr<const encoding::PlatformFileBackend> backend_;
   std::shared_ptr<EventCaller<AudioEvent::RECORDER_ERROR>> errorEvent_;
 
   std::atomic<bool> isFileOpen_{false};
@@ -125,7 +128,7 @@ class AudioFileWriter final : public ProducingAudioConsumer<ClosedSession> {
   /// thread reads them. Never taken on the audio thread.
   mutable std::mutex fileMutex_;
   /// Open on the current file; nullptr between files, and after a rotation fails.
-  std::unique_ptr<AudioEncoder> currentEncoder_;
+  std::unique_ptr<encoding::AudioEncoder> currentEncoder_;
   /// From a successful prepare() until close(): there is a session to report, even after a
   /// failed format change or rotation finished its current file.
   bool isSessionOpen_{false};

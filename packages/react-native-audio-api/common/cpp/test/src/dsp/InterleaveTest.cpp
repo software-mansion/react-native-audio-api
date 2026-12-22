@@ -3,7 +3,7 @@
 
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi::dsp {
 
 // NOLINTBEGIN
 
@@ -55,7 +55,7 @@ TEST_P(InterleaveChannelCountTest, InterleavePacksFramesInChannelOrder) {
   auto planarPointers = constPointers(planar);
   std::vector<float> interleaved(channelCount * frameCount, -1.0F);
 
-  dsp::interleave(planarPointers.data(), channelCount, interleaved.data(), frameCount);
+  interleave(planarPointers.data(), channelCount, interleaved.data(), frameCount);
 
   for (size_t frame = 0; frame < frameCount; ++frame) {
     for (size_t channel = 0; channel < channelCount; ++channel) {
@@ -72,12 +72,12 @@ TEST_P(InterleaveChannelCountTest, DeinterleaveIsTheInverseOfInterleave) {
   auto planar = makePlanar(channelCount, frameCount);
   auto planarPointers = constPointers(planar);
   std::vector<float> interleaved(channelCount * frameCount, -1.0F);
-  dsp::interleave(planarPointers.data(), channelCount, interleaved.data(), frameCount);
+  interleave(planarPointers.data(), channelCount, interleaved.data(), frameCount);
 
   auto roundTripped =
       std::vector<std::vector<float>>(channelCount, std::vector<float>(frameCount, -1.0F));
   auto roundTrippedPointers = mutablePointers(roundTripped);
-  dsp::deinterleave(interleaved.data(), roundTrippedPointers.data(), channelCount, frameCount);
+  deinterleave(interleaved.data(), roundTrippedPointers.data(), channelCount, frameCount);
 
   EXPECT_EQ(roundTripped, planar);
 }
@@ -92,7 +92,7 @@ TEST(InterleaveTest, WritesNothingForZeroFrames) {
   auto planarPointers = constPointers(planar);
   std::vector<float> interleaved(8, 7.0F);
 
-  dsp::interleave(planarPointers.data(), 2, interleaved.data(), 0);
+  interleave(planarPointers.data(), 2, interleaved.data(), 0);
 
   EXPECT_EQ(interleaved, std::vector<float>(8, 7.0F));
 }
@@ -100,8 +100,8 @@ TEST(InterleaveTest, WritesNothingForZeroFrames) {
 TEST(InterleaveTest, WritesNothingForZeroChannels) {
   std::vector<float> interleaved(8, 7.0F);
 
-  dsp::interleave(nullptr, 0, interleaved.data(), 4);
-  dsp::deinterleave(interleaved.data(), nullptr, 0, 4);
+  interleave(nullptr, 0, interleaved.data(), 4);
+  deinterleave(interleaved.data(), nullptr, 0, 4);
 
   EXPECT_EQ(interleaved, std::vector<float>(8, 7.0F));
 }
@@ -115,7 +115,7 @@ TEST(InterleaveTest, TouchesOnlyTheRequestedFrames) {
   auto planarPointers = constPointers(planar);
   std::vector<float> interleaved(channelCount * frameCount, -1.0F);
 
-  dsp::interleave(planarPointers.data(), channelCount, interleaved.data(), requestedFrames);
+  interleave(planarPointers.data(), channelCount, interleaved.data(), requestedFrames);
 
   for (size_t i = requestedFrames * channelCount; i < interleaved.size(); ++i) {
     EXPECT_FLOAT_EQ(interleaved[i], -1.0F) << "wrote past frame " << requestedFrames;
@@ -123,3 +123,5 @@ TEST(InterleaveTest, TouchesOnlyTheRequestedFrames) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi::dsp

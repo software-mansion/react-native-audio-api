@@ -8,9 +8,7 @@
 #include <thread>
 #include <utility>
 
-using namespace audioapi::channels::spsc;
-
-namespace audioapi::task_offloader {
+namespace audioapi {
 
 /// @brief What `TaskOffloader::shutdown` does with the worker thread once it has asked it to stop.
 enum class ShutdownPolicy : std::uint8_t {
@@ -25,7 +23,7 @@ enum class ShutdownPolicy : std::uint8_t {
 /// @tparam T The type of data to be sent through the channel.
 /// @tparam Strategy The overflow strategy for the SPSC channel.
 /// @tparam Wait The wait strategy for the SPSC channel.
-template <typename T, OverflowStrategy Strategy, WaitStrategy Wait>
+template <typename T, spsc::OverflowStrategy Strategy, spsc::WaitStrategy Wait>
 class TaskOffloader {
   /// An empty message asks the worker thread to stop.
   using Message = std::optional<T>;
@@ -38,7 +36,7 @@ class TaskOffloader {
       Func &&task,
       ShutdownPolicy shutdownPolicy = ShutdownPolicy::Join)
       : shutdownPolicy_(shutdownPolicy) {
-    auto [sender, receiver] = channels::spsc::channel<Message, Strategy, Wait>(capacity);
+    auto [sender, receiver] = spsc::channel<Message, Strategy, Wait>(capacity);
     sender_ = std::move(sender);
 
     // The worker owns its end of the channel, and nothing of the offloader: it can outlive it.
@@ -78,9 +76,9 @@ class TaskOffloader {
   }
 
  private:
-  Sender<Message, Strategy, Wait> sender_;
+  spsc::Sender<Message, Strategy, Wait> sender_;
   std::thread workerThread_;
   ShutdownPolicy shutdownPolicy_;
 };
 
-} // namespace audioapi::task_offloader
+} // namespace audioapi

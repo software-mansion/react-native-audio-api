@@ -7,6 +7,10 @@
 #include <optional>
 
 namespace audioapi {
+class StreamSourceNodeTest;
+} // namespace audioapi
+
+namespace audioapi::decoding {
 
 /// @brief Outcome of DecodedFrameReader::read().
 struct ReadResult {
@@ -20,7 +24,7 @@ struct ReadResult {
 /// as one continuous stream of frames.
 /// @note Not thread safe. DecodingDaemon::tryGetReader() decides when the audio thread may use it.
 class DecodedFrameReader {
-  friend class StreamSourceNodeTest;
+  friend class audioapi::StreamSourceNodeTest;
 
  public:
   explicit DecodedFrameReader(FrameReceiver frameReceiver);
@@ -63,4 +67,4 @@ class DecodedFrameReader {
   size_t framesRead_ = 0;
 };
 
-} // namespace audioapi
+} // namespace audioapi::decoding

@@ -3,11 +3,11 @@
 
 #include <atomic>
 
-namespace audioapi::test {
+namespace audioapi {
 
 TEST(ThreadPoolTest, ScheduleRunsTaskAndWaitReturns) {
   std::atomic<int> counter{0};
-  ThreadPool<thread_pool::kSmallTaskStorageBytes> pool(2, 8, 8);
+  ThreadPool<kSmallTaskStorageBytes> pool(2, 8, 8);
 
   pool.schedule([&counter]() { counter.fetch_add(1, std::memory_order_relaxed); });
   pool.wait();
@@ -17,7 +17,7 @@ TEST(ThreadPoolTest, ScheduleRunsTaskAndWaitReturns) {
 
 TEST(ThreadPoolTest, WaitCoversEveryTaskOfEachBatch) {
   std::atomic<int> counter{0};
-  ThreadPool<thread_pool::kSmallTaskStorageBytes> pool(4, 8, 8);
+  ThreadPool<kSmallTaskStorageBytes> pool(4, 8, 8);
 
   constexpr int kBatches = 2000;
   constexpr int kTasksPerBatch = 3;
@@ -36,7 +36,7 @@ TEST(ThreadPoolTest, TryScheduleRefusesWhenQueueIsFullAndWaitStillBalances) {
   // 1 worker, 1-slot queues (an SPSC ring of size 2 holds one element): the worker takes one
   // task and blocks on the gate, the load balancer parks one more in the worker's queue,
   // after that the balancer queue fills.
-  ThreadPool<thread_pool::kSmallTaskStorageBytes> pool(1, 2, 2);
+  ThreadPool<kSmallTaskStorageBytes> pool(1, 2, 2);
 
   int accepted = 0;
   int refused = 0;
@@ -56,4 +56,4 @@ TEST(ThreadPoolTest, TryScheduleRefusesWhenQueueIsFullAndWaitStillBalances) {
   EXPECT_EQ(counter.load(std::memory_order_relaxed), accepted);
 }
 
-} // namespace audioapi::test
+} // namespace audioapi

@@ -16,7 +16,7 @@
 #include <utility>
 #include <vector>
 
-namespace audioapi::ogg_opus {
+namespace audioapi::encoding::ogg_opus {
 
 namespace {
 
@@ -256,6 +256,6 @@ Result<std::string, std::string> concatOggOpusFiles(
       .map([&] { return outputPath; });
 }
 
-} // namespace audioapi::ogg_opus
+} // namespace audioapi::encoding::ogg_opus
 
 #endif // !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED

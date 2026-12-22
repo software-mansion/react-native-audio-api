@@ -9,7 +9,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace audioapi::channels::spsc {
+namespace audioapi::spsc {
 
 /// @brief Overflow strategy for sender when the channel is full
 enum class OverflowStrategy : uint8_t {
@@ -511,4 +511,4 @@ class InnerChannel {
   friend class Receiver<T, Strategy, Wait>;
 };
 
-} // namespace audioapi::channels::spsc
+} // namespace audioapi::spsc

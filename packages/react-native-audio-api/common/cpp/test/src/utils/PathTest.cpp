@@ -3,7 +3,7 @@
 #include <clocale>
 #include <string>
 
-using namespace audioapi;
+namespace audioapi {
 
 TEST(PathTest, NormalizesFileUrls) {
   EXPECT_EQ(path::fromFileUrl("file:///tmp/audio%20segment.m4a"), "/tmp/audio segment.m4a");
@@ -90,3 +90,5 @@ TEST(PathTest, DetectsNonFileProtocols) {
   EXPECT_FALSE(path::hasNonFileProtocol("/tmp/take.wav"));
   EXPECT_FALSE(path::hasNonFileProtocol("/tmp/a:b.wav"));
 }
+
+} // namespace audioapi

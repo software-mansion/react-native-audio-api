@@ -2,8 +2,6 @@
 
 #include <audioapi/audiodata/AlignedAllocator.hpp>
 
-#include <algorithm>
-#include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -53,16 +51,5 @@ using DecoderSource = std::variant<
     RemoteUrlSource,
     RawPcmSource,
     RawPcmBase64Source>;
-
-[[nodiscard]] inline bool pathHasExtension(
-    const std::string &path,
-    const std::vector<std::string> &extensions) {
-  std::string pathLower = path;
-  std::ranges::transform(pathLower, pathLower.begin(), [](unsigned char c) {
-    return static_cast<char>(std::tolower(c));
-  });
-  return std::ranges::any_of(
-      extensions, [&pathLower](const std::string &ext) { return pathLower.ends_with(ext); });
-}
 
 } // namespace audioapi::decoding

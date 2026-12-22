@@ -428,23 +428,23 @@ static void ClearFakeRecorderSharedAudioSession(void)
   return format;
 }
 
-- (std::shared_ptr<AudioFileProperties>)validFileProperties
+- (std::shared_ptr<encoding::AudioFileProperties>)validFileProperties
 {
-  return std::make_shared<AudioFileProperties>(
-      AudioFileProperties::PathConfig{
-          .directory = AudioFileProperties::FileDirectory::Cache,
+  return std::make_shared<encoding::AudioFileProperties>(
+      encoding::AudioFileProperties::PathConfig{
+          .directory = encoding::AudioFileProperties::FileDirectory::Cache,
           .subDirectory = "fabric-example-tests",
           .fileName = "ios-recorder-test",
       },
       AudioLayout{.sampleRate = 44100, .channelCount = 2},
-      AudioFileProperties::EncodingConfig{
-          .format = AudioFileProperties::FileFormat::WAV,
+      encoding::AudioFileProperties::EncodingConfig{
+          .format = encoding::AudioFileProperties::FileFormat::WAV,
           .bitRate = 128000,
-          .bitDepth = AudioFileProperties::BitDepth::Bit16,
+          .bitDepth = encoding::AudioFileProperties::BitDepth::Bit16,
           .flacCompressionLevel = 0,
-          .iosAudioQuality = AudioFileProperties::IOSAudioQuality::High,
+          .iosAudioQuality = encoding::AudioFileProperties::IOSAudioQuality::High,
       },
-      AudioFileProperties::WriterConfig{
+      encoding::AudioFileProperties::WriterConfig{
           .rotateIntervalBytes = 0,
           .androidFlushIntervalMs = 0,
       });

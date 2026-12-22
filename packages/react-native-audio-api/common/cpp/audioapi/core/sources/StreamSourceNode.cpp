@@ -66,7 +66,7 @@ void StreamSourceNode::assignOnBufferingStateChangeCallbackId(uint64_t callbackI
 void StreamSourceNode::initDecoder(
     const std::shared_ptr<BaseAudioContext> &context,
     StreamSourceOptions &options) {
-  decodingDaemon_ = std::make_unique<DecodingDaemon>(DecodingDaemonOptions{
+  decodingDaemon_ = std::make_unique<decoding::DecodingDaemon>(decoding::DecodingDaemonOptions{
       .source = std::move(options.source),
       .contextSampleRate = context->getSampleRate(),
       .loop = options.loop});
@@ -75,7 +75,7 @@ void StreamSourceNode::initDecoder(
     return;
   }
 
-  const DecodedStreamInfo &info = decodingDaemon_->info();
+  const decoding::DecodedStreamInfo &info = decodingDaemon_->info();
   outputChannelNumber_ = info.channelCount;
   sampleRate_ = info.sampleRate;
   duration_ = info.duration;
@@ -88,7 +88,8 @@ void StreamSourceNode::initDecoder(
 }
 
 void StreamSourceNode::setPlaybackRate(float v) {
-  if (isLive_ || !std::isfinite(v) || v < 0.0f || v > PlaybackRateConverter::MAX_PLAYBACK_RATE) {
+  if (isLive_ || !std::isfinite(v) || v < 0.0f ||
+      v > dsp::PlaybackRateConverter::MAX_PLAYBACK_RATE) {
     return;
   }
 
@@ -114,7 +115,7 @@ void StreamSourceNode::finishQuantum() {
   declicker_.process(*audioBuffer_);
 }
 
-void StreamSourceNode::renderFrames(DecodedFrameReader &reader, int framesToProcess) {
+void StreamSourceNode::renderFrames(decoding::DecodedFrameReader &reader, int framesToProcess) {
   if (rateConverter_.updateMode(playbackRate_, preservesPitch_)) {
     dropReadAhead();
     declicker_.requestRamp();
@@ -200,8 +201,8 @@ void StreamSourceNode::releaseDecoder(graph::Disposer<DISPOSER_PAYLOAD_SIZE> &di
   }
 }
 
-size_t StreamSourceNode::readFrames(DecodedFrameReader &reader, size_t frameCount) {
-  const ReadResult result = reader.read(rateConverter_.getInputBuffer(), 0, frameCount);
+size_t StreamSourceNode::readFrames(decoding::DecodedFrameReader &reader, size_t frameCount) {
+  const decoding::ReadResult result = reader.read(rateConverter_.getInputBuffer(), 0, frameCount);
   // Keep a restart not heard yet: a file shorter than the warm-up would put the wrap off forever.
   if (result.framesBeforeLoopStart.has_value() && !framesUntilLoopStart_.has_value()) {
     framesUntilLoopStart_ = framesReadAhead_ + *result.framesBeforeLoopStart;
@@ -209,7 +210,7 @@ size_t StreamSourceNode::readFrames(DecodedFrameReader &reader, size_t frameCoun
   return result.count;
 }
 
-void StreamSourceNode::continueFromSeek(DecodedFrameReader &reader) {
+void StreamSourceNode::continueFromSeek(decoding::DecodedFrameReader &reader) {
   currentTime_.store(reader.acknowledgeSeek(), std::memory_order_release);
   framesUntilLoopStart_.reset();
   rateConverter_.reset();
@@ -251,7 +252,7 @@ void StreamSourceNode::processNode(const RenderQuantum &quantum) {
 
 void StreamSourceNode::render(const RenderQuantum &quantum) {
   const int framesToProcess = quantum.frames;
-  DecodedFrameReader *reader =
+  decoding::DecodedFrameReader *reader =
       decodingDaemon_ != nullptr ? decodingDaemon_->tryGetReader() : nullptr;
   if (reader == nullptr) [[unlikely]] {
     renderSilence();
@@ -268,7 +269,7 @@ void StreamSourceNode::render(const RenderQuantum &quantum) {
 
   if (playbackRate_ == 0.0f) {
     // A seek moves the held playhead too; its frames wait for a nonzero rate.
-    if (reader->peekChunkType() == ChunkType::SEEK_START) {
+    if (reader->peekChunkType() == decoding::ChunkType::SEEK_START) {
       continueFromSeek(*reader);
       advancePosition(0);
     }
@@ -287,10 +288,10 @@ void StreamSourceNode::render(const RenderQuantum &quantum) {
     return;
   }
 
-  if (*chunkType == ChunkType::END_OF_STREAM) {
+  if (*chunkType == decoding::ChunkType::END_OF_STREAM) {
     renderTail(framesToProcess);
   } else {
-    if (*chunkType == ChunkType::SEEK_START) {
+    if (*chunkType == decoding::ChunkType::SEEK_START) {
       continueFromSeek(*reader);
     }
     renderFrames(*reader, framesToProcess);

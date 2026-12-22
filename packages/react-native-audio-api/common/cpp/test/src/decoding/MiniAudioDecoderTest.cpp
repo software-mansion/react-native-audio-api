@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi::decoding {
 
 // NOLINTBEGIN
 
@@ -25,10 +25,11 @@ constexpr int kMp3Frames = 8;
 /// One ADTS frame whose payload happens to hold MPEG audio frames, as real AAC data does here
 /// and there. ADTS shares the MPEG audio sync word, so an MP3 reader that skips the ADTS header
 /// as junk resyncs on them and decodes the file as MP3.
-decoding::EncodedBytes adtsStream(int channelCount) {
+EncodedBytes adtsStream(int channelCount) {
   const size_t payloadBytes = kMp3FrameBytes * kMp3Frames;
-  const auto header = *adts::makeHeader(kSamplingFrequencyIndex, channelCount, payloadBytes);
-  decoding::EncodedBytes bytes(header.begin(), header.end());
+  const auto header =
+      *encoding::adts::makeHeader(kSamplingFrequencyIndex, channelCount, payloadBytes);
+  EncodedBytes bytes(header.begin(), header.end());
   for (int frame = 0; frame < kMp3Frames; ++frame) {
     bytes.insert(bytes.end(), kMp3FrameHeader.begin(), kMp3FrameHeader.end());
     bytes.insert(bytes.end(), kMp3FrameBytes - kMp3FrameHeader.size(), 0);
@@ -42,8 +43,8 @@ class MiniAudioDecoderAdtsTest : public ::testing::TestWithParam<int> {};
 
 /// Left to the platform AAC decoder, which the factory tries next on Android.
 TEST_P(MiniAudioDecoderAdtsTest, RefusesAdtsInMemory) {
-  decoding::miniaudio::MiniAudioDecoder decoder;
-  auto result = decoder.open(decoding::EncodedMemorySource{.data = adtsStream(GetParam())});
+  miniaudio::MiniAudioDecoder decoder;
+  auto result = decoder.open(EncodedMemorySource{.data = adtsStream(GetParam())});
   EXPECT_TRUE(result.is_err());
   EXPECT_FALSE(decoder.isOpen());
 }
@@ -58,8 +59,8 @@ TEST_P(MiniAudioDecoderAdtsTest, RefusesAdtsFile) {
   file.close();
   ASSERT_TRUE(file) << "could not write " << path;
 
-  decoding::miniaudio::MiniAudioDecoder decoder;
-  auto result = decoder.open(decoding::LocalFileSource{.path = path});
+  miniaudio::MiniAudioDecoder decoder;
+  auto result = decoder.open(LocalFileSource{.path = path});
   EXPECT_TRUE(result.is_err());
   EXPECT_FALSE(decoder.isOpen());
   std::filesystem::remove(path);
@@ -69,7 +70,7 @@ INSTANTIATE_TEST_SUITE_P(OneToSixChannels, MiniAudioDecoderAdtsTest, ::testing::
 
 namespace {
 
-void appendLe(decoding::EncodedBytes &out, uint32_t value, int byteCount) {
+void appendLe(EncodedBytes &out, uint32_t value, int byteCount) {
   for (int byte = 0; byte < byteCount; ++byte) {
     out.push_back(static_cast<uint8_t>(value >> (byte * 8)));
   }
@@ -77,10 +78,10 @@ void appendLe(decoding::EncodedBytes &out, uint32_t value, int byteCount) {
 
 /// A float WAVE_FORMAT_EXTENSIBLE file with no channel mask, as the Android writer makes past 7.1,
 /// whose channel c holds (c + 1) / 64 in every frame.
-decoding::EncodedBytes unassignedChannelsWav(int channelCount, int frames) {
+EncodedBytes unassignedChannelsWav(int channelCount, int frames) {
   const uint32_t blockAlign = channelCount * sizeof(float);
   const uint32_t dataBytes = blockAlign * frames;
-  decoding::EncodedBytes bytes;
+  EncodedBytes bytes;
   bytes.insert(bytes.end(), {'R', 'I', 'F', 'F'});
   appendLe(bytes, 60 + dataBytes, 4);
   bytes.insert(bytes.end(), {'W', 'A', 'V', 'E', 'f', 'm', 't', ' '});
@@ -118,9 +119,9 @@ class MiniAudioDecoderWideWavTest : public ::testing::TestWithParam<int> {};
 TEST_P(MiniAudioDecoderWideWavTest, KeepsUnassignedChannelsInIndexOrder) {
   const int channelCount = GetParam();
   constexpr int frames = 64;
-  decoding::miniaudio::MiniAudioDecoder decoder;
-  auto result = decoder.open(
-      decoding::EncodedMemorySource{.data = unassignedChannelsWav(channelCount, frames)});
+  miniaudio::MiniAudioDecoder decoder;
+  auto result =
+      decoder.open(EncodedMemorySource{.data = unassignedChannelsWav(channelCount, frames)});
   ASSERT_TRUE(result.is_ok()) << result.unwrap_err();
   ASSERT_EQ(decoder.outputChannels(), channelCount);
 
@@ -135,3 +136,5 @@ TEST_P(MiniAudioDecoderWideWavTest, KeepsUnassignedChannelsInIndexOrder) {
 INSTANTIATE_TEST_SUITE_P(PastSevenOne, MiniAudioDecoderWideWavTest, ::testing::Values(9, 16, 32));
 
 // NOLINTEND
+
+} // namespace audioapi::decoding

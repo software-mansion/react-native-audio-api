@@ -11,7 +11,7 @@
 
 // NOLINTBEGIN
 
-namespace audioapi::test_support {
+namespace audioapi::test {
 
 /// Records how a recorder drives it. Read its log once the session that fed it has ended, which
 /// joins the worker that feeds it.
@@ -90,6 +90,6 @@ class FakeAudioConsumer final : public AudioConsumer {
   std::vector<LoggedCall> log_;
 };
 
-} // namespace audioapi::test_support
+} // namespace audioapi::test
 
 // NOLINTEND

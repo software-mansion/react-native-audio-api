@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <string>
 
-namespace audioapi {
+namespace audioapi::encoding {
 
 class AudioFileProperties {
  public:
@@ -18,7 +18,7 @@ class AudioFileProperties {
 
   // Values must stay in sync with the TypeScript `FileFormat` enum in src/types.ts.
   // Each value maps to a concrete container+codec via EncoderCapabilities.
-  // Availability is platform-dependent (see encoder_capabilities::isSupported).
+  // Availability is platform-dependent (see encoding::isSupported).
   enum class FileFormat : std::uint8_t {
     WAV,
     CAF,
@@ -98,4 +98,4 @@ class AudioFileProperties {
   WriterConfig writer;
 };
 
-} // namespace audioapi
+} // namespace audioapi::encoding

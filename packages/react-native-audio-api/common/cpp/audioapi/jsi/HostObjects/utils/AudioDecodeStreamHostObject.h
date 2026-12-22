@@ -24,7 +24,7 @@ class AudioDecodeStreamHostObject : public HostObject {
   explicit AudioDecodeStreamHostObject(
       jsi::Runtime *runtime,
       const std::shared_ptr<JsEventLoop> &eventLoop,
-      std::shared_ptr<audiodecoding::AudioDecodeStream> stream);
+      std::shared_ptr<decoding::AudioDecodeStream> stream);
   /// @note Runs inside the garbage collector, so it waits for nothing: the decoder is released
   /// on the lane, whose worker is detached.
   ~AudioDecodeStreamHostObject() override;
@@ -52,7 +52,7 @@ class AudioDecodeStreamHostObject : public HostObject {
   /// conversion from a JS number defined on every ABI.
   static constexpr double MAX_FRAME_COUNT = std::numeric_limits<int32_t>::max();
 
-  std::shared_ptr<audiodecoding::AudioDecodeStream> stream_;
+  std::shared_ptr<decoding::AudioDecodeStream> stream_;
   std::shared_ptr<SerialTaskExecutor> lane_;
   std::shared_ptr<PromiseVendor> promiseVendor_;
 };

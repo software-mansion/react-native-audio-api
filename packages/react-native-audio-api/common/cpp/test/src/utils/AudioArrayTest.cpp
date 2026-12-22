@@ -5,7 +5,7 @@
 #include <utility>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi {
 
 static constexpr size_t ARR_SIZE = 128;
 
@@ -590,3 +590,5 @@ TEST_F(AudioArrayTest, GetMaxAbsValue) {
   arr[3] = -2.0f;
   EXPECT_FLOAT_EQ(arr.getMaxAbsValue(), 5.0f);
 }
+
+} // namespace audioapi

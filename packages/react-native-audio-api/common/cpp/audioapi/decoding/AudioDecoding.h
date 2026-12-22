@@ -7,9 +7,8 @@
 #include <map>
 #include <memory>
 #include <string>
-#include <vector>
 
-namespace audioapi::audiodecoding {
+namespace audioapi::decoding {
 
 using AudioBufferResult = Result<std::shared_ptr<AudioBuffer>, std::string>;
 using AudioDurationResult = Result<float, std::string>;
@@ -29,18 +28,13 @@ decodeWithMemoryBlock(const void *data, size_t size, float sampleRate);
 /// @note Successive calls continue where the previous one stopped, so the buffers of any
 /// sequence of calls, concatenated, hold the same samples as a single unbounded call.
 [[nodiscard]] std::shared_ptr<AudioBuffer> decodeFrames(
-    decoding::AudioDecoderBackend &decoder,
+    AudioDecoderBackend &decoder,
     size_t maxFrames);
-
-[[nodiscard]] bool pathHasExtension(
-    const std::string &path,
-    const std::vector<std::string> &extensions);
 
 [[nodiscard]] bool isHttpUrl(const std::string &path);
 [[nodiscard]] bool isValidDuration(float duration);
 
-[[nodiscard]] inline AudioDurationResult resolveDurationFromDecoder(
-    decoding::AudioDecoderBackend &decoder) {
+[[nodiscard]] inline AudioDurationResult resolveDurationFromDecoder(AudioDecoderBackend &decoder) {
   const float duration = decoder.getDurationInSeconds();
   if (!isValidDuration(duration)) {
     return Err("Audio duration metadata is unavailable");
@@ -56,4 +50,4 @@ probeDurationWithMemory(const void *data, size_t size, int sampleRate = 0);
     int sampleRate = 0,
     const std::map<std::string, std::string> &headers = {});
 
-} // namespace audioapi::audiodecoding
+} // namespace audioapi::decoding

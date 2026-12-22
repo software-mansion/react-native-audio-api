@@ -15,7 +15,7 @@
 #define RN_AUDIO_API_HAS_OS_FILE_PATH 0
 #endif
 
-namespace audioapi {
+namespace audioapi::encoding {
 
 class AudioFileProperties;
 
@@ -26,9 +26,9 @@ inline ResolveFilePathResult resolveOsFilePath(
     const std::shared_ptr<AudioFileProperties> &properties,
     const std::string &fileName) {
 #if defined(__ANDROID__)
-  return android::file_path::resolveFilePath(properties, fileName);
+  return android::encoding::resolveFilePath(properties, fileName);
 #elif defined(__APPLE__) && !defined(RN_AUDIO_API_TEST) && !defined(RN_AUDIO_API_NODE)
-  return ios::file_path::resolveFilePath(properties, fileName);
+  return ios::encoding::resolveFilePath(properties, fileName);
 #else
   (void)properties;
   (void)fileName;
@@ -36,4 +36,4 @@ inline ResolveFilePathResult resolveOsFilePath(
 #endif
 }
 
-} // namespace audioapi
+} // namespace audioapi::encoding

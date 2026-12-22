@@ -24,7 +24,7 @@
 #include <thread>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 
@@ -88,7 +88,7 @@ class TestAudioContext : public AudioContext {
       : AudioContext(
             44100,
             AndroidOutputProfile::Media,
-            std::make_shared<MockEventDispatcher>(),
+            std::make_shared<test::MockEventDispatcher>(),
             AudioContextLatencyHint::INTERACTIVE) {}
 
   bool startDriver() {
@@ -278,3 +278,5 @@ TEST_F(AudioContextTest, AnyTeardownOrderIsSafeWhileTheAudioThreadRenders) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi

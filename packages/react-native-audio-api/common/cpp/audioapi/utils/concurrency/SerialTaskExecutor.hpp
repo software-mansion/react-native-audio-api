@@ -15,17 +15,17 @@ namespace audioapi {
 /// start / stop / pause lane. The destructor drains queued tasks before joining the worker, or
 /// leaves them to a detached worker with `ShutdownPolicy::Detach`.
 class SerialTaskExecutor : public ITaskExecutor {
-  using Offloader = task_offloader::TaskOffloader<
+  using Offloader = TaskOffloader<
       std::function<void()>,
-      channels::spsc::OverflowStrategy::WAIT_ON_FULL,
-      channels::spsc::WaitStrategy::ATOMIC_WAIT>;
+      spsc::OverflowStrategy::WAIT_ON_FULL,
+      spsc::WaitStrategy::ATOMIC_WAIT>;
 
  public:
   static constexpr size_t DEFAULT_CAPACITY = 32;
 
   explicit SerialTaskExecutor(
       size_t capacity = DEFAULT_CAPACITY,
-      task_offloader::ShutdownPolicy shutdownPolicy = task_offloader::ShutdownPolicy::Join)
+      ShutdownPolicy shutdownPolicy = ShutdownPolicy::Join)
       : offloader_(capacity, [](std::function<void()> &&task) { task(); }, shutdownPolicy) {}
   DELETE_COPY_AND_MOVE(SerialTaskExecutor);
   ~SerialTaskExecutor() override = default;

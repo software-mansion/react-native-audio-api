@@ -18,7 +18,7 @@ AudioRecorder::AudioRecorder(
     const std::shared_ptr<EventDispatcher> &eventDispatcher,
     std::shared_ptr<IRecorderInput> input,
     std::shared_ptr<RecordingSessionManager> sessionManager,
-    const std::shared_ptr<const PlatformFileBackend> &fileBackend)
+    const std::shared_ptr<const encoding::PlatformFileBackend> &fileBackend)
     : input_(std::move(input)),
       inputGate_(
           std::make_shared<RecorderInputGate>(
@@ -26,7 +26,7 @@ AudioRecorder::AudioRecorder(
                 onInputFrames(channels, channelCount, numFrames);
               })),
       errorEvent_(std::make_shared<EventCaller<AudioEvent::RECORDER_ERROR>>(eventDispatcher)),
-      consumers_(errorEvent_, fileBackend != nullptr ? fileBackend : osFileBackend()),
+      consumers_(errorEvent_, fileBackend != nullptr ? fileBackend : encoding::osFileBackend()),
       sessionManager_(std::move(sessionManager)) {}
 
 /// The platform input can outlive the recorder and keeps calling the gate, whose sink holds a raw
@@ -233,7 +233,7 @@ void AudioRecorder::onInputFailed(uint64_t openedGeneration, const std::string &
 }
 
 Result<NoneType, std::string> AudioRecorder::enableFileOutput(
-    std::shared_ptr<AudioFileProperties> properties) {
+    std::shared_ptr<encoding::AudioFileProperties> properties) {
   std::scoped_lock controlLock(controlMutex_);
 
   if (!isIdle()) {

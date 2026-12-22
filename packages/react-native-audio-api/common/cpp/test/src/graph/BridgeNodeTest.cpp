@@ -593,7 +593,8 @@ class BridgeIntoSourceTest : public ::testing::Test {
   using HostVertex = HostGraph::HostVertex;
   static constexpr float kSampleRate = 44100.0f;
 
-  std::shared_ptr<MockEventDispatcher> eventDispatcher_ = std::make_shared<MockEventDispatcher>();
+  std::shared_ptr<test::MockEventDispatcher> eventDispatcher_ =
+      std::make_shared<test::MockEventDispatcher>();
   std::shared_ptr<OfflineAudioContext> context_ =
       std::make_shared<OfflineAudioContext>(2, RENDER_QUANTUM_SIZE, kSampleRate, eventDispatcher_);
   std::shared_ptr<Graph> graph_ = context_->getGraph();

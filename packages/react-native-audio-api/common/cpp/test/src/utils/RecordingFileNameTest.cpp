@@ -4,30 +4,30 @@
 #include <memory>
 #include <string>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 
 namespace {
 
-std::shared_ptr<AudioFileProperties> makeProperties(
+std::shared_ptr<encoding::AudioFileProperties> makeProperties(
     const std::string &fileName,
     size_t rotateIntervalBytes = 0) {
-  return std::make_shared<AudioFileProperties>(
-      AudioFileProperties::PathConfig{
-          .directory = AudioFileProperties::FileDirectory::Cache,
+  return std::make_shared<encoding::AudioFileProperties>(
+      encoding::AudioFileProperties::PathConfig{
+          .directory = encoding::AudioFileProperties::FileDirectory::Cache,
           .subDirectory = "AudioAPI",
           .fileName = fileName,
       },
       AudioLayout{.sampleRate = 48000.0F, .channelCount = 2},
-      AudioFileProperties::EncodingConfig{
-          .format = AudioFileProperties::FileFormat::WAV,
+      encoding::AudioFileProperties::EncodingConfig{
+          .format = encoding::AudioFileProperties::FileFormat::WAV,
           .bitRate = 128000,
-          .bitDepth = AudioFileProperties::BitDepth::Bit16,
+          .bitDepth = encoding::AudioFileProperties::BitDepth::Bit16,
           .flacCompressionLevel = 5,
-          .iosAudioQuality = AudioFileProperties::IOSAudioQuality::High,
+          .iosAudioQuality = encoding::AudioFileProperties::IOSAudioQuality::High,
       },
-      AudioFileProperties::WriterConfig{
+      encoding::AudioFileProperties::WriterConfig{
           .rotateIntervalBytes = rotateIntervalBytes,
           .androidFlushIntervalMs = 0,
       });
@@ -95,3 +95,5 @@ TEST(RecordingFileNameTest, OverlyLongFileNameIsRejected) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi

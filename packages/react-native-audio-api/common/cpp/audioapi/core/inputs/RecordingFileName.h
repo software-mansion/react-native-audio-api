@@ -6,17 +6,17 @@
 #include <memory>
 #include <string>
 
-namespace audioapi {
-
+namespace audioapi::encoding {
 class AudioFileProperties;
+} // namespace audioapi::encoding
 
-namespace recording_file_name {
+namespace audioapi::recording_file_name {
 
 /// Local-time stamp that keeps generated names apart between sessions.
 std::string sessionTimestamp();
 
 /// The stem every file of one recording session is built from. Resolved once per session
-std::string sessionStem(const std::shared_ptr<AudioFileProperties> &properties);
+std::string sessionStem(const std::shared_ptr<encoding::AudioFileProperties> &properties);
 
 /// The stem of one rotated segment. @p segmentIndex is 1-based and zero-padded
 std::string segmentStem(const std::string &sessionStem, size_t segmentIndex);
@@ -25,6 +25,4 @@ std::string segmentStem(const std::string &sessionStem, size_t segmentIndex);
 /// the session then generates one.
 Result<NoneType, std::string> validateFileName(const std::string &fileName);
 
-} // namespace recording_file_name
-
-} // namespace audioapi
+} // namespace audioapi::recording_file_name

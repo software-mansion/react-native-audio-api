@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi {
 
 namespace {
 
@@ -100,3 +100,5 @@ TEST(RuntimeBoundTest, HandlesDroppedDuringTeardownDestroyEachValueOnce) {
 
   EXPECT_EQ(destroyed.load(), kHandles);
 }
+
+} // namespace audioapi

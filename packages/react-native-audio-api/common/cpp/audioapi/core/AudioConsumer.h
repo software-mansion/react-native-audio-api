@@ -1,7 +1,7 @@
 #pragma once
 
 #include <audioapi/audiodata/AudioBuffer.hpp>
-#include <audioapi/encoding/StreamFormat.h>
+#include <audioapi/audiodata/StreamFormat.h>
 #include <audioapi/utils/Macros.h>
 #include <audioapi/utils/Result.hpp>
 

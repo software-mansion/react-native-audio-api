@@ -12,8 +12,7 @@
 #include <utility>
 #include <vector>
 
-using namespace audioapi;
-using namespace audioapi::test_support;
+namespace audioapi {
 
 // NOLINTBEGIN
 
@@ -23,20 +22,20 @@ namespace {
 /// backend that lives as long as the recorder.
 std::shared_ptr<AudioRecorder> makeRecorder(
     const std::shared_ptr<RecordingSessionManager> &sessions,
-    std::shared_ptr<FakeRecorderInput> input = std::make_shared<FakeRecorderInput>(),
+    std::shared_ptr<test::FakeRecorderInput> input = std::make_shared<test::FakeRecorderInput>(),
     bool writesFile = true) {
   struct FileOutput {
-    FakeEncoderLog log;
-    PlatformFileBackend backend = makeFakeBackend(log);
+    test::FakeEncoderLog log;
+    encoding::PlatformFileBackend backend = test::makeFakeBackend(log);
   };
   auto fileOutput = std::make_shared<FileOutput>();
   auto recorder = std::make_shared<AudioRecorder>(
       nullptr,
       std::move(input),
       sessions,
-      std::shared_ptr<const PlatformFileBackend>(fileOutput, &fileOutput->backend));
+      std::shared_ptr<const encoding::PlatformFileBackend>(fileOutput, &fileOutput->backend));
   if (writesFile) {
-    EXPECT_TRUE(recorder->enableFileOutput(wavFileProperties()).is_ok());
+    EXPECT_TRUE(recorder->enableFileOutput(test::wavFileProperties()).is_ok());
   }
   return recorder;
 }
@@ -101,7 +100,7 @@ TEST(ActiveRecorderHandleTest, PauseAndResumeReachTheOccupant) {
 TEST(ActiveRecorderHandleTest, RefusedResumeKeepsSessionPausedAndReturnsTheReason) {
   auto sessions = std::make_shared<RecordingSessionManager>();
   auto handle = std::make_shared<ActiveRecorderHandle>(sessions);
-  auto input = std::make_shared<FakeRecorderInput>();
+  auto input = std::make_shared<test::FakeRecorderInput>();
   auto recorder = makeRecorder(sessions, input);
   ASSERT_TRUE(recorder->start().is_ok());
   handle->pause();
@@ -153,7 +152,7 @@ TEST(ActiveRecorderHandleTest, StopWithoutFileOutputKeepsNothing) {
   auto sessions = std::make_shared<RecordingSessionManager>();
   auto handle = std::make_shared<ActiveRecorderHandle>(sessions);
   auto recorder =
-      makeRecorder(sessions, std::make_shared<FakeRecorderInput>(), /*writesFile=*/false);
+      makeRecorder(sessions, std::make_shared<test::FakeRecorderInput>(), /*writesFile=*/false);
   ASSERT_TRUE(recorder->start().is_ok());
 
   ASSERT_TRUE(handle->stopAndReturnInfo().is_ok());
@@ -179,7 +178,7 @@ TEST(ActiveRecorderHandleTest, ADestroyedRecorderFreesTheSlotAndKeepsItsRecordin
 TEST(ActiveRecorderHandleTest, StoppingAnIdleRecorderLeavesTheOccupantAlone) {
   auto sessions = std::make_shared<RecordingSessionManager>();
   auto handle = std::make_shared<ActiveRecorderHandle>(sessions);
-  auto currentInput = std::make_shared<FakeRecorderInput>();
+  auto currentInput = std::make_shared<test::FakeRecorderInput>();
   auto current = makeRecorder(sessions, currentInput);
   auto other = makeRecorder(sessions);
   ASSERT_TRUE(current->start().is_ok());
@@ -195,7 +194,7 @@ TEST(ActiveRecorderHandleTest, AnotherRecorderCannotStartWhileASessionIsActive) 
   auto sessions = std::make_shared<RecordingSessionManager>();
   auto handle = std::make_shared<ActiveRecorderHandle>(sessions);
   auto current = makeRecorder(sessions);
-  auto otherInput = std::make_shared<FakeRecorderInput>();
+  auto otherInput = std::make_shared<test::FakeRecorderInput>();
   auto other = makeRecorder(sessions, otherInput);
   ASSERT_TRUE(current->start().is_ok());
 
@@ -231,7 +230,7 @@ TEST(ActiveRecorderHandleTest, StartingARecordingRecorderAgainIsRefused) {
 TEST(ActiveRecorderHandleTest, ANativeStopWhileAStartWaitsForItsRouteCancelsTheStart) {
   auto sessions = std::make_shared<RecordingSessionManager>();
   auto handle = std::make_shared<ActiveRecorderHandle>(sessions);
-  auto input = std::make_shared<FakeRecorderInput>();
+  auto input = std::make_shared<test::FakeRecorderInput>();
   auto recorder = makeRecorder(sessions, input);
   input->duringAcquireRoute = [&handle] {
     EXPECT_EQ(handle->currentState(), RecorderState::Recording);
@@ -250,7 +249,7 @@ TEST(ActiveRecorderHandleTest, ANativeStopWhileAStartWaitsForItsRouteCancelsTheS
 TEST(ActiveRecorderHandleTest, AStartThatCannotOpenTheInputFreesTheSlot) {
   auto sessions = std::make_shared<RecordingSessionManager>();
   auto handle = std::make_shared<ActiveRecorderHandle>(sessions);
-  auto input = std::make_shared<FakeRecorderInput>();
+  auto input = std::make_shared<test::FakeRecorderInput>();
   auto failing = makeRecorder(sessions, input);
   input->openError = "device busy";
 
@@ -263,7 +262,7 @@ TEST(ActiveRecorderHandleTest, AStartThatCannotOpenTheInputFreesTheSlot) {
 TEST(ActiveRecorderHandleTest, AStartThatFailsAfterOpeningTheInputFreesTheSlot) {
   auto sessions = std::make_shared<RecordingSessionManager>();
   auto handle = std::make_shared<ActiveRecorderHandle>(sessions);
-  auto input = std::make_shared<FakeRecorderInput>();
+  auto input = std::make_shared<test::FakeRecorderInput>();
   auto failing = makeRecorder(sessions, input);
   input->startError = "engine refused";
 
@@ -307,7 +306,7 @@ TEST(ActiveRecorderHandleTest, ConcurrentNativeAndRecorderStopsCloseTheFileExact
   for (int iteration = 0; iteration < RACE_TEST_ITERATIONS; ++iteration) {
     auto sessions = std::make_shared<RecordingSessionManager>();
     auto handle = std::make_shared<ActiveRecorderHandle>(sessions);
-    auto input = std::make_shared<FakeRecorderInput>();
+    auto input = std::make_shared<test::FakeRecorderInput>();
     auto recorder = makeRecorder(sessions, input);
     ASSERT_TRUE(recorder->start().is_ok());
 
@@ -385,3 +384,5 @@ TEST(ActiveRecorderHandleTest, AClaimRacingTheOccupantsDestructionDoesNotDeadloc
 }
 
 // NOLINTEND
+
+} // namespace audioapi

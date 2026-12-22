@@ -8,24 +8,25 @@
 #include <memory>
 #include <string>
 
-namespace audioapi::ios::file_path {
+namespace audioapi::ios::encoding {
 
 namespace {
 
-NSSearchPathDirectory getDirectory(const std::shared_ptr<AudioFileProperties> &properties)
+NSSearchPathDirectory getDirectory(
+    const std::shared_ptr<audioapi::encoding::AudioFileProperties> &properties)
 {
   switch (properties->path.directory) {
-    case AudioFileProperties::FileDirectory::Document:
+    case audioapi::encoding::AudioFileProperties::FileDirectory::Document:
       return NSDocumentDirectory;
 
-    case AudioFileProperties::FileDirectory::Cache:
+    case audioapi::encoding::AudioFileProperties::FileDirectory::Cache:
     default:
       return NSCachesDirectory;
   }
 }
 
 NSURL *getFileURL(
-    const std::shared_ptr<AudioFileProperties> &properties,
+    const std::shared_ptr<audioapi::encoding::AudioFileProperties> &properties,
     const std::string &fileName)
 {
   NSError *error = nil;
@@ -55,7 +56,7 @@ NSURL *getFileURL(
 } // namespace
 
 ResolveFilePathResult resolveFilePath(
-    const std::shared_ptr<AudioFileProperties> &properties,
+    const std::shared_ptr<audioapi::encoding::AudioFileProperties> &properties,
     const std::string &fileName)
 {
   @autoreleasepool {
@@ -74,4 +75,4 @@ ResolveFilePathResult resolveFilePath(
   }
 }
 
-} // namespace audioapi::ios::file_path
+} // namespace audioapi::ios::encoding

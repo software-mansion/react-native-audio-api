@@ -10,7 +10,7 @@
 /// Declared encoding capabilities of the current platform: its system encoders, plus the
 /// bundled Ogg/Opus encoder where the system has none. A device may still reject a format at
 /// `AudioEncoder::open()`.
-namespace audioapi::encoder_capabilities {
+namespace audioapi::encoding {
 
 /// Container/codec/extension of every file format, indexed by `AudioFileProperties::FileFormat`.
 inline constexpr std::array kSpecsByFormat = {
@@ -112,4 +112,4 @@ EncoderOutputSpec specForFormat(AudioFileProperties::FileFormat format);
 /// Maps a format to a supported output spec, or an error if unavailable here.
 Result<EncoderOutputSpec, std::string> resolveOutputSpec(AudioFileProperties::FileFormat format);
 
-} // namespace audioapi::encoder_capabilities
+} // namespace audioapi::encoding

@@ -16,7 +16,7 @@
 #include <utility>
 #include <vector>
 
-namespace audioapi::android::remux {
+namespace audioapi::android::encoding {
 namespace {
 
 constexpr size_t SAMPLE_BUFFER_BYTES = 256 * 1024;
@@ -30,7 +30,7 @@ constexpr int AUDIO_OBJECT_TYPE_AAC_LC = 2;
 constexpr int AUDIO_OBJECT_TYPE_ESCAPE = 31;
 
 struct TrackInfo {
-  AudioCodec codec{AudioCodec::AAC};
+  audioapi::encoding::AudioCodec codec{audioapi::encoding::AudioCodec::AAC};
   int32_t sampleRate{0};
   int32_t channelCount{0};
   int audioObjectType{0};
@@ -69,7 +69,8 @@ struct AudioTrack {
 
 // Mirrors IOSRemux's `isAacFormatId`: only plain AAC-LC is remuxable.
 [[nodiscard]] bool isAacLcTrack(const TrackInfo &info) {
-  return info.codec == AudioCodec::AAC && info.audioObjectType == AUDIO_OBJECT_TYPE_AAC_LC;
+  return info.codec == audioapi::encoding::AudioCodec::AAC &&
+      info.audioObjectType == AUDIO_OBJECT_TYPE_AAC_LC;
 }
 
 class ExtractorGuard {
@@ -215,12 +216,12 @@ class MuxerGuard {
       continue;
     }
 
-    if (!media_format::isAudioMime(mime)) {
+    if (!isAudioMime(mime)) {
       AMediaFormat_delete(format);
       continue;
     }
 
-    const std::optional<AudioCodec> codec = media_format::codecForMime(mime);
+    const std::optional<audioapi::encoding::AudioCodec> codec = codecForMime(mime);
     if (!codec.has_value()) {
       AMediaFormat_delete(format);
       return Err("Input audio track is not AAC-LC; only AAC-LC concat is supported.");
@@ -282,7 +283,7 @@ class MuxerGuard {
 
 [[nodiscard]] AMediaFormat *buildOutputFormat(const TrackInfo &info) {
   AMediaFormat *format = AMediaFormat_new();
-  if (const auto mime = media_format::mimeForCodec(info.codec); mime.has_value()) {
+  if (const auto mime = mimeForCodec(info.codec); mime.has_value()) {
     // The NDK takes a null-terminated string, which a string_view does not promise.
     AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, std::string(*mime).c_str());
   }
@@ -433,4 +434,4 @@ Result<std::string, std::string> concatAudioFiles(
   return Ok(outputPath);
 }
 
-} // namespace audioapi::android::remux
+} // namespace audioapi::android::encoding

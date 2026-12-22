@@ -8,20 +8,20 @@
 #include <numbers>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 
 class IIRFilterTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockEventDispatcher> eventDispatcher;
+  std::shared_ptr<test::MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
   static constexpr int sampleRate = 44100;
   static constexpr float nyquistFrequency = sampleRate / 2.0f;
   static constexpr float tolerance = 0.0001f;
 
   void SetUp() override {
-    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    eventDispatcher = std::make_shared<test::MockEventDispatcher>();
     context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventDispatcher);
   }
 
@@ -154,3 +154,5 @@ TEST_F(IIRFilterTest, GetFrequencyResponse) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi

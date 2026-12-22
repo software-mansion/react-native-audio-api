@@ -34,13 +34,13 @@ namespace {
 /// The opened stream as a JS value built on the JS thread: the HostObject's lane must be fed by
 /// that thread only, and its promises need the event loop.
 Result<jsiutils::JsValueFactory, std::string> toDecodeStreamFactory(
-    audiodecoding::AudioDecodeStream::OpenResult &&openResult,
+    decoding::AudioDecodeStream::OpenResult &&openResult,
     const std::shared_ptr<JsEventLoop> &eventLoop) {
   return std::move(openResult)
       .map(
-          [&eventLoop](std::unique_ptr<audiodecoding::AudioDecodeStream> opened)
-              -> jsiutils::JsValueFactory {
-            return [stream = std::shared_ptr<audiodecoding::AudioDecodeStream>(std::move(opened)),
+          [&eventLoop](
+              std::unique_ptr<decoding::AudioDecodeStream> opened) -> jsiutils::JsValueFactory {
+            return [stream = std::shared_ptr<decoding::AudioDecodeStream>(std::move(opened)),
                     eventLoop](jsi::Runtime &runtime) -> jsi::Value {
               return AudioDecodeStreamHostObject::createJsObject(
                   runtime,
@@ -58,7 +58,7 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, decodeWithMemoryBlock) {
 
   return promiseVendor_->runAsync(
       [bytes = decoding::EncodedBytes(encoded.begin(), encoded.end()), sampleRate] {
-        return audiodecoding::decodeWithMemoryBlock(bytes.data(), bytes.size(), sampleRate);
+        return decoding::decodeWithMemoryBlock(bytes.data(), bytes.size(), sampleRate);
       });
 }
 
@@ -66,9 +66,8 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, decodeWithFilePath) {
   auto sourcePath = path::fromFileUrl(args[0].getString(runtime).utf8(runtime));
   auto sampleRate = static_cast<float>(args[1].getNumber());
 
-  return promiseVendor_->runAsync([sourcePath, sampleRate] {
-    return audiodecoding::decodeWithFilePath(sourcePath, sampleRate);
-  });
+  return promiseVendor_->runAsync(
+      [sourcePath, sampleRate] { return decoding::decodeWithFilePath(sourcePath, sampleRate); });
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, openStreamWithMemoryBlock) {
@@ -81,8 +80,7 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, openStreamWithMemoryBlock) {
                                    sampleRate,
                                    eventLoop = eventLoop_]() mutable {
     return toDecodeStreamFactory(
-        audiodecoding::AudioDecodeStream::openWithMemoryBlock(std::move(bytes), sampleRate),
-        eventLoop);
+        decoding::AudioDecodeStream::openWithMemoryBlock(std::move(bytes), sampleRate), eventLoop);
   });
 }
 
@@ -92,7 +90,7 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, openStreamWithFilePath) {
 
   return promiseVendor_->runAsync([sourcePath, sampleRate, eventLoop = eventLoop_] {
     return toDecodeStreamFactory(
-        audiodecoding::AudioDecodeStream::openWithFilePath(sourcePath, sampleRate), eventLoop);
+        decoding::AudioDecodeStream::openWithFilePath(sourcePath, sampleRate), eventLoop);
   });
 }
 
@@ -103,8 +101,7 @@ JSI_HOST_FUNCTION_IMPL(AudioDecoderHostObject, decodeWithPCMInBase64) {
   auto interleaved = args[3].getBool();
 
   return promiseVendor_->runAsync([b64, inputSampleRate, inputChannelCount, interleaved] {
-    return audiodecoding::decodeWithPCMInBase64(
-        b64, inputSampleRate, inputChannelCount, interleaved);
+    return decoding::decodeWithPCMInBase64(b64, inputSampleRate, inputChannelCount, interleaved);
   });
 }
 

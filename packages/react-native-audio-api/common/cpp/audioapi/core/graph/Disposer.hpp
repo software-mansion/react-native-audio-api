@@ -77,10 +77,10 @@ template <size_t N>
 class DisposerImpl : public Disposer<N> {
   using Payload = DisposalPayload<N>;
 
-  using Sender = audioapi::channels::spsc::Sender<
+  using Sender = audioapi::spsc::Sender<
       Payload,
-      audioapi::channels::spsc::OverflowStrategy::WAIT_ON_FULL,
-      audioapi::channels::spsc::WaitStrategy::ATOMIC_WAIT>;
+      audioapi::spsc::OverflowStrategy::WAIT_ON_FULL,
+      audioapi::spsc::WaitStrategy::ATOMIC_WAIT>;
 
  public:
   explicit DisposerImpl(size_t channelCapacity = 1024);
@@ -163,7 +163,7 @@ bool Disposer<N>::tryDispose(T &value) {
 
 template <size_t N>
 DisposerImpl<N>::DisposerImpl(size_t channelCapacity) {
-  using namespace audioapi::channels::spsc;
+  using namespace audioapi::spsc;
   auto [sender, receiver] =
       channel<Payload, OverflowStrategy::WAIT_ON_FULL, WaitStrategy::ATOMIC_WAIT>(channelCapacity);
   sender_ = std::move(sender);
@@ -200,7 +200,7 @@ bool DisposerImpl<N>::doDispose(DisposalPayload<N> &&payload) {
 
 template <size_t N>
 bool DisposerImpl<N>::tryEnqueue(DisposalPayload<N> &payload) {
-  return sender_.try_send(std::move(payload)) == audioapi::channels::spsc::ResponseStatus::SUCCESS;
+  return sender_.try_send(std::move(payload)) == audioapi::spsc::ResponseStatus::SUCCESS;
 }
 
 } // namespace audioapi::graph

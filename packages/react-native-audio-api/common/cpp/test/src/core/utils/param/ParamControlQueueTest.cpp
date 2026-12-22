@@ -3,7 +3,7 @@
 #include <audioapi/core/param/ParamEventType.h>
 #include <gtest/gtest.h>
 
-namespace audioapi::test {
+namespace audioapi {
 
 // TODO: replace this testcase with more meaningful ones.
 TEST(ParamControlQueueTest, TrivialConstructAndPurge) {
@@ -13,4 +13,4 @@ TEST(ParamControlQueueTest, TrivialConstructAndPurge) {
   queue.purge(0.0);
 }
 
-} // namespace audioapi::test
+} // namespace audioapi

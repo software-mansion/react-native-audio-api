@@ -1,12 +1,12 @@
 #include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/audiodata/AudioBufferOffloader.hpp>
-#include <audioapi/encoding/StreamFormat.h>
+#include <audioapi/audiodata/StreamFormat.h>
 #include <gtest/gtest.h>
 
 #include <cstddef>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 
@@ -64,3 +64,5 @@ TEST(AudioBufferOffloaderTest, PushIsDroppedWhenStoppedOrTooLong) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi

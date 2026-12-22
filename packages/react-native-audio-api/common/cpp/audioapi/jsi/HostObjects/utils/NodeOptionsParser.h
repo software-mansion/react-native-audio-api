@@ -323,7 +323,7 @@ inline StreamSourceOptions parseStreamSourceOptions(
   auto sourceValue = optionsObject.getProperty(runtime, "source");
   if (sourceValue.isString()) {
     auto path = sourceValue.asString(runtime).utf8(runtime);
-    if (audiodecoding::isHttpUrl(path)) {
+    if (decoding::isHttpUrl(path)) {
       options.source = decoding::RemoteUrlSource{.url = std::move(path)};
     } else {
       options.source = decoding::LocalFileSource{.path = audioapi::path::fromFileUrl(path)};

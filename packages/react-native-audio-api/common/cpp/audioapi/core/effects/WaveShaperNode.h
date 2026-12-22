@@ -22,7 +22,7 @@ struct WaveShaperOptions;
 /// disposer payload and the FatFunction inline storage.
 struct OversampleUpdate {
   OverSampleType type = OverSampleType::OVERSAMPLE_NONE;
-  std::vector<std::pair<SingleChannelResamplerPtr, SingleChannelResamplerPtr>> pairs;
+  std::vector<std::pair<dsp::SingleChannelResamplerPtr, dsp::SingleChannelResamplerPtr>> pairs;
 };
 
 class WaveShaperNode : public AudioNode {
@@ -48,7 +48,7 @@ class WaveShaperNode : public AudioNode {
   OverSampleType oversample_;
   std::shared_ptr<AudioArray> curve_;
 
-  std::vector<std::unique_ptr<WaveShaper>> waveShapers_;
+  std::vector<std::unique_ptr<dsp::WaveShaper>> waveShapers_;
 };
 
 } // namespace audioapi

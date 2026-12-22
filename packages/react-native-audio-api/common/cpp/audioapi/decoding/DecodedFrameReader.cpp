@@ -5,7 +5,7 @@
 #include <optional>
 #include <utility>
 
-namespace audioapi {
+namespace audioapi::decoding {
 
 DecodedFrameReader::DecodedFrameReader(FrameReceiver frameReceiver)
     : frameReceiver_(std::move(frameReceiver)) {}
@@ -57,7 +57,7 @@ void DecodedFrameReader::dropCurrentChunk() {
 
 void DecodedFrameReader::dropQueuedChunks() {
   DecodedChunk dropped;
-  while (frameReceiver_.try_receive(dropped) == ResponseStatus::SUCCESS) {}
+  while (frameReceiver_.try_receive(dropped) == spsc::ResponseStatus::SUCCESS) {}
 }
 
 bool DecodedFrameReader::isCurrentChunkConsumed() const {
@@ -70,11 +70,11 @@ bool DecodedFrameReader::ensureCurrentChunk() {
   if (!isCurrentChunkConsumed()) {
     return true;
   }
-  if (frameReceiver_.try_receive(currentChunk_) != ResponseStatus::SUCCESS) {
+  if (frameReceiver_.try_receive(currentChunk_) != spsc::ResponseStatus::SUCCESS) {
     return false;
   }
   framesRead_ = 0;
   return true;
 }
 
-} // namespace audioapi
+} // namespace audioapi::decoding

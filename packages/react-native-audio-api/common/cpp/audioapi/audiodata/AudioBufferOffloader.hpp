@@ -2,8 +2,8 @@
 
 #include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/audiodata/AudioBufferPool.hpp>
+#include <audioapi/audiodata/StreamFormat.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/encoding/StreamFormat.h>
 #include <audioapi/utils/Macros.h>
 #include <audioapi/utils/concurrency/SpscChannel.hpp>
 #include <audioapi/utils/concurrency/TaskOffloader.hpp>
@@ -92,10 +92,10 @@ class AudioBufferOffloader final {
   // the audio thread always finds room and never waits.
   static constexpr size_t CHANNEL_CAPACITY = POOL_SIZE + 1;
 
-  using Offloader = task_offloader::TaskOffloader<
+  using Offloader = TaskOffloader<
       PendingFrames,
-      channels::spsc::OverflowStrategy::OVERWRITE_ON_FULL,
-      channels::spsc::WaitStrategy::ATOMIC_WAIT>;
+      spsc::OverflowStrategy::OVERWRITE_ON_FULL,
+      spsc::WaitStrategy::ATOMIC_WAIT>;
 
   Deliver deliver_;
   /// Declared before worker_, so the worker is joined before the pool it reads from is freed.

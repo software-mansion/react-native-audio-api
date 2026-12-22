@@ -7,7 +7,7 @@
 #include <memory>
 #include <string>
 
-namespace audioapi::android::file_path {
+namespace audioapi::android::encoding {
 
 namespace {
 
@@ -31,8 +31,10 @@ Result<NoneType, std::string> createDirectoryIfNotExists(const std::string &dire
   return Ok(None);
 }
 
-std::string getDirectory(const std::shared_ptr<AudioFileProperties> &properties) {
-  if (!properties || properties->path.directory == AudioFileProperties::FileDirectory::Cache) {
+std::string getDirectory(
+    const std::shared_ptr<audioapi::encoding::AudioFileProperties> &properties) {
+  if (!properties ||
+      properties->path.directory == audioapi::encoding::AudioFileProperties::FileDirectory::Cache) {
     return NativeFileInfo::getCacheDir();
   }
   return NativeFileInfo::getFilesDir();
@@ -41,7 +43,7 @@ std::string getDirectory(const std::shared_ptr<AudioFileProperties> &properties)
 } // namespace
 
 ResolveFilePathResult resolveFilePath(
-    const std::shared_ptr<AudioFileProperties> &properties,
+    const std::shared_ptr<audioapi::encoding::AudioFileProperties> &properties,
     const std::string &fileName) {
   std::string directoryPath = getDirectory(properties);
   if (properties && !properties->path.subDirectory.empty()) {
@@ -53,4 +55,4 @@ ResolveFilePathResult resolveFilePath(
   });
 }
 
-} // namespace audioapi::android::file_path
+} // namespace audioapi::android::encoding

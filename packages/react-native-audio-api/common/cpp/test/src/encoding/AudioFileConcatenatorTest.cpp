@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi::encoding {
 
 // NOLINTBEGIN
 
@@ -498,3 +498,5 @@ TEST(AudioFileConcatenatorTest, LeavesNoStagingFileAfterAFailedAdtsConcat) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi::encoding

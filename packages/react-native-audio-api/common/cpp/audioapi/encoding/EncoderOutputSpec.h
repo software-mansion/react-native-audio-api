@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string_view>
 
-namespace audioapi {
+namespace audioapi::encoding {
 
 enum class AudioCodec : uint8_t {
   PCM,
@@ -77,4 +77,4 @@ inline const char *toString(AudioContainer container) {
   return "unknown";
 }
 
-} // namespace audioapi
+} // namespace audioapi::encoding

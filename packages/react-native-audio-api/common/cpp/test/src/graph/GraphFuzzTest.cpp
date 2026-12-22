@@ -10,8 +10,7 @@
 #include "MockGraphProcessor.h"
 #include "TestGraphUtils.h"
 
-using namespace audioapi::graph;
-using audioapi::test::MockGraphProcessor;
+namespace audioapi::graph {
 
 // =========================================================================
 // Fixture — parameterized by seed for reproducible randomized testing
@@ -156,7 +155,7 @@ TEST_P(GraphFuzzTest, AudioThreadDoesNotAllocate) {
   seedGraph();
 
   // Start the mock audio processor on its own thread
-  MockGraphProcessor<PNode> processor(*graph);
+  test::MockGraphProcessor<PNode> processor(*graph);
   processor.start();
 
   // Host thread: perform random mutations with small intervals
@@ -184,7 +183,7 @@ TEST_P(GraphFuzzTest, AudioThreadDoesNotAllocate) {
 TEST_P(GraphFuzzTest, GraphRemainsConsistentUnderConcurrency) {
   seedGraph();
 
-  MockGraphProcessor<PNode> processor(*graph);
+  test::MockGraphProcessor<PNode> processor(*graph);
   processor.start();
 
   // Host thread: heavy burst of mutations
@@ -205,7 +204,7 @@ TEST_P(GraphFuzzTest, GraphRemainsConsistentUnderConcurrency) {
 
 TEST_P(GraphFuzzTest, RapidAddRemoveCycles) {
   // Stress test: rapidly add and immediately remove nodes
-  MockGraphProcessor<PNode> processor(*graph);
+  test::MockGraphProcessor<PNode> processor(*graph);
   processor.start();
 
   for (size_t i = 0; i < operationCount; ++i) {
@@ -247,3 +246,5 @@ INSTANTIATE_TEST_SUITE_P(
     [](const ::testing::TestParamInfo<uint64_t> &info) {
       return "seed_" + std::to_string(info.param);
     });
+
+} // namespace audioapi::graph

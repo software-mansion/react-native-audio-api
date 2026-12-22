@@ -19,7 +19,7 @@
 #include <audioapi/core/utils/Constants.h>
 
 // NOLINTBEGIN
-namespace audioapi::ios::encoder {
+namespace audioapi::ios::encoding {
 
 struct IOSEncoderState {
   NSURL *fileURL = nil;
@@ -30,7 +30,7 @@ struct IOSEncoderState {
   size_t maxInputFrames = 0;
   /// Brings the input to the file's channel count before the converter, which then only
   /// converts the sample rate and sample format.
-  ChannelRemixer remixer;
+  audioapi::encoding::ChannelRemixer remixer;
   /// Backing store for an AudioBufferList with one buffer per converted channel. encode() points
   /// it at the planar frames and wraps it in a no-copy AVAudioPCMBuffer.
   std::vector<uint8_t> inputBufferListStorage;
@@ -41,51 +41,52 @@ struct IOSEncoderState {
   }
 };
 
-static AudioFormatID audioFormatIdForCodec(AudioCodec codec)
+static AudioFormatID audioFormatIdForCodec(audioapi::encoding::AudioCodec codec)
 {
   switch (codec) {
-    case AudioCodec::PCM:
+    case audioapi::encoding::AudioCodec::PCM:
       return kAudioFormatLinearPCM;
-    case AudioCodec::AAC:
+    case audioapi::encoding::AudioCodec::AAC:
       return kAudioFormatMPEG4AAC;
-    case AudioCodec::ALAC:
+    case audioapi::encoding::AudioCodec::ALAC:
       return kAudioFormatAppleLossless;
-    case AudioCodec::FLAC:
+    case audioapi::encoding::AudioCodec::FLAC:
       return kAudioFormatFLAC;
-    case AudioCodec::ULAW:
+    case audioapi::encoding::AudioCodec::ULAW:
       return kAudioFormatULaw;
-    case AudioCodec::ALAW:
+    case audioapi::encoding::AudioCodec::ALAW:
       return kAudioFormatALaw;
     default:
       return kAudioFormatLinearPCM;
   }
 }
 
-static AVAudioQuality avAudioQualityFor(AudioFileProperties::IOSAudioQuality quality)
+static AVAudioQuality avAudioQualityFor(
+    audioapi::encoding::AudioFileProperties::IOSAudioQuality quality)
 {
   switch (quality) {
-    case AudioFileProperties::IOSAudioQuality::Min:
+    case audioapi::encoding::AudioFileProperties::IOSAudioQuality::Min:
       return AVAudioQualityMin;
-    case AudioFileProperties::IOSAudioQuality::Low:
+    case audioapi::encoding::AudioFileProperties::IOSAudioQuality::Low:
       return AVAudioQualityLow;
-    case AudioFileProperties::IOSAudioQuality::High:
+    case audioapi::encoding::AudioFileProperties::IOSAudioQuality::High:
       return AVAudioQualityHigh;
-    case AudioFileProperties::IOSAudioQuality::Max:
+    case audioapi::encoding::AudioFileProperties::IOSAudioQuality::Max:
       return AVAudioQualityMax;
-    case AudioFileProperties::IOSAudioQuality::Medium:
+    case audioapi::encoding::AudioFileProperties::IOSAudioQuality::Medium:
     default:
       return AVAudioQualityMedium;
   }
 }
 
-static NSInteger bitsForBitDepth(AudioFileProperties::BitDepth bitDepth)
+static NSInteger bitsForBitDepth(audioapi::encoding::AudioFileProperties::BitDepth bitDepth)
 {
   switch (bitDepth) {
-    case AudioFileProperties::BitDepth::Bit16:
+    case audioapi::encoding::AudioFileProperties::BitDepth::Bit16:
       return 16;
-    case AudioFileProperties::BitDepth::Bit24:
+    case audioapi::encoding::AudioFileProperties::BitDepth::Bit24:
       return 24;
-    case AudioFileProperties::BitDepth::Bit32:
+    case audioapi::encoding::AudioFileProperties::BitDepth::Bit32:
     default:
       return 32;
   }
@@ -269,17 +270,21 @@ static AVAudioChannelLayout *encoderChannelLayout(int channelCount, AudioFormatI
 
 /// The file's layout, into which the converter reorders the input's channels. Nil for mono and
 /// stereo, and for an ALAC file that cannot hold the input's speakers.
-static AVAudioChannelLayout *fileChannelLayout(int channelCount, AudioCodec codec)
+static AVAudioChannelLayout *fileChannelLayout(
+    int channelCount,
+    audioapi::encoding::AudioCodec codec)
 {
-  if (channelCount <= 2 || (codec != AudioCodec::AAC && codec != AudioCodec::ALAC)) {
+  if (channelCount <= 2 ||
+      (codec != audioapi::encoding::AudioCodec::AAC &&
+       codec != audioapi::encoding::AudioCodec::ALAC)) {
     return inputChannelLayout(channelCount);
   }
   return encoderChannelLayout(channelCount, audioFormatIdForCodec(codec));
 }
 
 static NSDictionary *buildFileSettings(
-    const EncoderSettings &encoderSettings,
-    const EncoderOutputSpec &outputSpec)
+    const audioapi::encoding::EncoderSettings &encoderSettings,
+    const audioapi::encoding::EncoderOutputSpec &outputSpec)
 {
   AudioFormatID formatId = audioFormatIdForCodec(outputSpec.codec);
   NSMutableDictionary *settings = [NSMutableDictionary dictionary];
@@ -333,8 +338,8 @@ static NSDictionary *buildFileSettings(
   return settings;
 }
 
-IOSEncoder::IOSEncoder(const EncoderSettings &settings)
-    : AudioEncoder(settings), state_(std::make_unique<IOSEncoderState>())
+IOSEncoder::IOSEncoder(const audioapi::encoding::EncoderSettings &settings)
+    : audioapi::encoding::AudioEncoder(settings), state_(std::make_unique<IOSEncoderState>())
 {
 }
 
@@ -349,9 +354,9 @@ IOSEncoder::~IOSEncoder()
   }
 }
 
-OpenEncoderResult IOSEncoder::open(
+audioapi::encoding::OpenEncoderResult IOSEncoder::open(
     const StreamFormat &inputFormat,
-    const EncoderOutputSpec &outputSpec,
+    const audioapi::encoding::EncoderOutputSpec &outputSpec,
     const std::string &filePath)
 {
   @autoreleasepool {
@@ -421,7 +426,7 @@ OpenEncoderResult IOSEncoder::open(
   }
 }
 
-OpenEncoderResult IOSEncoder::reprepareInput(const StreamFormat &inputFormat)
+audioapi::encoding::OpenEncoderResult IOSEncoder::reprepareInput(const StreamFormat &inputFormat)
 {
   @autoreleasepool {
     if (!isOpen() || state_->audioFile == nil) {
@@ -445,7 +450,7 @@ OpenEncoderResult IOSEncoder::reprepareInput(const StreamFormat &inputFormat)
       }
       inputFormat_ = inputFormat;
       state_->maxInputFrames = inputFormat.maxFramesPerBuffer;
-      state_->remixer = ChannelRemixer(
+      state_->remixer = audioapi::encoding::ChannelRemixer(
           inputFormat.layout.channelCount,
           settings_.fileLayout.channelCount,
           std::max<size_t>(inputFormat.maxFramesPerBuffer, 1),
@@ -479,7 +484,7 @@ Result<NoneType, std::string> IOSEncoder::prepareConversionPipeline(const Stream
     }
     inputFormat_ = inputFormat;
     state_->maxInputFrames = inputFormat.maxFramesPerBuffer;
-    state_->remixer = ChannelRemixer(
+    state_->remixer = audioapi::encoding::ChannelRemixer(
         inputLayout.channelCount,
         settings_.fileLayout.channelCount,
         std::max<size_t>(inputFormat.maxFramesPerBuffer, 1),
@@ -550,11 +555,11 @@ void IOSEncoder::releaseConversionPipeline()
   state_->converterOutputBuffer = nil;
   state_->inputFormat = nil;
   state_->maxInputFrames = 0;
-  state_->remixer = ChannelRemixer();
+  state_->remixer = audioapi::encoding::ChannelRemixer();
   state_->inputBufferListStorage.clear();
 }
 
-EncodeResult IOSEncoder::encode(const AudioBuffer &input, int numFrames)
+audioapi::encoding::EncodeResult IOSEncoder::encode(const AudioBuffer &input, int numFrames)
 {
   if (!isOpen() || state_->audioFile == nil) {
     return Err("Encoder is not open");
@@ -628,7 +633,7 @@ EncodeResult IOSEncoder::encode(const AudioBuffer &input, int numFrames)
   }
 }
 
-CloseEncoderResult IOSEncoder::close()
+audioapi::encoding::CloseEncoderResult IOSEncoder::close()
 {
   @autoreleasepool {
     if (!isOpen() || state_->audioFile == nil) {
@@ -643,7 +648,7 @@ CloseEncoderResult IOSEncoder::close()
     state_->converter = nil;
     state_->converterOutputBuffer = nil;
     state_->inputFormat = nil;
-    state_->remixer = ChannelRemixer();
+    state_->remixer = audioapi::encoding::ChannelRemixer();
     state_->inputBufferListStorage.clear();
 
     const double durationSeconds = getEncodedDurationSeconds();
@@ -672,5 +677,5 @@ size_t IOSEncoder::getFileSizeBytes() const
   }
 }
 
-} // namespace audioapi::ios::encoder
+} // namespace audioapi::ios::encoding
 // NOLINTEND

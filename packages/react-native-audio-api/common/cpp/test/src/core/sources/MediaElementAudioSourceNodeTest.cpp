@@ -15,7 +15,7 @@
 #include <thread>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 
@@ -86,13 +86,13 @@ class MediaElementAudioSourceNodeTest : public ::testing::Test {
   static constexpr size_t SHORT_FILE_FRAMES = 4;
   static constexpr size_t HALF_SECOND_FILE_FRAMES = SAMPLE_RATE / 2;
 
-  std::shared_ptr<MockEventDispatcher> eventDispatcher;
+  std::shared_ptr<test::MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
   graph::Graph *graph = nullptr;
   HostVertex *destinationHostNode = nullptr;
 
   void SetUp() override {
-    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    eventDispatcher = std::make_shared<test::MockEventDispatcher>();
     context =
         std::make_shared<OfflineAudioContext>(2, 5 * SAMPLE_RATE, SAMPLE_RATE, eventDispatcher);
     auto destination = std::make_unique<AudioDestinationNode>(context->getSampleRate());
@@ -256,3 +256,5 @@ TEST_F(MediaElementAudioSourceNodeTest, PausedStreamSourceFinishesAtItsStopTime)
 }
 
 // NOLINTEND
+
+} // namespace audioapi

@@ -28,7 +28,7 @@
 #include <utility>
 #include <vector>
 
-namespace audioapi {
+namespace audioapi::encoding {
 
 namespace {
 
@@ -78,7 +78,7 @@ constexpr std::array CONCAT_OUTPUT_FORMATS =
     {FileFormat::WAV, FileFormat::M4A, FileFormat::FLAC, FileFormat::ADTS, FileFormat::OPUS_OGG};
 
 std::string extensionOf(FileFormat format) {
-  return std::string(encoder_capabilities::specForFormat(format).extension);
+  return std::string(specForFormat(format).extension);
 }
 
 std::string toUpper(std::string text) {
@@ -320,7 +320,7 @@ AudioFileConcatResult concatAudioFilesWithEncoder(
     const std::string &outputPath,
     FileFormat format,
     const EncoderFactory &createEncoder) {
-  const EncoderOutputSpec outputSpec = encoder_capabilities::specForFormat(format);
+  const EncoderOutputSpec outputSpec = specForFormat(format);
   const bool isWav = format == FileFormat::WAV;
   const std::string formatName = concatFormatName(format);
 
@@ -569,7 +569,7 @@ AudioFileConcatResult concatAudioFilesAs(
 
 EncoderFactory platformEncoderFactory() {
 #if RN_AUDIO_API_HAS_OS_ENCODER
-  return &encoding::createEncoder;
+  return &createEncoder;
 #else
   return {};
 #endif
@@ -624,4 +624,4 @@ AudioFileConcatResult concatAudioFiles(
   return Ok(outputPath);
 }
 
-} // namespace audioapi
+} // namespace audioapi::encoding

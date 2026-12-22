@@ -4,7 +4,7 @@
 #include <array>
 #include <numeric>
 
-namespace audioapi::test {
+namespace audioapi {
 
 // A ring exactly one window long, fed in blocks that do not divide it, always reads back the
 // newest window in order: the way UIWorkletSnapshots and AnalyserNode use it.
@@ -32,4 +32,4 @@ TEST(CircularArrayTest, PopBackReturnsNewestWindowAcrossWraps) {
   }
 }
 
-} // namespace audioapi::test
+} // namespace audioapi

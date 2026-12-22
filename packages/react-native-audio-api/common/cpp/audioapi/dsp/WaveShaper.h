@@ -10,7 +10,7 @@
 #include <memory>
 #include <utility>
 
-namespace audioapi {
+namespace audioapi::dsp {
 
 using SingleChannelResamplerPtr = std::unique_ptr<r8b::SingleChannelResampler>;
 
@@ -53,4 +53,4 @@ class WaveShaper {
   void processResampled(DSPAudioArray &channelData, int framesToProcess);
 };
 
-} // namespace audioapi
+} // namespace audioapi::dsp

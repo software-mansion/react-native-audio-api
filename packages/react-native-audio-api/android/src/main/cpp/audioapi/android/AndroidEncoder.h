@@ -7,31 +7,31 @@
 #include <string>
 #include "audioapi/utils/Macros.h"
 
-namespace audioapi::android::encoder {
+namespace audioapi::android::encoding {
 
 class IEncoderBackend;
 
 /// Android system-API encoder (RIFF / MediaCodec + MediaMuxer).
-class AndroidEncoder : public AudioEncoder {
+class AndroidEncoder : public audioapi::encoding::AudioEncoder {
  public:
-  explicit AndroidEncoder(const EncoderSettings &settings);
+  explicit AndroidEncoder(const audioapi::encoding::EncoderSettings &settings);
   ~AndroidEncoder() override;
   DELETE_COPY_AND_MOVE(AndroidEncoder);
 
-  OpenEncoderResult open(
+  audioapi::encoding::OpenEncoderResult open(
       const StreamFormat &inputFormat,
-      const EncoderOutputSpec &outputSpec,
+      const audioapi::encoding::EncoderOutputSpec &outputSpec,
       const std::string &filePath) override;
 
-  EncodeResult encode(const AudioBuffer &input, int numFrames) override;
+  audioapi::encoding::EncodeResult encode(const AudioBuffer &input, int numFrames) override;
 
-  CloseEncoderResult close() override;
+  audioapi::encoding::CloseEncoderResult close() override;
 
   [[nodiscard]] size_t getFileSizeBytes() const override;
 
  protected:
   /// Only the conversion stage is rebuilt; the backend keeps writing at outputLayout_.
-  OpenEncoderResult reprepareInput(const StreamFormat &inputFormat) override;
+  audioapi::encoding::OpenEncoderResult reprepareInput(const StreamFormat &inputFormat) override;
 
  private:
   static constexpr int RESAMPLE_MAX_IN_FRAMES = 4096;
@@ -59,4 +59,4 @@ class AndroidEncoder : public AudioEncoder {
   std::unique_ptr<ConversionState> conversion_; // null when no conversion is needed
 };
 
-} // namespace audioapi::android::encoder
+} // namespace audioapi::android::encoding

@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace audioapi {
+namespace audioapi::dsp {
 
 size_t LinearStretcher::getRequiredInputFrames(size_t outputFrames, float playbackRate) const {
   const double lastPosition =
@@ -79,4 +79,4 @@ void LinearStretcher::reset() {
   position_ = HISTORY_FRAMES;
 }
 
-} // namespace audioapi
+} // namespace audioapi::dsp

@@ -6,7 +6,7 @@
 #include <cmath>
 #include <optional>
 
-using namespace audioapi;
+namespace audioapi::dsp {
 
 // NOLINTBEGIN
 
@@ -149,3 +149,5 @@ TEST_F(WsolaStretcherTest, ToneBurstPassesThroughWithBoundedLatency) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi::dsp

@@ -5,7 +5,7 @@
 #include <utility>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 static const float SQRT_HALF = sqrtf(0.5f);
@@ -701,3 +701,5 @@ TEST_F(AudioBufferTest, ShareChannelsAliasesStorageUntilOneSideDetaches) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi

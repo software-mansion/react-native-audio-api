@@ -15,10 +15,10 @@ namespace jsi = facebook::jsi;
 namespace audioapi::option_parser {
 
 using jsiutils::isAbsent;
-using FileDirectory = AudioFileProperties::FileDirectory;
-using FileFormat = AudioFileProperties::FileFormat;
-using BitDepth = AudioFileProperties::BitDepth;
-using IOSAudioQuality = AudioFileProperties::IOSAudioQuality;
+using FileDirectory = encoding::AudioFileProperties::FileDirectory;
+using FileFormat = encoding::AudioFileProperties::FileFormat;
+using BitDepth = encoding::AudioFileProperties::BitDepth;
+using IOSAudioQuality = encoding::AudioFileProperties::IOSAudioQuality;
 
 Result<AudioRecorderOptions, std::string> parseAudioRecorderOptions(
     jsi::Runtime &runtime,
@@ -58,7 +58,7 @@ Result<AudioRecorderOptions, std::string> parseAudioRecorderOptions(
   return Ok(options);
 }
 
-std::shared_ptr<AudioFileProperties> parseAudioFileProperties(
+std::shared_ptr<encoding::AudioFileProperties> parseAudioFileProperties(
     jsi::Runtime &runtime,
     const jsi::Value &value) {
   auto options = value.asObject(runtime);
@@ -101,8 +101,8 @@ std::shared_ptr<AudioFileProperties> parseAudioFileProperties(
   IOSAudioQuality iosAudioQuality =
       static_cast<IOSAudioQuality>(presetOptions.getProperty(runtime, "iosQuality").asNumber());
 
-  return std::make_shared<AudioFileProperties>(
-      AudioFileProperties::PathConfig{
+  return std::make_shared<encoding::AudioFileProperties>(
+      encoding::AudioFileProperties::PathConfig{
           .directory = directory,
           .subDirectory = std::move(subDirectory),
           .fileName = std::move(fileName),
@@ -111,14 +111,14 @@ std::shared_ptr<AudioFileProperties> parseAudioFileProperties(
           .sampleRate = sampleRate,
           .channelCount = channelCount,
       },
-      AudioFileProperties::EncodingConfig{
+      encoding::AudioFileProperties::EncodingConfig{
           .format = format,
           .bitRate = bitRate,
           .bitDepth = bitDepth,
           .flacCompressionLevel = flacCompressionLevel,
           .iosAudioQuality = iosAudioQuality,
       },
-      AudioFileProperties::WriterConfig{
+      encoding::AudioFileProperties::WriterConfig{
           .rotateIntervalBytes = rotateIntervalBytes,
           .androidFlushIntervalMs = androidFlushIntervalMs,
       });

@@ -1,10 +1,10 @@
 #pragma once
 
 #include <audioapi/audiodata/AudioBufferOffloader.hpp>
+#include <audioapi/audiodata/StreamFormat.h>
 #include <audioapi/core/AudioConsumer.h>
 #include <audioapi/core/inputs/AudioFileWriter.h>
 #include <audioapi/core/inputs/FileInfo.h>
-#include <audioapi/encoding/StreamFormat.h>
 #include <audioapi/events/AudioEvent.h>
 #include <audioapi/utils/Macros.h>
 #include <audioapi/utils/Result.hpp>
@@ -17,10 +17,13 @@
 #include <utility>
 #include <vector>
 
-namespace audioapi {
-
+namespace audioapi::encoding {
 class AudioFileProperties;
 struct PlatformFileBackend;
+} // namespace audioapi::encoding
+
+namespace audioapi {
+
 template <AudioEvent Event>
 class EventCaller;
 
@@ -40,7 +43,7 @@ class RecorderConsumers final {
   /// listed consumer are reported through @p errorEvent.
   RecorderConsumers(
       std::shared_ptr<EventCaller<AudioEvent::RECORDER_ERROR>> errorEvent,
-      const std::shared_ptr<const PlatformFileBackend> &fileBackend);
+      const std::shared_ptr<const encoding::PlatformFileBackend> &fileBackend);
   DELETE_COPY_AND_MOVE(RecorderConsumers);
 
   /// Audio thread. @p channels holds one pointer per channel of the prepared format, each to
@@ -70,7 +73,8 @@ class RecorderConsumers final {
   static Result<FileInfo, std::string> finalize(const std::shared_ptr<AudioFileWriter> &detached);
 
   /// Takes effect at the next prepare(). Fails on properties this platform cannot write.
-  Result<NoneType, std::string> enableFile(std::shared_ptr<AudioFileProperties> properties);
+  Result<NoneType, std::string> enableFile(
+      std::shared_ptr<encoding::AudioFileProperties> properties);
   /// Takes effect at once: unlists the writer and hands it over, with the file it has open, for
   /// finalize().
   /// Buffers still queued for the worker are not written to it.
@@ -103,14 +107,14 @@ class RecorderConsumers final {
   /// thread.
   std::mutex consumersMutex_;
   /// What the next session's file is written with; null while the file is disabled.
-  std::shared_ptr<AudioFileProperties> fileProperties_;
+  std::shared_ptr<encoding::AudioFileProperties> fileProperties_;
   /// The session's writer, the first entry of consumers_; empty without a session or with the file
   /// disabled.
   std::shared_ptr<AudioFileWriter> file_;
   std::vector<ListedConsumer> consumers_;
 
   std::shared_ptr<EventCaller<AudioEvent::RECORDER_ERROR>> errorEvent_;
-  std::shared_ptr<const PlatformFileBackend> fileBackend_;
+  std::shared_ptr<const encoding::PlatformFileBackend> fileBackend_;
 
   /// Runs only while a session is prepared; started and stopped only while the input is disarmed.
   /// Last, so its worker is joined before the consumers it delivers to go.

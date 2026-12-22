@@ -8,9 +8,7 @@
 #include "MockGraphProcessor.h"
 #include "TestGraphUtils.h"
 
-using namespace audioapi::graph;
-using audioapi::test::AudioThreadAllocationGuard;
-using audioapi::test::MockGraphProcessor;
+namespace audioapi::graph {
 
 // =========================================================================
 // GraphNodeGrowthTest
@@ -51,7 +49,7 @@ TEST_F(GraphNodeGrowthTest, NodeGrowEventsDoNotAllocateOnAudioThread) {
   // No initial capacity → nodeCapacity_ = 0, every threshold triggers a grow
   auto graph = std::make_unique<Graph>(4096);
 
-  MockGraphProcessor<PNode> processor(*graph);
+  test::MockGraphProcessor<PNode> processor(*graph);
   processor.start();
 
   constexpr size_t kNodeCount = 1000;
@@ -100,7 +98,7 @@ TEST_F(GraphNodeGrowthTest, PreReservedCapacityKeepsAudioThreadAllocationFree) {
   const std::uint32_t maxEdges = 64;
   auto graph = std::make_unique<Graph>(4096, maxNodes, maxEdges);
 
-  MockGraphProcessor<PNode> processor(*graph);
+  test::MockGraphProcessor<PNode> processor(*graph);
   processor.start();
 
   std::vector<HostVertex *> nodes;
@@ -123,3 +121,5 @@ TEST_F(GraphNodeGrowthTest, PreReservedCapacityKeepsAudioThreadAllocationFree) {
       << "Audio thread allocated " << processor.allocationViolations() << " times across "
       << processor.cyclesCompleted() << " cycles despite pre-reserved capacity";
 }
+
+} // namespace audioapi::graph

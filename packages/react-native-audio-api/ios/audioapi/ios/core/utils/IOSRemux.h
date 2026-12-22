@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace audioapi::ios::remux {
+namespace audioapi::ios::encoding {
 
 using IOSRemuxResult = Result<std::string, std::string>;
 
@@ -15,4 +15,4 @@ using IOSRemuxResult = Result<std::string, std::string>;
     const std::vector<std::string> &inputPaths,
     const std::string &outputPath);
 
-} // namespace audioapi::ios::remux
+} // namespace audioapi::ios::encoding

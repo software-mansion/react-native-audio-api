@@ -6,18 +6,19 @@
 #include <test/src/MockEventDispatcher.h>
 #include <memory>
 
+namespace audioapi {
+
 static constexpr int sampleRate = 44100;
 static constexpr float nyquistFrequency = sampleRate / 2.0f;
 static constexpr float tolerance = 0.0001f;
 
-namespace audioapi {
 class BiquadFilterTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockEventDispatcher> eventDispatcher;
+  std::shared_ptr<test::MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
 
   void SetUp() override {
-    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    eventDispatcher = std::make_shared<test::MockEventDispatcher>();
     context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventDispatcher);
   }
 

@@ -15,7 +15,7 @@
 #define RN_AUDIO_API_HAS_OS_REMUX 0
 #endif
 
-namespace audioapi {
+namespace audioapi::encoding {
 
 using AudioRemuxResult = Result<std::string, std::string>;
 
@@ -23,9 +23,9 @@ inline AudioRemuxResult remuxConcatAudioFiles(
     const std::vector<std::string> &inputPaths,
     const std::string &outputPath) {
 #if defined(__ANDROID__)
-  return android::remux::concatAudioFiles(inputPaths, outputPath);
+  return android::encoding::concatAudioFiles(inputPaths, outputPath);
 #elif defined(__APPLE__) && !defined(RN_AUDIO_API_TEST) && !defined(RN_AUDIO_API_NODE)
-  return ios::remux::concatAudioFiles(inputPaths, outputPath);
+  return ios::encoding::concatAudioFiles(inputPaths, outputPath);
 #else
   (void)inputPaths;
   (void)outputPath;
@@ -33,4 +33,4 @@ inline AudioRemuxResult remuxConcatAudioFiles(
 #endif
 }
 
-} // namespace audioapi
+} // namespace audioapi::encoding

@@ -47,7 +47,7 @@ JSI_HOST_FUNCTION_IMPL(AudioFileUtilsHostObject, concatAudioFiles) {
 
   return promiseVendor_->runAsync([inputPaths = std::move(inputPaths), outputPath] {
     // Resolves with the caller's own string, so a file:// URL comes back as one.
-    return audioapi::concatAudioFiles(inputPaths, path::fromFileUrl(outputPath))
+    return audioapi::encoding::concatAudioFiles(inputPaths, path::fromFileUrl(outputPath))
         .map([&outputPath](const std::string & /*writtenPath*/) { return outputPath; });
   });
 }
@@ -67,7 +67,7 @@ JSI_HOST_FUNCTION_IMPL(AudioFileUtilsHostObject, probeDuration) {
 
     return promiseVendor_->runAsync(
         [bytes = decoding::EncodedBytes(data, data + size), sampleRate] {
-          return audiodecoding::probeDurationWithMemory(bytes.data(), bytes.size(), sampleRate);
+          return decoding::probeDurationWithMemory(bytes.data(), bytes.size(), sampleRate);
         });
   }
 
@@ -80,9 +80,9 @@ JSI_HOST_FUNCTION_IMPL(AudioFileUtilsHostObject, probeDuration) {
     }
 
     return promiseVendor_->runAsync([pathOrUrl, sampleRate, headers = std::move(headers)] {
-      return audiodecoding::isHttpUrl(pathOrUrl)
-          ? audiodecoding::probeDurationWithUrl(pathOrUrl, sampleRate, headers)
-          : audiodecoding::probeDurationWithFilePath(path::fromFileUrl(pathOrUrl));
+      return decoding::isHttpUrl(pathOrUrl)
+          ? decoding::probeDurationWithUrl(pathOrUrl, sampleRate, headers)
+          : decoding::probeDurationWithFilePath(path::fromFileUrl(pathOrUrl));
     });
   }
 
