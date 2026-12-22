@@ -30,8 +30,8 @@
 
 #include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/AudioNode.h>
-#include <audioapi/core/AudioParam.h>
-#include <audioapi/core/CompositeAudioParam.hpp>
+#include <audioapi/core/param/AudioParam.h>
+#include <audioapi/core/param/CompositeAudioParam.hpp>
 #include <audioapi/core/types/BiquadFilterType.h>
 #if RN_AUDIO_API_TEST
 #include <gtest/gtest_prod.h>

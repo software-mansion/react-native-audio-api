@@ -2,8 +2,8 @@
 
 #include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/audiodata/AudioBuffer.hpp>
-#include <audioapi/core/AudioParam.h>
-#include <audioapi/core/GeneralizedAudioParam.h>
+#include <audioapi/core/param/AudioParam.h>
+#include <audioapi/core/param/GeneralizedAudioParam.h>
 
 #include <array>
 #include <concepts>

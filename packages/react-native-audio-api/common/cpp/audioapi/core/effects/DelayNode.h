@@ -2,7 +2,7 @@
 
 #include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/AudioNode.h>
-#include <audioapi/core/AudioParam.h>
+#include <audioapi/core/param/AudioParam.h>
 
 #include <cstddef>
 #include <memory>

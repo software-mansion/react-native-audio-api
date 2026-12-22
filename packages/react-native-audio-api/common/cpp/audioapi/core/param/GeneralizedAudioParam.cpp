@@ -1,4 +1,4 @@
-#include <audioapi/core/GeneralizedAudioParam.h>
+#include <audioapi/core/param/GeneralizedAudioParam.h>
 #include <audioapi/core/utils/Constants.h>
 
 #include <memory>

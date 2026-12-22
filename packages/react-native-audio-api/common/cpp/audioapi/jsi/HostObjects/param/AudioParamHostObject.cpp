@@ -1,10 +1,10 @@
 #include <audioapi/audiodata/AudioArray.hpp>
-#include <audioapi/core/AudioParam.h>
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/graph/BridgeNode.h>
+#include <audioapi/core/param/AudioParam.h>
 #include <audioapi/core/param/ParamEvent.h>
 #include <audioapi/jsi/HostObject.h>
-#include <audioapi/jsi/HostObjects/AudioParamHostObject.h>
+#include <audioapi/jsi/HostObjects/param/AudioParamHostObject.h>
 #include <audioapi/jsi/JsiUtils.h>
 #include <memory>
 #include <string>

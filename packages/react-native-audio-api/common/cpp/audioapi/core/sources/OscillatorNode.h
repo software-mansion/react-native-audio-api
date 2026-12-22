@@ -1,8 +1,8 @@
 #pragma once
 
-#include <audioapi/core/AudioParam.h>
-#include <audioapi/core/CompositeAudioParam.hpp>
 #include <audioapi/core/effects/PeriodicWave.h>
+#include <audioapi/core/param/AudioParam.h>
+#include <audioapi/core/param/CompositeAudioParam.hpp>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
 #include <audioapi/core/types/OscillatorType.h>
 #include <audioapi/core/utils/Constants.h>

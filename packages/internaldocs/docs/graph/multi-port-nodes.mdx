@@ -146,11 +146,11 @@ To be added...
 
 ### HostObject connect API
 
-| Path                                                                  | Why                                                                                                                                                  |
-| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `common/cpp/audioapi/jsi/HostObjects/AudioNodeHostObject.h` / `.cpp`  | JSI `connect(dest, output=0, input=0)` validates indices then `getOutput(o)->connect(*getInput(i))`. Default `getInput` / `getOutput` return `this`. |
-| `common/cpp/audioapi/jsi/HostObjects/AudioParamHostObject.h` / `.cpp` | `connectToGraph()` + unindexed `addEdge(source, bridge)` / `addEdge(bridge, owner)`.                                                                 |
-| `common/cpp/audioapi/core/graph/BridgeNode.h` / `.cpp`                | Param fan-in as a normal graph node; mixes all edges into `AudioParam`.                                                                              |
+| Path                                                                        | Why                                                                                                                                                  |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `common/cpp/audioapi/jsi/HostObjects/AudioNodeHostObject.h` / `.cpp`        | JSI `connect(dest, output=0, input=0)` validates indices then `getOutput(o)->connect(*getInput(i))`. Default `getInput` / `getOutput` return `this`. |
+| `common/cpp/audioapi/jsi/HostObjects/param/AudioParamHostObject.h` / `.cpp` | `connectToGraph()` + unindexed `addEdge(source, bridge)` / `addEdge(bridge, owner)`.                                                                 |
+| `common/cpp/audioapi/core/graph/BridgeNode.h` / `.cpp`                      | Param fan-in as a normal graph node; mixes all edges into `AudioParam`.                                                                              |
 
 ### Specific nodes
 

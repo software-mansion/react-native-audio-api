@@ -1,7 +1,7 @@
 #pragma once
 
 #include <audioapi/core/types/OscillatorType.h>
-#include <audioapi/jsi/HostObjects/AudioParamHostObject.h>
+#include <audioapi/jsi/HostObjects/param/AudioParamHostObject.h>
 #include <audioapi/jsi/HostObjects/sources/AudioScheduledSourceNodeHostObject.h>
 
 #include <memory>

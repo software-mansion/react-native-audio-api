@@ -6,13 +6,13 @@
 #endif
 
 #include <audioapi/core/AudioNode.h>
-#include <audioapi/core/AudioParam.h>
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
 #include <audioapi/core/graph/AudioGraph.h>
 #include <audioapi/core/graph/BridgeNode.h>
 #include <audioapi/core/graph/HostGraph.h>
 #include <audioapi/core/graph/HostNode.h>
+#include <audioapi/core/param/AudioParam.h>
 #include <audioapi/core/utils/Constants.h>
 #include <test/src/MockEventDispatcher.h>
 #include <atomic>

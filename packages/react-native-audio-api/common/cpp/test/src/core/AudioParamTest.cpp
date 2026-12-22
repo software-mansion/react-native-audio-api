@@ -1,5 +1,5 @@
-#include <audioapi/core/AudioParam.h>
 #include <audioapi/core/OfflineAudioContext.h>
+#include <audioapi/core/param/AudioParam.h>
 #include <gtest/gtest.h>
 #include <test/src/MockEventDispatcher.h>
 #include <test/src/RenderQuantumTestUtils.h>

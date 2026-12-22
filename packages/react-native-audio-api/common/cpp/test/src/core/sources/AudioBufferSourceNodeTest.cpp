@@ -1,10 +1,10 @@
 #include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/audiodata/AudioBuffer.hpp>
-#include <audioapi/core/AudioParam.h>
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
 #include <audioapi/core/graph/Graph.h>
 #include <audioapi/core/graph/HostGraph.h>
+#include <audioapi/core/param/AudioParam.h>
 #include <audioapi/core/sources/AudioBufferSourceNode.h>
 #include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/core/utils/Constants.h>

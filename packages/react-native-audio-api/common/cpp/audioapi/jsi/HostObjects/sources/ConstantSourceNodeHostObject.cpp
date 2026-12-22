@@ -1,8 +1,8 @@
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/sources/ConstantSourceNode.h>
 #include <audioapi/core/types/NodeOptions.h>
-#include <audioapi/jsi/HostObjects/AudioParamHostObject.h>
 #include <audioapi/jsi/HostObjects/TypedAudioNodePtr.hpp>
+#include <audioapi/jsi/HostObjects/param/AudioParamHostObject.h>
 #include <audioapi/jsi/HostObjects/sources/ConstantSourceNodeHostObject.h>
 #include <memory>
 

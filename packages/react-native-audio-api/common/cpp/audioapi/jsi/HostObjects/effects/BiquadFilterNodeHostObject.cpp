@@ -3,9 +3,9 @@
 #include <audioapi/core/types/BiquadFilterType.h>
 #include <audioapi/core/types/EnumParser.h>
 #include <audioapi/core/types/NodeOptions.h>
-#include <audioapi/jsi/HostObjects/AudioParamHostObject.h>
 #include <audioapi/jsi/HostObjects/TypedAudioNodePtr.hpp>
 #include <audioapi/jsi/HostObjects/effects/BiquadFilterNodeHostObject.h>
+#include <audioapi/jsi/HostObjects/param/AudioParamHostObject.h>
 #include <audioapi/jsi/JsiUtils.h>
 
 #include <algorithm>

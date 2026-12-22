@@ -1,6 +1,6 @@
 #include <audioapi/audiodata/AudioArray.hpp>
-#include <audioapi/core/AudioParam.h>
 #include <audioapi/core/BaseAudioContext.h>
+#include <audioapi/core/param/AudioParam.h>
 #include <audioapi/core/sources/AudioBufferQueueSourceNode.h>
 #include <audioapi/core/sources/buffer/QueueBufferProcessor.h>
 #include <audioapi/core/types/NodeOptions.h>
