@@ -9,10 +9,23 @@ on:
         description: Build the Android app
         type: boolean
         default: false
+      android-configuration:
+        description: >
+          Debug or Release. A Release app holds its JS bundle, so it runs without Metro. It is built
+          for x86_64, which hosted emulators run, and uploaded as the artifact
+          fabric-example-android-Release.
+        type: string
+        default: Debug
       ios:
         description: Build the iOS app
         type: boolean
         default: false
+      ios-configuration:
+        description: >
+          Debug or Release. A Release app holds its JS bundle, so it runs without Metro and is
+          uploaded as the artifact fabric-example-ios-Release.
+        type: string
+        default: Debug
 
 jobs:
   install:
@@ -69,6 +82,13 @@ jobs:
     needs: install
     if: inputs.android
     runs-on: ubuntu-24.04
+    env:
+      # CMake reads these when it first configures a module. React Native adds ccache to the app
+      # module by itself, and ccache accepts being named twice.
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      # Without these ccache never reuses a source that is compiled with a precompiled header.
+      CCACHE_SLOPPINESS: pch_defines,time_macros
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -108,9 +128,30 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v5
 
-      - name: Assemble debug APK
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: android-${{ inputs.android-configuration }}
+          max-size: 1G
+          # The same rule as for iOS below.
+          save: ${{ github.event_name != 'pull_request' && (inputs.android-configuration == 'Debug' || github.ref == 'refs/heads/main') }}
+          evict-old-files: job
+
+      - name: Assemble the APK
         working-directory: apps/fabric-example/android
-        run: ./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a --build-cache
+        run: >
+          ./gradlew :app:assemble${{ inputs.android-configuration }}
+          -PreactNativeArchitectures=${{ inputs.android-configuration == 'Release' && 'x86_64' || 'arm64-v8a' }}
+          --build-cache
+
+      - name: Upload the app
+        if: inputs.android-configuration == 'Release'
+        uses: actions/upload-artifact@v7
+        with:
+          name: fabric-example-android-Release
+          path: apps/fabric-example/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 3
 
   ios:
     name: iOS
@@ -169,10 +210,12 @@ jobs:
       - name: Setup ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
-          key: ios-${{ github.job }}
+          # Neither key may be a prefix of the other: entries are restored by prefix.
+          key: ${{ inputs.ios-configuration == 'Release' && 'release-ios' || format('ios-{0}', github.job) }}
           max-size: 2G
           # PRs restore main's cache; saving their own would add ~2 GB per PR to the repo's 10 GB.
-          save: ${{ github.event_name != 'pull_request' }}
+          # Release builds also run by hand on branches, whose caches main can't read either.
+          save: ${{ github.event_name != 'pull_request' && (inputs.ios-configuration == 'Debug' || github.ref == 'refs/heads/main') }}
           evict-old-files: job
 
       # Exact key only: `pod install` over Pods from another lockfile keeps stale :podspec pods
@@ -205,9 +248,26 @@ jobs:
           xcodebuild build
           -workspace FabricExample.xcworkspace
           -scheme FabricExample
-          -configuration Debug
+          -configuration ${{ inputs.ios-configuration }}
           -destination 'generic/platform=iOS Simulator'
           -derivedDataPath build
           ARCHS=arm64
           CODE_SIGNING_ALLOWED=NO
           -quiet
+
+      # A tarball, because artifacts drop the executable bit.
+      - name: Package the app
+        if: inputs.ios-configuration == 'Release'
+        working-directory: apps/fabric-example/ios/build/Build/Products/Release-iphonesimulator
+        run: |
+          test -f FabricExample.app/main.jsbundle
+          COPYFILE_DISABLE=1 tar -czf "$RUNNER_TEMP/FabricExample.app.tar.gz" FabricExample.app
+
+      - name: Upload the app
+        if: inputs.ios-configuration == 'Release'
+        uses: actions/upload-artifact@v7
+        with:
+          name: fabric-example-ios-Release
+          path: ${{ runner.temp }}/FabricExample.app.tar.gz
+          if-no-files-found: error
+          retention-days: 3
