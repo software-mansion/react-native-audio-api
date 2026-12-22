@@ -206,8 +206,6 @@ std::optional<std::vector<size_t>> aacOrderSource(int channelCount) {
 // Backend interface
 // ---------------------------------------------------------------------------
 
-using BackendResult = Result<NoneType, std::string>;
-
 class IEncoderBackend {
  public:
   virtual ~IEncoderBackend() = default;
@@ -215,7 +213,7 @@ class IEncoderBackend {
   // Opens the backend. `desired` comes from the encoder settings; the backend may
   // override it (e.g. Opus) via `effective`, which the caller then resamples/channel-maps to.
   // A failure after the file is created removes it, per AudioEncoder::open.
-  virtual BackendResult open(
+  virtual Result<NoneType, std::string> open(
       const AudioLayout &desired,
       const std::string &filePath,
       const AudioFileProperties::EncodingConfig &encoding,
@@ -224,9 +222,9 @@ class IEncoderBackend {
 
   // Encodes the first numFrames frames of a buffer already in the backend's effective format.
   // Backends interleave while they quantize, so no separate interleave pass exists.
-  virtual BackendResult encode(const AudioBuffer &frames, int numFrames) = 0;
+  virtual Result<NoneType, std::string> encode(const AudioBuffer &frames, int numFrames) = 0;
 
-  virtual BackendResult close() = 0;
+  virtual Result<NoneType, std::string> close() = 0;
 
   [[nodiscard]] virtual size_t getFileSizeBytes() const = 0;
 };
@@ -244,7 +242,7 @@ class WavBackend : public IEncoderBackend {
     }
   }
 
-  BackendResult open(
+  Result<NoneType, std::string> open(
       const AudioLayout &desired,
       const std::string &filePath,
       const AudioFileProperties::EncodingConfig &encoding,
@@ -286,13 +284,13 @@ class WavBackend : public IEncoderBackend {
     return Ok(None);
   }
 
-  BackendResult encode(const AudioBuffer &frames, int numFrames) override {
+  Result<NoneType, std::string> encode(const AudioBuffer &frames, int numFrames) override {
     return writeSamples(numFrames, [&frames](size_t frame, size_t channel) {
       return (*frames.getChannel(channel))[frame];
     });
   }
 
-  BackendResult close() override {
+  Result<NoneType, std::string> close() override {
     if (file_ == nullptr) {
       return Err("WavBackend: file not open");
     }
@@ -313,7 +311,7 @@ class WavBackend : public IEncoderBackend {
   // Walks frames in file order and converts each sample straight into the scratch bytes, so
   // interleaving costs nothing extra whichever layout @p sampleAt reads from.
   template <typename SampleAt>
-  BackendResult writeSamples(int numFrames, SampleAt sampleAt) {
+  Result<NoneType, std::string> writeSamples(int numFrames, SampleAt sampleAt) {
     if (file_ == nullptr) {
       return Err("WavBackend: file not open");
     }
@@ -413,13 +411,13 @@ struct CodecOptions {
 
 class MediaCodecBackend : public IEncoderBackend {
  public:
-  BackendResult encode(const AudioBuffer &frames, int numFrames) override {
+  Result<NoneType, std::string> encode(const AudioBuffer &frames, int numFrames) override {
     return queueAndPump(numFrames, [this, &frames](size_t frame, size_t channel) {
       return (*frames.getChannel(sourceChannel_[channel]))[frame];
     });
   }
 
-  BackendResult close() override {
+  Result<NoneType, std::string> close() override {
     if (codec_ == nullptr) {
       return Ok(None);
     }
@@ -431,12 +429,14 @@ class MediaCodecBackend : public IEncoderBackend {
 
  protected:
   // Subclass hooks.
-  virtual BackendResult onFormatChanged(AMediaFormat *outputFormat) = 0;
-  virtual BackendResult onEncodedSample(const uint8_t *data, const AMediaCodecBufferInfo &info) = 0;
-  virtual BackendResult finalize() = 0;
+  virtual Result<NoneType, std::string> onFormatChanged(AMediaFormat *outputFormat) = 0;
+  virtual Result<NoneType, std::string> onEncodedSample(
+      const uint8_t *data,
+      const AMediaCodecBufferInfo &info) = 0;
+  virtual Result<NoneType, std::string> finalize() = 0;
 
   // Creates + starts the encoder for `mime` at the given format.
-  BackendResult startCodec(
+  Result<NoneType, std::string> startCodec(
       const char *mime,
       int sampleRate,
       int channelCount,
@@ -527,7 +527,7 @@ class MediaCodecBackend : public IEncoderBackend {
   // Keeps feeding (to queue any remaining PCM and the end-of-stream marker) and draining until
   // the codec reports EOS on the output, or until it makes no progress for too long (a stuck
   // codec), which leaves the file short.
-  BackendResult drainToEndOfStream() {
+  Result<NoneType, std::string> drainToEndOfStream() {
     int stagnation = 0;
     while (!outputDone_ && stagnation < MAX_TRY_AGAIN_AT_EOS) {
       const size_t drainedBefore = drainCount_;
@@ -554,7 +554,7 @@ class MediaCodecBackend : public IEncoderBackend {
   // Writes interleaved PCM (16-bit or float) in frame order, so a planar source is interleaved
   // in the same pass, then pumps the codec.
   template <typename SampleAt>
-  BackendResult queueAndPump(int numFrames, SampleAt sampleAt) {
+  Result<NoneType, std::string> queueAndPump(int numFrames, SampleAt sampleAt) {
     if (codec_ == nullptr) {
       return Err("MediaCodecBackend: codec not started");
     }
@@ -582,10 +582,10 @@ class MediaCodecBackend : public IEncoderBackend {
     return feedInput(false).and_then([this] { return drainOutput(false); });
   }
 
-  BackendResult feedInput(bool endOfStream) {
+  Result<NoneType, std::string> feedInput(bool endOfStream) {
     auto *codec = codec_.get();
     size_t cursor = 0;
-    BackendResult result = Ok(None);
+    Result<NoneType, std::string> result = Ok(None);
     while (cursor < pcmLeftover_.size() || (endOfStream && !inputEnded_)) {
       const ssize_t inIndex = AMediaCodec_dequeueInputBuffer(codec, STREAM_TIMEOUT_US);
       if (inIndex == AMEDIACODEC_INFO_TRY_AGAIN_LATER) {
@@ -641,7 +641,7 @@ class MediaCodecBackend : public IEncoderBackend {
     return result;
   }
 
-  BackendResult drainOutput(bool endOfStream) {
+  Result<NoneType, std::string> drainOutput(bool endOfStream) {
     auto *codec = codec_.get();
     const int64_t timeout = endOfStream ? DRAIN_TIMEOUT_US : STREAM_TIMEOUT_US;
 
@@ -724,7 +724,7 @@ class MuxerFile {
   }
 
   /// Creates the file; on failure leaves none behind.
-  BackendResult open(const std::string &filePath, int outputFormat) {
+  Result<NoneType, std::string> open(const std::string &filePath, int outputFormat) {
     // AMediaMuxer refuses WebM output on a descriptor it cannot also read.
     fd_ = ::open(filePath.c_str(), O_CREAT | O_RDWR | O_TRUNC, 0644);
     if (fd_ < 0) {
@@ -741,7 +741,7 @@ class MuxerFile {
   }
 
   /// Adds the track and starts the muxer; samples can be written after it.
-  BackendResult start(AMediaFormat *trackFormat) {
+  Result<NoneType, std::string> start(AMediaFormat *trackFormat) {
     trackIndex_ = AMediaMuxer_addTrack(muxer_, trackFormat);
     if (trackIndex_ < 0) {
       return Err("Muxer: addTrack failed");
@@ -758,7 +758,7 @@ class MuxerFile {
   }
 
   /// @p data is the buffer @p info.offset counts from.
-  BackendResult write(const uint8_t *data, const AMediaCodecBufferInfo &info) {
+  Result<NoneType, std::string> write(const uint8_t *data, const AMediaCodecBufferInfo &info) {
     AMediaCodecBufferInfo writeInfo = info;
     if (AMediaMuxer_writeSampleData(muxer_, static_cast<size_t>(trackIndex_), data, &writeInfo) !=
         AMEDIA_OK) {
@@ -768,8 +768,8 @@ class MuxerFile {
   }
 
   /// Writes the container index and closes the file. Safe to call more than once.
-  BackendResult finish() {
-    BackendResult result = Ok(None);
+  Result<NoneType, std::string> finish() {
+    Result<NoneType, std::string> result = Ok(None);
     if (muxer_ != nullptr) {
       // stop() writes the container index; without it the file cannot be played.
       if (started_ && AMediaMuxer_stop(muxer_) != AMEDIA_OK) {
@@ -808,7 +808,7 @@ class MuxedBackend : public MediaCodecBackend {
     (void)finalize();
   }
 
-  BackendResult open(
+  Result<NoneType, std::string> open(
       const AudioLayout &desired,
       const std::string &filePath,
       const AudioFileProperties::EncodingConfig &encoding,
@@ -869,11 +869,14 @@ class MuxedBackend : public MediaCodecBackend {
   }
 
  protected:
-  BackendResult onFormatChanged(AMediaFormat *outputFormat) override {
-    return muxer_.isStarted() ? BackendResult::Ok(None) : muxer_.start(outputFormat);
+  Result<NoneType, std::string> onFormatChanged(AMediaFormat *outputFormat) override {
+    return muxer_.isStarted() ? Result<NoneType, std::string>::Ok(None)
+                              : muxer_.start(outputFormat);
   }
 
-  BackendResult onEncodedSample(const uint8_t *data, const AMediaCodecBufferInfo &info) override {
+  Result<NoneType, std::string> onEncodedSample(
+      const uint8_t *data,
+      const AMediaCodecBufferInfo &info) override {
     // Codec-specific data is carried in the output format for the muxer; skip it.
     if ((info.flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG) != 0) {
       return Ok(None);
@@ -891,7 +894,7 @@ class MuxedBackend : public MediaCodecBackend {
     return muxer_.write(data, info);
   }
 
-  BackendResult finalize() override {
+  Result<NoneType, std::string> finalize() override {
     codec_.reset();
     return muxer_.finish();
   }
@@ -919,7 +922,7 @@ class VorbisWebmBackend : public IEncoderBackend {
     releaseCodec();
   }
 
-  BackendResult open(
+  Result<NoneType, std::string> open(
       const AudioLayout &desired,
       const std::string &filePath,
       const AudioFileProperties::EncodingConfig &encoding,
@@ -968,7 +971,7 @@ class VorbisWebmBackend : public IEncoderBackend {
     return Ok(None);
   }
 
-  BackendResult encode(const AudioBuffer &frames, int numFrames) override {
+  Result<NoneType, std::string> encode(const AudioBuffer &frames, int numFrames) override {
     if (!codecReady_) {
       return Err("VorbisWebmBackend: encoder not open");
     }
@@ -982,7 +985,7 @@ class VorbisWebmBackend : public IEncoderBackend {
     return writePackets();
   }
 
-  BackendResult close() override {
+  Result<NoneType, std::string> close() override {
     if (!codecReady_) {
       return Ok(None);
     }
@@ -1042,7 +1045,7 @@ class VorbisWebmBackend : public IEncoderBackend {
     return accepted;
   }
 
-  BackendResult startCodec(long bitRate) {
+  Result<NoneType, std::string> startCodec(long bitRate) {
     vorbis_info_init(&info_);
     const int status = bitRate > 0
         ? vorbis_encode_init(
@@ -1074,7 +1077,7 @@ class VorbisWebmBackend : public IEncoderBackend {
 
   /// Codes every block the analysis buffer holds and hands each packet to the muxer, stamped
   /// with the first frame it decodes to: the end position of the packet before it.
-  BackendResult writePackets() {
+  Result<NoneType, std::string> writePackets() {
     while (vorbis_analysis_blockout(&dsp_, &block_) == 1) {
       vorbis_analysis(&block_, nullptr);
       vorbis_bitrate_addblock(&block_);
@@ -1120,7 +1123,7 @@ class FlacBackend : public MediaCodecBackend {
     (void)finalize();
   }
 
-  BackendResult open(
+  Result<NoneType, std::string> open(
       const AudioLayout &desired,
       const std::string &filePath,
       const AudioFileProperties::EncodingConfig &encoding,
@@ -1162,12 +1165,14 @@ class FlacBackend : public MediaCodecBackend {
   }
 
  protected:
-  BackendResult onFormatChanged(AMediaFormat *outputFormat) override {
+  Result<NoneType, std::string> onFormatChanged(AMediaFormat *outputFormat) override {
     (void)outputFormat;
     return Ok(None);
   }
 
-  BackendResult onEncodedSample(const uint8_t *data, const AMediaCodecBufferInfo &info) override {
+  Result<NoneType, std::string> onEncodedSample(
+      const uint8_t *data,
+      const AMediaCodecBufferInfo &info) override {
     if (file_ == nullptr) {
       return Err("FlacBackend: file not open");
     }
@@ -1179,7 +1184,7 @@ class FlacBackend : public MediaCodecBackend {
     return Ok(None);
   }
 
-  BackendResult finalize() override {
+  Result<NoneType, std::string> finalize() override {
     codec_.reset();
     if (file_ != nullptr) {
       const bool closed = std::fclose(file_) == 0;
@@ -1205,7 +1210,7 @@ class FlacBackend : public MediaCodecBackend {
 
 class AdtsBackend : public MediaCodecBackend {
  public:
-  BackendResult open(
+  Result<NoneType, std::string> open(
       const AudioLayout &desired,
       const std::string &filePath,
       const AudioFileProperties::EncodingConfig &encoding,
@@ -1244,12 +1249,14 @@ class AdtsBackend : public MediaCodecBackend {
   }
 
  protected:
-  BackendResult onFormatChanged(AMediaFormat *outputFormat) override {
+  Result<NoneType, std::string> onFormatChanged(AMediaFormat *outputFormat) override {
     (void)outputFormat;
     return Ok(None);
   }
 
-  BackendResult onEncodedSample(const uint8_t *data, const AMediaCodecBufferInfo &info) override {
+  Result<NoneType, std::string> onEncodedSample(
+      const uint8_t *data,
+      const AMediaCodecBufferInfo &info) override {
     // The AudioSpecificConfig the codec emits first belongs in a container; ADTS headers
     // carry the same information per frame.
     if ((info.flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG) != 0) {
@@ -1278,7 +1285,7 @@ class AdtsBackend : public MediaCodecBackend {
     return Ok(None);
   }
 
-  BackendResult finalize() override {
+  Result<NoneType, std::string> finalize() override {
     codec_.reset();
     if (file_ != nullptr && std::fclose(file_.release()) != 0) {
       return Err("AdtsBackend: failed to close file");
@@ -1455,7 +1462,7 @@ Result<NoneType, std::string> AndroidEncoder::drainResampler() {
     return Ok(None);
   }
   ConversionState &state = *conversion_;
-  BackendResult result = Ok(None);
+  Result<NoneType, std::string> result = Ok(None);
   state.resampler->drain(
       *state.silence,
       *state.resampled,
@@ -1468,7 +1475,9 @@ Result<NoneType, std::string> AndroidEncoder::drainResampler() {
   return result;
 }
 
-BackendResult AndroidEncoder::encodeConverted(const AudioBuffer &input, int numFrames) {
+Result<NoneType, std::string> AndroidEncoder::encodeConverted(
+    const AudioBuffer &input,
+    int numFrames) {
   ConversionState &state = *conversion_;
   const auto frames = static_cast<size_t>(numFrames);
   if (frames > state.maxInputFrames) {
