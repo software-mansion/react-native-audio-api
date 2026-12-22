@@ -152,8 +152,6 @@ class AudioContextTest : public ::testing::Test {
   }
 };
 
-// RNAA-608: a failed player creation must throw from construction, not crash in the destructor of
-// a context that never got a player.
 TEST_F(AudioContextTest, PlayerCreationFailureThrowsFromConstruction) {
   failPlayerCreation = true;
   EXPECT_THROW(std::make_shared<TestAudioContext>(), std::bad_alloc);

@@ -9,7 +9,6 @@
 #include <memory>
 #include <string>
 #include <utility>
-#include <variant>
 #include <vector>
 
 namespace audioapi {
@@ -40,20 +39,10 @@ JSI_HOST_FUNCTION_IMPL(AudioEncoderHostObject, encode) {
 
   auto properties = option_parser::parseAudioFileProperties(runtime, args[1]);
 
-  auto promise = promiseVendor_->createAsyncPromise(
-      [buffers = std::move(buffers), properties = std::move(properties)]() -> PromiseResolver {
-        return audioencoding::encodeAudioData(buffers, properties)
-            .map_or_else(
-                [](EncodedFileInfo info) -> PromiseResolver {
-                  return [info = std::move(info)](
-                             jsi::Runtime &runtime) -> std::variant<jsi::Value, std::string> {
-                    return toJsiObject(runtime, info);
-                  };
-                },
-                rejectWith);
+  return promiseVendor_->runAsync(
+      [buffers = std::move(buffers), properties = std::move(properties)] {
+        return audioencoding::encodeAudioData(buffers, properties);
       });
-
-  return promise;
 }
 
 } // namespace audioapi

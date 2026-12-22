@@ -179,6 +179,20 @@ describe('getAudioDuration', () => {
     );
   });
 
+  it('rejects with the native reason when the duration cannot be read', async () => {
+    const fileUtils = createFileUtils();
+    fileUtils.probeDuration.mockRejectedValue(new Error('no duration'));
+    installFileUtils(fileUtils);
+    installDecoder(createDecoder());
+
+    const { getAudioDuration } = loadAudioFileUtils();
+
+    await expect(getAudioDuration('/tmp/broken.wav')).rejects.toMatchObject({
+      name: 'AudioApiError',
+      message: 'Audio duration metadata is unavailable: no duration',
+    });
+  });
+
   it('rejects asset module ids without resolving bundled assets', async () => {
     installFileUtils(createFileUtils());
     installDecoder(createDecoder());

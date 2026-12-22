@@ -14,11 +14,7 @@ import type {
   AudioTagPlaybackState,
 } from './types';
 import { AudioComponentContext, AudioProgressContext } from './AudioTagContext';
-import {
-  useStableAudioProps,
-  usePropWithOverride,
-  resolveSourcePath,
-} from './utils';
+import { useStableAudioProps, resolveSourcePath } from './utils';
 
 const Audio = React.memo(
   React.forwardRef<AudioTagHandle, AudioProps>((props, ref) => {
@@ -30,9 +26,6 @@ const Audio = React.memo(
       muted,
       preload,
       source,
-      playbackRate,
-      preservesPitch,
-      volume,
       onLoadStart,
       onLoad,
       onError,
@@ -46,10 +39,10 @@ const Audio = React.memo(
     } = useStableAudioProps(props);
 
     const audioRef = useRef<HTMLAudioElement>(null);
-    const [effectiveVolumeState, setVolumeState] = usePropWithOverride(volume);
-    const [effectiveMutedState, setMutedState] = usePropWithOverride(muted);
-    const [effectivePlaybackRate, setPlaybackRateState] =
-      usePropWithOverride(playbackRate);
+    const [volume, setVolume] = useState(1);
+    const [isMuted, setMuted] = useState(muted);
+    const [playbackRate, setPlaybackRateState] = useState(1);
+    const [preservesPitch, setPreservesPitch] = useState(true);
     const [ready, setReady] = useState(false);
     const [playbackState, setPlaybackState] =
       useState<AudioTagPlaybackState>('idle');
@@ -67,11 +60,7 @@ const Audio = React.memo(
           : playbackState,
       [playbackState, isBuffering]
     );
-    const lastElementVolumeRef = useRef(muted ? 0 : volume);
-
-    const reportedVolumeState = useMemo(() => {
-      return effectiveMutedState ? 0 : effectiveVolumeState;
-    }, [effectiveMutedState, effectiveVolumeState]);
+    const lastVolumeChangeRef = useRef({ volume, muted: isMuted });
 
     const path = useMemo(() => {
       if (typeof source === 'number') {
@@ -96,24 +85,24 @@ const Audio = React.memo(
       if (!el) {
         return;
       }
-      el.playbackRate = effectivePlaybackRate;
-    }, [effectivePlaybackRate]);
+      el.playbackRate = playbackRate;
+    }, [playbackRate]);
 
     useEffect(() => {
       const el = audioRef.current;
       if (!el) {
         return;
       }
-      el.volume = effectiveVolumeState;
-    }, [effectiveVolumeState]);
+      el.volume = volume;
+    }, [volume]);
 
     useEffect(() => {
       const el = audioRef.current;
       if (!el) {
         return;
       }
-      el.muted = effectiveMutedState;
-    }, [effectiveMutedState]);
+      el.muted = isMuted;
+    }, [isMuted]);
 
     useEffect(() => {
       const el = audioRef.current;
@@ -127,15 +116,13 @@ const Audio = React.memo(
       };
 
       const handleVolumeChange = () => {
-        const nextMuted = el.muted;
-        const nextVolume = nextMuted ? 0 : el.volume;
+        setMuted(el.muted);
+        setVolume(el.volume);
 
-        setMutedState(nextMuted);
-        setVolumeState(el.volume);
-
-        if (lastElementVolumeRef.current !== nextVolume) {
-          lastElementVolumeRef.current = nextVolume;
-          onVolumeChange(nextVolume);
+        const last = lastVolumeChangeRef.current;
+        if (last.volume !== el.volume || last.muted !== el.muted) {
+          lastVolumeChangeRef.current = { volume: el.volume, muted: el.muted };
+          onVolumeChange(el.volume, el.muted);
         }
       };
 
@@ -145,19 +132,13 @@ const Audio = React.memo(
       // reports an unknown duration as 0.
       setDuration(Number.isFinite(el.duration) ? el.duration : 0);
       setCurrentTime(el.currentTime);
-      lastElementVolumeRef.current = el.muted ? 0 : el.volume;
+      lastVolumeChangeRef.current = { volume: el.volume, muted: el.muted };
 
       return () => {
         el.removeEventListener('timeupdate', handleTimeUpdate);
         el.removeEventListener('volumechange', handleVolumeChange);
       };
-    }, [
-      onPositionChange,
-      onVolumeChange,
-      ready,
-      setMutedState,
-      setVolumeState,
-    ]);
+    }, [onPositionChange, onVolumeChange, ready]);
 
     // play() and pause() only drive the element: its `play` and `pause`
     // events update the state and call the handlers, so a call made here
@@ -192,20 +173,14 @@ const Audio = React.memo(
       [duration]
     );
 
-    const setVolume = setVolumeState;
-    const setMuted = setMutedState;
-
-    const setPlaybackRate = useCallback(
-      (nextPlaybackRate: number) => {
-        // Written to the element here as well, so that a rate the browser
-        // rejects throws to the caller and not from an effect.
-        if (audioRef.current) {
-          audioRef.current.playbackRate = nextPlaybackRate;
-        }
-        setPlaybackRateState(nextPlaybackRate);
-      },
-      [setPlaybackRateState]
-    );
+    const setPlaybackRate = useCallback((nextPlaybackRate: number) => {
+      // Written to the element here as well, so that a rate the browser
+      // rejects throws to the caller and not from an effect.
+      if (audioRef.current) {
+        audioRef.current.playbackRate = nextPlaybackRate;
+      }
+      setPlaybackRateState(nextPlaybackRate);
+    }, []);
 
     useImperativeHandle(
       ref,
@@ -216,8 +191,9 @@ const Audio = React.memo(
         setVolume,
         setMuted,
         setPlaybackRate,
+        setPreservesPitch,
       }),
-      [pause, play, seekToTime, setMuted, setVolume, setPlaybackRate]
+      [pause, play, seekToTime, setPlaybackRate]
     );
 
     const ctxValue = useMemo(
@@ -227,32 +203,30 @@ const Audio = React.memo(
         seekToTime,
         setVolume,
         ready,
-        volume: reportedVolumeState,
+        volume,
         setMuted,
-        muted: effectiveMutedState,
+        muted: isMuted,
         playbackState: publicPlaybackState,
         duration,
         autoPlay,
         loop,
         preload,
-        playbackRate: effectivePlaybackRate,
+        playbackRate,
         preservesPitch,
       }),
       [
         play,
         pause,
         seekToTime,
-        setVolume,
         ready,
-        reportedVolumeState,
-        setMuted,
-        effectiveMutedState,
+        volume,
+        isMuted,
         publicPlaybackState,
         duration,
         autoPlay,
         loop,
         preload,
-        effectivePlaybackRate,
+        playbackRate,
         preservesPitch,
       ]
     );
@@ -270,7 +244,7 @@ const Audio = React.memo(
               autoPlay={autoPlay}
               controls={controls}
               loop={loop}
-              muted={effectiveMutedState}
+              muted={isMuted}
               preload={preload}
               src={path}
               ref={audioRef}

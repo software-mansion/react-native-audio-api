@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { Image, Platform } from 'react-native';
 import AudioContext from '../core/AudioContext';
 import type BaseAudioContext from '../core/BaseAudioContext';
@@ -23,12 +16,9 @@ export function isPlaybackActive(state: AudioTagPlaybackState): boolean {
 const noop = () => {};
 const noopError = (_error: Error) => {};
 const noopNumber = (_number: number) => {};
+const noopVolume = (_volume: number, _muted: boolean) => {};
 
-/**
- * Merge props with defaults. `resolvedContext` must be stable when using the
- * implicit default (see `useStableAudioProps` — one `AudioContext` per hook
- * mount).
- */
+/** Merge props with defaults. */
 export function withPropsDefaults(
   props: AudioProps,
   resolvedContext: BaseAudioContext | undefined
@@ -42,9 +32,6 @@ export function withPropsDefaults(
     preload: props.preload || 'auto',
     forceDownload: props.forceDownload ?? false,
     source: props.source ?? '',
-    playbackRate: props.playbackRate ?? 1.0,
-    preservesPitch: props.preservesPitch ?? true,
-    volume: props.volume ?? 1.0,
     context: resolvedContext,
     onLoadStart: props.onLoadStart ?? noop,
     onLoad: props.onLoad ?? noop,
@@ -53,48 +40,54 @@ export function withPropsDefaults(
     onEnded: props.onEnded ?? noop,
     onPlay: props.onPlay ?? noop,
     onPause: props.onPause ?? noop,
-    onVolumeChange: props.onVolumeChange ?? noopNumber,
+    onVolumeChange: props.onVolumeChange ?? noopVolume,
     onWaiting: props.onWaiting ?? noop,
     onPlaying: props.onPlaying ?? noop,
   };
 }
 
+/** The context of the tags given none, and how many mounted tags hold it. */
+let shared: { context: AudioContext; holders: number } | undefined;
+
+function getSharedContext(): AudioContext {
+  shared ??= { context: new AudioContext(), holders: 0 };
+  return shared.context;
+}
+
 /**
- * Returns `providedContext`, or an `AudioContext` created for this component
- * when there is none. A context created here is closed once the component no
- * longer uses it. Web plays through the `<audio>` element and gets no context.
+ * Returns `providedContext`, or the context shared by every tag given none. The
+ * last mounted tag to let go of the shared context closes it, and the next tag
+ * starts a new one. Web plays through the `<audio>` element and gets no
+ * context.
  */
-function useProvidedOrOwnedContext(
+function useResolvedContext(
   providedContext: BaseAudioContext | undefined
 ): BaseAudioContext | undefined {
-  const ownedContext = useMemo(
-    () =>
-      Platform.OS === 'web' || providedContext ? undefined : new AudioContext(),
-    [providedContext]
-  );
-  const ownedContextInUseRef = useRef<AudioContext | undefined>(undefined);
+  const sharedContext =
+    providedContext || Platform.OS === 'web' ? undefined : getSharedContext();
 
   useEffect(() => {
-    if (!ownedContext) {
+    const entry = shared;
+    if (!sharedContext || entry?.context !== sharedContext) {
       return;
     }
-
-    ownedContextInUseRef.current = ownedContext;
+    entry.holders += 1;
 
     return () => {
-      ownedContextInUseRef.current = undefined;
-      // Deferred because React's Strict Mode runs this cleanup and then the
-      // effect again for a component that stays mounted, which must keep its
-      // context open.
-      setTimeout(() => {
-        if (ownedContextInUseRef.current !== ownedContext) {
-          ownedContext.close().catch(() => {});
+      entry.holders -= 1;
+      // cleanup after sync code, it fixes a problem that in strict mode we would close the context
+      // before the next useEffect run, resulting in closed context
+      // microtask invoke after the next useEffect run, so we would have holders > 0 and no cleanup
+      queueMicrotask(() => {
+        if (entry.holders === 0 && shared === entry) {
+          shared = undefined;
+          entry.context.close().catch(() => {});
         }
-      }, 0);
+      });
     };
-  }, [ownedContext]);
+  }, [sharedContext]);
 
-  return providedContext ?? ownedContext;
+  return providedContext ?? sharedContext;
 }
 
 /**
@@ -126,7 +119,7 @@ function useLatestCallback<Args extends unknown[]>(
  * that re-creates them on each render.
  */
 export function useStableAudioProps(props: AudioProps): AudioPropsBase {
-  const resolvedContext = useProvidedOrOwnedContext(props.context);
+  const resolvedContext = useResolvedContext(props.context);
 
   return {
     ...withPropsDefaults(props, resolvedContext),
@@ -141,30 +134,6 @@ export function useStableAudioProps(props: AudioProps): AudioPropsBase {
     onWaiting: useLatestCallback(props.onWaiting),
     onPlaying: useLatestCallback(props.onPlaying),
   };
-}
-
-/**
- * A value that follows `propValue` until the returned setter overrides it, and
- * follows the prop again as soon as the prop changes: whichever of the two was
- * written last wins, as with the attributes and properties of a web `<audio>`.
- */
-export function usePropWithOverride<T>(
-  propValue: T
-): [value: T, override: (value: T) => void] {
-  const [overriddenProp, setOverriddenProp] = useState(propValue);
-  const [override, setOverride] = useState<{ value: T } | null>(null);
-
-  // Adjusting state while rendering, instead of in an effect, keeps a render
-  // with the stale override from ever reaching the audio node.
-  if (!Object.is(overriddenProp, propValue)) {
-    setOverriddenProp(propValue);
-    setOverride(null);
-  }
-
-  const overrideValue = useCallback((value: T) => setOverride({ value }), []);
-  const isOverrideCurrent = override && Object.is(overriddenProp, propValue);
-
-  return [isOverrideCurrent ? override.value : propValue, overrideValue];
 }
 
 export function resolveSourcePath(source: AudioSource): string {

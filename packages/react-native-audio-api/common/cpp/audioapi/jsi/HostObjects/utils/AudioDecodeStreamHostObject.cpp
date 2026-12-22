@@ -79,19 +79,9 @@ JSI_HOST_FUNCTION_IMPL(AudioDecodeStreamHostObject, read) {
   const auto frameCount =
       requested >= 1.0 ? static_cast<size_t>(std::min(requested, MAX_FRAME_COUNT)) : size_t{0};
 
-  return promiseVendor_->createAsyncPromise([stream = stream_, frameCount]() -> PromiseResolver {
-    return stream->read(frameCount)
-        .map_or_else(
-            [](std::shared_ptr<AudioBuffer> decoded) -> PromiseResolver {
-              return [buffer = std::move(decoded)](jsi::Runtime &runtime) -> jsi::Value {
-                if (buffer == nullptr) {
-                  return jsi::Value::null();
-                }
-                return AudioBufferHostObject::createJsObject(runtime, buffer);
-              };
-            },
-            rejectWith);
-  });
+  // Resolves with null at the end of the stream, when no buffer is read.
+  return promiseVendor_->runAsync(
+      [stream = stream_, frameCount] { return stream->read(frameCount); });
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioDecodeStreamHostObject, seek) {
@@ -101,15 +91,7 @@ JSI_HOST_FUNCTION_IMPL(AudioDecodeStreamHostObject, seek) {
 
   const auto seconds = args[0].getNumber();
 
-  return promiseVendor_->createAsyncPromise([stream = stream_, seconds]() -> PromiseResolver {
-    return stream->seek(seconds).map_or_else(
-        []() -> PromiseResolver {
-          return [](jsi::Runtime &) {
-            return jsi::Value::undefined();
-          };
-        },
-        rejectWith);
-  });
+  return promiseVendor_->runAsync([stream = stream_, seconds] { return stream->seek(seconds); });
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioDecodeStreamHostObject, close) {
