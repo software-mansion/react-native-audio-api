@@ -31,8 +31,7 @@ export function serializeUnknownError(
       ? ((error as { constructor?: { name?: string } }).constructor?.name ??
         'unknown')
       : 'n/a';
-  const keys =
-    error && typeof error === 'object' ? Object.keys(error as object) : [];
+  const keys = error && typeof error === 'object' ? Object.keys(error) : [];
 
   let renderedValue = '';
 
@@ -83,10 +82,11 @@ export function formatPlaybackProgressStats(
   ].join(', ');
 }
 
+/** Pass `failureMessage` as a function to report the state at the timeout. */
 export async function waitForCondition(
   condition: () => boolean,
   timeoutMs: number,
-  failureMessage: string,
+  failureMessage: string | (() => string),
   intervalMs: number = POSITION_POLL_INTERVAL_MS
 ): Promise<void> {
   const startedAt = Date.now();
@@ -99,5 +99,25 @@ export async function waitForCondition(
     await sleep(intervalMs);
   }
 
-  throw new Error(failureMessage);
+  throw new Error(
+    typeof failureMessage === 'string' ? failureMessage : failureMessage()
+  );
+}
+
+export function check(condition: boolean, message: string): asserts condition {
+  if (!condition) {
+    throw new Error(message);
+  }
+}
+
+export async function rejectionOf(
+  promise: Promise<unknown>,
+  call: string
+): Promise<string> {
+  try {
+    await promise;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  throw new Error(`${call} resolved, but it should have been refused`);
 }

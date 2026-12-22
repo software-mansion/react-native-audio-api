@@ -31,7 +31,12 @@ const TestLayout: FC<PropsWithChildren<TestLayoutProps>> = ({
         {summary.map((item) => (
           <Card key={item.label} style={styles.badge}>
             <Text style={typography.caption}>{item.label}</Text>
-            <Text style={styles.badgeValue}>{item.value}</Text>
+            <Text
+              testID={`summary-${item.label.toLowerCase()}`}
+              style={styles.badgeValue}
+            >
+              {item.value}
+            </Text>
           </Card>
         ))}
       </View>

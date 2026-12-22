@@ -5,7 +5,10 @@ import {
   AudioRecorder,
   FileDirectory,
   FileFormat,
-  type FileInfo,
+} from 'react-native-audio-api';
+import type {
+  AudioRecorderFileOptions,
+  FileInfo,
 } from 'react-native-audio-api';
 
 import { BUFFER_LENGTH, MIN_DECODED_DURATION_SECONDS } from './constants';
@@ -72,11 +75,15 @@ export default class StressResourceOwner {
   }
 
   /**
-   * Throws while a recording session is active, like
+   * Applies `overrides` on top of the suite's default file options. Throws
+   * while a recording session is active, like
    * AudioRecorder.enableFileOutput().
    */
-  enableFileOutput(): void {
-    this.getReadyResources().recorder.enableFileOutput(FILE_OUTPUT_OPTIONS);
+  enableFileOutput(overrides?: AudioRecorderFileOptions): void {
+    this.getReadyResources().recorder.enableFileOutput({
+      ...FILE_OUTPUT_OPTIONS,
+      ...overrides,
+    });
   }
 
   configureRecorderTap(): void {
