@@ -45,7 +45,7 @@ class TestableAudioBufferSourceNode : public AudioBufferSourceNode {
 /// Recovers the concrete audio node owned by a graph node that was just added
 /// via Graph::addNode (the unique_ptr payload lives inside the NodeHandle).
 template <typename NodeT>
-NodeT *nodeOf(utils::graph::HostGraph::HostVertex *hostNode) {
+NodeT *nodeOf(graph::HostGraph::HostVertex *hostNode) {
   return static_cast<NodeT *>(hostNode->handle->audioNode->asAudioNode());
 }
 
@@ -55,7 +55,7 @@ class AudioBufferSourceNodeTest : public ::testing::Test {
  protected:
   std::shared_ptr<MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
-  utils::graph::HostGraph::HostVertex *destinationHostNode = nullptr;
+  graph::HostGraph::HostVertex *destinationHostNode = nullptr;
 
   void SetUp() override {
     eventDispatcher = std::make_shared<MockEventDispatcher>();
@@ -355,7 +355,7 @@ TEST_F(AudioBufferSourceNodeTest, SourceDisconnectedBeforeStopFrameStillEndsAndI
   auto *hostNode = graph->addNode(makeNode(/*pitchCorrection=*/true));
   ASSERT_TRUE(graph->addEdge(hostNode, destinationHostNode).is_ok());
   auto *node = nodeOf<TestableAudioBufferSourceNode>(hostNode);
-  std::weak_ptr<utils::graph::NodeHandle> handleWatch = hostNode->handle;
+  std::weak_ptr<graph::NodeHandle> handleWatch = hostNode->handle;
 
   node->assignOnEndedCallbackId(ENDED_CALLBACK_ID);
   EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, ENDED_CALLBACK_ID))

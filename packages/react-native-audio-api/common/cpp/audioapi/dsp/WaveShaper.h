@@ -29,7 +29,7 @@ class WaveShaper {
       OverSampleType type,
       SingleChannelResamplerPtr upSampler,
       SingleChannelResamplerPtr downSampler,
-      utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
+      graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
   /// @note JS thread (or any non-audio thread). Builds a matched up/down
   /// resampler pair for the given oversample type. Returns {nullptr, nullptr}

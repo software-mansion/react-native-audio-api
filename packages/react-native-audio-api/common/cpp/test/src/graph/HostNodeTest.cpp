@@ -8,8 +8,8 @@ namespace audioapi::test {
 
 // TODO: replace this testcase with more meaningful ones.
 TEST(HostNodeTest, TrivialConstruct) {
-  auto graph = std::make_shared<utils::graph::Graph>(64);
-  utils::graph::MockHostNode node(graph);
+  auto graph = std::make_shared<graph::Graph>(64);
+  graph::MockHostNode node(graph);
   EXPECT_NE(node.rawNode(), nullptr);
 }
 

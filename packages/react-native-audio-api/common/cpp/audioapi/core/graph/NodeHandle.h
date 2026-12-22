@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <memory>
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 /// @brief Shared handle bridging HostGraph and AudioGraph.
 ///
@@ -35,4 +35,4 @@ struct NodeHandle {
   std::uint32_t index_ = 0; // current position in AudioGraph::nodes
 };
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

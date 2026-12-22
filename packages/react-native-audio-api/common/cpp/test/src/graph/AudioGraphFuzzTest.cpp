@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 /// Randomized single-threaded AudioGraph test.
 /// Directly mutates the AudioGraph the same way HostGraph events do,
@@ -350,4 +350,4 @@ INSTANTIATE_TEST_SUITE_P(
       return "seed_" + std::to_string(info.param);
     });
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

@@ -5,7 +5,7 @@
 #include <iterator>
 #include <utility>
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 // ── Accessors ─────────────────────────────────────────────────────────────
 
@@ -291,4 +291,4 @@ AudioGraph::NodeBuffer AudioGraph::adoptNodeBuffer(NodeBuffer preAllocated) {
   return preAllocated;
 }
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

@@ -5,7 +5,7 @@
 #include <utility>
 #include <vector>
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 class BasicAudioNode : public audioapi::AudioNode {
  public:
@@ -139,4 +139,4 @@ AudioGraph TestGraphUtils::createAudioGraphFromHostGraph(const HostGraph &hostGr
   return audioGraph;
 }
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

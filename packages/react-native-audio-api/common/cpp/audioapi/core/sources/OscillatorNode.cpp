@@ -43,21 +43,21 @@ std::shared_ptr<AudioParam> OscillatorNode::getDetuneParam() const {
 void OscillatorNode::setType(
     OscillatorType type,
     std::shared_ptr<PeriodicWave> basicWave,
-    utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+    graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   type_ = type;
   replacePeriodicWave(std::move(basicWave), disposer);
 }
 
 void OscillatorNode::setPeriodicWave(
     std::shared_ptr<PeriodicWave> periodicWave,
-    utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+    graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   replacePeriodicWave(std::move(periodicWave), disposer);
   type_ = OscillatorType::CUSTOM;
 }
 
 void OscillatorNode::replacePeriodicWave(
     std::shared_ptr<PeriodicWave> periodicWave,
-    utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+    graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   disposer.dispose(std::exchange(periodicWave_, std::move(periodicWave)));
 }
 

@@ -11,7 +11,7 @@
 
 #include "TestGraphUtils.h"
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 // A node that always reports processable regardless of processableState_,
 // mimicking a tail-bearing node still draining after a downstream disconnect.
@@ -260,4 +260,4 @@ TEST_F(SettleLinkTest, IdleInputBuffersAreZeroed) {
   EXPECT_FLOAT_EQ((*srcRaw->getOutputBuffer()->getChannel(0))[0], 0.0f);
 }
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

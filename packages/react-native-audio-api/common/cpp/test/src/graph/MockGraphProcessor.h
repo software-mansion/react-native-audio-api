@@ -46,7 +46,7 @@ namespace audioapi::test {
 template <typename NodeType>
 class MockGraphProcessor {
  public:
-  explicit MockGraphProcessor(audioapi::utils::graph::Graph &graph) : graph_(graph) {}
+  explicit MockGraphProcessor(audioapi::graph::Graph &graph) : graph_(graph) {}
 
   ~MockGraphProcessor() {
     stop();
@@ -143,11 +143,11 @@ class MockGraphProcessor {
       if (auto *node = dynamic_cast<NodeType *>(&graphObject)) {
         node->collectFromInputGraphObjects(inputs);
       }
-      graphObject.process(test::nextQuantumOf(*utils::graph::getGraphTestContext()), inputs);
+      graphObject.process(test::nextQuantumOf(*graph::getGraphTestContext()), inputs);
     }
   }
 
-  audioapi::utils::graph::Graph &graph_;
+  audioapi::graph::Graph &graph_;
   std::thread thread_;
   std::atomic<bool> running_{false};
   std::atomic<size_t> allocationViolations_{0};

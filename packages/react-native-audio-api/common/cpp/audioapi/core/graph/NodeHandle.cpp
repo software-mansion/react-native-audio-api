@@ -2,8 +2,8 @@
 #include <memory>
 #include <utility>
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 NodeHandle::NodeHandle(std::unique_ptr<GraphObject> audioNode) : audioNode(std::move(audioNode)) {}
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

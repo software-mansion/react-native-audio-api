@@ -28,7 +28,7 @@ namespace audioapi {
 /// so the rendered output shows which frames of the file were played, and in what order.
 class StreamSourceNodeTest : public ::testing::Test {
  protected:
-  using HostVertex = utils::graph::HostGraph::HostVertex;
+  using HostVertex = graph::HostGraph::HostVertex;
 
   static constexpr int SAMPLE_RATE = 44100;
   static constexpr float FRAME_NUMBER_SCALE = 32768.0F;
@@ -38,7 +38,7 @@ class StreamSourceNodeTest : public ::testing::Test {
   std::string path = test::testFilePath("stream-source-node.wav");
   std::shared_ptr<MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
-  utils::graph::Graph *graph = nullptr;
+  graph::Graph *graph = nullptr;
   HostVertex *destinationHostNode = nullptr;
 
   void SetUp() override {

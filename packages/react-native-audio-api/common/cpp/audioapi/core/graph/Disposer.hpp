@@ -9,7 +9,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace audioapi::utils {
+namespace audioapi::graph {
 
 /// @brief A disposal payload that can hold any trivially-relocatable or
 /// move-constructible type up to N bytes. The value is moved into a raw byte
@@ -203,4 +203,4 @@ bool DisposerImpl<N>::tryEnqueue(DisposalPayload<N> &payload) {
   return sender_.try_send(std::move(payload)) == audioapi::channels::spsc::ResponseStatus::SUCCESS;
 }
 
-} // namespace audioapi::utils
+} // namespace audioapi::graph

@@ -56,7 +56,7 @@ void AudioBufferSourceNode::setLoopEnd(double loopEnd) {
 void AudioBufferSourceNode::setBuffer(
     const std::shared_ptr<AudioBuffer> &buffer,
     const std::shared_ptr<DSPAudioBuffer> &audioBuffer,
-    utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+    graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   if (isFinished()) {
     return;
   }
@@ -108,7 +108,7 @@ void AudioBufferSourceNode::applyStartToBuffer() {
   }
 }
 
-void AudioBufferSourceNode::disposeSpentBuffers(utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+void AudioBufferSourceNode::disposeSpentBuffers(graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   if (!isFinished() || buffer_ == nullptr) {
     return;
   }

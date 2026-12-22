@@ -193,7 +193,7 @@ void StreamSourceNode::advanceWithoutRender(const RenderQuantum &quantum) {
   }
 }
 
-void StreamSourceNode::releaseDecoder(utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+void StreamSourceNode::releaseDecoder(graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   if (decodingDaemon_ != nullptr) {
     // When the queue is full, advanceWithoutRender() tries again next quantum.
     (void)disposer.tryDispose(decodingDaemon_);

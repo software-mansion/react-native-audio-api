@@ -35,13 +35,13 @@ class OscillatorNode : public AudioScheduledSourceNode {
   void setType(
       OscillatorType type,
       std::shared_ptr<PeriodicWave> basicWave,
-      utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
+      graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
   /// @param disposer Destroys the replaced wave off the audio thread.
   /// @note Audio Thread only
   void setPeriodicWave(
       std::shared_ptr<PeriodicWave> periodicWave,
-      utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
+      graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
  protected:
   void processNode(const RenderQuantum &quantum) override;
@@ -58,6 +58,6 @@ class OscillatorNode : public AudioScheduledSourceNode {
 
   void replacePeriodicWave(
       std::shared_ptr<PeriodicWave> periodicWave,
-      utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
+      graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 };
 } // namespace audioapi

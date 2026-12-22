@@ -40,11 +40,11 @@ constexpr size_t SOURCE_COUNT = 2;
 /// One node HostObject of each kind a test graph mixes: the destination, effects with params,
 /// tail-bearing nodes, and started sources. The sources are the last `SOURCE_COUNT` nodes; they
 /// have no inputs, so nothing may connect to them.
-std::vector<std::unique_ptr<utils::graph::HostNode>> makeNodes(
+std::vector<std::unique_ptr<graph::HostNode>> makeNodes(
     const std::shared_ptr<OfflineAudioContext> &context) {
-  std::vector<std::unique_ptr<utils::graph::HostNode>> nodes;
+  std::vector<std::unique_ptr<graph::HostNode>> nodes;
   auto add = [&](std::unique_ptr<AudioNode> node) {
-    nodes.push_back(std::make_unique<utils::graph::HostNode>(context->getGraph(), std::move(node)));
+    nodes.push_back(std::make_unique<graph::HostNode>(context->getGraph(), std::move(node)));
   };
   add(std::make_unique<AudioDestinationNode>(context->getSampleRate()));
   add(std::make_unique<GainNode>(context->getSampleRate(), GainOptions()));
@@ -67,9 +67,9 @@ std::vector<std::unique_ptr<utils::graph::HostNode>> makeNodes(
 TEST(ContextLifetimeTest, ContextLivesUntilItsLastNodeIsReleased) {
   auto context = makeContext();
   std::weak_ptr<BaseAudioContext> observedContext = context;
-  auto source = std::make_unique<utils::graph::HostNode>(
+  auto source = std::make_unique<graph::HostNode>(
       context->getGraph(), std::make_unique<GainNode>(context->getSampleRate(), GainOptions()));
-  auto destination = std::make_unique<utils::graph::HostNode>(
+  auto destination = std::make_unique<graph::HostNode>(
       context->getGraph(), std::make_unique<AudioDestinationNode>(context->getSampleRate()));
 
   context.reset();

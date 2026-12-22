@@ -21,7 +21,7 @@ class BaseAudioContext;
 /// topological ordering when params are connected to other nodes.
 ///
 /// Deprecated `setPosition` / `setOrientation` are intentionally omitted.
-class AudioListenerHostObject : public HostObject, public utils::graph::HostNode {
+class AudioListenerHostObject : public HostObject, public graph::HostNode {
  public:
   explicit AudioListenerHostObject(const std::shared_ptr<BaseAudioContext> &context);
   ~AudioListenerHostObject() override;

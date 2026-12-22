@@ -12,7 +12,7 @@ namespace audioapi {
 class AudioParam;
 }
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 /// @brief Processable graph node that bridges AudioNode outputs to AudioParam inputs.
 ///
@@ -53,4 +53,4 @@ class BridgeNode final : public GraphObject {
   std::shared_ptr<AudioParam> param_;
 };
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

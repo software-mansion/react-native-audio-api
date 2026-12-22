@@ -30,7 +30,7 @@ ChannelMergerNodeHostObject::ChannelMergerNodeHostObject(
   for (int i = 0; i < options.numberOfInputs; ++i) {
     auto inputNode = std::make_unique<ChannelMergerInputNode>(
         context->getSampleRate(), bus, static_cast<size_t>(i));
-    auto inputHostNode = std::make_shared<utils::graph::HostNode>(graph_, std::move(inputNode));
+    auto inputHostNode = std::make_shared<graph::HostNode>(graph_, std::move(inputNode));
 
     // Edge input → output, so the inputs are always processed before the
     // output node that reads the assembled bus.
@@ -40,7 +40,7 @@ ChannelMergerNodeHostObject::ChannelMergerNodeHostObject(
   }
 }
 
-std::shared_ptr<utils::graph::HostNode> ChannelMergerNodeHostObject::getInput(int inputIndex) {
+std::shared_ptr<graph::HostNode> ChannelMergerNodeHostObject::getInput(int inputIndex) {
   return inputHostNodes_[static_cast<size_t>(inputIndex)];
 }
 

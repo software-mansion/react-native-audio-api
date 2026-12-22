@@ -10,7 +10,7 @@
 #include <vector>
 #include "TestGraphUtils.h"
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 /// Single-threaded deterministic test that processes events synchronously
 /// after every mutation and checks for cycles. No concurrency — isolates
@@ -336,4 +336,4 @@ INSTANTIATE_TEST_SUITE_P(
       return "seed_" + std::to_string(info.param);
     });
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

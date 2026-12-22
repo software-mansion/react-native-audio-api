@@ -12,7 +12,7 @@
 #include <utility>
 #include <vector>
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 /// @brief Cache-friendly, index-stable node storage with in-place topological sort.
 ///
@@ -264,4 +264,4 @@ inline auto AudioGraph::iterCycleBreaking() {
   return entries([](const GraphObject &graphObject) { return graphObject.breaksCycle_; });
 }
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

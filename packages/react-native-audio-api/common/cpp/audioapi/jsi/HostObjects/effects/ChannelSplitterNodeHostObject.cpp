@@ -30,7 +30,7 @@ ChannelSplitterNodeHostObject::ChannelSplitterNodeHostObject(
   for (int i = 0; i < options.numberOfOutputs; ++i) {
     auto outputNode = std::make_unique<ChannelSplitterOutputNode>(
         context->getSampleRate(), bus, static_cast<size_t>(i));
-    auto outputHostNode = std::make_shared<utils::graph::HostNode>(graph_, std::move(outputNode));
+    auto outputHostNode = std::make_shared<graph::HostNode>(graph_, std::move(outputNode));
 
     // Edge input → output, so the input (which fills the bus) is always
     // processed before every output that reads from it.
@@ -40,7 +40,7 @@ ChannelSplitterNodeHostObject::ChannelSplitterNodeHostObject(
   }
 }
 
-std::shared_ptr<utils::graph::HostNode> ChannelSplitterNodeHostObject::getOutput(int outputIndex) {
+std::shared_ptr<graph::HostNode> ChannelSplitterNodeHostObject::getOutput(int outputIndex) {
   return outputHostNodes_[static_cast<size_t>(outputIndex)];
 }
 

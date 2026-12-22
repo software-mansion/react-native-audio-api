@@ -8,7 +8,7 @@
 #include "MockGraphProcessor.h"
 #include "TestGraphUtils.h"
 
-using namespace audioapi::utils::graph;
+using namespace audioapi::graph;
 using audioapi::test::AudioThreadAllocationGuard;
 using audioapi::test::MockGraphProcessor;
 

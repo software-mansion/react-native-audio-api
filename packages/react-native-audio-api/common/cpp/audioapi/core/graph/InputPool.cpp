@@ -2,7 +2,7 @@
 
 #include <audioapi/core/graph/InputPool.h>
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 // ── Lifecycle ─────────────────────────────────────────────────────────────
 
@@ -120,4 +120,4 @@ void InputPool::grow(std::uint32_t newCapacity) {
   delete[] old;
 }
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

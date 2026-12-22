@@ -72,7 +72,7 @@ void AudioBufferQueueSourceNode::enqueueBuffer(
 
 void AudioBufferQueueSourceNode::dequeueBuffer(
     const size_t bufferId,
-    utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+    graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   if (buffers_.empty()) {
     return;
   }
@@ -95,7 +95,7 @@ void AudioBufferQueueSourceNode::dequeueBuffer(
   }
 }
 
-void AudioBufferQueueSourceNode::clearBuffers(utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+void AudioBufferQueueSourceNode::clearBuffers(graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   for (auto it = buffers_.begin(); it != buffers_.end(); ++it) {
     disposer.dispose(std::move(it->second));
   }
@@ -136,7 +136,7 @@ bool AudioBufferQueueSourceNode::isEmpty() const {
 }
 
 void AudioBufferQueueSourceNode::disposeSpentBuffers(
-    utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+    graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   for (auto &consumed : processor_->takeConsumedBuffers()) {
     disposer.dispose(std::move(consumed.second));
   }

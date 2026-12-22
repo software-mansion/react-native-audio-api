@@ -14,13 +14,13 @@
 namespace audioapi {
 namespace {
 
-bool isMissingEdge(const Result<NoneType, utils::graph::HostNode::GraphError> &result) {
+bool isMissingEdge(const Result<NoneType, graph::HostNode::GraphError> &result) {
   if (result.is_ok()) {
     return false;
   }
   const auto err = result.unwrap_err();
-  return err == utils::graph::HostGraph::GraphError::EDGE_NOT_FOUND ||
-      err == utils::graph::HostGraph::GraphError::NODE_NOT_FOUND;
+  return err == graph::HostGraph::GraphError::EDGE_NOT_FOUND ||
+      err == graph::HostGraph::GraphError::NODE_NOT_FOUND;
 }
 
 constexpr const char *kDisconnectNotConnected =
@@ -30,11 +30,11 @@ constexpr const char *kDisconnectNotConnected =
 /// InvalidAccessError if none existed (or on unexpected graph errors).
 template <typename TryRemove>
   requires requires(TryRemove &&tryRemove) {
-    tryRemove([](const Result<NoneType, utils::graph::HostNode::GraphError> &) {});
+    tryRemove([](const Result<NoneType, graph::HostNode::GraphError> &) {});
   }
 void disconnectMatchingEdges(jsi::Runtime &runtime, TryRemove &&tryRemove) {
   bool removedAny = false;
-  tryRemove([&](const Result<NoneType, utils::graph::HostNode::GraphError> &result) {
+  tryRemove([&](const Result<NoneType, graph::HostNode::GraphError> &result) {
     if (result.is_ok()) {
       removedAny = true;
     } else if (!isMissingEdge(result)) {
@@ -52,7 +52,7 @@ AudioNodeHostObject::AudioNodeHostObject(
     const std::shared_ptr<BaseAudioContext> &context,
     std::unique_ptr<AudioNode> node,
     const AudioNodeOptions &options)
-    : utils::graph::HostNode(context->getGraph(), std::move(node)),
+    : graph::HostNode(context->getGraph(), std::move(node)),
       context_(context),
       audioNode_(typedAudioNode<AudioNode>(node_)),
       numberOfInputs_(options.numberOfInputs),
@@ -104,11 +104,11 @@ JSI_PROPERTY_GETTER_IMPL(AudioNodeHostObject, channelInterpretation) {
       runtime, enum_parser::channelInterpretationToString(channelInterpretation_));
 }
 
-std::shared_ptr<utils::graph::HostNode> AudioNodeHostObject::getOutput(int /*outputIndex*/) {
+std::shared_ptr<graph::HostNode> AudioNodeHostObject::getOutput(int /*outputIndex*/) {
   return shared_from_this();
 }
 
-std::shared_ptr<utils::graph::HostNode> AudioNodeHostObject::getInput(int /*inputIndex*/) {
+std::shared_ptr<graph::HostNode> AudioNodeHostObject::getInput(int /*inputIndex*/) {
   return shared_from_this();
 }
 

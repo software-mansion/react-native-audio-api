@@ -3,7 +3,7 @@
 #include <utility>
 #include <vector>
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 BridgeNode::BridgeNode(std::shared_ptr<AudioParam> param) : param_(std::move(param)) {}
 
@@ -39,4 +39,4 @@ void BridgeNode::processInputs(
   }
 }
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

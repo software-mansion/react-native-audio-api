@@ -17,7 +17,7 @@
 #include <vector>
 #include "TestGraphUtils.h"
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 class BasicAudioNode : public audioapi::AudioNode {
  public:
@@ -725,4 +725,4 @@ TEST_F(GraphTest, RenegotiateNode_TriangleReadsSiblingAfterItNarrows) {
   EXPECT_EQ(channelsOf(join), 1u) << "Both inputs of the join are mono now";
 }
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

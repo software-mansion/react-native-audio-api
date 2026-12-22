@@ -215,10 +215,9 @@ TEST_F(AudioContextTest, AnyTeardownOrderIsSafeWhileTheAudioThreadRenders) {
     ASSERT_TRUE(context->startDriver());
     auto player = lastPlayer;
 
-    std::vector<std::unique_ptr<utils::graph::HostNode>> nodes;
+    std::vector<std::unique_ptr<graph::HostNode>> nodes;
     auto add = [&](std::unique_ptr<AudioNode> node) {
-      nodes.push_back(
-          std::make_unique<utils::graph::HostNode>(context->getGraph(), std::move(node)));
+      nodes.push_back(std::make_unique<graph::HostNode>(context->getGraph(), std::move(node)));
     };
     add(std::make_unique<AudioDestinationNode>(context->getSampleRate()));
     add(std::make_unique<GainNode>(context->getSampleRate(), GainOptions()));

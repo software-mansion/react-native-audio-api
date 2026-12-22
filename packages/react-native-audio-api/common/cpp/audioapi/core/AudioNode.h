@@ -21,7 +21,7 @@ namespace audioapi {
 
 class AudioParam;
 
-class AudioNode : public utils::graph::GraphObject, public std::enable_shared_from_this<AudioNode> {
+class AudioNode : public graph::GraphObject, public std::enable_shared_from_this<AudioNode> {
  public:
   explicit AudioNode(float sampleRate, const AudioNodeOptions &options = AudioNodeOptions());
   ~AudioNode() override = default;

@@ -16,7 +16,7 @@
 #include <mutex>
 #include <utility>
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 /// @brief Thread-safe graph coordinator that bridges HostGraph (main thread)
 /// and AudioGraph (audio thread) via two SPSC event channels.
@@ -290,4 +290,4 @@ class Graph {
   friend class GraphTest;
 };
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

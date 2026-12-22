@@ -54,7 +54,7 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
   /// through, and all of them once it has finished.
   /// @note Audio Thread only, after every quantum the node renders, and once when it finishes
   /// without being rendered
-  virtual void disposeSpentBuffers(utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) = 0;
+  virtual void disposeSpentBuffers(graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) = 0;
 
   [[nodiscard]] virtual double getCurrentPosition() const = 0;
 

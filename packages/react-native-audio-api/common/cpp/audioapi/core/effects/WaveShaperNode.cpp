@@ -19,7 +19,7 @@ WaveShaperNode::WaveShaperNode(float sampleRate, const WaveShaperOptions &option
 
 void WaveShaperNode::setOversample(
     std::unique_ptr<OversampleUpdate> update,
-    utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+    graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   oversample_ = update->type;
 
   const size_t n = std::min(waveShapers_.size(), update->pairs.size());
@@ -35,7 +35,7 @@ void WaveShaperNode::setOversample(
 
 void WaveShaperNode::setCurve(
     std::shared_ptr<AudioArray> curve,
-    utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+    graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   for (auto &waveShaper : waveShapers_) {
     waveShaper->setCurve(curve);
   }

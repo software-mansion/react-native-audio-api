@@ -28,10 +28,10 @@ class ChannelMergerNodeHostObject : public AudioNodeHostObject {
   [[nodiscard]] size_t getMemoryPressure() const override;
 
  protected:
-  std::shared_ptr<utils::graph::HostNode> getInput(int inputIndex) override;
+  std::shared_ptr<graph::HostNode> getInput(int inputIndex) override;
 
  private:
   ChannelMergerOutputNode *outputNode_ = nullptr;
-  std::vector<std::shared_ptr<utils::graph::HostNode>> inputHostNodes_;
+  std::vector<std::shared_ptr<graph::HostNode>> inputHostNodes_;
 };
 } // namespace audioapi

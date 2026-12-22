@@ -31,7 +31,7 @@ inline constexpr size_t kAudioParamBytes =
 /// When destroyed, the BridgeNode is removed from the graph.
 class AudioParamHostObject : public HostObject {
  public:
-  using HostVertex = utils::graph::HostGraph::HostVertex;
+  using HostVertex = graph::HostGraph::HostVertex;
 
   /// @brief Creates an AudioParamHostObject with its BridgeNode.
   /// @param context The context the param belongs to
@@ -70,11 +70,11 @@ class AudioParamHostObject : public HostObject {
  private:
   friend class AudioNodeHostObject;
 
-  std::shared_ptr<utils::graph::Graph> graph_;
+  std::shared_ptr<graph::Graph> graph_;
   std::shared_ptr<BaseAudioContext> context_;
   /// The owner's vertex belongs to the owner's HostObject, which JS may release before this one,
   /// so it is referred to by its handle and looked up when needed.
-  std::weak_ptr<utils::graph::NodeHandle> owner_;
+  std::weak_ptr<graph::NodeHandle> owner_;
   HostVertex *bridgeNode_ = nullptr;
   bool isConnectedToGraph_ = false;
   std::shared_ptr<AudioParam> param_;

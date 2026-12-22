@@ -12,14 +12,14 @@ namespace audioapi {
 namespace {
 
 /// Internal graph anchor for listener AudioParam bridge nodes. Not an AudioNode.
-class ListenerGraphAnchor final : public utils::graph::GraphObject {};
+class ListenerGraphAnchor final : public graph::GraphObject {};
 // important: https://webaudio.github.io/web-audio-api/#listenerprocessing
 // take this into an account when implementing panner node
 
 } // namespace
 
 AudioListenerHostObject::AudioListenerHostObject(const std::shared_ptr<BaseAudioContext> &context)
-    : utils::graph::HostNode(context->getGraph(), std::make_unique<ListenerGraphAnchor>()),
+    : graph::HostNode(context->getGraph(), std::make_unique<ListenerGraphAnchor>()),
       listener_(std::make_shared<AudioListener>(context->getSampleRate())) {
   positionXParam_ =
       std::make_shared<AudioParamHostObject>(context, node_, listener_->getPositionXParam());

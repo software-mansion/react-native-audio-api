@@ -170,7 +170,7 @@ is replaced, a node finishes playing, a connection is removed.
 
 The rule is the mirror image of the alloc-free one: **the audio thread hands objects over, and someone else destroys them.**
 The graph owns a small worker thread whose only job is to run destructors,
-[detailed implementation](https://github.com/software-mansion/react-native-audio-api/blob/1966b4ac91efb990f1bc626fdb8899b034b770f4/packages/react-native-audio-api/common/cpp/audioapi/core/utils/Disposer.hpp).
+[detailed implementation](https://github.com/software-mansion/react-native-audio-api/blob/main/packages/react-native-audio-api/common/cpp/audioapi/core/graph/Disposer.hpp).
 When the audio thread is done with an object, it moves the object into a fixed-size message and pushes it on an SPSC queue to that worker. The
 queue is the same kind as the one in the [lock-free section](#the-queue), with the roles reversed: the audio thread is the producer. The
 worker takes the message, runs the destructor, and that is where the memory is freed.

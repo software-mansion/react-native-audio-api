@@ -107,9 +107,9 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   /// the last HostObject that can reach one of its nodes.
   /// @note Not callable while the context is being constructed or destroyed; the context itself
   /// uses `graph_`.
-  std::shared_ptr<utils::graph::Graph> getGraph() const;
+  std::shared_ptr<graph::Graph> getGraph() const;
   std::shared_ptr<EventDispatcher> getEventDispatcher() const;
-  utils::DisposerImpl<DISPOSER_PAYLOAD_SIZE> *getDisposer() const;
+  graph::DisposerImpl<DISPOSER_PAYLOAD_SIZE> *getDisposer() const;
 
   /// @brief Lazily created pool shared by every ConvolverNode of this context. Nodes render
   /// sequentially on the one render thread, so sharing keeps the pool single-producer.
@@ -199,7 +199,7 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   std::shared_ptr<ConvolverThreadPool> convolverThreadPool_;
 
  protected:
-  const std::unique_ptr<utils::graph::Graph> graph_;
+  const std::unique_ptr<graph::Graph> graph_;
 
  private:
   [[nodiscard]] virtual bool isDriverRunning() const = 0;

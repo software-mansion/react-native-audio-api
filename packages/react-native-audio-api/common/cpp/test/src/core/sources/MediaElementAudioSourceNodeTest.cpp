@@ -73,14 +73,14 @@ decoding::EncodedBytes makeTestWavPcm16Mono(size_t frameCount) {
 /// Returns the concrete node behind a HostVertex created via Graph::addNode
 /// (the unique_ptr payload lives inside the NodeHandle).
 template <typename NodeT>
-NodeT *nodeOf(utils::graph::HostGraph::HostVertex *hostNode) {
+NodeT *nodeOf(graph::HostGraph::HostVertex *hostNode) {
   return static_cast<NodeT *>(hostNode->handle->audioNode->asAudioNode());
 }
 } // namespace
 
 class MediaElementAudioSourceNodeTest : public ::testing::Test {
  protected:
-  using HostVertex = utils::graph::HostGraph::HostVertex;
+  using HostVertex = graph::HostGraph::HostVertex;
 
   static constexpr int SAMPLE_RATE = 44100;
   static constexpr size_t SHORT_FILE_FRAMES = 4;
@@ -88,7 +88,7 @@ class MediaElementAudioSourceNodeTest : public ::testing::Test {
 
   std::shared_ptr<MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
-  utils::graph::Graph *graph = nullptr;
+  graph::Graph *graph = nullptr;
   HostVertex *destinationHostNode = nullptr;
 
   void SetUp() override {
@@ -156,7 +156,7 @@ class MediaElementAudioSourceNodeTest : public ::testing::Test {
   /// Whether the graph lets go of the node behind `handle`. Compaction runs on
   /// the render path and the handles captured by graph events are released by
   /// the disposer thread, so this takes an unknown number of quanta.
-  bool isFreedAfterRendering(const std::weak_ptr<utils::graph::NodeHandle> &handle) {
+  bool isFreedAfterRendering(const std::weak_ptr<graph::NodeHandle> &handle) {
     return renderUntil([&](float) {
       graph->collectDisposedNodes();
       return handle.expired();
@@ -182,7 +182,7 @@ TEST_F(MediaElementAudioSourceNodeTest, OutlivesItsStreamSourceAndForwardsTheRep
   auto *finishedHostNode = addStreamSource(SHORT_FILE_FRAMES);
   ASSERT_TRUE(graph->addEdge(finishedHostNode, mediaHostNode).is_ok());
   auto *finishedStreamSource = nodeOf<StreamSourceNode>(finishedHostNode);
-  std::weak_ptr<utils::graph::NodeHandle> finishedHandle = finishedHostNode->handle;
+  std::weak_ptr<graph::NodeHandle> finishedHandle = finishedHostNode->handle;
   finishedStreamSource->start(0);
   ASSERT_TRUE(renderUntil([&](float) { return finishedStreamSource->isFinished(); }));
 
@@ -202,8 +202,8 @@ TEST_F(MediaElementAudioSourceNodeTest, IsFreedOnceReleasedAfterItsStreamSourceF
   auto *streamSourceHostNode = addStreamSource(SHORT_FILE_FRAMES);
   ASSERT_TRUE(graph->addEdge(streamSourceHostNode, mediaHostNode).is_ok());
   auto *streamSource = nodeOf<StreamSourceNode>(streamSourceHostNode);
-  std::weak_ptr<utils::graph::NodeHandle> mediaHandle = mediaHostNode->handle;
-  std::weak_ptr<utils::graph::NodeHandle> streamSourceHandle = streamSourceHostNode->handle;
+  std::weak_ptr<graph::NodeHandle> mediaHandle = mediaHostNode->handle;
+  std::weak_ptr<graph::NodeHandle> streamSourceHandle = streamSourceHostNode->handle;
   streamSource->start(0);
   ASSERT_TRUE(renderUntil([&](float) { return streamSource->isFinished(); }));
 
@@ -220,7 +220,7 @@ TEST_F(MediaElementAudioSourceNodeTest, StaysWhileItsStreamSourceIsPlaying) {
   auto *mediaHostNode = addMediaElementSourceConnectedToDestination();
   auto *streamSourceHostNode = addStreamSource(HALF_SECOND_FILE_FRAMES);
   ASSERT_TRUE(graph->addEdge(streamSourceHostNode, mediaHostNode).is_ok());
-  std::weak_ptr<utils::graph::NodeHandle> mediaHandle = mediaHostNode->handle;
+  std::weak_ptr<graph::NodeHandle> mediaHandle = mediaHostNode->handle;
   nodeOf<StreamSourceNode>(streamSourceHostNode)->start(0);
   ASSERT_TRUE(renderUntil(isAudible));
 

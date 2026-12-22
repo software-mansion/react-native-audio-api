@@ -15,7 +15,7 @@ class AudioNode;
 struct RenderQuantum;
 } // namespace audioapi
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 class AudioGraph;
 
@@ -205,4 +205,4 @@ class GraphObject {
   bool rendersThisQuantum_ = true;
 };
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

@@ -2,7 +2,7 @@
 #include <cstddef>
 #include <vector>
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 bool GraphObject::canBeDestructed() const {
   return true;
@@ -50,4 +50,4 @@ void GraphObject::processWriter(
     const RenderQuantum & /*quantum*/,
     const std::vector<const DSPAudioBuffer *> & /*inputs*/) {}
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

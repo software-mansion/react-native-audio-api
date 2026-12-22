@@ -18,7 +18,7 @@
 #include <utility>
 #include <vector>
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 namespace {
 
@@ -588,4 +588,4 @@ void HostGraph::collectDisposedNodes() {
   }
 }
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

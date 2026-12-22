@@ -32,7 +32,7 @@ void ConvolverNode::setBuffer(
     const std::shared_ptr<DSPAudioBuffer> &internalBuffer,
     const std::shared_ptr<DSPAudioBuffer> &intermediateBuffer,
     float scaleFactor,
-    utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+    graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   if (buffer_ != nullptr) {
     disposer.dispose(std::move(buffer_));
   }

@@ -8,7 +8,7 @@
 #include <memory>
 #include <utility>
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 /// @brief RAII base class for host-side nodes.
 ///
@@ -97,4 +97,4 @@ class HostNode {
   HostVertex *node_ = nullptr;
 };
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

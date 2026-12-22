@@ -180,7 +180,7 @@ void AudioParamHostObject::connectToGraph() {
     return;
   }
 
-  auto bridgeGraphObject = std::make_unique<utils::graph::BridgeNode>(param_);
+  auto bridgeGraphObject = std::make_unique<graph::BridgeNode>(param_);
   bridgeNode_ = graph_->addNode(std::move(bridgeGraphObject));
   // Connect bridge → owner so topological sort orders correctly. A released owner leaves the bridge
   // without a consumer, so it never renders: its param belongs to a node that is gone.

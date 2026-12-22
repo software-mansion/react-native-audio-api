@@ -8,7 +8,7 @@
 #include <vector>
 #include "TestGraphUtils.h"
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 class HostGraphTest : public ::testing::Test {
  protected:
@@ -427,4 +427,4 @@ TEST_F(HostGraphCycleTest, BreakerFeedingACycleIsNotMarked) {
   EXPECT_LT(audioGraph.indexOf(*feedingBreaker->handle), audioGraph.indexOf(*mix->handle));
 }
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

@@ -28,10 +28,10 @@ class ChannelSplitterNodeHostObject : public AudioNodeHostObject {
   [[nodiscard]] size_t getMemoryPressure() const override;
 
  protected:
-  std::shared_ptr<utils::graph::HostNode> getOutput(int outputIndex) override;
+  std::shared_ptr<graph::HostNode> getOutput(int outputIndex) override;
 
  private:
   ChannelSplitterInputNode *inputNode_ = nullptr;
-  std::vector<std::shared_ptr<utils::graph::HostNode>> outputHostNodes_;
+  std::vector<std::shared_ptr<graph::HostNode>> outputHostNodes_;
 };
 } // namespace audioapi

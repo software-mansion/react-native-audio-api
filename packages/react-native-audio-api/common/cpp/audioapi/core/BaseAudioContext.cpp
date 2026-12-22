@@ -24,7 +24,7 @@ BaseAudioContext::BaseAudioContext(
       audioEventProducer_(eventDispatcher->createAudioEventProducer()),
       stateChangeEvent_(eventDispatcher),
       audioEventScheduler_(AUDIO_SCHEDULER_CAPACITY),
-      graph_(std::make_unique<utils::graph::Graph>(AUDIO_SCHEDULER_CAPACITY)) {}
+      graph_(std::make_unique<graph::Graph>(AUDIO_SCHEDULER_CAPACITY)) {}
 
 BaseAudioContext::~BaseAudioContext() {
   audioEventProducer_->release();
@@ -100,7 +100,7 @@ std::shared_ptr<PeriodicWave> BaseAudioContext::getBasicWaveForm(OscillatorType 
   }
 }
 
-std::shared_ptr<utils::graph::Graph> BaseAudioContext::getGraph() const {
+std::shared_ptr<graph::Graph> BaseAudioContext::getGraph() const {
   return {shared_from_this(), graph_.get()};
 }
 
@@ -108,7 +108,7 @@ std::shared_ptr<EventDispatcher> BaseAudioContext::getEventDispatcher() const {
   return eventDispatcher_;
 }
 
-utils::DisposerImpl<DISPOSER_PAYLOAD_SIZE> *BaseAudioContext::getDisposer() const {
+graph::DisposerImpl<DISPOSER_PAYLOAD_SIZE> *BaseAudioContext::getDisposer() const {
   return graph_->getDisposer();
 }
 

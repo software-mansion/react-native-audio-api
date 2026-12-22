@@ -5,7 +5,7 @@
 #include <iterator>
 #include <type_traits>
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 /// @brief Free-list-based pool for storing input edges as singly-linked lists.
 ///
@@ -200,4 +200,4 @@ void InputPool::removeIf(std::uint32_t &head, Pred pred) {
   }
 }
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

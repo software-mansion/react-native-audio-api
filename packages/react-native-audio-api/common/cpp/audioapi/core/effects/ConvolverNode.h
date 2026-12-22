@@ -33,7 +33,7 @@ class ConvolverNode : public AudioNode {
       const std::shared_ptr<DSPAudioBuffer> &internalBuffer,
       const std::shared_ptr<DSPAudioBuffer> &intermediateBuffer,
       float scaleFactor,
-      utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
+      graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
   float calculateNormalizationScale(const std::shared_ptr<AudioBuffer> &buffer) const;
 

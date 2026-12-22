@@ -19,7 +19,7 @@ class AudioNode;
 class BaseAudioContext;
 
 class AudioNodeHostObject : public HostObject,
-                            public utils::graph::HostNode,
+                            public graph::HostNode,
                             public std::enable_shared_from_this<AudioNodeHostObject> {
  public:
   explicit AudioNodeHostObject(
@@ -38,8 +38,8 @@ class AudioNodeHostObject : public HostObject,
   JSI_PROPERTY_SETTER_DECL(channelCountMode);
   JSI_PROPERTY_SETTER_DECL(channelInterpretation);
 
-  using utils::graph::HostNode::connect;
-  using utils::graph::HostNode::disconnect;
+  using graph::HostNode::connect;
+  using graph::HostNode::disconnect;
 
   JSI_HOST_FUNCTION_DECL(connect);
   JSI_HOST_FUNCTION_DECL(disconnect);
@@ -55,14 +55,14 @@ class AudioNodeHostObject : public HostObject,
   /// (ChannelSplitter) route each output to a dedicated internal host
   /// node.
   /// @note JS thread only.
-  virtual std::shared_ptr<utils::graph::HostNode> getOutput(int outputIndex);
+  virtual std::shared_ptr<graph::HostNode> getOutput(int outputIndex);
 
   /// @brief Returns the graph host node that incoming edges for the given
   /// input index should terminate at. The default returns `this` for input 0.
   /// Composite nodes (ChannelMerger) route each input to a dedicated
   /// internal host node.
   /// @note JS thread only.
-  virtual std::shared_ptr<utils::graph::HostNode> getInput(int inputIndex);
+  virtual std::shared_ptr<graph::HostNode> getInput(int inputIndex);
   /// Updates host + core channelCount and renegotiates when the value changes.
   /// Safe to call from the host/JS thread only (negotiation reads these fields).
   void updateChannelCount(size_t newChannelCount);

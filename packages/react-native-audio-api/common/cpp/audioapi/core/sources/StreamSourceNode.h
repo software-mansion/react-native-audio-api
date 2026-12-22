@@ -117,7 +117,7 @@ class StreamSourceNode : public AudioScheduledSourceNode {
   /// Hands the daemon to the disposer once the node has finished: its frame channel holds about 4 MB
   /// that would otherwise stay until JS garbage-collects the node. Does nothing when the disposer is
   /// full, so call it again in the next quantum.
-  void releaseDecoder(utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
+  void releaseDecoder(graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
   void render(const RenderQuantum &quantum);
 

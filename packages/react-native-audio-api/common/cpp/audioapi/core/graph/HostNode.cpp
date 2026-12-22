@@ -3,7 +3,7 @@
 #include <memory>
 #include <utility>
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 HostNode::HostNode(std::shared_ptr<Graph> graph, std::unique_ptr<GraphObject> graphObject)
     : graph_(std::move(graph)), node_(graph_->addNode(std::move(graphObject))) {}
@@ -57,4 +57,4 @@ const std::shared_ptr<Graph> &HostNode::graph() const {
   return graph_;
 }
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

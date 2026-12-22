@@ -19,7 +19,7 @@
 #include "MockGraphProcessor.h"
 #include "TestGraphUtils.h"
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 // =========================================================================
 // A. isProcessable contract
@@ -803,4 +803,4 @@ INSTANTIATE_TEST_SUITE_P(
       return "seed_" + std::to_string(info.param);
     });
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

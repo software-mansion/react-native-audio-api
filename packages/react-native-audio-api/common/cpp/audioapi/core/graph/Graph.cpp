@@ -4,7 +4,7 @@
 #include <memory>
 #include <utility>
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 Graph::Graph(
     size_t eventQueueCapacity,
@@ -187,4 +187,4 @@ void Graph::sendNodeGrowIfNeeded() {
   }
 }
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

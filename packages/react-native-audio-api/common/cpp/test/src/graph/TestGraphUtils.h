@@ -23,7 +23,7 @@
 #include <utility>
 #include <vector>
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 // ── MockNode ──────────────────────────────────────────────────────────────
 // Minimal AudioNode-derived type used by graph tests.
@@ -190,4 +190,4 @@ class TestGraphUtils {
   static AudioGraph createAudioGraphFromHostGraph(const HostGraph &hostGraph);
 };
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

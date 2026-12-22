@@ -44,7 +44,7 @@ void WaveShaper::setOversample(
     OverSampleType type,
     SingleChannelResamplerPtr upSampler,
     SingleChannelResamplerPtr downSampler,
-    utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+    graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   oversample_ = type;
   // Ship previous resamplers off the audio thread; only the 8-byte
   // unique_ptr crosses the disposer's SPSC, the actual ~CDSPResampler24

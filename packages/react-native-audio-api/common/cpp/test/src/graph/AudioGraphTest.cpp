@@ -6,7 +6,7 @@
 #include <vector>
 #include "TestGraphUtils.h"
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 // ---------------------------------------------------------------------------
 // Test fixture
@@ -546,4 +546,4 @@ TEST_F(AudioGraphTest, Process_AddAndRemoveInterleaved) {
   EXPECT_NE(posOf(2), -1);
 }
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

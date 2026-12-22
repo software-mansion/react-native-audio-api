@@ -16,7 +16,7 @@
 
 class GraphCycleDebugTest;
 
-namespace audioapi::utils::graph {
+namespace audioapi::graph {
 
 class Graph;
 class TestGraphUtils;
@@ -178,4 +178,4 @@ class HostGraph {
   friend class GraphCycleDebugTest;
 };
 
-} // namespace audioapi::utils::graph
+} // namespace audioapi::graph

@@ -110,7 +110,7 @@ obvious in the podspec:
 | `audioapi::StreamFormat` (via `encoding/StreamFormat.h`)              | The recorder's input format an `AudioConsumer` is prepared for                                                                         |
 | `audioapi::Result` (via `utils/Result.hpp`)                           | Success or error message returned by `AudioConsumer` calls                                                                             |
 | Node option structs (via `core/types/NodeOptions.h`)                  | `AudioScheduledSourceNodeOptions` for scheduled source HostObjects; `AnalyserOptions` defaults such as `kDefaultSmoothingTimeConstant` |
-| `audioapi::utils::graph::Graph`                                       | Audio graph owned by the context                                                                                                       |
+| `audioapi::graph::Graph`                                              | Audio graph owned by the context                                                                                                       |
 | `RENDER_QUANTUM_SIZE` etc. (via `core/utils/Constants.h`)             | Frame-size and engine constants                                                                                                        |
 | `audioapi::AudioBuffer`                                               | Multi-channel float buffer                                                                                                             |
 | `audioapi::DSPAudioBuffer` / `audioapi::DSPAudioArray`                | SIMD-aligned multi-channel / single-channel buffers for DSP work                                                                       |

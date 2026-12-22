@@ -237,9 +237,9 @@ class DelayGraphTest : public ::testing::Test {
 
   std::shared_ptr<MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
-  std::shared_ptr<utils::graph::Graph> graph;
-  utils::graph::HostGraph::HostVertex *destinationVertex = nullptr;
-  utils::graph::HostGraph::HostVertex *delayVertex = nullptr;
+  std::shared_ptr<graph::Graph> graph;
+  graph::HostGraph::HostVertex *destinationVertex = nullptr;
+  graph::HostGraph::HostVertex *delayVertex = nullptr;
   DelayNode *delayNode = nullptr;
 
   void SetUp() override {
@@ -251,7 +251,7 @@ class DelayGraphTest : public ::testing::Test {
     destinationVertex = graph->addNode(std::move(destination));
   }
 
-  utils::graph::HostGraph::HostVertex *addDelay(float delayTime) {
+  graph::HostGraph::HostVertex *addDelay(float delayTime) {
     DelayOptions options;
     options.channelCount = 1;
     options.maxDelayTime = kMaxDelayTime;
@@ -273,7 +273,7 @@ class DelayGraphTest : public ::testing::Test {
   void connectToDelayTime(std::unique_ptr<AudioNode> signal) {
     auto *signalVertex = graph->addNode(std::move(signal));
     auto *bridgeVertex =
-        graph->addNode(std::make_unique<utils::graph::BridgeNode>(delayNode->getDelayTimeParam()));
+        graph->addNode(std::make_unique<graph::BridgeNode>(delayNode->getDelayTimeParam()));
     ASSERT_TRUE(graph->addEdge(signalVertex, bridgeVertex).is_ok());
     ASSERT_TRUE(graph->addEdge(bridgeVertex, delayVertex).is_ok());
   }
