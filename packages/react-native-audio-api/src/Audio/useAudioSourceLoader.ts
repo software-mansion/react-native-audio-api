@@ -282,8 +282,7 @@ export function useAudioSourceLoader({
    * this one and its result has to be dropped.
    */
   const probeMetadataOnly = useCallback(async (): Promise<{
-    ready: boolean;
-    duration?: number | null;
+    duration?: number;
   } | null> => {
     const loadGeneration = ++loadGenerationRef.current;
     const isSuperseded = () => loadGeneration !== loadGenerationRef.current;
@@ -296,15 +295,13 @@ export function useAudioSourceLoader({
         headers
       );
 
-      return isSuperseded() ? null : { ready: true, duration: probedDuration };
-    } catch (error) {
-      if (isSuperseded()) {
-        return null;
-      }
-      onError(error as Error);
-      return { ready: false };
+      return isSuperseded() ? null : { duration: probedDuration };
+    } catch {
+      // The source can still play without a known duration: not an error for
+      // the caller.
+      return isSuperseded() ? null : {};
     }
-  }, [context, headers, onError, onLoadStart, path]);
+  }, [context, headers, onLoadStart, path]);
 
   /**
    * Loads the source for playback, joining the load already in flight when
@@ -379,7 +376,7 @@ export function useAudioSourceLoader({
           if (probe.duration) {
             setDuration(probe.duration);
           }
-          setLoadReport({ path, ready: probe.ready });
+          setLoadReport({ path, ready: true });
         });
       } else {
         loadForPlayback();

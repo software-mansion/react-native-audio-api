@@ -35,21 +35,21 @@ AudioContextHostObject::~AudioContextHostObject() {
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioContextHostObject, close) {
-  return createLifecyclePromise(
+  return runAsyncStateChange(
       ContextState::CLOSED, [](BaseAudioContext &context, LifecycleResolver resolver) {
         dynamic_cast<AudioContext &>(context).close(std::move(resolver));
       });
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioContextHostObject, resume) {
-  return createLifecyclePromise(
+  return runAsyncStateChange(
       ContextState::RUNNING, [](BaseAudioContext &context, LifecycleResolver resolver) {
         dynamic_cast<AudioContext &>(context).resume(std::move(resolver));
       });
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioContextHostObject, suspend) {
-  return createLifecyclePromise(
+  return runAsyncStateChange(
       ContextState::SUSPENDED, [](BaseAudioContext &context, LifecycleResolver resolver) {
         dynamic_cast<AudioContext &>(context).suspend(std::move(resolver));
       });

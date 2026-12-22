@@ -72,15 +72,15 @@ bool AudioContext::tryStartDriver() {
   return false;
 }
 
-void AudioContext::close(std::unique_ptr<ContextStateResolver> promise) {
+void AudioContext::close(std::unique_ptr<ContextStateResolver> resolver) {
   if (getState() == ContextState::CLOSED) {
-    promise->reject("Cannot close a closed audio context.");
+    resolver->reject("Cannot close a closed audio context.");
     return;
   }
 
   stopDriver();
   getAudioEventProducer()->release();
-  promise->resolve();
+  resolver->resolve();
 }
 
 void AudioContext::stopDriver() {
@@ -96,14 +96,14 @@ void AudioContext::stopDriver() {
   audioPlayer_->cleanup();
 }
 
-bool AudioContext::resume(std::unique_ptr<ContextStateResolver> promise) {
+bool AudioContext::resume(std::unique_ptr<ContextStateResolver> resolver) {
   if (getState() == ContextState::CLOSED) {
-    promise->reject("Cannot resume a closed audio context.");
+    resolver->reject("Cannot resume a closed audio context.");
     return false;
   }
 
   if (getState() == ContextState::RUNNING && isDriverRunning()) {
-    promise->resolve();
+    resolver->resolve();
     return true;
   }
 
@@ -121,17 +121,17 @@ bool AudioContext::resume(std::unique_ptr<ContextStateResolver> promise) {
 
   if (result) {
     // Visible RUNNING is applied inside the resolver
-    promise->resolve();
+    resolver->resolve();
   } else {
-    promise->reject("Failed to resume audio context.");
+    resolver->reject("Failed to resume audio context.");
   }
   return result;
 }
 
-bool AudioContext::suspend(std::unique_ptr<ContextStateResolver> promise) {
+bool AudioContext::suspend(std::unique_ptr<ContextStateResolver> resolver) {
   // Control-message body: no locking (see `close`).
   if (getState() == ContextState::CLOSED) {
-    promise->reject("Cannot suspend a closed audio context.");
+    resolver->reject("Cannot suspend a closed audio context.");
     return false;
   }
 
@@ -146,7 +146,7 @@ bool AudioContext::suspend(std::unique_ptr<ContextStateResolver> promise) {
   }
 
   // Visible SUSPENDED is applied inside the resolver
-  promise->resolve();
+  resolver->resolve();
   return true;
 }
 

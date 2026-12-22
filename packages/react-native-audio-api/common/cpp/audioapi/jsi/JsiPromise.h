@@ -1,26 +1,29 @@
 #pragma once
 
 #include <audioapi/jsi/JsEventLoop.h>
+#include <audioapi/jsi/JsiUtils.h>
 #include <audioapi/jsi/RuntimeBound.h>
 #include <audioapi/utils/ITaskExecutor.h>
 #include <audioapi/utils/PooledTaskExecutor.hpp>
+#include <audioapi/utils/Result.hpp>
 #include <jsi/jsi.h>
 #include <functional>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <utility>
-#include <variant>
 
 namespace audioapi {
 
 using namespace facebook;
 
-/// A JS promise that C++ settles later, from any thread.
+/// Settles one JS promise, now or later, from any thread. It is the C++ end of the promise, not the
+/// promise itself: JS holds that one.
 ///
 /// Its resolve and reject functions are `RuntimeBound`: a settling task that the JS-thread invoker
 /// drops at a runtime teardown is destroyed whenever and wherever its owner gets to it, and must not
 /// destroy a `jsi::Function` of a runtime that is gone.
-class Promise {
+class JsPromiseSettler {
   struct Inner {
     std::shared_ptr<JsEventLoop> eventLoop;
     RuntimeBound<jsi::Function> resolve;
@@ -29,38 +32,32 @@ class Promise {
 
  public:
   /// @note JS thread only.
-  Promise(
+  JsPromiseSettler(
       jsi::Runtime &runtime,
       std::shared_ptr<JsEventLoop> &&eventLoop,
       jsi::Function &&resolve,
       jsi::Function &&reject);
 
-  Promise(const Promise &other) = default;
-  Promise(Promise &&other) noexcept = default;
-  Promise &operator=(Promise &&other) noexcept = default;
-
-  void resolve(const std::function<jsi::Value(jsi::Runtime &)> &&resolver) const;
-  void reject(const std::string &errorMessage) const;
+  void resolve(std::function<jsi::Value(jsi::Runtime &)> makeValue) const;
+  void reject(std::string errorMessage) const;
 
  private:
   std::shared_ptr<Inner> inner_;
 };
 
-using PromiseResolver = std::function<std::variant<jsi::Value, std::string>(jsi::Runtime &)>;
-
-inline PromiseResolver rejectWith(std::string message) {
-  return [message = std::move(message)](jsi::Runtime &) -> std::variant<jsi::Value, std::string> {
-    return message;
-  };
-}
+/// A `runAsync` body whose returned `Result` settles the promise.
+template <typename Body>
+concept SettlingBody = requires(std::decay_t<Body> &body) {
+  { body() } -> ResultConcept;
+};
 
 class PromiseVendor {
  public:
-  /// @brief Vendor whose `createAsyncPromise` bodies run on a multi-worker pool.
+  /// @brief Vendor whose `runAsync` bodies run on a multi-worker pool.
   PromiseVendor(jsi::Runtime *runtime, const std::shared_ptr<JsEventLoop> &eventLoop)
       : PromiseVendor(runtime, eventLoop, std::make_shared<PooledTaskExecutor>()) {}
 
-  /// @param executor Runs `createAsyncPromise` bodies. A `SerialTaskExecutor` makes the vendor
+  /// @param executor Runs `runAsync` bodies. A `SerialTaskExecutor` makes the vendor
   /// a lane: bodies run in the order the promises were created.
   PromiseVendor(
       jsi::Runtime *runtime,
@@ -68,51 +65,32 @@ class PromiseVendor {
       std::shared_ptr<ITaskExecutor> executor)
       : runtime_(runtime), eventLoop_(eventLoop), executor_(std::move(executor)) {}
 
-  /// @brief Creates an asynchronous promise.
-  /// @param function The function to execute asynchronously. It should return either a jsi::Value on success or a std::string error message on failure.
-  /// @return The created promise.
-  /// @note The function is executed on a different thread, and the promise is resolved or rejected based on the function's outcome.
-  /// @note IMPORTANT: This function is not thread-safe and should be called from a single thread only. (comes from underlying ThreadPool implementation)
-  /// @example
-  /// ```cpp
-  /// auto promise = promiseVendor_->createAsyncPromise(
-  ///     []() -> PromiseResolver {
-  ///    // Simulate some heavy work on a background thread
-  ///    std::this_thread::sleep_for(std::chrono::seconds(2));
-  ///    return [](jsi::Runtime &rt) -> std::variant<jsi::Value, std::string> {
-  ///      // Prepare and return the result on javascript thread
-  ///      return jsi::String::createFromUtf8(rt, "Promise resolved successfully!");
-  ///    };
-  ///  }
-  /// );
-  ///
-  /// return promise;
-  jsi::Value createAsyncPromise(std::function<PromiseResolver()> &&function);
+  /// @brief Runs @p body on the executor and returns the JS promise that its result settles.
+  /// An Err rejects with its message; an Ok resolves with its value as `jsiutils::toJsiValue`
+  /// converts it on the JS thread, so every Ok type needs an overload in `JsiUtils.h`.
+  template <SettlingBody Body>
+  jsi::Value runAsync(Body &&body) {
+    return runAsync([body = std::forward<Body>(body)](const JsPromiseSettler &settler) mutable {
+      auto result = body();
+      if (result.is_err()) {
+        settler.reject(std::move(result).unwrap_err());
+        return;
+      }
+      settler.resolve([value = std::move(result).unwrap()](jsi::Runtime &runtime) {
+        return jsiutils::toJsiValue(runtime, value);
+      });
+    });
+  }
 
-  /// @brief Creates an asynchronous promise.
-  /// @param function The function to execute asynchronously. It receives a Promise object to resolve or reject the promise.
-  /// @return The created promise.
-  /// @note The function is executed on a different thread, the promise should be resolved or rejected using the provided Promise object.
-  /// @note IMPORTANT: This function is not thread-safe and should be called from a single thread only. (comes from underlying ThreadPool implementation)
-  jsi::Value createAsyncPromise(std::function<void(Promise &&)> &&function);
-
-  /// @brief Creates a promise and runs `function` synchronously on the calling thread.
-  /// @param function Receives a Promise to resolve/reject later (e.g. after an
-  /// audio-thread control message). Unlike `createAsyncPromise`, this does not
-  /// hop to the promise-vendor thread pool — use it when the caller must remain
-  /// the SPSC producer (JS thread) for `scheduleAudioEvent`.
-  jsi::Value createPromise(std::function<void(Promise &&)> &&function);
+  /// @brief Runs @p function on the executor with the settler of the returned promise. It settles
+  /// it now or keeps it for later (the context lifecycle keeps it until the state change happens).
+  /// @note JS thread only: it builds the JS promise.
+  jsi::Value runAsync(std::function<void(JsPromiseSettler)> &&function);
 
  private:
   jsi::Runtime *runtime_;
   std::shared_ptr<JsEventLoop> eventLoop_;
   std::shared_ptr<ITaskExecutor> executor_;
-
-  static void asyncPromiseJob(
-      const std::shared_ptr<JsEventLoop> &eventLoop,
-      const std::function<PromiseResolver()> &function,
-      RuntimeBound<jsi::Function> &&resolve,
-      RuntimeBound<jsi::Function> &&reject);
 };
 
 } // namespace audioapi
