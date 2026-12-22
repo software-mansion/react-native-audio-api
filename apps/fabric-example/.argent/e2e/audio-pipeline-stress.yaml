@@ -1,0 +1,30 @@
+requires: { platform: [ios, android] }
+steps:
+  - echo: Needs microphone permission granted, and audio input on a simulator without a microphone
+  - launch:
+      { ios: com.reactnativeaudioapi.fabricexample, android: com.fabricexample }
+  - await: { visible: { text: Other }, timeout: 30000 }
+  - await: { idle: true, stableFor: 1000 }
+  - echo: Debug builds only, dismiss the LogBox banner that covers the tab bar
+  - when: { visible: { text: Open debugger to view warnings } }
+    steps:
+      - tap: { role: Image, after: { text: Open debugger to view warnings } }
+      - await: { hidden: { text: Open debugger to view warnings } }
+  - tap: { text: Other }
+  - await: { visible: { text: Audio Pipeline Stress } }
+  - await: { idle: true }
+  - tap: { text: Audio Pipeline Stress }
+  - await: { text: { in: { id: summary-state }, equals: idle } }
+  - await: { idle: true }
+  - echo: Every category, without the scenarios of the other platform
+  - tap: { id: run-all }
+  - await: { text: { in: { id: summary-state }, equals: running } }
+  - await:
+      { text: { in: { id: summary-state }, equals: finished }, timeout: 600000 }
+  - echo: Bring the first failed scenario into the failure screenshot
+  - when: { text: { in: { id: summary-failed }, matches: '^[1-9]' } }
+    steps:
+      - scroll-to: { target: { text: { matches: '^FAIL$' } } }
+  - assert: { text: { in: { id: summary-failed }, equals: '0' } }
+  - echo: An aborted suite also finishes with no failed scenario, but never reports completion
+  - assert: { visible: { text: Suite completed. } }

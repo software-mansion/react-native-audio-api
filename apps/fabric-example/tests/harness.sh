@@ -16,7 +16,7 @@
 set -euo pipefail
 
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-APP_BUNDLE_ID="${APP_BUNDLE_ID:-fdsfsdfsdcom-eseg3222233e.--PRODUCT-NAME-rfc1034identifier-}"
+APP_BUNDLE_ID="${APP_BUNDLE_ID:-com.reactnativeaudioapi.fabricexample}"
 
 # Written straight into the recorder's file, in its timestamp format. Its own marks are two lines
 # (Enter stamps the moment, a description follows later), which suits a person typing, not a script.
