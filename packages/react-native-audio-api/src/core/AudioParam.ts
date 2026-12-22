@@ -4,22 +4,32 @@ import { IAudioParam } from '../jsi-interfaces';
 import type BaseAudioContext from './BaseAudioContext';
 
 export default class AudioParam {
-  public readonly defaultValue: number;
-  public readonly minValue: number;
-  public readonly maxValue: number;
+  get defaultValue(): number {
+    return this._defaultValue;
+  }
+  get minValue(): number {
+    return this._minValue;
+  }
+  get maxValue(): number {
+    return this._maxValue;
+  }
 
   /** @internal */
   public readonly audioParam: IAudioParam;
   /** @internal */
   public readonly context: BaseAudioContext;
 
+  private readonly _defaultValue: number;
+  private readonly _minValue: number;
+  private readonly _maxValue: number;
+
   constructor(audioParam: IAudioParam, context: BaseAudioContext) {
     this.audioParam = audioParam;
     this.context = context;
     this.value = audioParam.value;
-    this.defaultValue = audioParam.defaultValue;
-    this.minValue = audioParam.minValue;
-    this.maxValue = audioParam.maxValue;
+    this._defaultValue = audioParam.defaultValue;
+    this._minValue = audioParam.minValue;
+    this._maxValue = audioParam.maxValue;
   }
 
   public get value(): number {

@@ -8,6 +8,7 @@ import wptRunner from 'wpt-runner';
 
 import { wrapAudioNodeConstructors } from './wrap-audio-node-constructors.mjs';
 import { applyChannelMergerSplitterAttributeLocks } from './wpt-only/channel-merger-splitter-attribute-locks.mjs';
+import { exposeReadonlyAttributes } from './wpt-only/readonly-attributes.mjs';
 import {
   setCurrentTestWindow,
   wrapAudioBufferCopyMethods,
@@ -212,6 +213,7 @@ export function createWptEnvironment() {
     alignGlobalRealmConstructors(window);
     wrapAudioNodeConstructors(window);
     applyChannelMergerSplitterAttributeLocks(window);
+    exposeReadonlyAttributes(window);
     wrapWebAudioRealmErrors(window);
     wrapAudioBufferCopyMethods(window);
     if (window.navigator == null) {

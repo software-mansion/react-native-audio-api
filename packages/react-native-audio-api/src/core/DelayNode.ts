@@ -5,12 +5,16 @@ import { DelayOptions } from '../types';
 import { DelayOptionsValidator } from '../utils/validation';
 
 export default class DelayNode extends AudioNode {
-  readonly delayTime: AudioParam;
+  get delayTime(): AudioParam {
+    return this._delayTime;
+  }
+
+  private readonly _delayTime: AudioParam;
 
   constructor(context: BaseAudioContext, options?: DelayOptions) {
     DelayOptionsValidator.validate(options);
     const delay = context.context.createDelay(options || {});
     super(context, delay, options);
-    this.delayTime = new AudioParam(delay.delayTime, context);
+    this._delayTime = new AudioParam(delay.delayTime, context);
   }
 }

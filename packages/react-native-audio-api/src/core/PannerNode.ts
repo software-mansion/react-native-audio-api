@@ -17,23 +17,42 @@ import AudioParam from './AudioParam';
 import type BaseAudioContext from './BaseAudioContext';
 
 export default class PannerNode extends AudioNode {
-  readonly positionX: AudioParam;
-  readonly positionY: AudioParam;
-  readonly positionZ: AudioParam;
-  readonly orientationX: AudioParam;
-  readonly orientationY: AudioParam;
-  readonly orientationZ: AudioParam;
+  get positionX(): AudioParam {
+    return this._positionX;
+  }
+  get positionY(): AudioParam {
+    return this._positionY;
+  }
+  get positionZ(): AudioParam {
+    return this._positionZ;
+  }
+  get orientationX(): AudioParam {
+    return this._orientationX;
+  }
+  get orientationY(): AudioParam {
+    return this._orientationY;
+  }
+  get orientationZ(): AudioParam {
+    return this._orientationZ;
+  }
+
+  private readonly _positionX: AudioParam;
+  private readonly _positionY: AudioParam;
+  private readonly _positionZ: AudioParam;
+  private readonly _orientationX: AudioParam;
+  private readonly _orientationY: AudioParam;
+  private readonly _orientationZ: AudioParam;
 
   constructor(context: BaseAudioContext, options?: PannerOptions) {
     PannerOptionsValidator.validate(options);
     const panner: IPannerNode = context.context.createPanner(options || {});
     super(context, panner);
-    this.positionX = new AudioParam(panner.positionX, context);
-    this.positionY = new AudioParam(panner.positionY, context);
-    this.positionZ = new AudioParam(panner.positionZ, context);
-    this.orientationX = new AudioParam(panner.orientationX, context);
-    this.orientationY = new AudioParam(panner.orientationY, context);
-    this.orientationZ = new AudioParam(panner.orientationZ, context);
+    this._positionX = new AudioParam(panner.positionX, context);
+    this._positionY = new AudioParam(panner.positionY, context);
+    this._positionZ = new AudioParam(panner.positionZ, context);
+    this._orientationX = new AudioParam(panner.orientationX, context);
+    this._orientationY = new AudioParam(panner.orientationY, context);
+    this._orientationZ = new AudioParam(panner.orientationZ, context);
   }
 
   public get panningModel(): PanningModelType {
