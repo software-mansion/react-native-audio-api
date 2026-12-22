@@ -99,11 +99,7 @@ AudioDecodeStream::SeekResult AudioDecodeStream::seek(double seconds) {
   if (!std::isfinite(seconds) || seconds < 0.0) {
     return Err("Cannot seek: position must be a non-negative number of seconds");
   }
-  auto result = decoder_->seekToTime(seconds);
-  if (result.is_err()) {
-    return Err("Cannot seek: " + result.unwrap_err());
-  }
-  return Ok(None);
+  return decoder_->seekToTime(seconds).prefix_err("Cannot seek: ");
 }
 
 void AudioDecodeStream::close() {

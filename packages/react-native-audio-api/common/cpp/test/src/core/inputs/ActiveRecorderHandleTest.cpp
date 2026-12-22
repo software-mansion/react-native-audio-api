@@ -318,7 +318,7 @@ TEST(ActiveRecorderHandleTest, ConcurrentNativeAndRecorderStopsCloseTheFileExact
     });
     std::thread hostObjectStop([&] {
       while (!startFlag.load()) {}
-      recorder->stop();
+      (void)recorder->stop();
     });
     startFlag.store(true);
     nativeStop.join();
@@ -374,7 +374,7 @@ TEST(ActiveRecorderHandleTest, AClaimRacingTheOccupantsDestructionDoesNotDeadloc
     });
     std::thread claim([&] {
       while (!startFlag.load()) {}
-      claimant->start();
+      (void)claimant->start();
     });
     startFlag.store(true);
     destroy.join();

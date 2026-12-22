@@ -31,7 +31,7 @@ Result<uint64_t, std::string> RecordingSessionManager::claim(
   }
 
   occupant_ = recorder;
-  return Result<uint64_t, std::string>::Ok(++lastClaimedSession_);
+  return Ok(++lastClaimedSession_);
 }
 
 void RecordingSessionManager::release(const std::weak_ptr<AudioRecorder> &recorder) {

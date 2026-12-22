@@ -115,7 +115,7 @@ static dispatch_queue_t sessionQueue()
 
   dispatch_async(sessionQueue(), ^{
     if (!active && installToken == token) {
-      audioapi::ActiveRecorderHandle::global().stopAndReturnInfo();
+      (void)audioapi::ActiveRecorderHandle::global().stopAndReturnInfo();
     }
 
     std::unique_lock lock(sessionMutex);

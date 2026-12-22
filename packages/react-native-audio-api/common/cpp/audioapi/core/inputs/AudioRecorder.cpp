@@ -33,7 +33,7 @@ AudioRecorder::AudioRecorder(
 /// pointer to it: disarm before any teardown, whatever state the recorder is in.
 AudioRecorder::~AudioRecorder() {
   inputGate_->disarmAndWait();
-  stop();
+  (void)stop();
 }
 
 Result<NoneType, std::string> AudioRecorder::start() {
@@ -88,7 +88,7 @@ Result<NoneType, std::string> AudioRecorder::start() {
     break;
   }
 
-  RecorderConsumers::finalize(abandoned);
+  (void)RecorderConsumers::finalize(abandoned);
   return startResult;
 }
 
@@ -163,10 +163,8 @@ Result<NoneType, std::string> AudioRecorder::resume() {
     return resumeResult;
   }
   return std::move(formatResult)
-      .map([](const StreamFormat &) { return None; })
-      .map_err([](const std::string &error) {
-        return "Recorder input format is unavailable after resuming: " + error;
-      });
+      .map([] { return None; })
+      .prefix_err("Recorder input format is unavailable after resuming: ");
 }
 
 Result<NoneType, std::string> AudioRecorder::pause() {
@@ -195,15 +193,12 @@ Result<NoneType, std::string> AudioRecorder::pause() {
 Result<NoneType, std::string> AudioRecorder::rerouteInput(
     std::optional<uint64_t> openedGeneration) {
   uint64_t failedGeneration = 0;
-  auto reopenResult = reopenInput(openedGeneration, failedGeneration);
-
-  if (reopenResult.is_err()) {
+  return reopenInput(openedGeneration, failedGeneration).inspect_err([&](const std::string &error) {
     // Bound to the failed opening: the control mutex was released on the way here, and a later
     // reroute may have reopened the input since.
-    stop(failedGeneration);
-    reportError("Recorder input could not be reopened: " + reopenResult.unwrap_err());
-  }
-  return reopenResult;
+    (void)stop(failedGeneration);
+    reportError("Recorder input could not be reopened: " + error);
+  });
 }
 
 void AudioRecorder::onInputFormatChanged(uint64_t openedGeneration) {
@@ -256,7 +251,7 @@ Result<NoneType, std::string> AudioRecorder::disableFileOutput() {
     detached = consumers_.disableFile();
   }
 
-  RecorderConsumers::finalize(detached);
+  (void)RecorderConsumers::finalize(detached);
   return Ok(None);
 }
 
@@ -411,15 +406,13 @@ Result<NoneType, std::string> AudioRecorder::openInput(RouteLease route, InputOp
           purpose,
           inputGate_,
           RecorderInputEvents(weak_from_this(), session_.inputGeneration))
-      .and_then([this, isPaused](NoneType) {
+      .and_then([this, isPaused] {
         // Paused while the route was on its way: the input opens stopped.
         return isPaused ? Result<NoneType, std::string>::Ok(None) : input_->start();
       })
-      .and_then([this](NoneType) {
+      .and_then([this] {
         // Read only now: starting can reconfigure the input.
-        return input_->getCurrentFormat().map_err([](const std::string &error) {
-          return "Recorder input format is unavailable: " + error;
-        });
+        return input_->getCurrentFormat().prefix_err("Recorder input format is unavailable: ");
       })
       .and_then([this](const StreamFormat &format) {
         // The session's first opening has no consumers prepared yet; a later one carries them over.
@@ -433,7 +426,7 @@ Result<NoneType, std::string> AudioRecorder::openInput(RouteLease route, InputOp
           return Result<NoneType, std::string>::Ok(None);
         });
       })
-      .map([this, isPaused](NoneType) {
+      .map([this, isPaused] {
         setSessionState({.phase = Phase::Open, .isPaused = isPaused});
         return None;
       });

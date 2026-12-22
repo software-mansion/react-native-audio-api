@@ -105,9 +105,9 @@ Result<NoneType, std::string> AudioFileProperties::EncodingConfig::validate() co
 
 Result<NoneType, std::string> AudioFileProperties::validate() const {
   // The channel limit depends on the format, so the encoding is checked first.
-  return path.validate()
-      .and_then([this](NoneType) { return encoding.validate(); })
-      .and_then([this](NoneType) { return validateFileLayout(fileLayout, encoding.format); });
+  return path.validate().and_then([this] { return encoding.validate(); }).and_then([this] {
+    return validateFileLayout(fileLayout, encoding.format);
+  });
 }
 
 } // namespace audioapi

@@ -10,12 +10,10 @@ namespace audioapi {
 EventConflictResult ParamControlQueue::checkCurveExclusion(const ParamEvent &event) {
   if (event.getType() == ParamEventType::SET_VALUE_CURVE) {
     // Check if a new curve would start at a time that conflicts with an existing curve event
-    auto startConflict = isConflictAtTime(event, event.getStartTime());
-    if (startConflict.is_err()) {
-      return startConflict;
-    }
-    // Curve rule: events strictly in (T, T+D) are conflicts; events exactly at T are allowed.
-    return isConflictInInterval(event, event.getStartTime(), event.getEndTime());
+    return isConflictAtTime(event, event.getStartTime()).and_then([&] {
+      // Curve rule: events strictly in (T, T+D) are conflicts; events exactly at T are allowed.
+      return isConflictInInterval(event, event.getStartTime(), event.getEndTime());
+    });
   }
   // For non-curve events check for curve events that conflict at the event's automationTime
   return isConflictAtTime(event, event.getAutomationTime());

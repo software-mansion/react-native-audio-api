@@ -43,7 +43,7 @@ Result<NoneType, std::string> AudioFileWriter::prepare(const StreamFormat &strea
     finishedFilesDurationSec_ = 0.0;
   }
 
-  return startNextFile(streamFormat).map([this](const std::string &) {
+  return startNextFile(streamFormat).map([this] {
     std::scoped_lock lock(fileMutex_);
     isSessionOpen_ = true;
     return None;
@@ -97,12 +97,12 @@ Result<NoneType, std::string> AudioFileWriter::reprepare(const StreamFormat &str
   }
   if (reprepareResult.is_err()) {
     // Nothing more can be encoded in the new format, so the file is finished as far as it got.
-    finishCurrentFile();
+    (void)finishCurrentFile();
     return Err(reprepareResult.unwrap_err());
   }
 
   if (!worker_.start(streamFormat_)) {
-    finishCurrentFile();
+    (void)finishCurrentFile();
     return Err("Failed to preallocate file writer buffers");
   }
 
@@ -113,7 +113,7 @@ Result<NoneType, std::string> AudioFileWriter::reprepare(const StreamFormat &str
 Result<std::string, std::string> AudioFileWriter::startNextFile(const StreamFormat &streamFormat) {
   if (streamFormat.layout.sampleRate <= 0 || streamFormat.layout.channelCount <= 0 ||
       streamFormat.maxFramesPerBuffer == 0) {
-    return Result<std::string, std::string>::Err(
+    return Err(
         "Invalid input format: sampleRate, channelCount and buffer size must be greater than 0");
   }
 
@@ -130,7 +130,7 @@ Result<std::string, std::string> AudioFileWriter::startNextFile(const StreamForm
 
   if (!worker_.start(streamFormat_)) {
     rollbackFailedOpen();
-    return Result<std::string, std::string>::Err("Failed to preallocate file writer buffers");
+    return Err("Failed to preallocate file writer buffers");
   }
 
   {
@@ -175,31 +175,28 @@ Result<std::string, std::string> AudioFileWriter::openNextFile() {
   auto encoderResult =
       openFileEncoder(*backend_, fileProperties_, fileStem(openedFileCount_ + 1), streamFormat_);
   if (encoderResult.is_err()) {
-    return Result<std::string, std::string>::Err(std::move(encoderResult).unwrap_err());
+    return Err(std::move(encoderResult).unwrap_err());
   }
 
   currentEncoder_ = std::move(encoderResult).unwrap();
   ++openedFileCount_;
   writesSinceLastSizeCheck_ = 0;
-  return Result<std::string, std::string>::Ok(currentEncoder_->getFilePath());
+  return Ok(currentEncoder_->getFilePath());
 }
 
 Result<std::string, std::string> AudioFileWriter::changeCurrentFileInputFormat() {
   if (currentEncoder_ == nullptr) {
-    return Result<std::string, std::string>::Err("file is not open");
+    return Err("file is not open");
   }
 
-  auto result = currentEncoder_->changeInputFormat(streamFormat_);
-  if (result.is_err()) {
-    return Result<std::string, std::string>::Err(
-        "Failed to switch the recording to the new input format: " + result.unwrap_err());
-  }
-  return Result<std::string, std::string>::Ok(currentEncoder_->getFilePath());
+  return currentEncoder_->changeInputFormat(streamFormat_)
+      .map([this] { return currentEncoder_->getFilePath(); })
+      .prefix_err("Failed to switch the recording to the new input format: ");
 }
 
 CloseEncoderResult AudioFileWriter::closeCurrentFile() {
   if (currentEncoder_ == nullptr) {
-    return CloseEncoderResult::Err("file is not open");
+    return Err("file is not open");
   }
 
   const std::string &path = currentEncoder_->getFilePath();
@@ -246,12 +243,28 @@ void AudioFileWriter::rollbackFailedOpen() {
   isFileOpen_.store(false, std::memory_order_release);
 }
 
+Result<NoneType, std::string> AudioFileWriter::switchToNextFile() {
+  return closeCurrentFile()
+      .and_then([this](const std::tuple<double, double> &finished) {
+        addFinishedFile(finished);
+        return openNextFile();
+      })
+      .map([this](std::string path) {
+        sessionFilePaths_.push_back(std::move(path));
+        return None;
+      })
+      .inspect_err([this] {
+        // Nothing more can be encoded, so stop the audio thread from queueing into a dead writer.
+        isFileOpen_.store(false, std::memory_order_release);
+      });
+}
+
 void AudioFileWriter::rotateIfFileOutgrowsCap() {
   if (!rotatesFiles()) {
     return;
   }
 
-  std::string rotationError;
+  Result<NoneType, std::string> rotated = Ok(None);
   {
     std::scoped_lock lock(fileMutex_);
     if (!isFileOpen() || currentEncoder_ == nullptr) {
@@ -266,28 +279,12 @@ void AudioFileWriter::rotateIfFileOutgrowsCap() {
       return;
     }
 
-    auto closeResult = closeCurrentFile();
-    if (closeResult.is_err()) {
-      rotationError = closeResult.unwrap_err();
-    } else {
-      addFinishedFile(closeResult.unwrap());
-      auto openResult = openNextFile();
-      if (openResult.is_err()) {
-        rotationError = openResult.unwrap_err();
-      } else {
-        sessionFilePaths_.push_back(openResult.unwrap());
-      }
-    }
-
-    if (!rotationError.empty()) {
-      // Nothing more can be encoded, so stop the audio thread from queueing into a dead writer.
-      isFileOpen_.store(false, std::memory_order_release);
-    }
+    rotated = switchToNextFile();
   }
 
   // Reaches back into the outside world, so it does not run under the lock.
-  if (!rotationError.empty()) {
-    invokeOnErrorCallback("Failed to start the next recording segment: " + rotationError);
+  if (rotated.is_err()) {
+    invokeOnErrorCallback("Failed to start the next recording segment: " + rotated.unwrap_err());
   }
 }
 
@@ -306,19 +303,17 @@ void AudioFileWriter::runWriterTask(PendingFrames pending) {
   }
   const auto numFrames = static_cast<int>(pending.numFrames);
 
-  std::string encodeError;
-  bool encoded = false;
+  Result<NoneType, std::string> written = Ok(None);
   {
     std::scoped_lock lock(fileMutex_);
     if (isFileOpen() && currentEncoder_ != nullptr) {
-      auto result = currentEncoder_->encode(*pending.buffer, numFrames);
-      if (result.is_ok()) {
-        encoded = true;
-      } else {
-        noteIncompleteFile(currentEncoder_->getFilePath(), result.unwrap_err());
-        encodeError = "Failed to write audio data to file: " + currentEncoder_->getFilePath() +
-            " - " + result.unwrap_err();
-      }
+      written = currentEncoder_->encode(*pending.buffer, numFrames)
+                    .map([] { return None; })
+                    .map_err([this](const std::string &error) {
+                      const std::string &path = currentEncoder_->getFilePath();
+                      noteIncompleteFile(path, error);
+                      return "Failed to write audio data to file: " + path + " - " + error;
+                    });
     }
   }
 
@@ -326,13 +321,11 @@ void AudioFileWriter::runWriterTask(PendingFrames pending) {
   // keeps the audio thread from running out of pool slots meanwhile.
   pending.buffer.reset();
 
-  if (!encodeError.empty()) {
-    invokeOnErrorCallback(encodeError);
+  if (written.is_err()) {
+    invokeOnErrorCallback(written.unwrap_err());
     return;
   }
-  if (encoded) {
-    rotateIfFileOutgrowsCap();
-  }
+  rotateIfFileOutgrowsCap();
 }
 
 std::string AudioFileWriter::getFilePath() const {

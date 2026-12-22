@@ -104,6 +104,8 @@ class AudioFileWriter final : public ProducingAudioConsumer<ClosedSession> {
   /// failed open.
   void rollbackFailedOpen();
 
+  /// The caller must hold fileMutex_. On an error the writer takes no more audio.
+  Result<NoneType, std::string> switchToNextFile();
   /// Worker thread, once per encoded buffer. Swaps the encoder underneath the running worker.
   void rotateIfFileOutgrowsCap();
   void invokeOnErrorCallback(const std::string &message);
