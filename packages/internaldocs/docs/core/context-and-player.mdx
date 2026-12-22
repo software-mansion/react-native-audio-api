@@ -43,7 +43,7 @@ Only the context arms and disarms the gate. Players take a pass and may read `is
 | Resume | give the graph to the audio thread, arm, start the stream |
 | Suspend, close, failure | disarm, stop the stream, wait for the last render, take the graph back |
 
-`resume()`, `suspend()` and `close()` change only the context's state and return a result. `AudioContextHostObject` settles the JS promise with it, so C++ tests can run every transition without a JS runtime. The `suspend()` and `startRendering()` of `OfflineAudioContext` also take a callback, because they finish later, on its render thread.
+`resume()`, `suspend()` and `close()` change only the context's state and return a result. `AudioContextHostObject` [settles the JS promise](../fundamentals/promises.mdx) with it, so C++ tests can run every transition without a JS runtime. The `suspend()` and `startRendering()` of `OfflineAudioContext` also take a callback, because they finish later, on its render thread.
 
 A player has one `start()` and one `stop()`, with no separate resume or suspend. `start()` continues a stopped stream, or opens one when there is none, so the context does not track whether a stream exists.
 

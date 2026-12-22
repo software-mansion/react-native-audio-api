@@ -222,11 +222,11 @@ The context is the one object the audio thread must never own, not even for a mo
 (an `AudioContext` waits for its driver to stop calling in, an `OfflineAudioContext` joins its render thread). If the audio thread held the
 last reference, the destructor would run inside the render it waits for, and never return.
 
-So ownership of the context stays with what JS holds: the context's HostObject, every node and param HostObject, and a lifecycle promise
-while it is pending. A JS runtime releases these in no particular order, but each of them owns the context, so the context is always destroyed
-last, by whichever goes last, and in one fixed sequence: stop the driver and wait for renders to return, apply the remaining events, destroy
-the graph and its nodes, then the rest of the context. A node HostObject removes its own vertex before it gives up the context
-(`~ControlNode` runs before its graph pointer is released), so a node is never destroyed after its context.
+So ownership of the context stays with what JS holds or started: the context's HostObject, every node and param HostObject, a queued lifecycle
+operation, and an offline rendering until it ends. These are released in no particular order, but each of them owns the context, so the
+context is always destroyed last, by whichever goes last, and in one fixed sequence: stop the driver and wait for renders to return, apply
+the remaining events, destroy the graph and its nodes, then the rest of the context. A node HostObject removes its own vertex before it gives
+up the context (`~ControlNode` runs before its graph pointer is released), so a node is never destroyed after its context.
 
 Nothing inside the engine owns the context. A node and a param hold a plain reference to it, valid because the context owns the graph that owns
 them, and no queued event captures the graph pointer. Their destructors must not use that reference: they run while the context is being

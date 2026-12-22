@@ -83,17 +83,18 @@ The last column is where mistakes are easy to make:
 `publishedState` changes when:
 
 - **A promise resolves.** TS knows the new state.
-- **A realtime `resume()` is rejected.** TS reads `state_` through the native `state` getter, because the call may have suspended a context that was `RUNNING` with a lost stream. Other rejected calls change nothing. An offline context must not read `state_` here: after `suspend(badTime); startRendering();` it would publish `suspended` over the `running` that `startRendering()` has already set.
+- **A realtime `resume()` is rejected while it is `running`.** The call failed to restart a lost stream, which suspended the context, so TS publishes `suspended`. Other rejected calls change nothing.
+- **An offline `startRendering()` is called.** TS publishes `running` at once, because its promise resolves only when the rendering is finished.
 - **An `error` event arrives while it is `running`.** TS runs the `onerror` handler first and then updates `publishedState`, in [the order the spec asks for](https://webaudio.github.io/web-audio-api/#error-handling-on-a-running-audio-context). If a `resume()` has already restarted the context by then, its promise arrives later and publishes `running` again.
 
-It stays in TypeScript because only TypeScript sees all three moments.
+It stays in TypeScript because only TypeScript sees all these moments.
 
-This relies on promises and these events reaching JS in the order they happened. Both are sent under `driverMutex_`, by the thread that made the change, and both go through `AudioEventHandlerRegistry`, the one route to JS. Before it sends anything, the registry sends every event the audio thread has already queued, so an `ended` also arrives before a later promise or `statechange`. This gives the order of the spec's single task source per context. Two contexts have no order between their audio-thread events, and an event is dropped when the audio thread's queue is full.
+This relies on promises and these events reaching JS in the order they happened. Both are sent under `driverMutex_`, by the thread that made the change, and both go through [`JsEventLoop`](../fundamentals/promises.mdx), the one route to JS. Before it sends anything, the event loop sends the events the audio thread has already queued, so an `ended` also arrives before a later promise or `statechange`. This gives the order of the spec's single task source per context. Two contexts have no order between their audio-thread events, and an event is dropped when the audio thread's queue is full.
 
-No call on a realtime context decides anything based on `publishedState`, because it lags behind the engine. Only the `error` listener does, to tell whether the context was running when the event was sent. For the calls:
+No call on a realtime context decides what to do based on `publishedState`, because it lags behind the engine. Only the `error` listener and a rejected `resume()` read it, to tell whether JS still sees `running`. For the calls:
 
 - **Calls on a closed context** are rejected by C++. Calls run in order, so `close(); resume();` is rejected even without `await`. TS only turns the error into an `InvalidStateError`, as it does with every error of these calls.
-- **`source.start()`** resumes the context when `state_` is `SUSPENDED` and the app did not suspend it itself. TS remembers the latter in `suspendedByUser`: `suspend()` sets it, `resume()` and an `error` of a running context clear it. Several starts in a row may each send a `resume()`, and the extra ones do nothing.
+- **`source.start()`** resumes the context when `state_` is `SUSPENDED` and the app did not suspend it itself. TS remembers the latter in `suspendedByUser`: `suspend()` sets it and only `resume()` clears it. An `error` leaves it alone, because a `suspend()` may be pending. Several starts in a row may each send a `resume()`, and the extra ones do nothing.
 
 Only the C++ contexts send `statechange`, and always after JS could learn the new state, so `ctx.state` is up to date in its handler:
 
