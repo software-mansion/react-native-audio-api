@@ -32,7 +32,7 @@ flowchart TB
         HO["HostObject method"]
         V["PromiseVendor::runAsync"]
         S["JsPromiseSettler"]
-        CLP["createLifecyclePromise"]
+        CLP["runAsyncStateChange"]
         JCS["JsContextPromiseSettler"]
     end
     subgraph CORE["core/ (does not know about JS)"]
@@ -94,11 +94,11 @@ was settled reaches JS first.
 
 A second overload takes a function that receives the `JsPromiseSettler` and may keep it to settle later. Only the context lifecycle uses it.
 
-## Changing context state: `createLifecyclePromise`
+## Changing context state: `runAsyncStateChange`
 
 ```cpp
 JSI_HOST_FUNCTION_IMPL(AudioContextHostObject, suspend) {
-  return createLifecyclePromise(
+  return runAsyncStateChange(
       ContextState::SUSPENDED, [](BaseAudioContext &context, LifecycleResolver resolver) {
         dynamic_cast<AudioContext &>(context).suspend(std::move(resolver));
       });

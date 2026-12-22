@@ -70,7 +70,7 @@ class BaseAudioContextHostObject : public HostObject {
   template <
       typename Value = NoneType,
       LifecycleOperation<std::unique_ptr<ContextPromiseResolver<Value>>> Operation>
-  jsi::Value createLifecyclePromise(ContextState nextState, Operation &&operation) {
+  jsi::Value runAsyncStateChange(ContextState nextState, Operation &&operation) {
     return promiseVendor_->runAsync([context = context_,
                                      nextState,
                                      operation = std::forward<Operation>(operation)](
