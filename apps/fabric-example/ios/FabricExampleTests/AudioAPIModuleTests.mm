@@ -320,13 +320,22 @@ class FakeStoppingInput final : public audioapi::IRecorderInput {
   XCTAssertEqualObjects(eventsAtResolve, (@[ @"setActive", @"resolve" ]));
 }
 
+/// A reinstall waits for a session call in progress, so it can't run inside one. On the main queue
+/// it lands right after `setActive`, ahead of the main-queue work of the same call.
+- (void)reinstallDuringNextSetActive
+{
+  self.fakeSessionManager.afterSetActive = ^{
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [AudioSystem startWithEventDispatcher:std::make_shared<FakeEventDispatcher>()];
+    });
+  };
+}
+
 - (void)testDeactivationOvertakenByAReinstallLeavesTheNewInstallAlone
 {
   [AudioSystem startWithEventDispatcher:std::make_shared<FakeEventDispatcher>()];
   self.fakeSessionManager.isActive = YES;
-  self.fakeSessionManager.afterSetActive = ^{
-    [AudioSystem startWithEventDispatcher:std::make_shared<FakeEventDispatcher>()];
-  };
+  [self reinstallDuringNextSetActive];
 
   XCTestExpectation *completed = [self expectationWithDescription:@"setSessionActivity"];
   [AudioSystem setSessionActivity:NO
@@ -371,9 +380,7 @@ class FakeStoppingInput final : public audioapi::IRecorderInput {
 {
   [AudioSystem startWithEventDispatcher:std::make_shared<FakeEventDispatcher>()];
   self.fakeSessionManager.isActive = YES;
-  self.fakeSessionManager.afterSetActive = ^{
-    [AudioSystem startWithEventDispatcher:std::make_shared<FakeEventDispatcher>()];
-  };
+  [self reinstallDuringNextSetActive];
 
   [AudioSystem setSessionActivity:NO completion:^(NSError *error){}];
   XCTestExpectation *activated = [self expectationWithDescription:@"setSessionActivity"];
