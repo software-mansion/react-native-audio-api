@@ -68,10 +68,12 @@ class [[nodiscard]] Result {
 
  public:
   template <typename U>
+    requires std::is_constructible_v<T, U>
   Result(Ok_wrapper<U> &&ok) // NOLINT(cppcoreguidelines-explicit-constructor)
       : storage_(std::in_place_index<OK_INDEX>, std::move(ok).value) {}
 
   template <typename F>
+    requires std::is_constructible_v<E, F>
   Result(Err_wrapper<F> &&err) // NOLINT(cppcoreguidelines-explicit-constructor)
       : storage_(std::in_place_index<ERR_INDEX>, std::move(err).value) {}
 
@@ -143,6 +145,14 @@ class [[nodiscard]] Result {
     return std::move(default_value);
   }
 
+  /// @brief Returns a copy of the contained Ok value or a default.
+  [[nodiscard]] T unwrap_or(T default_value) const & {
+    if (is_ok()) {
+      return std::get<OK_INDEX>(storage_);
+    }
+    return default_value;
+  }
+
   /// @brief Returns the contained Ok value or computes it from a closure. Consumes self.
   template <typename F>
   [[nodiscard]] T unwrap_or_else(F &&err_func) && {
@@ -152,14 +162,13 @@ class [[nodiscard]] Result {
     return call(std::forward<F>(err_func), std::move(std::get<ERR_INDEX>(storage_)));
   }
 
-  /// @brief Returns the contained Ok value without checking. UB if Err.
-  [[nodiscard]] T unwrap_unchecked() && noexcept {
-    return std::move(std::get<OK_INDEX>(storage_));
-  }
-
-  /// @brief Returns the contained Ok value without checking. UB if Err.
-  [[nodiscard]] const T &unwrap_unchecked() const & noexcept {
-    return std::get<OK_INDEX>(storage_);
+  /// @brief Returns a copy of the contained Ok value or computes it from a closure.
+  template <typename F>
+  [[nodiscard]] T unwrap_or_else(F &&err_func) const & {
+    if (is_ok()) {
+      return std::get<OK_INDEX>(storage_);
+    }
+    return call(std::forward<F>(err_func), std::get<ERR_INDEX>(storage_));
   }
 
   /// @brief Returns the contained Err value, consuming the Result.
@@ -189,16 +198,6 @@ class [[nodiscard]] Result {
     if (is_ok()) {
       throw std::runtime_error(std::string(msg));
     }
-    return std::get<ERR_INDEX>(storage_);
-  }
-
-  /// @brief Returns the contained Err value without checking. UB if Ok.
-  [[nodiscard]] E unwrap_err_unchecked() && noexcept {
-    return std::move(std::get<ERR_INDEX>(storage_));
-  }
-
-  /// @brief Returns the contained Err value without checking. UB if Ok.
-  [[nodiscard]] const E &unwrap_err_unchecked() const & noexcept {
     return std::get<ERR_INDEX>(storage_);
   }
 

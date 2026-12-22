@@ -74,6 +74,23 @@ TEST(ResultTest, UnwrapOrElseComputesTheValueFromAnError) {
   EXPECT_EQ(failure().unwrap_or_else([] { return "default"; }), "default");
 }
 
+TEST(ResultTest, UnwrapOrAndOrElseLeaveAnLvalueResultIntact) {
+  const StringResult ok = success();
+  const StringResult err = failure();
+  const std::string fallback = "default";
+  const auto recover = [](const std::string &error) {
+    return "from " + error;
+  };
+  EXPECT_EQ(ok.unwrap_or(fallback), "value");
+  EXPECT_EQ(err.unwrap_or(fallback), "default");
+  EXPECT_EQ(success().unwrap_or("default"), "value");
+  EXPECT_EQ(failure().unwrap_or("default"), "default");
+  EXPECT_EQ(ok.unwrap_or_else(recover), "value");
+  EXPECT_EQ(err.unwrap_or_else(recover), "from error");
+  EXPECT_EQ(ok.unwrap(), "value");
+  EXPECT_EQ(err.unwrap_err(), "error");
+}
+
 TEST(ResultTest, CarriesMoveOnlyValues) {
   Result<std::unique_ptr<int>, std::string> result = Ok(std::make_unique<int>(3));
   const int value = std::move(result)
