@@ -5,25 +5,6 @@ const lightCodeTheme = require('docs-theme/theme/CodeBlock/highlighting-light.js
 const darkCodeTheme = require('docs-theme/theme/CodeBlock/highlighting-dark.js');
 const prismMagicComments = require('docs-theme/theme/CodeBlock/magicComments.js');
 
-import { topbarBannerReservationScript } from '@swmansion/t-rex-ui/topbar-banner'; // eslint-disable-line import/first, import/no-unresolved
-// @ts-expect-error -- .ts extension is intentional; not type-checked by tsc here.
-import { TOP_BAR_BANNER } from './src/components/topbarBanner.config.ts'; // eslint-disable-line import/first
-
-const firstBannerZone = TOP_BAR_BANNER.zones[0];
-const bannerReservationHeadTags = firstBannerZone
-  ? [
-      {
-        tagName: 'script',
-        attributes: { type: 'text/javascript' },
-        innerHTML: topbarBannerReservationScript(
-          firstBannerZone.zoneId,
-          firstBannerZone.contentId,
-          TOP_BAR_BANNER.hiddenPaths
-        ),
-      },
-    ]
-  : [];
-
 // eslint-disable-next-line import/first
 import remarkMath from 'remark-math';
 // eslint-disable-next-line import/first
@@ -93,10 +74,13 @@ const config = {
         },
       },
     ],
-    require.resolve('@swmansion/t-rex-ui/preset'),
+    [
+      require.resolve('@swmansion/t-rex-ui/preset'),
+      {
+        bannercms: { site: 'react-native-audio-api', product: 'audio-api' },
+      },
+    ],
   ],
-
-  headTags: bannerReservationHeadTags,
 
   stylesheets: [
     {
