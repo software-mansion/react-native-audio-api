@@ -5,13 +5,13 @@
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/core/utils/graph/Graph.h>
 #include <audioapi/core/utils/graph/HostGraph.h>
-#include <audioapi/dsp/WsolaTimeStretcher.h>
+#include <audioapi/dsp/WsolaStretcher.h>
 #include <audioapi/events/AudioEvent.h>
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockEventDispatcher.h>
 #include <memory>
 
 using namespace audioapi;
@@ -53,15 +53,15 @@ NodeT *nodeOf(utils::graph::HostGraph::HostVertex *hostNode) {
 
 class AudioBufferSourceNodeTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockAudioEventHandlerRegistry> eventRegistry;
+  std::shared_ptr<MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
   utils::graph::HostGraph::HostVertex *destinationHostNode = nullptr;
 
   void SetUp() override {
-    eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
-    context = std::make_shared<OfflineAudioContext>(1, 5 * SAMPLE_RATE, SAMPLE_RATE, eventRegistry);
-    auto destination = std::make_unique<AudioDestinationNode>(context);
-    context->initialize(destination.get());
+    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    context =
+        std::make_shared<OfflineAudioContext>(1, 5 * SAMPLE_RATE, SAMPLE_RATE, eventDispatcher);
+    auto destination = std::make_unique<AudioDestinationNode>(context->getSampleRate());
     destinationHostNode = context->getGraph()->addNode(std::move(destination));
   }
 
@@ -110,13 +110,13 @@ class AudioBufferSourceNodeTest : public ::testing::Test {
       bool pitchCorrection) {
     if (pitchCorrection) {
       auto playbackRateBuffer = std::make_shared<DSPAudioBuffer>(
-          static_cast<size_t>(WsolaTimeStretcher::MAX_PLAYBACK_RATE * QUANTUM),
+          static_cast<size_t>(WsolaStretcher::MAX_PLAYBACK_RATE * QUANTUM),
           1,
           static_cast<float>(SAMPLE_RATE));
       node->initStretch(1, static_cast<float>(SAMPLE_RATE), playbackRateBuffer);
     }
 
-    node->setBuffer(buffer, makeOutputBuffer());
+    node->setBuffer(buffer, makeOutputBuffer(), *context->getDisposer());
     node->start(0.0);
     return node;
   }
@@ -191,10 +191,10 @@ TEST_F(AudioBufferSourceNodeTest, StartedWithNullBufferEndsOnFirstRenderInsteadO
 
   auto *node = addNode(makeNodeWithoutBuffer());
   node->assignOnEndedCallbackId(ENDED_CALLBACK_ID);
-  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, ENDED_CALLBACK_ID))
+  EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, ENDED_CALLBACK_ID))
       .Times(testing::AnyNumber());
   EXPECT_CALL(
-      *eventRegistry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .WillOnce(testing::Return(true));
 
@@ -214,15 +214,16 @@ TEST_F(AudioBufferSourceNodeTest, BufferAssignedAfterStartButBeforeFirstRenderIs
 
   auto *node = addNode(makeNodeWithoutBuffer());
   node->assignOnEndedCallbackId(ENDED_CALLBACK_ID);
-  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, ENDED_CALLBACK_ID))
+  EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, ENDED_CALLBACK_ID))
       .Times(testing::AnyNumber());
   EXPECT_CALL(
-      *eventRegistry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .Times(0);
 
   node->start(/*when=*/0.0, /*offset=*/0.0);
-  node->setBuffer(makeSilentBuffer(NUM_QUANTA * QUANTUM), makeOutputBuffer());
+  node->setBuffer(
+      makeSilentBuffer(NUM_QUANTA * QUANTUM), makeOutputBuffer(), *context->getDisposer());
 
   processGraph();
   EXPECT_TRUE(node->isPlaying());
@@ -236,10 +237,10 @@ TEST_F(AudioBufferSourceNodeTest, BufferAssignedAfterNullBufferSourceEndedIsIgno
 
   auto *node = addNode(makeNodeWithoutBuffer());
   node->assignOnEndedCallbackId(ENDED_CALLBACK_ID);
-  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, ENDED_CALLBACK_ID))
+  EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, ENDED_CALLBACK_ID))
       .Times(testing::AnyNumber());
   EXPECT_CALL(
-      *eventRegistry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .WillOnce(testing::Return(true));
 
@@ -247,7 +248,8 @@ TEST_F(AudioBufferSourceNodeTest, BufferAssignedAfterNullBufferSourceEndedIsIgno
   processGraph();
   EXPECT_TRUE(node->isFinished());
 
-  node->setBuffer(makeSilentBuffer(NUM_QUANTA * QUANTUM), makeOutputBuffer());
+  node->setBuffer(
+      makeSilentBuffer(NUM_QUANTA * QUANTUM), makeOutputBuffer(), *context->getDisposer());
   EXPECT_TRUE(node->isEmpty());
 
   for (size_t q = 0; q < NUM_QUANTA; ++q) {
@@ -269,7 +271,8 @@ TEST_F(AudioBufferSourceNodeTest, BufferSwapKeepsHostPublishedOutputChannelNumbe
       std::make_shared<AudioBuffer>(QUANTUM, 2, static_cast<float>(SAMPLE_RATE));
   node->setBuffer(
       olderStereoBuffer,
-      std::make_shared<DSPAudioBuffer>(QUANTUM, 2, static_cast<float>(SAMPLE_RATE)));
+      std::make_shared<DSPAudioBuffer>(QUANTUM, 2, static_cast<float>(SAMPLE_RATE)),
+      *context->getDisposer());
 
   EXPECT_EQ(node->getOutputChannelNumber(), 1u);
 }
@@ -283,7 +286,7 @@ TEST_F(AudioBufferSourceNodeTest, PitchCorrectedSourceDrainsStretcherTailAfterBu
   // At the modulated 2x rate the whole buffer is consumed in two quanta.
   static constexpr size_t BUFFER_FRAMES = 2 * QUANTUM * 2;
   static constexpr size_t QUANTA_TO_CONSUME_BUFFER = 2;
-  const size_t tailFrames = WsolaTimeStretcher::latencyTailFrames(SAMPLE_RATE);
+  const size_t tailFrames = WsolaStretcher::latencyTailFrames(SAMPLE_RATE);
   const size_t quantaToDrainTail = tailFrames / (2 * QUANTUM) + 1;
 
   auto *node = addNode(startWithBuffer(
@@ -291,10 +294,10 @@ TEST_F(AudioBufferSourceNodeTest, PitchCorrectedSourceDrainsStretcherTailAfterBu
       makeSilentBuffer(BUFFER_FRAMES),
       /*pitchCorrection=*/true));
   node->assignOnEndedCallbackId(ENDED_CALLBACK_ID);
-  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, ENDED_CALLBACK_ID))
+  EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, ENDED_CALLBACK_ID))
       .Times(testing::AnyNumber());
   EXPECT_CALL(
-      *eventRegistry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .WillOnce(testing::Return(true));
 
@@ -329,10 +332,10 @@ TEST_F(AudioBufferSourceNodeTest, PitchCorrectedSourceAtUnityRateEndsWithItsBuff
       makeSilentBuffer(BUFFER_FRAMES),
       /*pitchCorrection=*/true));
   node->assignOnEndedCallbackId(ENDED_CALLBACK_ID);
-  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, ENDED_CALLBACK_ID))
+  EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, ENDED_CALLBACK_ID))
       .Times(testing::AnyNumber());
   EXPECT_CALL(
-      *eventRegistry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .WillOnce(testing::Return(true));
 
@@ -355,10 +358,10 @@ TEST_F(AudioBufferSourceNodeTest, SourceDisconnectedBeforeStopFrameStillEndsAndI
   std::weak_ptr<utils::graph::NodeHandle> handleWatch = hostNode->handle;
 
   node->assignOnEndedCallbackId(ENDED_CALLBACK_ID);
-  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, ENDED_CALLBACK_ID))
+  EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, ENDED_CALLBACK_ID))
       .Times(testing::AnyNumber());
   EXPECT_CALL(
-      *eventRegistry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .WillOnce(testing::Return(true));
 
@@ -395,10 +398,10 @@ TEST_F(AudioBufferSourceNodeTest, ConnectedSourceStillEndsThroughRenderPath) {
 
   auto *node = addNode(makeNode(/*pitchCorrection=*/false));
   node->assignOnEndedCallbackId(ENDED_CALLBACK_ID);
-  EXPECT_CALL(*eventRegistry, unregisterHandler(AudioEvent::ENDED, ENDED_CALLBACK_ID))
+  EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, ENDED_CALLBACK_ID))
       .Times(testing::AnyNumber());
   EXPECT_CALL(
-      *eventRegistry,
+      *eventDispatcher,
       dispatchEventFromAudioThread(testing::_, AudioEvent::ENDED, ENDED_CALLBACK_ID, testing::_))
       .WillOnce(testing::Return(true));
 
@@ -423,7 +426,7 @@ TEST_F(AudioBufferSourceNodeTest, StartDurationCountsBufferTimeAtPlaybackRate) {
   for (auto &sample : buffer->getChannel(0)->span()) {
     sample = 1.0f;
   }
-  node->setBuffer(buffer, makeOutputBuffer());
+  node->setBuffer(buffer, makeOutputBuffer(), *context->getDisposer());
 
   // 3.5 quanta of buffer content: 1.75 quanta of output at 2x.
   constexpr size_t DURATION_FRAMES = 3 * QUANTUM + QUANTUM / 2;
@@ -455,7 +458,7 @@ TEST_F(AudioBufferSourceNodeTest, StartDurationCountsBufferTimeAcrossLoops) {
   for (auto &sample : buffer->getChannel(0)->span()) {
     sample = 1.0f;
   }
-  node->setBuffer(buffer, makeOutputBuffer());
+  node->setBuffer(buffer, makeOutputBuffer(), *context->getDisposer());
 
   // Three and a half passes over the one-quantum buffer: 1.75 quanta of output at 2x.
   constexpr size_t DURATION_FRAMES = 3 * QUANTUM + QUANTUM / 2;
@@ -483,11 +486,11 @@ TEST_F(AudioBufferSourceNodeTest, StartDurationCountsBufferTimeWithPitchCorrecti
       std::make_unique<TestableAudioBufferSourceNode>(
           context, AudioBufferSourceOptions(baseOptions)));
   auto playbackRateBuffer = std::make_shared<DSPAudioBuffer>(
-      static_cast<size_t>(WsolaTimeStretcher::MAX_PLAYBACK_RATE * QUANTUM),
+      static_cast<size_t>(WsolaStretcher::MAX_PLAYBACK_RATE * QUANTUM),
       1,
       static_cast<float>(SAMPLE_RATE));
   node->initStretch(1, static_cast<float>(SAMPLE_RATE), playbackRateBuffer);
-  node->setBuffer(makeSilentBuffer(8 * QUANTUM), makeOutputBuffer());
+  node->setBuffer(makeSilentBuffer(8 * QUANTUM), makeOutputBuffer(), *context->getDisposer());
 
   constexpr size_t DURATION_FRAMES = 3 * QUANTUM + QUANTUM / 2;
   node->start(0.0, 0.0, static_cast<double>(DURATION_FRAMES) / SAMPLE_RATE);
@@ -512,7 +515,7 @@ TEST_F(AudioBufferSourceNodeTest, StartDurationCountsContentOfBufferAssignedAfte
   for (auto &sample : buffer->getChannel(0)->span()) {
     sample = 1.0f;
   }
-  node->setBuffer(buffer, makeOutputBuffer());
+  node->setBuffer(buffer, makeOutputBuffer(), *context->getDisposer());
 
   auto out = std::make_shared<DSPAudioBuffer>(QUANTUM, 1, static_cast<float>(SAMPLE_RATE));
   size_t played = 0;
@@ -540,7 +543,7 @@ TEST_F(AudioBufferSourceNodeTest, StartDurationKeepsFractionalBufferFrames) {
   for (auto &sample : buffer->getChannel(0)->span()) {
     sample = 1.0f;
   }
-  node->setBuffer(buffer, makeOutputBuffer());
+  node->setBuffer(buffer, makeOutputBuffer(), *context->getDisposer());
 
   constexpr double DURATION_FRAMES = 1.5;
   node->start(0.0, 0.0, DURATION_FRAMES / SAMPLE_RATE);
@@ -565,13 +568,14 @@ TEST_F(AudioBufferSourceNodeTest, PitchCorrectionReadsBufferAtItsOwnSampleRate) 
       std::make_unique<TestableAudioBufferSourceNode>(
           context, AudioBufferSourceOptions(baseOptions)));
   auto playbackRateBuffer = std::make_shared<DSPAudioBuffer>(
-      static_cast<size_t>(WsolaTimeStretcher::MAX_PLAYBACK_RATE * QUANTUM),
+      static_cast<size_t>(WsolaStretcher::MAX_PLAYBACK_RATE * QUANTUM),
       1,
       static_cast<float>(SAMPLE_RATE));
   node->initStretch(1, static_cast<float>(SAMPLE_RATE), playbackRateBuffer);
   node->setBuffer(
       std::make_shared<AudioBuffer>(8 * QUANTUM, 1, static_cast<float>(BUFFER_SAMPLE_RATE)),
-      makeOutputBuffer());
+      makeOutputBuffer(),
+      *context->getDisposer());
   node->start(0.0);
 
   constexpr int QUANTA = 3;
@@ -593,7 +597,8 @@ TEST_F(AudioBufferSourceNodeTest, LoopPointsUseBufferSampleRate) {
   node->setLoopEnd(static_cast<double>(LOOP_END_FRAMES) / BUFFER_SAMPLE_RATE);
   node->setBuffer(
       std::make_shared<AudioBuffer>(8 * QUANTUM, 1, static_cast<float>(BUFFER_SAMPLE_RATE)),
-      makeOutputBuffer());
+      makeOutputBuffer(),
+      *context->getDisposer());
   node->start(0.0);
 
   processGraph();
@@ -612,7 +617,8 @@ TEST_F(AudioBufferSourceNodeTest, LoopWithLoopStartPastBufferEndRendersWithoutHa
   node->setLoopEnd(11.0);
   node->setBuffer(
       std::make_shared<AudioBuffer>(8 * QUANTUM, 1, static_cast<float>(SAMPLE_RATE)),
-      makeOutputBuffer());
+      makeOutputBuffer(),
+      *context->getDisposer());
   node->start(0.0);
 
   processGraph();
@@ -628,7 +634,8 @@ TEST_F(AudioBufferSourceNodeTest, StartOffsetAppliesToBufferAssignedAfterStart) 
   node->start(0.0, static_cast<double>(OFFSET_FRAMES) / BUFFER_SAMPLE_RATE);
   node->setBuffer(
       std::make_shared<AudioBuffer>(8 * QUANTUM, 1, static_cast<float>(BUFFER_SAMPLE_RATE)),
-      makeOutputBuffer());
+      makeOutputBuffer(),
+      *context->getDisposer());
 
   EXPECT_DOUBLE_EQ(
       node->getCurrentPosition(), static_cast<double>(OFFSET_FRAMES) / BUFFER_SAMPLE_RATE);
@@ -641,7 +648,7 @@ TEST_F(AudioBufferSourceNodeTest, StartWithZeroDurationPlaysNothing) {
   for (auto &sample : buffer->getChannel(0)->span()) {
     sample = 1.0f;
   }
-  node->setBuffer(buffer, makeOutputBuffer());
+  node->setBuffer(buffer, makeOutputBuffer(), *context->getDisposer());
   node->start(0.0, 0.0, 0.0);
 
   auto out = std::make_shared<DSPAudioBuffer>(QUANTUM, 1, static_cast<float>(SAMPLE_RATE));
@@ -657,7 +664,7 @@ TEST_F(AudioBufferSourceNodeTest, LoopFromConstructorOptionsKeepsPlayingPastBuff
   AudioBufferSourceOptions options{BaseAudioBufferSourceOptions()};
   options.loop = true;
   auto *node = addNode(std::make_unique<TestableAudioBufferSourceNode>(context, options));
-  node->setBuffer(makeSilentBuffer(2 * QUANTUM), makeOutputBuffer());
+  node->setBuffer(makeSilentBuffer(2 * QUANTUM), makeOutputBuffer(), *context->getDisposer());
   node->start(0.0);
 
   for (size_t q = 0; q < NUM_QUANTA; ++q) {

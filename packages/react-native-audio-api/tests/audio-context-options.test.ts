@@ -1,6 +1,9 @@
+import type { IAudioContext } from '../src/jsi-interfaces';
+
 jest.mock('react-native', () => ({
   TurboModuleRegistry: {
     get: jest.fn(() => ({
+      install: jest.fn(),
       getDevicePreferredSampleRate: jest.fn(() => 44100),
     })),
   },
@@ -19,30 +22,47 @@ jest.mock('../src/core/BaseAudioContext', () => {
   };
 });
 
-import type { IAudioContext } from '../src/jsi-interfaces';
-
 describe('AudioContext options', () => {
-  const createAudioContext = globalThis.createAudioContext;
+  const createAudioContext = globalThis.__createAudioContext;
 
   afterEach(() => {
-    globalThis.createAudioContext = createAudioContext;
+    globalThis.__createAudioContext = createAudioContext;
   });
 
-  it('forwards the Android voice communication output profile to native', () => {
-    const nativeContext = {} as IAudioContext;
-    globalThis.createAudioContext = jest.fn(() => nativeContext);
+  it.each(['game', 'voiceCommunication'] as const)(
+    'forwards the Android %s output profile to native',
+    (profile) => {
+      const nativeContext = {} as IAudioContext;
+      globalThis.__createAudioContext = jest.fn(() => nativeContext);
+      require('../src/registerModule');
+      const AudioContext = require('../src/core/AudioContext')
+        .default as typeof import('../src/core/AudioContext').default;
+
+      expect(
+        new AudioContext({
+          sampleRate: 24000,
+          androidOutputProfile: profile,
+        })
+      ).toBeInstanceOf(AudioContext);
+
+      expect(globalThis.__createAudioContext).toHaveBeenCalledWith(
+        24000,
+        undefined,
+        profile
+      );
+    }
+  );
+
+  it('returns the native output timestamp unchanged', () => {
+    const timestamp = { contextTime: 1.25, performanceTime: 98765.4 };
+    const nativeContext = {
+      getOutputTimestamp: jest.fn(() => timestamp),
+    } as unknown as IAudioContext;
+    globalThis.__createAudioContext = jest.fn(() => nativeContext);
+    require('../src/registerModule');
     const AudioContext = require('../src/core/AudioContext')
       .default as typeof import('../src/core/AudioContext').default;
 
-    new AudioContext({
-      sampleRate: 24000,
-      androidOutputProfile: 'voiceCommunication',
-    });
-
-    expect(globalThis.createAudioContext).toHaveBeenCalledWith(
-      24000,
-      undefined,
-      'voiceCommunication'
-    );
+    expect(new AudioContext().getOutputTimestamp()).toEqual(timestamp);
   });
 });

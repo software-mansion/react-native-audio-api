@@ -4,14 +4,13 @@
 #include "SyncCallInvoker.h"
 
 #include <NodeApiJsiRuntime.h>
-#include <audioapi/HostObjects/AudioContextHostObject.h>
-#include <audioapi/HostObjects/OfflineAudioContextHostObject.h>
-#include <audioapi/HostObjects/events/AudioEventHandlerRegistryHostObject.h>
-#include <audioapi/HostObjects/sources/AudioBufferHostObject.h>
-#include <audioapi/HostObjects/utils/JsEnumParser.h>
 #include <audioapi/core/types/AudioContextLatencyHint.h>
-#include <audioapi/events/AudioEventHandlerRegistry.h>
-#include <audioapi/events/IAudioEventHandlerRegistry.h>
+#include <audioapi/core/types/EnumParser.h>
+#include <audioapi/jsi/HostObjects/AudioContextHostObject.h>
+#include <audioapi/jsi/HostObjects/OfflineAudioContextHostObject.h>
+#include <audioapi/jsi/HostObjects/events/EventLoopHostObject.h>
+#include <audioapi/jsi/HostObjects/sources/AudioBufferHostObject.h>
+#include <audioapi/jsi/JsEventLoop.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <jsi/jsi.h>
 
@@ -19,6 +18,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <utility>
 
 namespace {
 
@@ -27,9 +27,8 @@ using audioapi::AudioBuffer;
 using audioapi::AudioBufferHostObject;
 using audioapi::AudioContextHostObject;
 using audioapi::AudioContextLatencyHint;
-using audioapi::AudioEventHandlerRegistry;
-using audioapi::AudioEventHandlerRegistryHostObject;
-using audioapi::IAudioEventHandlerRegistry;
+using audioapi::EventLoopHostObject;
+using audioapi::JsEventLoop;
 using audioapi::OfflineAudioContextHostObject;
 using facebook::jsi::Function;
 using facebook::jsi::JSError;
@@ -45,8 +44,9 @@ using rnaudioapi::node::SyncCallInvoker;
 struct JsiInstallState {
   std::unique_ptr<NodeJSRuntimeApi> jsRuntimeApi;
   std::unique_ptr<Runtime> runtime;
-  std::shared_ptr<SyncCallInvoker> callInvoker;
-  std::shared_ptr<AudioEventHandlerRegistry> eventRegistry;
+  /// Owned by `eventLoop`.
+  SyncCallInvoker *callInvoker{nullptr};
+  std::shared_ptr<JsEventLoop> eventLoop;
 };
 
 std::mutex gInstallMutex;
@@ -55,7 +55,14 @@ std::unordered_map<napi_env, std::unique_ptr<JsiInstallState>> gInstallStates;
 void cleanupInstallState(void *data) {
   auto *env = reinterpret_cast<napi_env>(data);
   std::lock_guard<std::mutex> lock(gInstallMutex);
-  gInstallStates.erase(env);
+  auto state = gInstallStates.find(env);
+  if (state == gInstallStates.end()) {
+    return;
+  }
+  // Before the runtime goes: the event loop and pending promises outlive this state and keep the
+  // invoker, so it must stop running work first.
+  state->second->callInvoker->setRuntime(nullptr);
+  gInstallStates.erase(state);
 }
 
 /// Advertised GC cost of one audio context HostObject. A context owns worker
@@ -130,46 +137,30 @@ void parseOfflineContextArgs(
       "(numberOfChannels, length, sampleRate).");
 }
 
-void installOfflineBindings(
-    Runtime &runtime,
-    const std::shared_ptr<IAudioEventHandlerRegistry> &eventRegistry,
-    const std::shared_ptr<SyncCallInvoker> &callInvoker) {
+void installOfflineBindings(Runtime &runtime, const std::shared_ptr<JsEventLoop> &eventLoop) {
   auto createOfflineAudioContext = Function::createFromHostFunction(
       runtime,
-      PropNameID::forAscii(runtime, "createOfflineAudioContext"),
+      PropNameID::forAscii(runtime, "__createOfflineAudioContext"),
       3,
-      [eventRegistry, callInvoker](
-          Runtime &rt,
-          const Value & /* thisValue */,
-          const Value *args,
-          size_t count) -> Value {
+      [eventLoop](
+          Runtime &rt, const Value & /* thisValue */, const Value *args, size_t count) -> Value {
         int numberOfChannels = 1;
         size_t length = 0;
         float sampleRate = 0.0f;
-        parseOfflineContextArgs(
-            rt, args, count, numberOfChannels, length, sampleRate);
+        parseOfflineContextArgs(rt, args, count, numberOfChannels, length, sampleRate);
 
         auto hostObject = std::make_shared<OfflineAudioContextHostObject>(
-            numberOfChannels,
-            length,
-            sampleRate,
-            eventRegistry,
-            &rt,
-            callInvoker);
+            numberOfChannels, length, sampleRate, eventLoop, &rt);
 
         return makeContextObject(rt, hostObject);
       });
-  runtime.global().setProperty(runtime, "createOfflineAudioContext", createOfflineAudioContext);
+  runtime.global().setProperty(runtime, "__createOfflineAudioContext", createOfflineAudioContext);
 
   auto createAudioBuffer = Function::createFromHostFunction(
       runtime,
-      PropNameID::forAscii(runtime, "createAudioBuffer"),
+      PropNameID::forAscii(runtime, "__createAudioBuffer"),
       3,
-      [](
-          Runtime &rt,
-          const Value & /* thisValue */,
-          const Value *args,
-          size_t count) -> Value {
+      [](Runtime &rt, const Value & /* thisValue */, const Value *args, size_t count) -> Value {
         if (count < 3 || !args[0].isNumber() || !args[1].isNumber() || !args[2].isNumber()) {
           throwTypeError(
               rt,
@@ -184,22 +175,16 @@ void installOfflineBindings(
         auto audioBufferHostObject = std::make_shared<AudioBufferHostObject>(audioBuffer);
         return Object::createFromHostObject(rt, audioBufferHostObject);
       });
-  runtime.global().setProperty(runtime, "createAudioBuffer", createAudioBuffer);
+  runtime.global().setProperty(runtime, "__createAudioBuffer", createAudioBuffer);
 }
 
-void installAudioContextBinding(
-    Runtime &runtime,
-    const std::shared_ptr<IAudioEventHandlerRegistry> &eventRegistry,
-    const std::shared_ptr<SyncCallInvoker> &callInvoker) {
+void installAudioContextBinding(Runtime &runtime, const std::shared_ptr<JsEventLoop> &eventLoop) {
   auto createAudioContext = Function::createFromHostFunction(
       runtime,
-      PropNameID::forAscii(runtime, "createAudioContext"),
+      PropNameID::forAscii(runtime, "__createAudioContext"),
       2,
-      [eventRegistry, callInvoker](
-          Runtime &rt,
-          const Value & /* thisValue */,
-          const Value *args,
-          size_t count) -> Value {
+      [eventLoop](
+          Runtime &rt, const Value & /* thisValue */, const Value *args, size_t count) -> Value {
         if (count < 1 || !args[0].isNumber()) {
           throwTypeError(rt, "createAudioContext(sampleRate) requires a numeric sampleRate.");
         }
@@ -208,22 +193,17 @@ void installAudioContextBinding(
 
         auto latencyHint = AudioContextLatencyHint::INTERACTIVE;
         if (count > 1 && args[1].isString()) {
-          latencyHint = audioapi::js_enum_parser::latencyHintFromString(
-              args[1].getString(rt).utf8(rt));
+          latencyHint =
+              audioapi::enum_parser::latencyHintFromString(args[1].getString(rt).utf8(rt));
         }
 
         auto hostObject = std::make_shared<AudioContextHostObject>(
-            sampleRate,
-            AndroidOutputProfile::Media,
-            eventRegistry,
-            &rt,
-            callInvoker,
-            latencyHint);
+            sampleRate, AndroidOutputProfile::Media, eventLoop, &rt, latencyHint);
 
         return makeContextObject(rt, hostObject);
       });
 
-  runtime.global().setProperty(runtime, "createAudioContext", createAudioContext);
+  runtime.global().setProperty(runtime, "__createAudioContext", createAudioContext);
 }
 
 void installUnsupportedGlobal(Runtime &runtime, const char *name) {
@@ -237,14 +217,10 @@ void installUnsupportedGlobal(Runtime &runtime, const char *name) {
   runtime.global().setProperty(runtime, name, std::move(fn));
 }
 
-void installAudioEventEmitter(
-    Runtime &runtime,
-    const std::shared_ptr<IAudioEventHandlerRegistry> &eventRegistry) {
-  auto eventEmitter = std::make_shared<AudioEventHandlerRegistryHostObject>(eventRegistry);
+void installAudioEventEmitter(Runtime &runtime, const std::shared_ptr<JsEventLoop> &eventLoop) {
+  auto eventEmitter = std::make_shared<EventLoopHostObject>(eventLoop);
   runtime.global().setProperty(
-      runtime,
-      "AudioEventEmitter",
-      Object::createFromHostObject(runtime, eventEmitter));
+      runtime, "__AudioEventEmitter", Object::createFromHostObject(runtime, eventEmitter));
 }
 
 } // namespace
@@ -261,19 +237,19 @@ napi_value installUsingJsiBindings(napi_env env) {
     state->jsRuntimeApi = std::make_unique<NodeJSRuntimeApi>();
     Microsoft::NodeApiJsi::JSRuntimeApi::setCurrent(state->jsRuntimeApi->api());
     state->runtime = makeNodeApiJsiRuntime(env, state->jsRuntimeApi->api(), [] {});
-    state->callInvoker = std::make_shared<SyncCallInvoker>();
-    state->callInvoker->initialize(env);
-    state->callInvoker->setRuntime(state->runtime.get());
-    state->eventRegistry =
-        std::make_shared<AudioEventHandlerRegistry>(state->runtime.get(), state->callInvoker);
+    auto callInvoker = std::make_unique<SyncCallInvoker>();
+    callInvoker->initialize(env);
+    callInvoker->setRuntime(state->runtime.get());
+    state->callInvoker = callInvoker.get();
+    state->eventLoop = std::make_shared<JsEventLoop>(std::move(callInvoker));
 
-    installOfflineBindings(*state->runtime, state->eventRegistry, state->callInvoker);
-    installAudioContextBinding(*state->runtime, state->eventRegistry, state->callInvoker);
-    installUnsupportedGlobal(*state->runtime, "createAudioRecorder");
-    installUnsupportedGlobal(*state->runtime, "createAudioDecoder");
-    installUnsupportedGlobal(*state->runtime, "createAudioFileUtils");
-    installUnsupportedGlobal(*state->runtime, "createAudioStretcher");
-    installAudioEventEmitter(*state->runtime, state->eventRegistry);
+    installOfflineBindings(*state->runtime, state->eventLoop);
+    installAudioContextBinding(*state->runtime, state->eventLoop);
+    installUnsupportedGlobal(*state->runtime, "__createAudioRecorder");
+    installUnsupportedGlobal(*state->runtime, "__createAudioDecoder");
+    installUnsupportedGlobal(*state->runtime, "__createAudioFileUtils");
+    installUnsupportedGlobal(*state->runtime, "__createAudioStretcher");
+    installAudioEventEmitter(*state->runtime, state->eventLoop);
 
     napi_add_env_cleanup_hook(env, cleanupInstallState, env);
     gInstallStates.emplace(env, std::move(state));

@@ -1,3 +1,6 @@
+import './registerModule';
+import { notSupportedOnWeb } from './web-core/NotSupportedOnWeb.web';
+
 export { default as AudioBuffer } from './web-core/AudioBuffer.web';
 export { default as AudioBufferSourceNode } from './web-core/AudioBufferSourceNode.web';
 export { default as AudioContext } from './web-core/AudioContext.web';
@@ -25,17 +28,14 @@ export { default as PeriodicWave } from './web-core/PeriodicWave.web';
 export { default as WaveShaperNode } from './web-core/WaveShaperNode.web';
 export { default as IIRFilterNode } from './web-core/IIRFilterNode.web';
 export {
-  default as AudioDecoder,
   decodeAudioData,
   decodePCMInBase64,
   getAudioDuration,
+  openAudioDecodeStream,
 } from './web-core/AudioDecoder.web';
+export { default as AudioDecodeStream } from './web-core/AudioDecodeStream.web';
 
-export function isFfmpegEnabled(): boolean {
-  return true;
-}
-
-export * from './web-core/custom';
+export { LoadCustomWasm } from './web-core/custom';
 
 // React components (Audio tag)
 export * from './Audio';
@@ -46,34 +46,36 @@ export function concatAudioFiles(
   _inputPaths: string[],
   _outputPath: string
 ): Promise<string> {
-  return Promise.reject(new Error('concatAudioFiles is not supported on web.'));
+  return Promise.reject(notSupportedOnWeb('concatAudioFiles'));
 }
 
-export type {
-  OscillatorType,
-  ChannelCountMode,
-  ChannelInterpretation,
-  ContextState,
-} from './types';
+export function encodeAudioData(
+  _input: unknown,
+  _options?: unknown
+): Promise<never> {
+  return Promise.reject(notSupportedOnWeb('encodeAudioData'));
+}
 
-export type {
-  IOSCategory,
-  IOSMode,
-  IOSOption,
-  SystemOptions,
-  PermissionStatus,
-} from './system/types';
+export * from './types';
+export * from './system/types';
+export { default as FilePreset } from './utils/filePresets';
+export {
+  AudioBufferQueueSourceNode,
+  AudioConsumer,
+  AudioRecorder,
+} from './web-core/NotSupportedOnWeb.web';
 
 export * from './system/notification/types';
 export type { default as AudioEventSubscription } from './events/AudioEventSubscription';
 
 export {
+  default as AudioManager,
   PlaybackNotificationManager,
   RecordingNotificationManager,
-  AudioManager,
-} from './web-system';
+} from './system';
 
 export {
+  AudioApiError,
   IndexSizeError,
   InvalidAccessError,
   InvalidStateError,

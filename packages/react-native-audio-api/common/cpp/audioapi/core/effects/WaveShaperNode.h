@@ -27,9 +27,7 @@ struct OversampleUpdate {
 
 class WaveShaperNode : public AudioNode {
  public:
-  explicit WaveShaperNode(
-      const std::shared_ptr<BaseAudioContext> &context,
-      const WaveShaperOptions &options);
+  explicit WaveShaperNode(float sampleRate, const WaveShaperOptions &options);
 
   /// @note Audio Thread only. Takes ownership of pre-built resamplers and
   /// disposes any previous ones via the supplied disposer.
@@ -37,11 +35,14 @@ class WaveShaperNode : public AudioNode {
       std::unique_ptr<OversampleUpdate> update,
       utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
-  /// @note Audio Thread only
-  void setCurve(const std::shared_ptr<AudioArray> &curve);
+  /// @note Audio Thread only. JS may already have released the old curve, so the disposer, not
+  /// the audio thread, drops its last reference.
+  void setCurve(
+      std::shared_ptr<AudioArray> curve,
+      utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 
  private:
   OverSampleType oversample_;

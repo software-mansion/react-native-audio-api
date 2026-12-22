@@ -1,6 +1,5 @@
 #pragma once
 
-#include <audioapi/utils/AudioArrayBuffer.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 
 #include <cstddef>
@@ -27,7 +26,7 @@ class SharedAudioBuffer {
 
   /// @brief Storage of @p channel for a JS-writable view (`getChannelData`). Writes through
   /// it reach this buffer until the next `acquireContent` cuts the view off.
-  [[nodiscard]] std::shared_ptr<AudioArrayBuffer> exposeChannel(size_t channel);
+  [[nodiscard]] std::shared_ptr<AudioArray> exposeChannel(size_t channel);
 
   /// @brief An out-of-range (or negative) @p startInChannel copies nothing, and a copy that
   /// would run past the end of the channel is truncated rather than failing. @p startInChannel

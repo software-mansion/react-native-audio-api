@@ -1,12 +1,20 @@
 import { AudioApiError } from '../errors';
-import { AudioDurationInput, DecodeDataInput } from '../types';
+import {
+  AudioDecodeStreamOptions,
+  AudioDurationInput,
+  DecodeDataInput,
+} from '../types';
 import { base64ToArrayBuffer } from '../utils';
+import {
+  assertSupportedSampleRate,
+  assertValidDecodeStreamSampleRate,
+} from '../utils/validation';
 import AudioBuffer from './AudioBuffer.web';
-import OfflineAudioContext from './OfflineAudioContext.web';
+import AudioDecodeStream from './AudioDecodeStream.web';
 
 const MAX_INT16_VALUE = 32768.0;
 
-export default class AudioDecoder {
+class AudioDecoder {
   private static instance: AudioDecoder | null = null;
 
   // keep it a singleton pattern
@@ -46,8 +54,11 @@ export default class AudioDecoder {
     sampleRate: number
   ): Promise<AudioBuffer> {
     const targetRate = sampleRate > 0 ? sampleRate : 44100;
-    const context = new OfflineAudioContext(1, 1, targetRate);
-    return await context.decodeAudioData(arrayBuffer);
+    assertSupportedSampleRate(targetRate);
+    // The browser context, not the wrapper: importing a context subclass here
+    // would close the BaseAudioContext -> AudioDecoder import cycle.
+    const context = new window.OfflineAudioContext(1, 1, targetRate);
+    return new AudioBuffer(await context.decodeAudioData(arrayBuffer));
   }
 
   private async decodeFromRemoteUrl(
@@ -55,10 +66,13 @@ export default class AudioDecoder {
     sampleRate: number,
     fetchOptions?: RequestInit
   ): Promise<AudioBuffer> {
-    const arrayBuffer = await fetch(url, fetchOptions).then((res) =>
-      res.arrayBuffer()
-    );
-    return this.decodeFromArrayBuffer(arrayBuffer, sampleRate);
+    const response = await fetch(url, fetchOptions);
+    if (!response.ok) {
+      throw new AudioApiError(
+        `Failed to download audio data: HTTP ${response.status}`
+      );
+    }
+    return this.decodeFromArrayBuffer(await response.arrayBuffer(), sampleRate);
   }
 
   public async decodeAudioDataInstance(
@@ -79,6 +93,20 @@ export default class AudioDecoder {
     return audioBuffer;
   }
 
+  public async openDecodeStreamInstance(
+    input: DecodeDataInput,
+    options: AudioDecodeStreamOptions = {}
+  ): Promise<AudioDecodeStream> {
+    assertValidDecodeStreamSampleRate(options.sampleRate);
+
+    const decoded = await this.decodeAudioDataInstance(
+      input,
+      options.sampleRate,
+      options.fetchOptions
+    );
+    return new AudioDecodeStream(decoded);
+  }
+
   public async decodePCMInBase64Instance(
     base64String: string,
     inputSampleRate: number,
@@ -92,17 +120,11 @@ export default class AudioDecoder {
       const totalSampleCount = int16samples.length;
       const frameCount = totalSampleCount / inputChannelCount;
 
-      // get requested buffer to write into
-      const context = new OfflineAudioContext(
-        inputChannelCount,
-        frameCount,
-        inputSampleRate
-      );
-      const buffer = context.createBuffer(
-        inputChannelCount,
-        frameCount,
-        inputSampleRate
-      );
+      const buffer = new AudioBuffer({
+        numberOfChannels: inputChannelCount,
+        length: frameCount,
+        sampleRate: inputSampleRate,
+      });
 
       // deinterleave
       let outIndex: number;
@@ -215,6 +237,13 @@ export async function decodeAudioData(
     sampleRate,
     fetchOptions
   );
+}
+
+export async function openAudioDecodeStream(
+  input: DecodeDataInput,
+  options?: AudioDecodeStreamOptions
+): Promise<AudioDecodeStream> {
+  return AudioDecoder.getInstance().openDecodeStreamInstance(input, options);
 }
 
 export async function decodePCMInBase64(

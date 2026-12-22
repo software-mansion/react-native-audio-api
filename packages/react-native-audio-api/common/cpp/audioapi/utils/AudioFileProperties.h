@@ -5,13 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <memory>
 #include <string>
-
-namespace facebook::jsi {
-class Runtime;
-class Value;
-} // namespace facebook::jsi
 
 namespace audioapi {
 
@@ -63,8 +57,10 @@ class AudioFileProperties {
     [[nodiscard]] Result<NoneType, std::string> validate() const;
   };
 
-  /// Mono or stereo.
-  static constexpr int MAX_FILE_CHANNEL_COUNT = 2;
+  /// Most channels a file in @p format can hold: MAX_CHANNEL_COUNT for uncompressed formats (WAV,
+  /// CAF, AIFF, µ-law, a-law), 6 for ADTS, whose header has no 7-channel configuration, and 7.1
+  /// (8) for every other codec.
+  static int maxChannelCount(FileFormat format);
   /// The highest rate the iOS and Android system encoders accept (AAC caps at 48 kHz).
   static constexpr float MAX_FILE_SAMPLE_RATE = 48000.0F;
 
@@ -95,10 +91,6 @@ class AudioFileProperties {
   /// any value of its fields is usable. Whether this platform can write the format is a
   /// separate question; AudioRecorder::enableFileOutput asks both.
   [[nodiscard]] Result<NoneType, std::string> validate() const;
-
-  static std::shared_ptr<AudioFileProperties> CreateFromJSIValue(
-      facebook::jsi::Runtime &runtime,
-      const facebook::jsi::Value &value);
 
   PathConfig path;
   AudioLayout fileLayout;

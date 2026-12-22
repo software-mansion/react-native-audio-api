@@ -1,4 +1,10 @@
 changelog:
+  exclude:
+    # forward-merge PRs
+    authors:
+      - github-actions
+      - github-actions[bot]
+  # A PR lands in the first category it matches.
   categories:
     - title: ⚠️ Breaking Changes
       labels:
@@ -6,19 +12,23 @@ changelog:
     - title: 🚀 Features
       labels:
         - feature
-    - title: 📖 Docs
-      labels:
-        - documentation
     - title: 🐛 Bug Fixes
       labels:
         - bug
         - fix
-    - title: 👨🏻‍🔬 Unstable
+    - title: ⚡ Performance
       labels:
-        - unstable
-    - title: 🧪 Tests
+        - perf
+    - title: 📖 Docs
       labels:
-        - tests
+        - docs
+    - title: 🧹 Internal
+      labels:
+        - refactor
+        - chore
+        - build
+        - ci
+        - test
     - title: Other Changes
       labels:
-        - "*"
+        - '*'

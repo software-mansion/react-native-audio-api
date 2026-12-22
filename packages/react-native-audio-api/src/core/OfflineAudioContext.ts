@@ -28,7 +28,7 @@ export default class OfflineAudioContext extends BaseAudioContext {
       const { numberOfChannels, length, sampleRate } = arg0;
       assertSupportedSampleRate(sampleRate);
       super(
-        globalThis.createOfflineAudioContext(
+        globalThis.__createOfflineAudioContext(
           numberOfChannels,
           length,
           sampleRate
@@ -42,7 +42,7 @@ export default class OfflineAudioContext extends BaseAudioContext {
       typeof arg2 === 'number'
     ) {
       assertSupportedSampleRate(arg2);
-      super(globalThis.createOfflineAudioContext(arg0, arg1, arg2));
+      super(globalThis.__createOfflineAudioContext(arg0, arg1, arg2));
       this.duration = arg1 / arg2;
     } else {
       throw new NotSupportedError('Invalid constructor arguments');
@@ -112,10 +112,15 @@ export default class OfflineAudioContext extends BaseAudioContext {
     this.setControlState('closed');
 
     const renderedBuffer = new AudioBuffer(audioBuffer);
-    this.oncomplete?.({
-      type: 'complete',
-      target: this,
-      renderedBuffer,
+    // A separate task, as the spec orders it: the caller's `await` resumes
+    // before `complete` fires, and a throwing handler is reported instead of
+    // rejecting a finished render.
+    setTimeout(() => {
+      this.oncomplete?.({
+        type: 'complete',
+        target: this,
+        renderedBuffer,
+      });
     });
 
     return renderedBuffer;

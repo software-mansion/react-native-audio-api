@@ -5,24 +5,18 @@ import android.content.Context
 import android.content.Intent
 import android.view.KeyEvent
 import androidx.core.content.IntentCompat
-import com.swmansion.audioapi.AudioAPIModule
 import com.swmansion.audioapi.system.AudioEvent
+import com.swmansion.audioapi.system.AudioEventEmitter
 
-/**
- * Broadcast receiver for handling playback notification dismissal.
- */
-class PlaybackNotificationReceiver : BroadcastReceiver() {
+/** Turns the playback notification's buttons and its dismissal into JS events. */
+class PlaybackNotificationReceiver(
+  private val emitter: AudioEventEmitter,
+) : BroadcastReceiver() {
   companion object {
     const val ACTION_NOTIFICATION_DISMISSED = "com.swmansion.audioapi.PLAYBACK_NOTIFICATION_DISMISSED"
     const val ACTION_SKIP_FORWARD = "com.swmansion.audioapi.ACTION_SKIP_FORWARD"
     const val ACTION_SKIP_BACKWARD = "com.swmansion.audioapi.ACTION_SKIP_BACKWARD"
     const val EXTRA_SKIP_INTERVAL_SECONDS = "skipIntervalSeconds"
-
-    private var audioAPIModule: AudioAPIModule? = null
-
-    fun setAudioAPIModule(module: AudioAPIModule?) {
-      audioAPIModule = module
-    }
   }
 
   override fun onReceive(
@@ -30,28 +24,17 @@ class PlaybackNotificationReceiver : BroadcastReceiver() {
     intent: Intent?,
   ) {
     when (intent?.action) {
-      ACTION_NOTIFICATION_DISMISSED -> {
-        audioAPIModule?.invokeHandlerWithEventNameAndEventBody(AudioEvent.PLAYBACK_NOTIFICATION_DISMISSED.ordinal, mapOf())
-      }
+      ACTION_NOTIFICATION_DISMISSED -> emitter.emit(AudioEvent.PLAYBACK_NOTIFICATION_DISMISSED)
 
-      ACTION_SKIP_FORWARD -> {
-        val skipInterval =
-          intent.getIntExtra(
-            EXTRA_SKIP_INTERVAL_SECONDS,
-            PlaybackNotification.DEFAULT_SKIP_INTERVAL_SECONDS,
-          )
-        val body = HashMap<String, Any>().apply { put("value", skipInterval) }
-        audioAPIModule?.invokeHandlerWithEventNameAndEventBody(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_FORWARD.ordinal, body)
-      }
-
-      ACTION_SKIP_BACKWARD -> {
-        val skipInterval =
-          intent.getIntExtra(
-            EXTRA_SKIP_INTERVAL_SECONDS,
-            PlaybackNotification.DEFAULT_SKIP_INTERVAL_SECONDS,
-          )
-        val body = HashMap<String, Any>().apply { put("value", skipInterval) }
-        audioAPIModule?.invokeHandlerWithEventNameAndEventBody(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_BACKWARD.ordinal, body)
+      ACTION_SKIP_FORWARD, ACTION_SKIP_BACKWARD -> {
+        val event =
+          if (intent.action == ACTION_SKIP_FORWARD) {
+            AudioEvent.PLAYBACK_NOTIFICATION_SKIP_FORWARD
+          } else {
+            AudioEvent.PLAYBACK_NOTIFICATION_SKIP_BACKWARD
+          }
+        val skipInterval = intent.getIntExtra(EXTRA_SKIP_INTERVAL_SECONDS, PlaybackNotification.DEFAULT_SKIP_INTERVAL_SECONDS)
+        emitter.emit(event, mapOf("value" to skipInterval))
       }
 
       PlaybackNotification.MEDIA_BUTTON -> {
@@ -65,7 +48,7 @@ class PlaybackNotificationReceiver : BroadcastReceiver() {
             KeyEvent.KEYCODE_MEDIA_PREVIOUS -> AudioEvent.PLAYBACK_NOTIFICATION_PREVIOUS_TRACK
             else -> return
           }
-        audioAPIModule?.invokeHandlerWithEventNameAndEventBody(audioEvent.ordinal, mapOf())
+        emitter.emit(audioEvent)
       }
     }
   }

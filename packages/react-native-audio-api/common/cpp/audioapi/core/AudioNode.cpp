@@ -1,6 +1,5 @@
 #include <audioapi/core/AudioNode.h>
 #include <audioapi/core/AudioParam.h>
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioArray.hpp>
 
@@ -11,10 +10,8 @@
 
 namespace audioapi {
 
-AudioNode::AudioNode(
-    const std::shared_ptr<BaseAudioContext> &context,
-    const AudioNodeOptions &options)
-    : context_(context),
+AudioNode::AudioNode(float sampleRate, const AudioNodeOptions &options)
+    : sampleRate_(sampleRate),
       numberOfInputs_(options.numberOfInputs),
       numberOfOutputs_(options.numberOfOutputs),
       channelCount_(options.channelCount),
@@ -23,7 +20,7 @@ AudioNode::AudioNode(
       channelInterpretation_(options.channelInterpretation),
       requiresTailProcessing_(options.requiresTailProcessing) {
   audioBuffer_ = std::make_shared<DSPAudioBuffer>(
-      RENDER_QUANTUM_SIZE, outputChannelNumber_.load(), context->getSampleRate());
+      RENDER_QUANTUM_SIZE, outputChannelNumber_.load(), sampleRate_);
 }
 
 bool AudioNode::canBeDestructed() const {
@@ -103,8 +100,9 @@ bool AudioNode::isInputSilent(const std::vector<const DSPAudioBuffer *> &inputs)
 }
 
 void AudioNode::updateTailStateForQuantum(
-    const std::vector<const DSPAudioBuffer *> &inputs,
-    int numFrames) {
+    int framesToProcess,
+    const std::vector<const DSPAudioBuffer *> &inputs) {
+  const int numFrames = framesToProcess;
   const bool silent = isInputSilent(inputs);
 
   if (!silent) {

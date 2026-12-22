@@ -17,7 +17,9 @@ import IIRFilterNode from './IIRFilterNode.web';
 import OscillatorNode from './OscillatorNode.web';
 import PeriodicWave from './PeriodicWave.web';
 import StereoPannerNode from './StereoPannerNode.web';
+import { notSupportedOnWeb } from './NotSupportedOnWeb.web';
 import PannerNode from './PannerNode.web';
+import { decodePCMInBase64 } from './AudioDecoder.web';
 import WaveShaperNode from './WaveShaperNode.web';
 
 export default abstract class BaseAudioContext<
@@ -31,11 +33,14 @@ export default abstract class BaseAudioContext<
   readonly listener: AudioListener;
   readonly sampleRate: number;
 
+  public onstatechange: (() => void) | null = null;
+
   constructor(context: BrowserAudioContext) {
     this.context = context;
     this.sampleRate = context.sampleRate;
     this.destination = new AudioDestinationNode(this, context.destination);
     this.listener = new AudioListener(this, context.listener);
+    this.context.addEventListener('statechange', () => this.onstatechange?.());
   }
 
   public get currentTime(): number {
@@ -102,6 +107,10 @@ export default abstract class BaseAudioContext<
     return new AudioBufferSourceNode(this, options);
   }
 
+  createBufferQueueSource(): never {
+    throw notSupportedOnWeb('AudioBufferQueueSourceNode');
+  }
+
   createBuffer(
     numberOfChannels: number,
     length: number,
@@ -138,6 +147,20 @@ export default abstract class BaseAudioContext<
 
   createWaveShaper(): WaveShaperNode {
     return new WaveShaperNode(this);
+  }
+
+  async decodePCMInBase64(
+    base64String: string,
+    inputSampleRate: number,
+    inputChannelCount: number,
+    isInterleaved: boolean = true
+  ): Promise<AudioBuffer> {
+    return decodePCMInBase64(
+      base64String,
+      inputSampleRate,
+      inputChannelCount,
+      isInterleaved
+    );
   }
 
   async decodeAudioData(

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { Image, Platform } from 'react-native';
 import AudioContext from '../core/AudioContext';
 import type BaseAudioContext from '../core/BaseAudioContext';
@@ -16,12 +16,9 @@ export function isPlaybackActive(state: AudioTagPlaybackState): boolean {
 const noop = () => {};
 const noopError = (_error: Error) => {};
 const noopNumber = (_number: number) => {};
+const noopVolume = (_volume: number, _muted: boolean) => {};
 
-/**
- * Merge props with defaults. `resolvedContext` must be stable when using the
- * implicit default (see `useStableAudioProps` — one `AudioContext` per hook
- * mount).
- */
+/** Merge props with defaults. */
 export function withPropsDefaults(
   props: AudioProps,
   resolvedContext: BaseAudioContext | undefined
@@ -34,10 +31,7 @@ export function withPropsDefaults(
     muted: props.muted ?? false,
     preload: props.preload || 'auto',
     forceDownload: props.forceDownload ?? false,
-    source: props.source ?? [],
-    playbackRate: props.playbackRate ?? 1.0,
-    preservesPitch: props.preservesPitch ?? true,
-    volume: props.volume ?? 1.0,
+    source: props.source ?? '',
     context: resolvedContext,
     onLoadStart: props.onLoadStart ?? noop,
     onLoad: props.onLoad ?? noop,
@@ -46,98 +40,100 @@ export function withPropsDefaults(
     onEnded: props.onEnded ?? noop,
     onPlay: props.onPlay ?? noop,
     onPause: props.onPause ?? noop,
-    onVolumeChange: props.onVolumeChange ?? noopNumber,
+    onVolumeChange: props.onVolumeChange ?? noopVolume,
     onWaiting: props.onWaiting ?? noop,
     onPlaying: props.onPlaying ?? noop,
   };
 }
 
-export function useStableAudioProps(props: AudioProps): AudioPropsBase {
-  const resolvedContext = useMemo(() => {
-    if (Platform.OS === 'web') {
-      return undefined;
+/** The context of the tags given none, and how many mounted tags hold it. */
+let shared: { context: AudioContext; holders: number } | undefined;
+
+function getSharedContext(): AudioContext {
+  shared ??= { context: new AudioContext(), holders: 0 };
+  return shared.context;
+}
+
+/**
+ * Returns `providedContext`, or the context shared by every tag given none. The
+ * last mounted tag to let go of the shared context closes it, and the next tag
+ * starts a new one. Web plays through the `<audio>` element and gets no
+ * context.
+ */
+function useResolvedContext(
+  providedContext: BaseAudioContext | undefined
+): BaseAudioContext | undefined {
+  const sharedContext =
+    providedContext || Platform.OS === 'web' ? undefined : getSharedContext();
+
+  useEffect(() => {
+    const entry = shared;
+    if (!sharedContext || entry?.context !== sharedContext) {
+      return;
     }
-    return props.context ?? new AudioContext();
-  }, [props.context]);
+    entry.holders += 1;
 
-  const {
-    // Control Props
-    autoPlay,
-    controls,
-    loop,
-    muted,
-    preload,
-    forceDownload,
-    source,
-    playbackRate,
-    preservesPitch,
-    volume,
-    context,
+    return () => {
+      entry.holders -= 1;
+      // cleanup after sync code, it fixes a problem that in strict mode we would close the context
+      // before the next useEffect run, resulting in closed context
+      // microtask invoke after the next useEffect run, so we would have holders > 0 and no cleanup
+      queueMicrotask(() => {
+        if (entry.holders === 0 && shared === entry) {
+          shared = undefined;
+          entry.context.close().catch(() => {});
+        }
+      });
+    };
+  }, [sharedContext]);
 
-    // Event Props
-    onLoadStart,
-    onLoad,
-    onError,
-    onPositionChange,
-    onEnded,
-    onPlay,
-    onPause,
-    onVolumeChange,
-    onWaiting,
-    onPlaying,
-  } = withPropsDefaults(props, resolvedContext);
+  return providedContext ?? sharedContext;
+}
 
-  return useMemo(
-    () => ({
-      // Control Props
-      autoPlay,
-      controls,
-      loop,
-      muted,
-      preload,
-      forceDownload,
-      source,
-      playbackRate,
-      preservesPitch,
-      volume,
-      context,
+/**
+ * Returns a function whose identity never changes and which calls the
+ * `callback` of the latest render. Lets effects and memoized callbacks use a
+ * handler prop without re-running each time the parent passes a new inline
+ * function.
+ */
+function useLatestCallback<Args extends unknown[]>(
+  callback: ((...args: Args) => void) | undefined
+): (...args: Args) => void {
+  const latestCallbackRef = useRef(callback);
 
-      // Event Props
-      onLoadStart,
-      onLoad,
-      onError,
-      onPositionChange,
-      onEnded,
-      onPlay,
-      onPause,
-      onVolumeChange,
-      onWaiting,
-      onPlaying,
-    }),
-    [
-      autoPlay,
-      controls,
-      loop,
-      muted,
-      preload,
-      forceDownload,
-      source,
-      playbackRate,
-      preservesPitch,
-      volume,
-      context,
-      onLoadStart,
-      onLoad,
-      onError,
-      onPositionChange,
-      onEnded,
-      onPlay,
-      onPause,
-      onVolumeChange,
-      onWaiting,
-      onPlaying,
-    ]
+  // A layout effect, so the ref is current before any passive effect of the
+  // same commit can call the handler.
+  useLayoutEffect(() => {
+    latestCallbackRef.current = callback;
+  }, [callback]);
+
+  return useCallback(
+    (...args: Args) => latestCallbackRef.current?.(...args),
+    []
   );
+}
+
+/**
+ * Fills in the prop defaults and makes every event handler identity-stable, so
+ * the component can list handlers as dependencies without reacting to a parent
+ * that re-creates them on each render.
+ */
+export function useStableAudioProps(props: AudioProps): AudioPropsBase {
+  const resolvedContext = useResolvedContext(props.context);
+
+  return {
+    ...withPropsDefaults(props, resolvedContext),
+    onLoadStart: useLatestCallback(props.onLoadStart),
+    onLoad: useLatestCallback(props.onLoad),
+    onError: useLatestCallback(props.onError),
+    onPositionChange: useLatestCallback(props.onPositionChange),
+    onEnded: useLatestCallback(props.onEnded),
+    onPlay: useLatestCallback(props.onPlay),
+    onPause: useLatestCallback(props.onPause),
+    onVolumeChange: useLatestCallback(props.onVolumeChange),
+    onWaiting: useLatestCallback(props.onWaiting),
+    onPlaying: useLatestCallback(props.onPlaying),
+  };
 }
 
 export function resolveSourcePath(source: AudioSource): string {

@@ -10,7 +10,7 @@ namespace audioworklets {
 WorkletProcessingNode::WorkletProcessingNode(
     const std::shared_ptr<audioapi::BaseAudioContext> &context,
     AudioWorkletsRunner &&workletRunner)
-    : audioapi::AudioNode(context), workletRunner_(std::move(workletRunner)) {
+    : audioapi::AudioNode(context->getSampleRate()), workletRunner_(std::move(workletRunner)) {
   const auto frameCount = audioapi::RENDER_QUANTUM_SIZE;
   const auto channelCount = static_cast<size_t>(audioapi::MAX_CHANNEL_COUNT);
 
@@ -27,8 +27,8 @@ WorkletProcessingNode::~WorkletProcessingNode() {
   }
 }
 
-void WorkletProcessingNode::processNode(int framesToProcess) {
-  if (inputChannelViews_ == nullptr || outputChannelViews_ == nullptr || framesToProcess <= 0) {
+void WorkletProcessingNode::processNode(const audioapi::RenderQuantum &quantum) {
+  if (inputChannelViews_ == nullptr || outputChannelViews_ == nullptr || quantum.frames <= 0) {
     return;
   }
 
@@ -41,19 +41,14 @@ void WorkletProcessingNode::processNode(int framesToProcess) {
 
   for (size_t ch = 0; ch < inputChannelCount; ++ch) {
     inputChannelViews_->channelBuffer(ch)->copy(
-        *getInputBuffer()->getChannel(ch), 0, 0, framesToProcess);
-  }
-
-  double time = 0.0;
-  if (std::shared_ptr<audioapi::BaseAudioContext> context = context_.lock()) {
-    time = context->getCurrentTime();
+        *getInputBuffer()->getChannel(ch), 0, 0, quantum.frames);
   }
 
   const jsi::Value *inputData = inputChannelViews_->channelsArray(inputChannelCount);
   const jsi::Value *outputData = outputChannelViews_->channelsArray(outputChannelCount);
   if (inputData == nullptr || outputData == nullptr || !workletRunner_.isActive()) {
     for (size_t ch = 0; ch < outputChannelCount; ++ch) {
-      getOutputBuffer()->getChannel(ch)->zero(0, framesToProcess);
+      getOutputBuffer()->getChannel(ch)->zero(0, quantum.frames);
     }
     return;
   }
@@ -63,12 +58,12 @@ void WorkletProcessingNode::processNode(int framesToProcess) {
       *outputData,
       jsi::Value(static_cast<int>(inputChannelCount)),
       jsi::Value(static_cast<int>(outputChannelCount)),
-      jsi::Value(framesToProcess),
-      jsi::Value(time));
+      jsi::Value(quantum.frames),
+      jsi::Value(quantum.startTime));
 
   for (size_t ch = 0; ch < outputChannelCount; ++ch) {
     getOutputBuffer()->getChannel(ch)->copy(
-        *outputChannelViews_->channelBuffer(ch), 0, 0, framesToProcess);
+        *outputChannelViews_->channelBuffer(ch), 0, 0, quantum.frames);
   }
 }
 

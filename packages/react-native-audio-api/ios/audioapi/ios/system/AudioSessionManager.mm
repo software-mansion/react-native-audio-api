@@ -1,16 +1,16 @@
 #import <AVFAudio/AVFAudio.h>
+#import <audioapi/ios/system/AudioAPIError.h>
 #import <audioapi/ios/system/AudioEngine.h>
+#import <audioapi/ios/system/AudioSessionManager+Testing.h>
 #import <audioapi/ios/system/AudioSessionManager.h>
+#define LOG_MODULE AudioSessionManager
+#import <audioapi/ios/utils/Log.h>
 
 #include <audioapi/core/utils/Constants.h>
 
 @interface AudioSessionManager ()
 
-- (id)microphoneUsageDescriptionValue;
-- (bool)usesAudioApplicationRecordPermissionAPI;
-- (void)requestSystemRecordPermission:(void (^)(BOOL granted))completion;
-- (NSInteger)currentRecordPermissionStatus;
-- (NSString *)recordPermissionStatusString:(NSInteger)status;
+- (void)restoreDefaults;
 - (NSString *)formatPorts:(NSArray<AVAudioSessionPortDescription *> *)ports;
 
 @end
@@ -26,37 +26,61 @@ static const AVAudioSessionCategoryOptions RNAudioSessionCategoryOptionFarFieldI
 @implementation AudioSessionManager
 
 static AudioSessionManager *_sharedInstance = nil;
+static dispatch_once_t _sharedInstanceOnce;
 
 - (instancetype)init
 {
   if (self = [super init]) {
     self.audioSession = [AVAudioSession sharedInstance];
-
     self.isActive = false;
-    self.shouldManageSession = true;
-
-    self.desiredCategory = AVAudioSessionCategoryPlayback;
-    self.desiredMode = AVAudioSessionModeDefault;
-    self.desiredOptions = 0;
-    self.allowHapticsAndSounds = false;
-    self.notifyOthersOnDeactivation = true;
+    [self restoreDefaults];
   }
 
-  _sharedInstance = self;
   return self;
 }
 
 + (instancetype)sharedInstance
 {
+  dispatch_once(&_sharedInstanceOnce, ^{ _sharedInstance = [[AudioSessionManager alloc] init]; });
   return _sharedInstance;
+}
+
+- (instancetype)initForTesting
+{
+  return [self init];
+}
+
++ (void)setSharedInstanceForTesting:(AudioSessionManager *)instance
+{
+  // Spends the token, so a later `sharedInstance` never replaces `instance`.
+  dispatch_once(&_sharedInstanceOnce, ^{});
+  _sharedInstance = instance;
 }
 
 - (void)cleanup
 {
-  // The preference outlives this manager.
+  // The preference outlives the JS runtime.
   [self resetPreferredIOBufferFrames];
 
-  self.audioSession = nil;
+  // `isActive` dates from before the host took the session over. Kept, it would let the next
+  // teardown deactivate the host's session.
+  if (!self.shouldManageSession) {
+    [self markInactive];
+  }
+
+  [self restoreDefaults];
+}
+
+// Leaves `isActive`, which follows the session itself.
+- (void)restoreDefaults
+{
+  self.shouldManageSession = true;
+
+  self.desiredCategory = AVAudioSessionCategoryPlayback;
+  self.desiredMode = AVAudioSessionModeDefault;
+  self.desiredOptions = 0;
+  self.allowHapticsAndSounds = false;
+  self.notifyOthersOnDeactivation = true;
 }
 
 - (bool)areDesiredOptionsSet
@@ -78,8 +102,8 @@ static AudioSessionManager *_sharedInstance = nil;
 
   NSError *error = nil;
   if (![self.audioSession setPreferredIOBufferDuration:duration error:&error]) {
-    NSLog(
-        @"[AudioSessionManager] Error while requesting IO buffer duration %f s: %@",
+    AUDIO_LOG_ERROR(
+        "Error while requesting IO buffer duration %f s: %{public}@",
         duration,
         [error debugDescription]);
   }
@@ -103,14 +127,15 @@ static AudioSessionManager *_sharedInstance = nil;
                            error:&categoryError];
 
   if (categoryError != nil) {
-    NSLog(@"Error while configuring audio session: %@", [categoryError debugDescription]);
+    AUDIO_LOG_ERROR(
+        "Error while configuring audio session: %{public}@", [categoryError debugDescription]);
     if (outError != nil) {
       *outError = categoryError;
     }
     return false;
   }
-  NSLog(
-      @"[AudioSessionManager] Configured audio session: category=%@, mode=%@, options=%lu",
+  AUDIO_LOG_DEBUG(
+      "Configured audio session: category=%{public}@, mode=%{public}@, options=%lu",
       self.audioSession.category,
       self.audioSession.mode,
       (unsigned long)self.audioSession.categoryOptions);
@@ -123,8 +148,8 @@ static AudioSessionManager *_sharedInstance = nil;
                                                                  error:&hapticsError];
 
       if (hapticsError != nil) {
-        NSLog(
-            @"Error while setting allowHapticsAndSystemSoundsDuringRecording: %@",
+        AUDIO_LOG_ERROR(
+            "Error while setting allowHapticsAndSystemSoundsDuringRecording: %{public}@",
             [hapticsError debugDescription]);
         if (outError != nil) {
           *outError = hapticsError;
@@ -187,10 +212,17 @@ static AudioSessionManager *_sharedInstance = nil;
       ? 0
       : (self.notifyOthersOnDeactivation ? AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
                                          : 0);
-  bool success = [self.audioSession setActive:active withOptions:options error:error];
+  NSError *failure = nil;
+  bool success = [self.audioSession setActive:active withOptions:options error:&failure];
 
-  if (success) {
+  // Before iOS 26, deactivating with audio still running fails as busy, yet the session ends up
+  // inactive.
+  if (success || failure.code == AVAudioSessionErrorCodeIsBusy) {
     self.isActive = active;
+  }
+
+  if (error != nil) {
+    *error = failure;
   }
 
   return success;
@@ -266,74 +298,6 @@ static AudioSessionManager *_sharedInstance = nil;
                        [self formatPorts:outputs]];
 }
 
-- (id)microphoneUsageDescriptionValue
-{
-  return [[NSBundle mainBundle] objectForInfoDictionaryKey:@"NSMicrophoneUsageDescription"];
-}
-
-- (bool)usesAudioApplicationRecordPermissionAPI
-{
-#if TARGET_OS_SIMULATOR
-  return false;
-#else
-  if (@available(iOS 17.0, *)) {
-    return true;
-  }
-
-  return false;
-#endif
-}
-
-- (void)requestSystemRecordPermission:(void (^)(BOOL granted))completion
-{
-  if ([self usesAudioApplicationRecordPermissionAPI]) {
-    if (@available(iOS 17.0, *)) {
-      [AVAudioApplication requestRecordPermissionWithCompletionHandler:completion];
-      return;
-    }
-  }
-
-  [self.audioSession requestRecordPermission:completion];
-}
-
-- (NSInteger)currentRecordPermissionStatus
-{
-  if ([self usesAudioApplicationRecordPermissionAPI]) {
-    if (@available(iOS 17.0, *)) {
-      return [[AVAudioApplication sharedInstance] recordPermission];
-    }
-  }
-
-  return [self.audioSession recordPermission];
-}
-
-- (NSString *)recordPermissionStatusString:(NSInteger)status
-{
-  if ([self usesAudioApplicationRecordPermissionAPI]) {
-    switch (status) {
-      case AVAudioApplicationRecordPermissionUndetermined:
-        return @"Undetermined";
-      case AVAudioApplicationRecordPermissionGranted:
-        return @"Granted";
-      case AVAudioApplicationRecordPermissionDenied:
-        return @"Denied";
-      default:
-        return @"Undetermined";
-    }
-  }
-
-  switch (status) {
-    case AVAudioSessionRecordPermissionUndetermined:
-      return @"Undetermined";
-    case AVAudioSessionRecordPermissionGranted:
-      return @"Granted";
-    case AVAudioSessionRecordPermissionDenied:
-      return @"Denied";
-    default:
-      return @"Undetermined";
-  }
-}
-
 - (NSString *)formatPorts:(NSArray<AVAudioSessionPortDescription *> *)ports
 {
   if (ports.count == 0) {
@@ -353,68 +317,18 @@ static AudioSessionManager *_sharedInstance = nil;
   return [NSString stringWithFormat:@"[%@]", [formattedPorts componentsJoinedByString:@", "]];
 }
 
-- (void)requestRecordingPermissions:(RCTPromiseResolveBlock)resolve
-                             reject:(RCTPromiseRejectBlock)reject
+- (NSDictionary<NSString *, NSArray<NSDictionary *> *> *)devicesInfo
 {
-  id value = [self microphoneUsageDescriptionValue];
-  // if there is no entry NSMicrophoneUsageDescription calling
-  // requestRecordPermission will quit an app
-  if (value == nil) {
-    reject(
-        nil,
-        @"There is no NSMicrophoneUsageDescription entry in info.plist file. App cannot access microphone without it.",
-        nil);
-    return;
-  }
+  NSArray<NSDictionary *> *currentOutputs =
+      [self parseDeviceList:[[self.audioSession currentRoute] outputs]];
 
-  resolve([self requestRecordingPermissions]);
-}
-
-- (NSString *)requestRecordingPermissions
-{
-  id value = [self microphoneUsageDescriptionValue];
-
-  if (value == nil) {
-    return @"Denied";
-  }
-
-  __block NSString *result = @"Denied";
-  dispatch_semaphore_t sem = dispatch_semaphore_create(0);
-
-  [self requestSystemRecordPermission:^(BOOL granted) {
-    result = granted ? @"Granted" : @"Denied";
-    dispatch_semaphore_signal(sem);
-  }];
-
-  dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
-  return result;
-}
-
-- (void)checkRecordingPermissions:(RCTPromiseResolveBlock)resolve
-                           reject:(RCTPromiseRejectBlock)reject
-{
-  resolve([self checkRecordingPermissions]);
-}
-
-- (NSString *)checkRecordingPermissions
-{
-  return [self recordPermissionStatusString:[self currentRecordPermissionStatus]];
-}
-
-- (void)getDevicesInfo:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
-{
-  NSMutableDictionary *devicesInfo = [[NSMutableDictionary alloc] init];
-
-  [devicesInfo setValue:[self parseDeviceList:[self.audioSession availableInputs]]
-                 forKey:@"availableInputs"];
-  [devicesInfo setValue:[self parseDeviceList:[[self.audioSession currentRoute] inputs]]
-                 forKey:@"currentInputs"];
-  [devicesInfo setValue:[self parseDeviceList:[[self.audioSession currentRoute] outputs]]
-                 forKey:@"availableOutputs"];
-  [devicesInfo setValue:[self parseDeviceList:[[self.audioSession currentRoute] outputs]]
-                 forKey:@"currentOutputs"];
-
-  resolve(devicesInfo);
+  // iOS lists no outputs beyond the current route.
+  return @{
+    @"availableInputs" : [self parseDeviceList:[self.audioSession availableInputs]],
+    @"currentInputs" : [self parseDeviceList:[[self.audioSession currentRoute] inputs]],
+    @"availableOutputs" : currentOutputs,
+    @"currentOutputs" : currentOutputs,
+  };
 }
 
 - (NSArray<NSDictionary *> *)parseDeviceList:(NSArray<AVAudioSessionPortDescription *> *)devices
@@ -432,54 +346,37 @@ static AudioSessionManager *_sharedInstance = nil;
   return deviceList;
 }
 
-- (void)setInputDevice:(NSString *)deviceId
-               resolve:(RCTPromiseResolveBlock)resolve
-                reject:(RCTPromiseRejectBlock)reject
+- (BOOL)setInputDevice:(NSString *)deviceId error:(NSError **)error
 {
-  NSError *error = nil;
-
-  if (deviceId == nil) {
-    if (![self.audioSession setPreferredInput:nil error:&error]) {
-      reject(
-          nil,
-          [NSString stringWithFormat:@"Error while clearing preferred input: %@",
-                                     [error debugDescription]],
-          error);
-      return;
-    }
-
-    resolve(nil);
-    return;
-  }
-
-  NSArray<AVAudioSessionPortDescription *> *availableInputs = [self.audioSession availableInputs];
-
   AVAudioSessionPortDescription *selectedInput = nil;
 
-  for (AVAudioSessionPortDescription *input in availableInputs) {
-    if ([input.UID isEqualToString:deviceId]) {
-      selectedInput = input;
-      break;
+  if (deviceId != nil) {
+    for (AVAudioSessionPortDescription *input in [self.audioSession availableInputs]) {
+      if ([input.UID isEqualToString:deviceId]) {
+        selectedInput = input;
+        break;
+      }
+    }
+
+    if (selectedInput == nil) {
+      [AudioAPIError fail:error
+                     with:[AudioAPIError errorWithCode:AudioAPIErrorCodeInputDeviceNotFound
+                                                detail:deviceId]];
+      return NO;
     }
   }
 
-  if (selectedInput == nil) {
-    reject(nil, [NSString stringWithFormat:@"Input device with id %@ not found", deviceId], nil);
-    return;
+  NSError *systemError = nil;
+  [self.audioSession setPreferredInput:selectedInput error:&systemError];
+
+  if (systemError != nil) {
+    [AudioAPIError fail:error
+                   with:[AudioAPIError errorWithCode:AudioAPIErrorCodePreferredInputRejected
+                                         systemError:systemError]];
+    return NO;
   }
 
-  [self.audioSession setPreferredInput:selectedInput error:&error];
-
-  if (error != nil) {
-    reject(
-        nil,
-        [NSString
-            stringWithFormat:@"Error while setting preferred input: %@", [error debugDescription]],
-        error);
-    return;
-  }
-
-  resolve(nil);
+  return YES;
 }
 
 - (AVAudioSessionCategory)categoryFromString:(NSString *)categorySTR

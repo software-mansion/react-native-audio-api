@@ -11,6 +11,10 @@ describe('React Native Audio API Mocks', () => {
       expect(context.state).toBe('running');
       expect(context.baseLatency).toBe(0.005);
       expect(context.outputLatency).toBe(0.01);
+      expect(context.getOutputTimestamp()).toEqual({
+        contextTime: 0,
+        performanceTime: 0,
+      });
       expect(context.destination).toBeInstanceOf(MockAPI.AudioDestinationNode);
     });
 
@@ -44,7 +48,6 @@ describe('React Native Audio API Mocks', () => {
 
       expect(context.sampleRate).toBe(44100);
       expect(context.length).toBe(44100);
-      expect(context.baseLatency).toBe(0.005);
     });
 
     it('should start rendering and return an AudioBuffer', async () => {
@@ -171,14 +174,6 @@ describe('React Native Audio API Mocks', () => {
       context = new MockAPI.AudioContext();
     });
 
-    describe('RecorderAdapterNode', () => {
-      it('should create a RecorderAdapterNode', () => {
-        const recorderAdapter = context.createRecorderAdapter();
-        expect(recorderAdapter).toBeInstanceOf(MockAPI.RecorderAdapterNode);
-        expect(recorderAdapter.wasConnected).toBe(false);
-      });
-    });
-
     describe('AudioBufferQueueSourceNode', () => {
       it('should create an AudioBufferQueueSourceNode', () => {
         const queueSource = context.createBufferQueueSource();
@@ -217,7 +212,7 @@ describe('React Native Audio API Mocks', () => {
       expect(recorder.isRecording()).toBe(false);
       expect(recorder.isPaused()).toBe(false);
       expect(recorder.getCurrentDuration()).toBe(0);
-      expect(recorder.getInputLatency()).toBe(0.01);
+      expect(recorder.inputLatency).toBe(0.01);
       expect(recorder.options).toBeNull();
     });
 
@@ -234,8 +229,7 @@ describe('React Native Audio API Mocks', () => {
     it('should support recording workflow', async () => {
       recorder.enableFileOutput();
 
-      const startResult = await recorder.start();
-      expect(startResult.status).toBe('success');
+      await recorder.start();
       expect(recorder.isRecording()).toBe(true);
 
       recorder.pause();
@@ -244,32 +238,31 @@ describe('React Native Audio API Mocks', () => {
       recorder.resume();
       expect(recorder.isPaused()).toBe(false);
 
-      const stopResult = await recorder.stop();
-      expect(stopResult.status).toBe('success');
-      // @ts-ignore - paths is not seen as the correct type
-      expect(stopResult.paths?.length).toBeGreaterThan(0);
+      const fileInfo = await recorder.stop();
+      expect(fileInfo.paths.length).toBeGreaterThan(0);
       expect(recorder.isRecording()).toBe(false);
     });
 
-    it('should support RecorderAdapterNode connection', () => {
+    it('should connect to a destination node', () => {
       const context = new MockAPI.AudioContext();
-      const adapter = context.createRecorderAdapter();
 
-      expect(() => recorder.connect(adapter)).not.toThrow();
-      expect(adapter.wasConnected).toBe(true);
-
-      // Should throw on duplicate connection
-      expect(() => recorder.connect(adapter)).toThrow();
+      expect(recorder.connect(context, context.destination)).toBe(
+        context.destination
+      );
+      // Reconnecting reuses the recorder's internal adapter, so it does not throw.
+      expect(() =>
+        recorder.connect(context, context.destination)
+      ).not.toThrow();
     });
 
     it('should support audio data callbacks', () => {
       const callback = jest.fn();
-      const result = recorder.onAudioReady(
-        { sampleRate: 44100, bufferLength: 1024, channelCount: 2 },
-        callback
-      );
-
-      expect(result.status).toBe('success');
+      expect(() =>
+        recorder.onAudioReady(
+          { sampleRate: 44100, bufferLength: 1024, channelCount: 2 },
+          callback
+        )
+      ).not.toThrow();
 
       recorder.clearOnAudioReady();
       // Should not throw
@@ -283,6 +276,47 @@ describe('React Native Audio API Mocks', () => {
   });
 
   describe('Utility Functions', () => {
+    it('should open a decode stream at the requested sample rate', async () => {
+      const stream = await MockAPI.openAudioDecodeStream(new ArrayBuffer(8), {
+        sampleRate: 22050,
+      });
+
+      expect(stream.sampleRate).toBe(22050);
+      await expect(stream.read(30000)).resolves.toMatchObject({
+        length: 22050,
+        sampleRate: 22050,
+      });
+    });
+
+    it('should reject a decode stream at an invalid sample rate', async () => {
+      await expect(
+        MockAPI.openAudioDecodeStream(new ArrayBuffer(8), {
+          sampleRate: Number.NaN,
+        })
+      ).rejects.toThrow('sampleRate must be a number');
+    });
+
+    it('should hand out a decode stream in chunks until it ends', async () => {
+      const stream = await MockAPI.openAudioDecodeStream(new ArrayBuffer(8));
+
+      expect(stream.sampleRate).toBe(44100);
+      expect(stream.numberOfChannels).toBe(2);
+      expect(stream.duration).toBe(1);
+
+      const first = await stream.read(40000);
+      const last = await stream.read(40000);
+
+      expect(first?.length).toBe(40000);
+      expect(last?.length).toBe(4100);
+      await expect(stream.read(40000)).resolves.toBeNull();
+
+      await stream.seek(0.5);
+      expect((await stream.read(40000))?.length).toBe(22050);
+
+      stream.close();
+      await expect(stream.read(40000)).rejects.toThrow('closed decode stream');
+    });
+
     it('should decode audio data', async () => {
       const arrayBuffer = new ArrayBuffer(1024);
       const buffer = await MockAPI.decodeAudioData(arrayBuffer);
@@ -354,11 +388,7 @@ describe('React Native Audio API Mocks', () => {
         );
 
         expect(listener).toHaveProperty('remove');
-        expect(typeof listener.remove).toBe('function');
-
-        expect(() =>
-          MockAPI.AudioManager.removeSystemEventListener(listener)
-        ).not.toThrow();
+        expect(() => listener.remove()).not.toThrow();
       });
 
       it('should provide communication-device methods', async () => {
@@ -372,20 +402,18 @@ describe('React Native Audio API Mocks', () => {
     });
 
     describe('Notification Managers', () => {
-      it('should create notification managers', () => {
+      it('should track whether a notification is shown', async () => {
         const options = { title: 'Test', artist: 'Test Artist' };
 
-        const notification = MockAPI.NotificationManager.create(options);
-        expect(notification).toHaveProperty('update');
-        expect(notification).toHaveProperty('destroy');
-
-        const playback = MockAPI.PlaybackNotificationManager.create(options);
-        expect(playback).toHaveProperty('update');
-        expect(playback).toHaveProperty('destroy');
-
-        const recording = MockAPI.RecordingNotificationManager.create(options);
-        expect(recording).toHaveProperty('update');
-        expect(recording).toHaveProperty('destroy');
+        for (const manager of [
+          MockAPI.PlaybackNotificationManager,
+          MockAPI.RecordingNotificationManager,
+        ]) {
+          await manager.show(options);
+          await expect(manager.isActive()).resolves.toBe(true);
+          await manager.hide();
+          await expect(manager.isActive()).resolves.toBe(false);
+        }
       });
     });
   });

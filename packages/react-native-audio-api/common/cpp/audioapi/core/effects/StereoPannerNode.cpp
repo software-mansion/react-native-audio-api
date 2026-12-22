@@ -1,25 +1,22 @@
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/effects/StereoPannerNode.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioArray.hpp>
 
+#include <cmath>
 #include <memory>
+#include <numbers>
 
 // https://webaudio.github.io/web-audio-api/#stereopanner-algorithm
 
 namespace audioapi {
 
-StereoPannerNode::StereoPannerNode(
-    const std::shared_ptr<BaseAudioContext> &context,
-    const StereoPannerOptions &options)
-    : AudioNode(context, options),
-      panParam_(std::make_shared<AudioParam>(options.pan, -1.0f, 1.0f, context)),
+StereoPannerNode::StereoPannerNode(float sampleRate, const StereoPannerOptions &options)
+    : AudioNode(sampleRate, options),
+      panParam_(std::make_shared<AudioParam>(options.pan, -1.0f, 1.0f, sampleRate)),
       outputBuffer_(
-          std::make_shared<DSPAudioBuffer>(
-              RENDER_QUANTUM_SIZE,
-              kOutputChannelNumber,
-              context->getSampleRate())) {}
+          std::make_shared<DSPAudioBuffer>(RENDER_QUANTUM_SIZE, kOutputChannelNumber, sampleRate)) {
+}
 
 std::shared_ptr<AudioParam> StereoPannerNode::getPanParam() const {
   return panParam_;
@@ -41,55 +38,47 @@ std::optional<size_t> StereoPannerNode::getOutputChannelNumber() const {
   return kOutputChannelNumber;
 }
 
-void StereoPannerNode::processNode(int framesToProcess) {
-  std::shared_ptr<BaseAudioContext> context = context_.lock();
-  if (context == nullptr) {
-    return;
-  }
+void StereoPannerNode::processNode(const RenderQuantum &quantum) {
 
-  double time = context->getCurrentTime();
-  double deltaTime = 1.0 / context->getSampleRate();
+  auto panParamValues = panParam_->processARateParam(quantum)->getChannel(0)->span();
 
-  auto panParamValues = panParam_->processARateParam(framesToProcess, time)->getChannel(0)->span();
-
-  auto outputLeft = outputBuffer_->getChannelByType(AudioBuffer::ChannelLeft)->span();
-  auto outputRight = outputBuffer_->getChannelByType(AudioBuffer::ChannelRight)->span();
+  auto outputLeft = outputBuffer_->getChannelByType(ChannelType::LEFT)->span();
+  auto outputRight = outputBuffer_->getChannelByType(ChannelType::RIGHT)->span();
 
   // Input is mono
   if (audioBuffer_->getNumberOfChannels() == 1) {
-    auto inputLeft = audioBuffer_->getChannelByType(AudioBuffer::ChannelMono)->span();
+    auto inputLeft = audioBuffer_->getChannelByType(ChannelType::MONO)->span();
 
-    for (int i = 0; i < framesToProcess; i++) {
+    for (int i = 0; i < quantum.frames; i++) {
       const auto pan = std::clamp(panParamValues[i], -1.0f, 1.0f);
-      const auto x = (pan + 1) / 2;
-      const auto angle = x * (PI / 2);
-      const float input = inputLeft[i];
+      const double x = (pan + 1.0) / 2;
+      const auto angle = x * std::numbers::pi / 2;
+      const auto input = inputLeft[i];
 
-      outputLeft[i] = input * std::cos(angle);
-      outputRight[i] = input * std::sin(angle);
-      time += deltaTime;
+      outputLeft[i] = static_cast<float>(input * std::cos(angle));
+      outputRight[i] = static_cast<float>(input * std::sin(angle));
     }
   } else { // Input is stereo
-    auto inputLeft = audioBuffer_->getChannelByType(AudioBuffer::ChannelLeft)->span();
-    auto inputRight = audioBuffer_->getChannelByType(AudioBuffer::ChannelRight)->span();
+    auto inputLeft = audioBuffer_->getChannelByType(ChannelType::LEFT)->span();
+    auto inputRight = audioBuffer_->getChannelByType(ChannelType::RIGHT)->span();
 
-    for (int i = 0; i < framesToProcess; i++) {
+    for (int i = 0; i < quantum.frames; i++) {
       const auto pan = std::clamp(panParamValues[i], -1.0f, 1.0f);
-      const auto x = (pan <= 0 ? pan + 1 : pan);
-      const auto gainL = cos(x * PI / 2);
-      const auto gainR = sin(x * PI / 2);
-      const float inputL = inputLeft[i];
-      const float inputR = inputRight[i];
+      const double x = (pan <= 0 ? pan + 1.0 : pan);
+
+      const auto angle = x * std::numbers::pi / 2;
+      const auto gainL = std::cos(angle);
+      const auto gainR = std::sin(angle);
+      const auto inputL = inputLeft[i];
+      const auto inputR = inputRight[i];
 
       if (pan <= 0) {
-        outputLeft[i] = inputL + inputR * gainL;
-        outputRight[i] = inputR * gainR;
+        outputLeft[i] = static_cast<float>(inputL + inputR * gainL);
+        outputRight[i] = static_cast<float>(inputR * gainR);
       } else {
-        outputLeft[i] = inputL * gainL;
-        outputRight[i] = inputR + inputL * gainR;
+        outputLeft[i] = static_cast<float>(inputL * gainL);
+        outputRight[i] = static_cast<float>(inputR + inputL * gainR);
       }
-
-      time += deltaTime;
     }
   }
 }

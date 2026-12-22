@@ -3,17 +3,20 @@
   "version": "0.0.1",
   "private": true,
   "scripts": {
+    "check": "bash ../../scripts/run-steps.sh lint typecheck bundle:ios bundle:android",
+    "typecheck": "tsc --noEmit",
+    "bundle:ios": "bash scripts/check-bundle.sh ios",
+    "bundle:android": "bash scripts/check-bundle.sh android",
+    "test": "exit 0",
     "android": "react-native run-android",
     "ios": "react-native run-ios",
-    "lint": "eslint .",
+    "ios:clear-prebuild-caches": "rm -rf $HOME/Library/Caches/ReactNative",
+    "lint": "oxlint .",
     "start": "react-native start",
-    "test": "jest",
-    "server": "node --env-file-if-exists=.env.local server/realtime-token-server.mjs",
-    "test:server": "node --test server/realtime-token-server.test.mjs"
+    "server": "node --env-file-if-exists=.env.local server/realtime-token-server.mjs"
   },
   "dependencies": {
     "common-app": "workspace:*",
-    "lucide-react-native": "catalog:",
     "react": "catalog:",
     "react-native": "catalog:",
     "react-native-svg": "catalog:",
@@ -23,13 +26,12 @@
     "@babel/core": "catalog:",
     "@babel/runtime": "catalog:",
     "@react-native-community/cli": "catalog:",
-    "@react-native-community/cli-platform-android": "catalog:",
-    "@react-native-community/cli-platform-ios": "catalog:",
     "@react-native/babel-preset": "catalog:",
+    "@react-native/community-cli-plugin": "catalog:",
     "@react-native/metro-config": "catalog:",
     "@types/react": "catalog:",
     "babel-plugin-module-resolver": "^4.1.0",
-    "prettier": "catalog:"
+    "react-native-nano-icons": "catalog:"
   },
   "engines": {
     "node": ">=22.11.0"

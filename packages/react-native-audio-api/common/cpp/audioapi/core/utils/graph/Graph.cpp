@@ -8,10 +8,12 @@ namespace audioapi::utils::graph {
 
 Graph::Graph(
     size_t eventQueueCapacity,
-    Disposer<audioapi::DISPOSER_PAYLOAD_SIZE> *disposer,
     std::uint32_t initialNodeCapacity,
     std::uint32_t initialEdgeCapacity)
-    : disposer_(disposer), poolCapacity_(initialEdgeCapacity), nodeCapacity_(initialNodeCapacity) {
+    : disposer_(
+          std::make_unique<DisposerImpl<audioapi::DISPOSER_PAYLOAD_SIZE>>(eventQueueCapacity)),
+      poolCapacity_(initialEdgeCapacity),
+      nodeCapacity_(initialNodeCapacity) {
   using namespace audioapi::channels::spsc;
 
   auto [es, er] =
@@ -75,8 +77,8 @@ void Graph::process() {
   audioGraph.settleProcessableState();
 }
 
-void Graph::advanceUnpulledNodes(std::size_t currentSampleFrame) {
-  audioGraph.advanceUnpulledNodes(currentSampleFrame);
+void Graph::advanceUnpulledNodes(const RenderQuantum &quantum) {
+  audioGraph.advanceUnpulledNodes(quantum);
 }
 
 Graph::HostVertex *Graph::addNode(std::unique_ptr<GraphObject> audioNode) {
@@ -122,13 +124,6 @@ Graph::Res Graph::addEdge(HostVertex *from, HostVertex *to) {
   });
 }
 
-void Graph::linkNodes(HostVertex *from, HostVertex *to) {
-  if (auto event = hostGraph.linkNodes(from, to)) {
-    sendPoolGrowIfNeeded();
-    eventSender_.send(std::move(*event));
-  }
-}
-
 Graph::Res Graph::removeEdge(HostVertex *from, HostVertex *to) {
   // collectDisposedNodes();
   return hostGraph.removeEdge(from, to).map([&](AGEvent event) {
@@ -160,9 +155,7 @@ void Graph::collectDisposedNodes() {
 }
 
 void Graph::sendPoolGrowIfNeeded() {
-  // The pool backs both audio-edge input lists and processable-link lists, so
-  // both must be counted to keep audio-thread pushes allocation-free.
-  auto slots = static_cast<std::uint32_t>(hostGraph.edgeCount() + hostGraph.linkCount());
+  auto slots = static_cast<std::uint32_t>(hostGraph.edgeCount());
   // slots > poolCapacity_ / 2 || (poolCapacity_ == 0 && slots > 0) left for clarity
   if (slots > poolCapacity_ / 2) {
     std::uint32_t newCap = slots * 2;

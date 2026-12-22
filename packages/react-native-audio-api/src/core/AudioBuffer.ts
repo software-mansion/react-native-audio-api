@@ -115,7 +115,7 @@ export default class AudioBuffer implements AudioBufferLike {
       );
     }
     assertSupportedSampleRate(sampleRate);
-    return globalThis.createAudioBuffer(numberOfChannels, length, sampleRate);
+    return globalThis.__createAudioBuffer(numberOfChannels, length, sampleRate);
   }
 
   private isAudioBuffer(obj: unknown): obj is IAudioBuffer {

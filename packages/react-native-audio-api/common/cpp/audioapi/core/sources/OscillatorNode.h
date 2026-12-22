@@ -6,6 +6,7 @@
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
 #include <audioapi/core/types/OscillatorType.h>
 #include <audioapi/core/utils/Constants.h>
+#include <audioapi/core/utils/Disposer.hpp>
 
 #include <cmath>
 #include <memory>
@@ -28,14 +29,22 @@ class OscillatorNode : public AudioScheduledSourceNode {
   [[nodiscard]] std::shared_ptr<AudioParam> getFrequencyParam() const;
   [[nodiscard]] std::shared_ptr<AudioParam> getDetuneParam() const;
 
+  /// @param basicWave `getBasicWaveForm(type)` of the context, fetched on the JS thread.
+  /// @param disposer Destroys the replaced wave off the audio thread.
   /// @note Audio Thread only
-  void setType(OscillatorType);
+  void setType(
+      OscillatorType type,
+      std::shared_ptr<PeriodicWave> basicWave,
+      utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
+  /// @param disposer Destroys the replaced wave off the audio thread.
   /// @note Audio Thread only
-  void setPeriodicWave(const std::shared_ptr<PeriodicWave> &periodicWave);
+  void setPeriodicWave(
+      std::shared_ptr<PeriodicWave> periodicWave,
+      utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
 
  private:
   std::shared_ptr<AudioParam> frequencyParam_;
@@ -46,5 +55,9 @@ class OscillatorNode : public AudioScheduledSourceNode {
   // phase-accurate over a quantum (float drifts enough to fail WPT).
   double phase_ = 0.0;
   std::shared_ptr<PeriodicWave> periodicWave_;
+
+  void replacePeriodicWave(
+      std::shared_ptr<PeriodicWave> periodicWave,
+      utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 };
 } // namespace audioapi

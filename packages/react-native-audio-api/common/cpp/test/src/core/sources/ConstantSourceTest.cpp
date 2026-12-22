@@ -5,7 +5,8 @@
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockEventDispatcher.h>
+#include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
 
 using namespace audioapi;
@@ -14,16 +15,15 @@ using namespace audioapi;
 
 class ConstantSourceTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockAudioEventHandlerRegistry> eventRegistry;
+  std::shared_ptr<MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
   std::shared_ptr<AudioDestinationNode> destination;
   static constexpr int sampleRate = 44100;
 
   void SetUp() override {
-    eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
-    context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventRegistry);
-    destination = std::make_shared<AudioDestinationNode>(context);
-    context->initialize(destination.get());
+    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventDispatcher);
+    destination = std::make_shared<AudioDestinationNode>(context->getSampleRate());
   }
 };
 
@@ -36,8 +36,8 @@ class TestableConstantSourceNode : public ConstantSourceNode {
     getOffsetParam()->setValue(value);
   }
 
-  void processNode(int framesToProcess) override {
-    ConstantSourceNode::processNode(framesToProcess);
+  void processNode(const RenderQuantum &quantum) override {
+    ConstantSourceNode::processNode(quantum);
   }
 };
 
@@ -65,7 +65,7 @@ TEST_F(ConstantSourceTest, ConstantSourceOutputsConstantValue) {
   auto buffer = std::make_shared<audioapi::DSPAudioBuffer>(FRAMES_TO_PROCESS, 2, sampleRate);
   auto constantSource = TestableConstantSourceNode(context);
   constantSource.start(context->getCurrentTime());
-  constantSource.processNode(FRAMES_TO_PROCESS);
+  constantSource.processNode(test::nextQuantumOf(*context, FRAMES_TO_PROCESS));
   auto resultBuffer = constantSource.getOutputBuffer();
 
   for (int i = 0; i < FRAMES_TO_PROCESS; ++i) {
@@ -76,7 +76,7 @@ TEST_F(ConstantSourceTest, ConstantSourceOutputsConstantValue) {
   context->processGraph(buffer.get(), FRAMES_TO_PROCESS);
 
   constantSource.setOffsetParam(0.5f);
-  constantSource.processNode(FRAMES_TO_PROCESS);
+  constantSource.processNode(test::nextQuantumOf(*context, FRAMES_TO_PROCESS));
   resultBuffer = constantSource.getOutputBuffer();
   for (int i = 0; i < FRAMES_TO_PROCESS; ++i) {
     EXPECT_FLOAT_EQ((*resultBuffer->getChannel(0))[i], 0.5f);

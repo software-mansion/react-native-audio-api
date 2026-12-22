@@ -4,7 +4,7 @@
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/core/utils/Locker.h>
 #include <audioapi/dsp/AudioUtils.h>
-#include <audioapi/events/IAudioEventHandlerRegistry.h>
+#include <audioapi/events/EventDispatcher.h>
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioArray.hpp>
 
@@ -25,7 +25,7 @@ AudioBufferSourceNode::AudioBufferSourceNode(
       loopSkip_(options.loopSkip),
       loopStart_(options.loopStart),
       loopEnd_(options.loopEnd),
-      onLoopEndedEvent_(context->getAudioEventHandlerRegistry(), context->getAudioEventProducer()) {
+      onLoopEndedEvent_(context->getEventDispatcher(), context->getAudioEventProducer()) {
   auto onLoopEnded = [this] {
     sendOnLoopEndedEvent();
   };
@@ -45,8 +45,7 @@ void AudioBufferSourceNode::setLoopSkip(bool loopSkip) {
 
 void AudioBufferSourceNode::setLoopStart(double loopStart) {
   if (loopSkip_) {
-    vReadIndex_ =
-        loopStart * (buffer_ != nullptr ? buffer_->getSampleRate() : getContextSampleRate());
+    vReadIndex_ = loopStart * (buffer_ != nullptr ? buffer_->getSampleRate() : getSampleRate());
   }
   loopStart_ = loopStart;
 }
@@ -57,28 +56,24 @@ void AudioBufferSourceNode::setLoopEnd(double loopEnd) {
 
 void AudioBufferSourceNode::setBuffer(
     const std::shared_ptr<AudioBuffer> &buffer,
-    const std::shared_ptr<DSPAudioBuffer> &audioBuffer) {
-  std::shared_ptr<BaseAudioContext> context = context_.lock();
-
-  if (context == nullptr) {
-    return;
-  }
-
+    const std::shared_ptr<DSPAudioBuffer> &audioBuffer,
+    utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   if (isFinished()) {
     return;
   }
 
+  processor_->setBuffer(buffer);
+
   if (buffer_ != nullptr) {
-    context->getDisposer()->dispose(std::move(buffer_));
+    disposer.dispose(std::move(buffer_));
   }
 
   if (audioBuffer_ != nullptr) {
-    context->getDisposer()->dispose(std::move(audioBuffer_));
+    disposer.dispose(std::move(audioBuffer_));
   }
 
   buffer_ = buffer;
   audioBuffer_ = audioBuffer;
-  processor_->setBuffer(buffer_);
   applyStartToBuffer();
 }
 
@@ -114,13 +109,13 @@ void AudioBufferSourceNode::applyStartToBuffer() {
   }
 }
 
-void AudioBufferSourceNode::disable() {
-  AudioScheduledSourceNode::disable();
-
-  if (auto context = context_.lock()) {
-    context->getDisposer()->dispose(std::move(buffer_));
+void AudioBufferSourceNode::disposeSpentBuffers(utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+  if (!isFinished() || buffer_ == nullptr) {
+    return;
   }
-  buffer_ = nullptr;
+
+  processor_->setBuffer(nullptr);
+  disposer.dispose(std::move(buffer_));
 }
 
 void AudioBufferSourceNode::assignOnLoopEndedCallbackId(uint64_t callbackId) {

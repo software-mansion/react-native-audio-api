@@ -16,10 +16,10 @@ export default class BiquadFilterNode extends AudioNode {
       options || {}
     );
     super(context, biquadFilter, options);
-    this.frequency = new AudioParam(biquadFilter.frequency, context, this);
-    this.detune = new AudioParam(biquadFilter.detune, context, this);
-    this.Q = new AudioParam(biquadFilter.Q, context, this);
-    this.gain = new AudioParam(biquadFilter.gain, context, this);
+    this.frequency = new AudioParam(biquadFilter.frequency, context);
+    this.detune = new AudioParam(biquadFilter.detune, context);
+    this.Q = new AudioParam(biquadFilter.Q, context);
+    this.gain = new AudioParam(biquadFilter.gain, context);
   }
 
   public get type(): BiquadFilterType {

@@ -12,11 +12,11 @@
 @required
 
 /**
- * Initialize the notification.
- * @param options Initialization options (can be nil)
+ * Set up the notification.
+ * @param options Setup options (can be nil)
  * @return YES if successful
  */
-- (BOOL)initializeWithOptions:(NSDictionary *)options;
+- (BOOL)setUpWithOptions:(NSDictionary *)options;
 
 /**
  * Show the notification (sets metadata on iOS).
@@ -35,12 +35,6 @@
  * Clean up and release resources.
  */
 - (void)cleanup;
-
-/**
- * Check if notification is active.
- * @return YES if active
- */
-- (BOOL)isActive;
 
 /**
  * Get notification type identifier.

@@ -32,6 +32,7 @@ export default class BaseAudioContext {
   readonly destination: AudioDestinationNode;
   readonly listener: AudioListener;
   readonly sampleRate: number;
+  /** @internal */
   readonly context: IBaseAudioContext;
 
   constructor(context: IBaseAudioContext) {
@@ -63,7 +64,7 @@ export default class BaseAudioContext {
   protected _state: ContextState = 'suspended';
 
   protected readonly audioEventEmitter = new AudioEventEmitter(
-    globalThis.AudioEventEmitter
+    globalThis.__AudioEventEmitter
   );
 
   private stateChangeSubscription: ReturnType<
@@ -71,7 +72,7 @@ export default class BaseAudioContext {
   > | null;
 
   /**
-   * The native event registry is process-global and keeps this listener (and,
+   * The native event loop is process-global and keeps this listener (and,
    * through its closure, the whole context) alive until it is removed, so the
    * subscription is released once the terminal `closed` statechange has been
    * delivered. Removing it right after `close()` resolves would drop that

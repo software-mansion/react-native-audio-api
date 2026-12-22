@@ -15,12 +15,14 @@
 #include <audioapi/core/types/OscillatorType.h>
 #include <audioapi/core/types/OverSampleType.h>
 #include <audioapi/core/types/PannerTypes.h>
+#include <audioapi/core/utils/Constants.h>
+#include <audioapi/decoding/DecoderSource.h>
 #include <audioapi/utils/AudioArray.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 
 namespace audioapi {
 struct AudioNodeOptions {
-  int channelCount = 2;
+  int channelCount = DEFAULT_CHANNEL_COUNT;
   /// Number of channels the node emits. Unset means "same as `channelCount`",
   /// which is the right default for every node whose output follows its
   /// negotiated input layout.
@@ -202,24 +204,13 @@ struct AudioBufferSourceOptions : BaseAudioBufferSourceOptions {
   }
 };
 
-struct AudioFileSourceOptions : AudioScheduledSourceNodeOptions {
-  std::vector<uint8_t> data;
-  std::string filePath;
-  std::string sourceUrl;
-  std::map<std::string, std::string> httpHeaders;
-  bool requiresFFmpeg = false;
+struct StreamSourceOptions : AudioScheduledSourceNodeOptions {
+  /// Its sample rate is the context's, filled in by the node.
+  decoding::DecoderSource source;
   bool loop = false;
   float volume = 1.0f;
   float playbackRate = 1.0f;
   bool preservesPitch = true;
-};
-
-struct MediaElementAudioSourceOptions : AudioNodeOptions {
-  explicit MediaElementAudioSourceOptions(int mediaOutputChannelNumber = 2) {
-    numberOfInputs = 0;
-    numberOfOutputs = 1;
-    outputChannelNumber = mediaOutputChannelNumber;
-  }
 };
 
 struct DelayOptions : AudioNodeOptions {

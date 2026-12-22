@@ -1,17 +1,20 @@
 #import <React/RCTBridge+Private.h>
+#import <ReactCommon/CallInvoker.h>
 #import <audioapi/ios/AudioAPIModule.h>
 
 #ifdef RCT_NEW_ARCH_ENABLED
 #import <React/RCTCallInvoker.h>
 #endif // RCT_NEW_ARCH_ENABLED
-#import <audioapi/AudioAPIModuleInstaller.h>
-#import <audioapi/ios/system/AudioEngine.h>
-#import <audioapi/ios/system/AudioSessionManager.h>
-#import <audioapi/ios/system/SystemNotificationManager.h>
-#import <audioapi/ios/system/notification/NotificationRegistry.h>
+#import <audioapi/ios/system/AudioAPIError.h>
+#import <audioapi/ios/system/AudioSystem.h>
+#import <audioapi/jsi/AudioAPIModuleInstaller.h>
+#define LOG_MODULE AudioAPIModule
+#import <audioapi/ios/utils/Log.h>
 
-#import <audioapi/core/inputs/ActiveRecorderHandle.h>
-#import <audioapi/events/AudioEventHandlerRegistry.h>
+#import <audioapi/jsi/JsEventLoop.h>
+#import <audioapi/jsi/react/RNInvoker.h>
+
+#include <mutex>
 
 using namespace audioapi;
 using namespace facebook::react;
@@ -29,16 +32,25 @@ using namespace facebook::react;
 @end
 #endif // RCT_NEW_ARCH_ENABLED
 
-@implementation AudioAPIModule {
-  std::shared_ptr<AudioEventHandlerRegistry> _eventHandler;
-}
-
-- (void)handleSessionDeactivation
+/// Settles a promise whose native call reports only success or an error.
+static void settle(NSError *failure, RCTPromiseResolveBlock resolve, RCTPromiseRejectBlock reject)
 {
-  [self.audioSessionManager markInactive];
-  [self.audioEngine onSessionDeactivated];
+  if (failure == nil) {
+    resolve(nil);
+  } else {
+    reject([AudioAPIError codeOf:failure], [AudioAPIError messageOf:failure], failure);
+  }
 }
 
+/// On a reload React Native can run the old module's `invalidate` after the new module's
+/// `install`, so only the module whose install is live cleans up. The mutex also keeps the two
+/// from running at once, which `AudioSystem` leaves to its host.
+static std::mutex liveModuleMutex;
+static __weak AudioAPIModule *liveModule = nil;
+
+@implementation AudioAPIModule
+
+@synthesize bridge = _bridge;
 #if defined(RCT_NEW_ARCH_ENABLED)
 @synthesize callInvoker = _callInvoker;
 @synthesize moduleRegistry = _moduleRegistry;
@@ -48,14 +60,13 @@ RCT_EXPORT_MODULE(AudioAPIModule);
 
 - (void)invalidate
 {
-  [self.audioEngine cleanup];
-  [self.notificationManager cleanup];
-  [self.audioSessionManager cleanup];
-  [self.notificationRegistry cleanup];
-
-  _eventHandler = nullptr;
-
-  [super invalidate];
+  {
+    std::scoped_lock lock(liveModuleMutex);
+    if (liveModule == self) {
+      [AudioSystem cleanup];
+      liveModule = nil;
+    }
+  }
 }
 
 - (dispatch_queue_t)methodQueue
@@ -65,11 +76,6 @@ RCT_EXPORT_MODULE(AudioAPIModule);
 
 RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(install)
 {
-  self.audioSessionManager = [[AudioSessionManager alloc] init];
-  self.audioEngine = [[AudioEngine alloc] init];
-  self.notificationManager = [[SystemNotificationManager alloc] initWithAudioAPIModule:self];
-  self.notificationRegistry = [[NotificationRegistry alloc] initWithAudioAPIModule:self];
-
   auto jsiRuntime = reinterpret_cast<facebook::jsi::Runtime *>(self.bridge.runtime);
 
 #if defined(RCT_NEW_ARCH_ENABLED)
@@ -80,22 +86,28 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(install)
 
   assert(jsiRuntime != nullptr);
 
-  _eventHandler = std::make_shared<AudioEventHandlerRegistry>(jsiRuntime, jsCallInvoker);
+  auto eventLoop = std::make_shared<JsEventLoop>(std::make_unique<RNInvoker>(jsCallInvoker));
 
-  audioapi::AudioAPIModuleInstaller::injectJSIBindings(jsiRuntime, jsCallInvoker, _eventHandler);
+  {
+    std::scoped_lock lock(liveModuleMutex);
+    [AudioSystem startWithEventDispatcher:eventLoop];
+    liveModule = self;
+  }
 
-  NSLog(@"Successfully installed JSI bindings for react-native-audio-api!");
+  AudioAPIModuleInstaller::injectJSIBindings(jsiRuntime, eventLoop);
+
+  AUDIO_LOG_DEBUG("Installed JSI bindings");
   return @YES;
 }
 
 RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(getDevicePreferredSampleRate)
 {
-  return [self.audioSessionManager getDevicePreferredSampleRate];
+  return [AudioSystem devicePreferredSampleRate];
 }
 
 RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(getSystemVolume)
 {
-  return [self.audioSessionManager getSystemVolume];
+  return [AudioSystem systemVolume];
 }
 
 RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(isFfmpegEnabled)
@@ -105,11 +117,6 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(isFfmpegEnabled)
 #else
   return @NO;
 #endif
-}
-
-RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(resolveAndroidReleaseAsset : (NSString *)assetPath)
-{
-  return NULL; //noop
 }
 
 RCT_EXPORT_METHOD(
@@ -123,135 +130,92 @@ RCT_EXPORT_METHOD(
     setAudioSessionActivity : (BOOL)enabled resolve : (RCTPromiseResolveBlock)
         resolve reject : (RCTPromiseRejectBlock)reject)
 {
-  dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-    // Deactivating the session underneath a live recording would corrupt its output, so
-    // the recording is finalized first
-    if (!enabled) {
-      ActiveRecorderHandle::global().stopAndReturnInfo();
-    }
-
-    NSError *error = nil;
-    const BOOL managedSessionWasActive =
-        self.audioSessionManager.shouldManageSession && self.audioSessionManager.isActive;
-    auto success = [self.audioSessionManager setActive:enabled error:&error];
-
-    if (!success) {
-      NSDictionary *meta = @{
-        @"nativeCode" : @(error.code),
-        @"nativeDomain" : error.domain ?: @"",
-        @"nativeDesc" : error.description ?: @"",
-      };
-
-      NSError *jsError =
-          [NSError errorWithDomain:@"AudioAPIModule"
-                              code:error.code
-                          userInfo:@{
-                            NSLocalizedDescriptionKey : @"Failed to set audio session active state",
-                            @"meta" : meta,
-                          }];
-
-      reject(@"E_AUDIO_SESSION", @"Failed to set audio session active state", jsError);
-      return;
-    }
-
-    if (!enabled && managedSessionWasActive) {
-      if ([NSThread isMainThread]) {
-        [self handleSessionDeactivation];
-      } else {
-        dispatch_sync(dispatch_get_main_queue(), ^{ [self handleSessionDeactivation]; });
-      }
-    }
-
-    resolve(nil);
-  });
+  [AudioSystem setSessionActivity:enabled
+                       completion:^(NSError *failure) { settle(failure, resolve, reject); }];
 }
 
 RCT_EXPORT_METHOD(setSystemOptions : (NSDictionary *)ios android : (NSDictionary *)android)
 {
-  if (!self.audioSessionManager.shouldManageSession) {
-    [self.audioSessionManager setShouldManageSession:true];
-  }
-
   // The Android options configure Android's audio mode and have no iOS counterpart.
   NSNumber *notifyOthersOnDeactivation = ios[@"notifyOthersOnDeactivation"];
 
-  [self.audioSessionManager setAudioSessionOptions:ios[@"category"] ?: @""
-                                              mode:ios[@"mode"] ?: @""
-                                           options:ios[@"options"] ?: @[]
-                                      allowHaptics:[ios[@"allowHaptics"] boolValue]
-                        notifyOthersOnDeactivation:notifyOthersOnDeactivation == nil
-                            ? YES
-                            : [notifyOthersOnDeactivation boolValue]];
+  [AudioSystem setSessionCategory:ios[@"category"] ?: @""
+                             mode:ios[@"mode"] ?: @""
+                          options:ios[@"options"] ?: @[]
+                     allowHaptics:[ios[@"allowHaptics"] boolValue]
+       notifyOthersOnDeactivation:notifyOthersOnDeactivation == nil
+           ? YES
+           : [notifyOthersOnDeactivation boolValue]];
 }
 
 RCT_EXPORT_METHOD(observeAudioInterruptions : (NSString *)focusType enabled : (BOOL)enabled)
 {
-  [self.notificationManager observeAudioInterruptions:enabled];
+  [AudioSystem observeAudioInterruptions:enabled];
 }
 
 RCT_EXPORT_METHOD(activelyReclaimSession : (BOOL)enabled)
 {
-  [self.notificationManager activelyReclaimSession:enabled];
+  [AudioSystem activelyReclaimSession:enabled];
 }
 
 RCT_EXPORT_METHOD(observeVolumeChanges : (BOOL)enabled)
 {
-  [self.notificationManager observeVolumeChanges:(BOOL)enabled];
+  [AudioSystem observeVolumeChanges:enabled];
 }
 
 RCT_EXPORT_METHOD(
     requestRecordingPermissions : (nonnull RCTPromiseResolveBlock)
         resolve reject : (nonnull RCTPromiseRejectBlock)reject)
 {
-  dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-    [self.audioSessionManager requestRecordingPermissions:resolve reject:reject];
-  });
+  [AudioSystem requestRecordingPermissions:^(AudioPermissionStatus status, NSError *failure) {
+    if (failure != nil) {
+      reject([AudioAPIError codeOf:failure], [AudioAPIError messageOf:failure], failure);
+    } else {
+      resolve(status);
+    }
+  }];
 }
 
 RCT_EXPORT_METHOD(
     checkRecordingPermissions : (nonnull RCTPromiseResolveBlock)
         resolve reject : (nonnull RCTPromiseRejectBlock)reject)
 {
-  dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-    [self.audioSessionManager checkRecordingPermissions:resolve reject:reject];
-  });
+  NSError *failure = nil;
+  AudioPermissionStatus status = [AudioSystem checkRecordingPermissions:&failure];
+  if (failure != nil) {
+    reject([AudioAPIError codeOf:failure], [AudioAPIError messageOf:failure], failure);
+  } else {
+    resolve(status);
+  }
 }
 
 RCT_EXPORT_METHOD(
     requestNotificationPermissions : (nonnull RCTPromiseResolveBlock)
         resolve reject : (nonnull RCTPromiseRejectBlock)reject)
 {
-  // iOS doesn't require explicit notification permissions for media controls
-  // MPNowPlayingInfoCenter and MPRemoteCommandCenter work without permissions
-  // Return 'Granted' to match the spec interface
-  resolve(@"Granted");
+  resolve([AudioSystem notificationPermissionStatus]);
 }
 
 RCT_EXPORT_METHOD(
     checkNotificationPermissions : (nonnull RCTPromiseResolveBlock)
         resolve reject : (nonnull RCTPromiseRejectBlock)reject)
 {
-  // iOS doesn't require explicit notification permissions for media controls
-  // Return 'Granted' to match the spec interface
-  resolve(@"Granted");
+  resolve([AudioSystem notificationPermissionStatus]);
 }
 
 RCT_EXPORT_METHOD(
     getDevicesInfo : (nonnull RCTPromiseResolveBlock)
         resolve reject : (nonnull RCTPromiseRejectBlock)reject)
 {
-  dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-    [self.audioSessionManager getDevicesInfo:resolve reject:reject];
-  });
+  [AudioSystem getDevicesInfo:resolve];
 }
 
 RCT_EXPORT_METHOD(
     setInputDevice : (NSString *)deviceId resolve : (RCTPromiseResolveBlock)
         resolve reject : (RCTPromiseRejectBlock)reject)
 {
-  dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-    [self.audioSessionManager setInputDevice:deviceId resolve:resolve reject:reject];
-  });
+  [AudioSystem setInputDevice:deviceId
+                   completion:^(NSError *failure) { settle(failure, resolve, reject); }];
 }
 
 /// Android-only: iOS routes communication through the audio session, so the request is
@@ -272,7 +236,7 @@ RCT_EXPORT_METHOD(
 
 RCT_EXPORT_METHOD(disableSessionManagement)
 {
-  [self.audioSessionManager disableSessionManagement];
+  [AudioSystem disableSessionManagement];
 }
 
 // New notification system methods
@@ -280,41 +244,18 @@ RCT_EXPORT_METHOD(
     showNotification : (NSString *)type key : (NSString *)key options : (NSDictionary *)
         options resolve : (RCTPromiseResolveBlock)resolve reject : (RCTPromiseRejectBlock)reject)
 {
-  [self.notificationRegistry
-      showNotificationWithType:type
-                           key:key
-                       options:options
-                    completion:^(BOOL success) {
-                      if (success) {
-                        resolve(@{@"success" : @true});
-                      } else {
-                        resolve(@{@"success" : @false, @"error" : @"Failed to show notification"});
-                      }
-                    }];
+  [AudioSystem showNotificationWithType:type
+                                    key:key
+                                options:options
+                             completion:^(NSError *failure) { settle(failure, resolve, reject); }];
 }
 
 RCT_EXPORT_METHOD(
     hideNotification : (NSString *)key resolve : (RCTPromiseResolveBlock)
         resolve reject : (RCTPromiseRejectBlock)reject)
 {
-  [self.notificationRegistry
-      hideNotificationWithKey:key
-                   completion:^(BOOL success) {
-                     if (success) {
-                       resolve(@{@"success" : @true});
-                     } else {
-                       resolve(@{@"success" : @false, @"error" : @"Failed to hide notification"});
-                     }
-                   }];
-}
-
-RCT_EXPORT_METHOD(
-    isNotificationActive : (NSString *)key resolve : (RCTPromiseResolveBlock)
-        resolve reject : (RCTPromiseRejectBlock)reject)
-{
-  [self.notificationRegistry
-      isNotificationActiveWithKey:key
-                       completion:^(BOOL isActive) { resolve(@(isActive)); }];
+  [AudioSystem hideNotificationWithKey:key
+                            completion:^(NSError *failure) { settle(failure, resolve, reject); }];
 }
 
 #ifdef RCT_NEW_ARCH_ENABLED
@@ -324,15 +265,5 @@ RCT_EXPORT_METHOD(
   return std::make_shared<facebook::react::NativeAudioAPIModuleSpecJSI>(params);
 }
 #endif // RCT_NEW_ARCH_ENABLED
-
-- (void)invokeHandlerWithEventName:(audioapi::AudioEvent)eventName
-                           payload:(audioapi::AudioEventPayload)payload
-{
-  if (_eventHandler == nullptr) {
-    return;
-  }
-
-  _eventHandler->dispatchEvent(eventName, audioapi::kBroadcastListenerId, std::move(payload));
-}
 
 @end

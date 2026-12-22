@@ -5,7 +5,6 @@
 
 #include <audioapi/core/AudioNode.h>
 #include <audioapi/core/AudioParam.h>
-#include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/types/NodeOptions.h>
 #include <audioapi/utils/AudioBuffer.hpp>
 
@@ -16,8 +15,8 @@ class AudioListener;
 class PannerNode : public AudioNode {
  public:
   PannerNode(
-      const std::shared_ptr<BaseAudioContext> &context,
-      AudioListener *listener,
+      float sampleRate,
+      std::shared_ptr<AudioListener> listener,
       const PannerOptions &options);
   [[nodiscard]] std::shared_ptr<AudioParam> getPositionXParam() const {
     return positionXParam_;
@@ -108,7 +107,7 @@ class PannerNode : public AudioNode {
   }
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
   [[nodiscard]] const DSPAudioBuffer *getOutput() const override {
     return outputBuffer_.get();
   }
@@ -116,7 +115,7 @@ class PannerNode : public AudioNode {
  private:
   static constexpr size_t kOutputChannelNumber = 2;
 
-  AudioListener *listener_ = nullptr;
+  std::shared_ptr<AudioListener> listener_;
 
   const std::shared_ptr<AudioParam> positionXParam_;
   const std::shared_ptr<AudioParam> positionYParam_;

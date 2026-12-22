@@ -22,8 +22,9 @@ def isNewArchitectureEnabled() {
 }
 
 // Build options come from the app's package.json:
-// "react-native-audio-api": { "enableFFmpeg": true, "disableStaticExternalLibs": false }.
-// Bare apps write the section by hand; in Expo apps `expo prebuild` writes it from the plugin options.
+// "react-native-audio-api": { "enableFFmpeg": true, "disableStaticExternalLibs": false, "disableAudioRecorder": false }.
+// Bare apps write the section by hand; in Expo apps `expo prebuild` writes the two older options
+// from the (deprecated) plugin options.
 // The Gradle root project is the app's android/, so the app root is its parent.
 def readAudioApiBuildOptions() {
   def packageJsonFile = new File(rootProject.projectDir.parentFile, "package.json")
@@ -53,6 +54,10 @@ def isFFmpegEnabled() {
 
 def isStaticExternalLibsDisabled() {
   return booleanBuildOption("disableStaticExternalLibs")
+}
+
+def isAudioRecorderDisabled() {
+  return booleanBuildOption("disableAudioRecorder")
 }
 
 apply plugin: "com.android.library"
@@ -136,7 +141,8 @@ def audioApiPackageDir = project.projectDir.parentFile
 def AUDIO_API_VERSION = getAudioApiVersion()
 
 // --- Prefab extension API (common/cpp/audioapi/EXTENSION_API.md) ----------------
-// Extension packages must include only <audioapi/compatibility/StableAPI.h> and link
+// Extension packages must include only <audioapi/compatibility/StableAPI.h> (engine) or
+// <audioapi/jsi/StableAPI.h> (JSI layer, includes the engine one) and link
 // react-native-audio-api::react-native-audio-api via find_package().
 
 // Set version for prefab
@@ -152,7 +158,14 @@ def audioApiPrefabHeadersDir = layout.buildDirectory.dir("prefab-headers").get()
 def audioApiPrefabHeaderIncludes = ["audioapi/**/*.h", "audioapi/**/*.hpp"]
 // Third-party headers (FFmpeg, Opus, Vorbis, Ogg) are not part of the extension API
 // and are not guaranteed to exist in every build, so they never reach the prefab.
-def audioApiPrefabHeaderExcludes = ["audioapi/external/**"]
+// AudioAPIModuleInstaller.h is the library's own JSI install, not for extensions, and it
+// compiles differently depending on private build defines (RN_AUDIO_API_AUDIO_RECORDER_DISABLED).
+// android/AudioAPIModule.h, the JNI module, includes it, so it stays out too.
+def audioApiPrefabHeaderExcludes = [
+  "audioapi/external/**",
+  "audioapi/jsi/AudioAPIModuleInstaller.h",
+  "audioapi/android/AudioAPIModule.h",
+]
 
 def reactProperties = new Properties()
 file("$reactNativeRootDir/ReactAndroid/gradle.properties").withInputStream { reactProperties.load(it) }
@@ -162,6 +175,7 @@ def REACT_NATIVE_MINOR_VERSION = REACT_NATIVE_VERSION.startsWith("0.0.0-") ? 100
 def IS_NEW_ARCHITECTURE_ENABLED = isNewArchitectureEnabled()
 def IS_RN_AUDIO_API_FFMPEG_ENABLED = isFFmpegEnabled()
 def IS_RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED = isStaticExternalLibsDisabled()
+def IS_RN_AUDIO_API_AUDIO_RECORDER_DISABLED = isAudioRecorderDisabled()
 
 apply from: "./fix-prefab.gradle"
 
@@ -193,6 +207,7 @@ android {
     buildConfigField "boolean", "IS_NEW_ARCHITECTURE_ENABLED", isNewArchitectureEnabled().toString()
     buildConfigField "boolean", "RN_AUDIO_API_FFMPEG_ENABLED", IS_RN_AUDIO_API_FFMPEG_ENABLED.toString()
     buildConfigField "boolean", "RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED", isStaticExternalLibsDisabled().toString()
+    buildConfigField "boolean", "RN_AUDIO_API_AUDIO_RECORDER_DISABLED", IS_RN_AUDIO_API_AUDIO_RECORDER_DISABLED.toString()
 
     externalNativeBuild {
       cmake {
@@ -206,7 +221,8 @@ android {
           "-DIS_NEW_ARCHITECTURE_ENABLED=${IS_NEW_ARCHITECTURE_ENABLED}",
           "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
           "-DRN_AUDIO_API_FFMPEG_ENABLED=${IS_RN_AUDIO_API_FFMPEG_ENABLED}",
-          "-DRN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED=${IS_RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED}"
+          "-DRN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED=${IS_RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED}",
+          "-DRN_AUDIO_API_AUDIO_RECORDER_DISABLED=${IS_RN_AUDIO_API_AUDIO_RECORDER_DISABLED}"
         ]
 
         arguments = cmakeArgs
@@ -257,7 +273,7 @@ android {
     prefabPublishing true
   }
 
-  // Publish compatibility/StableAPI.h (+ transitive headers) for extension packages.
+  // Publish compatibility/StableAPI.h and jsi/StableAPI.h (+ transitive headers) for extension packages.
   prefab {
     "react-native-audio-api" {
       headers audioApiPrefabHeadersDir.absolutePath
@@ -324,15 +340,6 @@ dependencies {
   implementation 'androidx.media:media:1.7.0'
 }
 
-def assertMinimalReactNativeVersion = task assertMinimalReactNativeVersionTask {
-    // If you change the minimal React Native version remember to update Compatibility Table in docs
-    def minimalReactNativeVersion = 76
-    onlyIf { REACT_NATIVE_MINOR_VERSION < minimalReactNativeVersion }
-    doFirst {
-        throw new GradleException("[AudioAPI] Unsupported React Native version. Please use $minimalReactNativeVersion. or newer.")
-    }
-}
-
 task downloadPrebuiltBinaries(type: Exec) {
   def isWindows = Os.isFamily(Os.FAMILY_WINDOWS)
   if (isWindows) {
@@ -354,13 +361,13 @@ tasks.register('prepareAudioApiHeadersForPrefabs', Copy) {
     }
     from(audioApiAndroidCppDir) {
         include(audioApiPrefabHeaderIncludes)
+        exclude(audioApiPrefabHeaderExcludes)
     }
     into(audioApiPrefabHeadersDir)
 }
 
 // Make preBuild depend on the download task
 tasks.preBuild {
-    dependsOn assertMinimalReactNativeVersion
     dependsOn downloadPrebuiltBinaries
     dependsOn prepareAudioApiHeadersForPrefabs
 }

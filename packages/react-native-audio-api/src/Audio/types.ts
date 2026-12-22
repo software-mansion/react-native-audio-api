@@ -1,6 +1,6 @@
 import { ReactNode } from 'react';
 import type BaseAudioContext from '../core/BaseAudioContext';
-import type { IAudioFileSourceNode } from '../jsi-interfaces';
+import type AudioNode from '../core/AudioNode';
 
 export interface AudioURISource {
   uri?: string | undefined;
@@ -36,20 +36,32 @@ export interface AudioTagHandle {
   setVolume: (volume: number) => void;
   setMuted: (muted: boolean) => void;
   setPlaybackRate: (playbackRate: number) => void;
+  setPreservesPitch: (preservesPitch: boolean) => void;
 }
 
 /**
- * Internal handle surface used by MediaElementAudioSourceNode to obtain the
- * underlying file source. Not exported from the package public API.
+ * Internal handle surface MediaElementAudioSourceNode uses to take over where
+ * the tag plays. Not exported from the package public API.
  */
 export interface InternalAudioTagHandle extends AudioTagHandle {
-  getFileSourceNode: () => IAudioFileSourceNode | null;
+  /** The tag's media element node, or `null` until one is created. */
+  getMediaElementSource: () => AudioNode | null;
+  /**
+   * Plays the tag through `mediaElementSource` instead of the context
+   * destination, for good. The choice outlives the stream sources the tag
+   * creates and replaces underneath.
+   */
+  setMediaElementSource: (mediaElementSource: AudioNode) => void;
 }
 
 interface AudioControlProps {
   autoPlay: boolean;
   controls: boolean; // TBD: should we support control display at all?
   loop: boolean;
+  /**
+   * Whether the tag starts muted. Read once, when the tag mounts, like the HTML
+   * `muted` attribute: use `setMuted` to change it afterwards.
+   */
   muted: boolean;
   preload: PreloadType;
   /**
@@ -58,48 +70,35 @@ interface AudioControlProps {
    */
   forceDownload: boolean;
   source: AudioSource;
-  playbackRate: number;
-  preservesPitch: boolean;
-  volume: number;
   children?: ReactNode;
   context?: BaseAudioContext; // optional on web, since web do not use AudioContext for audio tag
 }
 
-interface AudioReadonlyProps {
-  // TODO: decide if we want to expose them this way
-  // duration: number;
-  // currentTime: number;
-  // ended: boolean;
-  // paused: boolean;
-  // buffered: TimeRanges;
-}
-
-type TMPEmptyEventHandler = () => void;
-type TMPNumberEventHandler = (number: number) => void;
-type TMPErrorEventHandler = (error: Error) => void;
-
 interface AudioEventProps {
-  onLoadStart: TMPEmptyEventHandler;
-  onLoad: TMPEmptyEventHandler;
-  onError: TMPErrorEventHandler;
-  onPositionChange: TMPNumberEventHandler;
-  onEnded: TMPEmptyEventHandler;
-  onPlay: TMPEmptyEventHandler;
-  onPause: TMPEmptyEventHandler;
-  onVolumeChange: TMPNumberEventHandler;
+  onLoadStart: () => void;
+  onLoad: () => void;
+  onError: (error: Error) => void;
+  onPositionChange: (seconds: number) => void;
+  onEnded: () => void;
+  onPlay: () => void;
+  onPause: () => void;
+  /**
+   * Fires when the volume or the muted state changes. `volume` is the level set
+   * with `setVolume`, kept while muted.
+   */
+  onVolumeChange: (volume: number, muted: boolean) => void;
   /**
    * Fires on a genuine stall (not a deliberate pause) — mirrors HTML media's
    * `waiting`.
    */
-  onWaiting: TMPEmptyEventHandler;
+  onWaiting: () => void;
   /**
    * Fires when playback resumes after `onWaiting` — mirrors HTML media's
    * `playing`.
    */
-  onPlaying: TMPEmptyEventHandler;
+  onPlaying: () => void;
 }
 
-export interface AudioPropsBase
-  extends AudioControlProps, AudioReadonlyProps, AudioEventProps {}
+export interface AudioPropsBase extends AudioControlProps, AudioEventProps {}
 
 export type AudioProps = Partial<AudioPropsBase> & { source: AudioSource };

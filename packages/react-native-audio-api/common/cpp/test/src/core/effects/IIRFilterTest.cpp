@@ -2,7 +2,7 @@
 #include <audioapi/core/effects/IIRFilterNode.h>
 #include <audioapi/types/NodeOptions.h>
 #include <gtest/gtest.h>
-#include <test/src/MockAudioEventHandlerRegistry.h>
+#include <test/src/MockEventDispatcher.h>
 #include <complex>
 #include <memory>
 #include <numbers>
@@ -14,15 +14,15 @@ using namespace audioapi;
 
 class IIRFilterTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockAudioEventHandlerRegistry> eventRegistry;
+  std::shared_ptr<MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
   static constexpr int sampleRate = 44100;
   static constexpr float nyquistFrequency = sampleRate / 2.0f;
   static constexpr float tolerance = 0.0001f;
 
   void SetUp() override {
-    eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
-    context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventRegistry);
+    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventDispatcher);
   }
 
   static std::complex<double>
@@ -91,7 +91,8 @@ class IIRFilterTest : public ::testing::Test {
 TEST_F(IIRFilterTest, IIRFilterCanBeCreated) {
   const std::vector<float> feedforward = {1.0};
   const std::vector<float> feedback = {1.0};
-  auto node = std::make_shared<IIRFilterNode>(context, IIRFilterOptions(feedforward, feedback));
+  auto node = std::make_shared<IIRFilterNode>(
+      context->getSampleRate(), IIRFilterOptions(feedforward, feedback));
   ASSERT_NE(node, nullptr);
 }
 
@@ -99,7 +100,7 @@ TEST_F(IIRFilterTest, GetFrequencyResponse) {
   const std::vector<float> feedforward = {0.0050662636, 0.0101325272, 0.0050662636};
   const std::vector<float> feedback = {1.0632762845, -1.9797349456, 0.9367237155};
 
-  auto node = IIRFilterNode(context, IIRFilterOptions(feedforward, feedback));
+  auto node = IIRFilterNode(context->getSampleRate(), IIRFilterOptions(feedforward, feedback));
 
   float frequency = 1000.0f;
   float normalizedFrequency = frequency / nyquistFrequency;

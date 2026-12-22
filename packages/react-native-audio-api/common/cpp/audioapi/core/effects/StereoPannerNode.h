@@ -14,9 +14,7 @@ struct StereoPannerOptions;
 
 class StereoPannerNode : public AudioNode {
  public:
-  explicit StereoPannerNode(
-      const std::shared_ptr<BaseAudioContext> &context,
-      const StereoPannerOptions &options);
+  explicit StereoPannerNode(float sampleRate, const StereoPannerOptions &options);
 
   [[nodiscard]] std::shared_ptr<AudioParam> getPanParam() const;
   [[nodiscard]] std::shared_ptr<DSPAudioBuffer> getOutputBuffer() const override;
@@ -25,7 +23,7 @@ class StereoPannerNode : public AudioNode {
   [[nodiscard]] std::optional<size_t> getOutputChannelNumber() const override;
 
  protected:
-  void processNode(int framesToProcess) override;
+  void processNode(const RenderQuantum &quantum) override;
   [[nodiscard]] const DSPAudioBuffer *getOutput() const override {
     return outputBuffer_.get();
   }

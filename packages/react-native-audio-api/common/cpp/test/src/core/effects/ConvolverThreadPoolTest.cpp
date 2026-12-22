@@ -8,7 +8,7 @@
 
 #include <memory>
 
-#include "../../MockAudioEventHandlerRegistry.h"
+#include "../../MockEventDispatcher.h"
 
 using namespace audioapi;
 
@@ -29,14 +29,14 @@ class RealtimeContext : public BaseAudioContext {
 
 class ConvolverThreadPoolTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockAudioEventHandlerRegistry> eventRegistry;
+  std::shared_ptr<MockEventDispatcher> eventDispatcher;
 
   std::shared_ptr<BaseAudioContext> makeContext() {
-    return std::make_shared<RealtimeContext>(kSampleRate, eventRegistry);
+    return std::make_shared<RealtimeContext>(kSampleRate, eventDispatcher);
   }
 
   void SetUp() override {
-    eventRegistry = std::make_shared<MockAudioEventHandlerRegistry>();
+    eventDispatcher = std::make_shared<MockEventDispatcher>();
   }
 };
 
@@ -51,7 +51,8 @@ TEST_F(ConvolverThreadPoolTest, ContextHandsOutOneSharedPool) {
 }
 
 TEST_F(ConvolverThreadPoolTest, OfflineContextComputesTailsInline) {
-  auto context = std::make_shared<OfflineAudioContext>(2, kSampleRate, kSampleRate, eventRegistry);
+  auto context =
+      std::make_shared<OfflineAudioContext>(2, kSampleRate, kSampleRate, eventDispatcher);
 
   EXPECT_EQ(context->getConvolverThreadPool(), nullptr);
 }
@@ -65,16 +66,14 @@ TEST_F(ConvolverThreadPoolTest, PoolIsPerContext) {
 
 TEST_F(ConvolverThreadPoolTest, ReassigningBufferKeepsTheSharedPoolAlive) {
   auto context = makeContext();
-  auto destination = std::make_shared<AudioDestinationNode>(context);
-  context->initialize(destination.get());
 
   auto pool = context->getConvolverThreadPool();
-  auto node = std::make_shared<ConvolverNode>(context, ConvolverOptions());
+  auto node = std::make_shared<ConvolverNode>(context->getSampleRate(), ConvolverOptions());
 
   auto firstIr = std::make_shared<AudioBuffer>(1024, 1, kSampleRate);
   auto secondIr = std::make_shared<AudioBuffer>(512, 1, kSampleRate);
-  node->setBuffer(firstIr, {}, pool, nullptr, nullptr, 1.0f);
-  node->setBuffer(secondIr, {}, pool, nullptr, nullptr, 1.0f);
+  node->setBuffer(firstIr, {}, pool, nullptr, nullptr, 1.0f, *context->getDisposer());
+  node->setBuffer(secondIr, {}, pool, nullptr, nullptr, 1.0f, *context->getDisposer());
 
   // Context + node + this test each hold one reference; the old assignment
   // must not have handed the shared pool to the disposer.

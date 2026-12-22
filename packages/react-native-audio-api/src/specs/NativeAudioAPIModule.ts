@@ -8,8 +8,7 @@ import {
 } from '../system/types';
 
 type OptionsMap = { [key: string]: string | boolean | number | undefined };
-type NotificationOpResponse = { success: boolean; error?: string };
-type NotificationType = 'playback' | 'recording' | 'simple';
+type NotificationType = 'playback' | 'recording';
 type AudioFocusType =
   | 'gain'
   | 'gainTransient'
@@ -52,9 +51,8 @@ interface Spec extends TurboModule {
     type: NotificationType,
     key: string,
     options: OptionsMap
-  ): Promise<NotificationOpResponse>;
-  hideNotification(key: string): Promise<NotificationOpResponse>;
-  isNotificationActive(key: string): Promise<boolean>;
+  ): Promise<void>;
+  hideNotification(key: string): Promise<void>;
   // Android-only: reads bundled asset bytes and returns a Base64 string.
   readAndroidReleaseAssetBytesAsBase64(assetPath: string): Promise<string>;
 }

@@ -1,5 +1,5 @@
 // Import react-native-audio-api for its side effect: this guarantees the core
-// native module has installed its JSI globals (createAudioContext, ...) before
+// native module has installed its JSI globals (__createAudioContext, ...) before
 // we install the worklet extensions on top of them.
 import { NotSupportedError } from 'react-native-audio-api';
 import semverGte from 'semver/functions/gte';
@@ -56,8 +56,8 @@ class AudioWorkletsModuleImpl {
 
   #isInstalled(): boolean {
     return (
-      globalThis.__createWorkletAudioContext != null &&
       globalThis.__createWorkletNode != null &&
+      globalThis.__createRecorderWorklet != null &&
       globalThis.__createWorkletSourceNode != null &&
       globalThis.__createWorkletProcessingNode != null
     );

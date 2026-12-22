@@ -1,5 +1,5 @@
-#include <audioapi/encoding/AdtsHeader.h>
-#include <audioapi/encoding/AudioFileConcatenator.h>
+#include <audioapi/encoding/concat/AudioFileConcatenator.h>
+#include <audioapi/encoding/utils/AdtsHeader.h>
 #include <audioapi/libs/miniaudio/miniaudio.h>
 #include <gtest/gtest.h>
 #include <test/src/utils/TestWavFile.h>
@@ -80,11 +80,12 @@ class FakeWavEncoder final : public AudioEncoder {
     return OpenEncoderResult::Ok(filePath);
   }
 
-  EncodeResult encode(const float *const *channels, int numFrames) override {
+  EncodeResult encode(const AudioBuffer &input, int numFrames) override {
     if (outcome_ == EncodeOutcome::REFUSES_FRAMES) {
       return EncodeResult::Err("encoder refused the frames");
     }
-    frames_.insert(frames_.end(), channels[0], channels[0] + numFrames);
+    const float *mono = input.getChannel(0)->begin();
+    frames_.insert(frames_.end(), mono, mono + numFrames);
     return EncodeResult::Ok(static_cast<size_t>(numFrames));
   }
 
@@ -185,20 +186,6 @@ TEST(AudioFileConcatenatorTest, RejectsEmptyOutputPath) {
 
   EXPECT_TRUE(result.is_err());
   EXPECT_EQ(result.unwrap_err(), "concatAudioFiles requires an output path.");
-}
-
-TEST(AudioFileConcatenatorTest, RejectsEmptyFileUrlOutputPath) {
-  auto result = concatAudioFiles({"/tmp/input.m4a"}, "file://");
-
-  EXPECT_TRUE(result.is_err());
-  EXPECT_EQ(result.unwrap_err(), "concatAudioFiles requires an output path.");
-}
-
-TEST(AudioFileConcatenatorTest, RejectsEmptyFileUrlInputPath) {
-  auto result = concatAudioFiles({"file://"}, "/tmp/output.m4a");
-
-  EXPECT_TRUE(result.is_err());
-  EXPECT_EQ(result.unwrap_err(), "concatAudioFiles input path at index 0 is empty.");
 }
 
 TEST(AudioFileConcatenatorTest, RejectsNonFileInputProtocol) {

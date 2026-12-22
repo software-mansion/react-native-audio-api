@@ -2,63 +2,52 @@
 
 #include <audioapi/utils/Macros.h>
 #include <audioapi/utils/SpscChannel.hpp>
-#include <cassert>
 #include <concepts>
-#include <limits>
-#include <type_traits>
+#include <cstdint>
+#include <optional>
+#include <thread>
 #include <utility>
 
 using namespace audioapi::channels::spsc;
 
 namespace audioapi::task_offloader {
 
-namespace detail {
-
-template <typename T, typename = void>
-struct HasSlotMember : std::false_type {};
-
-template <typename T>
-struct HasSlotMember<T, std::void_t<decltype(std::declval<T>().slot)>> : std::true_type {};
-
-template <typename T>
-bool isShutdownMessage(const T &data) {
-  if constexpr (HasSlotMember<T>::value) {
-    return data.slot == std::numeric_limits<decltype(data.slot)>::max();
-  } else {
-    return data == T{};
-  }
-}
-
-} // namespace detail
+/// @brief What `TaskOffloader::shutdown` does with the worker thread once it has asked it to stop.
+enum class ShutdownPolicy : std::uint8_t {
+  /// Waits for the worker to run the queued tasks and stop.
+  Join,
+  /// Leaves the worker to run the queued tasks and stop on its own: for an owner that must
+  /// not wait, such as a destructor running inside the garbage collector.
+  Detach,
+};
 
 /// @brief A utility class to offload task to a separate thread using a SPSC channel.
-/// @tparam T The type of data to be sent through the channel. Must be default_initializable.
+/// @tparam T The type of data to be sent through the channel.
 /// @tparam Strategy The overflow strategy for the SPSC channel.
 /// @tparam Wait The wait strategy for the SPSC channel.
-template <std::default_initializable T, OverflowStrategy Strategy, WaitStrategy Wait>
+template <typename T, OverflowStrategy Strategy, WaitStrategy Wait>
 class TaskOffloader {
- public:
-  template <std::invocable<T> Func>
-  explicit TaskOffloader(size_t capacity, Func &&task) {
-    auto [sender, receiver] = channels::spsc::channel<T, Strategy, Wait>(capacity);
-    sender_ = std::move(sender);
-    receiver_ = std::move(receiver);
+  /// An empty message asks the worker thread to stop.
+  using Message = std::optional<T>;
 
-    workerThread_ = std::thread([this, task = std::forward<Func>(task)]() {
-      while (true) {
-        T data = receiver_.receive();
-        if (detail::isShutdownMessage(data)) {
-          T pending;
-          while (receiver_.try_receive(pending) == ResponseStatus::SUCCESS) {
-            if (!detail::isShutdownMessage(pending)) {
-              task(std::move(pending));
-            }
+ public:
+  /// @note A detached worker outlives the offloader: @p task must own what it uses.
+  template <std::invocable<T> Func>
+  explicit TaskOffloader(
+      size_t capacity,
+      Func &&task,
+      ShutdownPolicy shutdownPolicy = ShutdownPolicy::Join)
+      : shutdownPolicy_(shutdownPolicy) {
+    auto [sender, receiver] = channels::spsc::channel<Message, Strategy, Wait>(capacity);
+    sender_ = std::move(sender);
+
+    // The worker owns its end of the channel, and nothing of the offloader: it can outlive it.
+    workerThread_ =
+        std::thread([receiver = std::move(receiver), task = std::forward<Func>(task)]() mutable {
+          while (Message message = receiver.receive()) {
+            task(std::move(*message));
           }
-          break;
-        }
-        task(std::move(data));
-      }
-    });
+        });
   }
 
   // delete other functions
@@ -68,24 +57,30 @@ class TaskOffloader {
     shutdown();
   }
 
-  /// @brief Drains any queued tasks, then stops the worker thread.
+  /// @brief Hands @p value to the worker thread.
+  /// @note One thread at a time: the channel has a single producer.
+  void send(T &&value) {
+    sender_.send(Message{std::move(value)});
+  }
+
+  /// @brief Asks the worker thread to stop once it has run the queued tasks, and waits for it
+  /// unless the policy is `ShutdownPolicy::Detach`.
   void shutdown() {
     if (!workerThread_.joinable()) {
       return;
     }
-    sender_.send(T{});
-    workerThread_.join();
-  }
-
-  /// @brief Get the const pointer to mutable sender of the SPSC channel
-  auto *getSender() {
-    return &sender_;
+    sender_.send(std::nullopt);
+    if (shutdownPolicy_ == ShutdownPolicy::Detach) {
+      workerThread_.detach();
+    } else {
+      workerThread_.join();
+    }
   }
 
  private:
-  Receiver<T, Strategy, Wait> receiver_;
-  Sender<T, Strategy, Wait> sender_;
+  Sender<Message, Strategy, Wait> sender_;
   std::thread workerThread_;
+  ShutdownPolicy shutdownPolicy_;
 };
 
 } // namespace audioapi::task_offloader

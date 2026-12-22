@@ -1,10 +1,11 @@
 #pragma once
 
-#include <audioapi/jsi/RuntimeInstanceCache.hpp>
+#include <audioapi/jsi/RuntimeBound.h>
 
 #include <jsi/jsi.h>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -85,7 +86,12 @@ class HostObject : public jsi::HostObject {
       setters_;
 
  private:
-  RuntimeInstanceCache<std::map<std::string, jsi::Function>> hostFunctionCache_;
+  /// The JS functions this object hands out, per runtime: one object can be read from several
+  /// runtimes (e.g. a worklet runtime). An entry of a runtime that is gone holds empty handles and is
+  /// rebuilt if a new runtime gets the same address.
+  std::mutex hostFunctionCacheMutex_;
+  std::unordered_map<jsi::Runtime *, std::map<std::string, RuntimeBound<jsi::Function>>>
+      hostFunctionCache_;
 };
 
 } // namespace audioapi

@@ -1,9 +1,9 @@
 import React, { useMemo } from 'react';
 import { Circle, Paint, Path, vec, Skia } from '@shopify/react-native-skia';
 
-import { getAngle, getPointCX, getPointCY } from '../../utils/skiUtils';
+import { getAngle, getPointCX, getPointCY } from './skiUtils';
 import instruments from './instruments';
-import type { Pattern } from '../../types';
+import type { Pattern } from '../../utils/usePlayer';
 import { buttonRadius, cPoint, numBeats } from './constants';
 
 interface PatternShapeProps {
@@ -43,17 +43,17 @@ const PatternShape: React.FC<PatternShapeProps> = (props) => {
 
     pathPoints.push(pathPoints[0]);
 
-    const skPath = Skia.PathBuilder.Make().build();
+    const builder = Skia.PathBuilder.Make();
 
-    skPath.moveTo(pathPoints[0].x, pathPoints[0].y);
+    builder.moveTo(pathPoints[0].x, pathPoints[0].y);
 
     pathPoints.slice(1).forEach((point) => {
-      skPath.lineTo(point.x, point.y);
+      builder.lineTo(point.x, point.y);
     });
 
-    skPath.close();
+    builder.close();
 
-    return { path: skPath, points: pathPoints };
+    return { path: builder.detach(), points: pathPoints };
   }, [pattern, instrument]);
 
   if (!path || !instrument) {
@@ -63,8 +63,12 @@ const PatternShape: React.FC<PatternShapeProps> = (props) => {
   return (
     <>
       <Path path={path} color="transparent">
-        <Paint color={`${instrument.color}33`} style="fill" />
-        <Paint color={instrument.color} style="stroke" strokeWidth={2} />
+        <Paint color={`${instrument.color}12`} style="fill" />
+        <Paint
+          color={`${instrument.color}4D`}
+          style="stroke"
+          strokeWidth={1.2}
+        />
       </Path>
       {points.map((point, index) => (
         <Circle

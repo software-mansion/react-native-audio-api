@@ -1,9 +1,15 @@
 {
   "preset": "@react-native/jest-preset",
+  "transformIgnorePatterns": [
+    "node_modules/(?!(\\.pnpm|(jest-)?react-native|@react-native(-community)?)/)"
+  ],
   "rootDir": "..",
   "testMatch": ["**/tests/**/*.test.ts", "**/tests/**/*.test.tsx"],
   "collectCoverageFrom": ["src/mock/**/*.{ts,tsx}", "!src/mock/**/*.d.ts"],
   "coverageDirectory": "tests/coverage",
   "coverageReporters": ["text", "lcov", "html"],
-  "setupFilesAfterEnv": ["<rootDir>/tests/setup.ts"]
+  "setupFilesAfterEnv": ["<rootDir>/tests/setup.ts"],
+  "moduleNameMapper": {
+    "^react-native-audio-api/mock$": "<rootDir>/src/mock"
+  }
 }

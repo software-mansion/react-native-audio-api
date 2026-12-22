@@ -1,6 +1,8 @@
 import { AudioEventCallback, AudioEventName } from './events/types';
 import type {
   AnalyserOptions,
+  AudioNodeOptions,
+  AudioTimestamp,
   AudioBufferSourceOptions,
   AudioRecorderCallbackOptions,
   AudioRecorderFileOptions,
@@ -20,6 +22,7 @@ import type {
   IIRFilterOptions,
   OscillatorOptions,
   OscillatorType,
+  RecordingClock,
   OverSampleType,
   Result,
   StereoPannerOptions,
@@ -27,7 +30,8 @@ import type {
   PanningModelType,
   DistanceModelType,
   WaveShaperOptions,
-  AudioFileSourceOptions,
+  AudioEncoderOptions,
+  EncodedFileInfo,
 } from './types';
 
 // IMPORTANT: use only IClass, because it is a part of contract between cpp host object and js layer
@@ -39,12 +43,20 @@ export interface IOscillatorOptions extends Omit<
   periodicWave?: IPeriodicWave;
 }
 
+export interface StreamSourceOptions extends AudioNodeOptions {
+  source: ArrayBuffer | string;
+  headers?: Record<string, string>;
+  loop?: boolean;
+  volume?: number;
+  playbackRate?: number;
+  preservesPitch?: boolean;
+}
+
 export interface IBaseAudioContext {
   readonly destination: IAudioDestinationNode;
   readonly listener: IAudioListener;
   readonly sampleRate: number;
   readonly currentTime: number;
-  readonly decoder: IAudioDecoder;
 
   readonly state: string;
   // passing subscriptionId(uint_64 in cpp, string in js) to the cpp
@@ -85,17 +97,16 @@ export interface IBaseAudioContext {
   createChannelSplitter: (
     channelSplitterOptions: ChannelSplitterOptions
   ) => IChannelSplitterNode;
-  createFileSource: (
-    audioFileOptions: AudioFileSourceOptions
-  ) => IAudioFileSourceNode | null; // null when FFmpeg is not enabled, but needed
+  createStreamSource: (
+    streamSourceOptions: StreamSourceOptions
+  ) => IStreamSourceNode | null; // null when FFmpeg is not enabled, but needed
 }
 
 export interface IAudioContext extends IBaseAudioContext {
   readonly baseLatency: number;
   readonly outputLatency: number;
-  createMediaElementSource: (
-    mediaElement: IAudioFileSourceNode
-  ) => IMediaElementAudioSourceNode;
+  getOutputTimestamp(): AudioTimestamp;
+  createMediaElementSource: () => IMediaElementAudioSourceNode;
   close(): Promise<undefined>;
   resume(): Promise<undefined>;
   suspend(): Promise<undefined>;
@@ -109,7 +120,6 @@ export interface IOfflineAudioContext extends IBaseAudioContext {
 }
 
 export interface IAudioNode {
-  readonly context: BaseAudioContext;
   readonly numberOfInputs: number;
   readonly numberOfOutputs: number;
   channelCount: number;
@@ -130,7 +140,6 @@ export interface IAudioNode {
 
 export interface IDelayNode extends IAudioNode {
   readonly delayTime: IAudioParam;
-  maxDelayTime: number;
 }
 
 export interface IGainNode extends IAudioNode {
@@ -234,7 +243,6 @@ export interface IConstantSourceNode extends IAudioScheduledSourceNode {
 }
 
 export interface IAudioBufferSourceNode extends IAudioBufferBaseSourceNode {
-  buffer: IAudioBuffer | null;
   loop: boolean;
   loopSkip: boolean;
   loopStart: number;
@@ -261,14 +269,13 @@ export interface IAudioBufferQueueSourceNode extends IAudioBufferBaseSourceNode 
   onbufferended: string;
 }
 
-export interface IAudioFileSourceNode extends IAudioScheduledSourceNode {
+export interface IStreamSourceNode extends IAudioScheduledSourceNode {
   volume?: number;
   playbackRate: number;
   preservesPitch: boolean;
   loop: boolean;
   readonly currentTime: number;
   readonly duration: number;
-  readonly routedThroughMediaElement: boolean;
   pause: () => void;
   seekToTime: (seconds: number) => void;
 
@@ -280,7 +287,6 @@ export interface IAudioFileSourceNode extends IAudioScheduledSourceNode {
 export interface IMediaElementAudioSourceNode extends IAudioNode {}
 
 export interface IConvolverNode extends IAudioNode {
-  readonly buffer: IAudioBuffer | null;
   normalize: boolean;
 
   setBuffer: (audioBuffer: IAudioBuffer | null) => void;
@@ -333,7 +339,6 @@ export interface IPeriodicWave {}
 
 export interface IAnalyserNode extends IAudioNode {
   fftSize: number;
-  readonly frequencyBinCount: number;
   minDecibels: number;
   maxDecibels: number;
   smoothingTimeConstant: number;
@@ -344,21 +349,27 @@ export interface IAnalyserNode extends IAudioNode {
   getByteTimeDomainData: (array: Uint8Array) => void;
 }
 
-export interface IRecorderAdapterNode extends IAudioNode {}
+export interface IRecorderAdapterNode extends IAudioNode {
+  /** The node's end the recorder feeds; add it with `addConsumer`. */
+  readonly consumer: IAudioConsumer;
+}
 
 export interface IWaveShaperNode extends IAudioNode {
   oversample: OverSampleType;
 
   setCurve(curve: Float32Array | null): void;
 }
+/** A native `AudioConsumerHostObject`; opaque to JS. */
+export interface IAudioConsumer {}
+
 export interface IAudioRecorderCallbackOptions extends AudioRecorderCallbackOptions {
   callbackId: string;
 }
 
 export interface IAudioRecorder {
   // default recorder methods
-  start: () => Promise<Result<{}>>;
-  stop: () => Promise<Result<FileInfo>>;
+  start: () => Promise<void>;
+  stop: () => Promise<FileInfo>;
   isRecording: () => boolean;
   isPaused: () => boolean;
 
@@ -369,20 +380,14 @@ export interface IAudioRecorder {
   pause: () => Promise<void>;
   resume: () => Promise<void>;
 
-  // Graph integration methods
-  connect: (node: IRecorderAdapterNode) => void;
-  disconnect: () => void;
-
-  setOnAudioReady: (options: IAudioRecorderCallbackOptions) => Result<void>;
-  clearOnAudioReady: () => void;
+  addConsumer: (consumer: IAudioConsumer) => Result<void>;
+  removeConsumer: (consumer: IAudioConsumer) => void;
 
   setOnError: (options: { callbackId: string }) => void;
   clearOnError: () => void;
 
-  getCurrentDuration: () => number;
-  getFilePath: () => string | null;
-
   readonly inputLatency: number;
+  readonly clock: RecordingClock;
 }
 
 export interface IAudioDecoder {
@@ -400,6 +405,32 @@ export interface IAudioDecoder {
     inputChannelCount: number,
     interleaved?: boolean
   ) => Promise<IAudioBuffer>;
+  openStreamWithMemoryBlock: (
+    arrayBuffer: ArrayBuffer,
+    sampleRate: number
+  ) => Promise<IAudioDecodeStream>;
+  openStreamWithFilePath: (
+    sourcePath: string,
+    sampleRate: number
+  ) => Promise<IAudioDecodeStream>;
+}
+
+export interface IAudioDecodeStream {
+  readonly sampleRate: number;
+  readonly numberOfChannels: number;
+  readonly duration: number;
+
+  /** Resolves with `null` once the source has ended. */
+  read: (frameCount: number) => Promise<IAudioBuffer | null>;
+  seek: (seconds: number) => Promise<void>;
+  close: () => void;
+}
+
+export interface IAudioEncoder {
+  encode: (
+    buffers: IAudioBuffer[],
+    options: Required<AudioEncoderOptions>
+  ) => Promise<EncodedFileInfo>;
 }
 
 export interface IAudioFileUtils {

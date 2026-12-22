@@ -12,9 +12,9 @@ class BasicAudioNode : public audioapi::AudioNode {
   BasicAudioNode(
       const std::shared_ptr<audioapi::BaseAudioContext> &context,
       const audioapi::AudioNodeOptions &options)
-      : AudioNode(context, options) {}
+      : AudioNode(context->getSampleRate(), options) {}
 
-  void processNode(int /*framesToProcess*/) override {}
+  void processNode(const RenderQuantum & /*quantum*/) override {}
 };
 
 std::pair<AudioGraph, HostGraph> TestGraphUtils::createTestGraph(

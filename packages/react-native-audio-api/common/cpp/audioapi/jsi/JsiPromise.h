@@ -1,6 +1,7 @@
 #pragma once
 
-#include <ReactCommon/CallInvoker.h>
+#include <audioapi/jsi/JsEventLoop.h>
+#include <audioapi/jsi/RuntimeBound.h>
 #include <audioapi/utils/ITaskExecutor.h>
 #include <audioapi/utils/PooledTaskExecutor.hpp>
 #include <jsi/jsi.h>
@@ -14,46 +15,32 @@ namespace audioapi {
 
 using namespace facebook;
 
+/// A JS promise that C++ settles later, from any thread.
+///
+/// Its resolve and reject functions are `RuntimeBound`: a settling task that the JS-thread invoker
+/// drops at a runtime teardown is destroyed whenever and wherever its owner gets to it, and must not
+/// destroy a `jsi::Function` of a runtime that is gone.
 class Promise {
   struct Inner {
-    std::shared_ptr<react::CallInvoker> callInvoker;
-    jsi::Function resolve;
-    jsi::Function reject;
+    std::shared_ptr<JsEventLoop> eventLoop;
+    RuntimeBound<jsi::Function> resolve;
+    RuntimeBound<jsi::Function> reject;
   };
 
  public:
-  explicit Promise(
-      std::shared_ptr<react::CallInvoker> &&callInvoker,
+  /// @note JS thread only.
+  Promise(
+      jsi::Runtime &runtime,
+      std::shared_ptr<JsEventLoop> &&eventLoop,
       jsi::Function &&resolve,
-      jsi::Function &&reject)
-      : inner_(
-            std::make_shared<Inner>(Inner{
-                .callInvoker = std::move(callInvoker),
-                .resolve = std::move(resolve),
-                .reject = std::move(reject)})) {}
+      jsi::Function &&reject);
 
   Promise(const Promise &other) = default;
   Promise(Promise &&other) noexcept = default;
   Promise &operator=(Promise &&other) noexcept = default;
 
-  void resolve(const std::function<jsi::Value(jsi::Runtime &)> &&resolver) const {
-    auto inner = inner_;
-    inner->callInvoker->invokeAsync(
-        [inner = std::move(inner),
-         resolver = std::forward<decltype(resolver)>(resolver)](jsi::Runtime &runtime) -> void {
-          auto valueShared = std::make_shared<jsi::Value>(resolver(runtime));
-          inner->resolve.call(runtime, *valueShared);
-        });
-  }
-
-  void reject(const std::string &errorMessage) const {
-    auto inner = inner_;
-    inner->callInvoker->invokeAsync(
-        [inner = std::move(inner), errorMessage](jsi::Runtime &runtime) -> void {
-          auto error = jsi::JSError(runtime, errorMessage);
-          inner->reject.call(runtime, error.value());
-        });
-  }
+  void resolve(const std::function<jsi::Value(jsi::Runtime &)> &&resolver) const;
+  void reject(const std::string &errorMessage) const;
 
  private:
   std::shared_ptr<Inner> inner_;
@@ -61,19 +48,25 @@ class Promise {
 
 using PromiseResolver = std::function<std::variant<jsi::Value, std::string>(jsi::Runtime &)>;
 
+inline PromiseResolver rejectWith(std::string message) {
+  return [message = std::move(message)](jsi::Runtime &) -> std::variant<jsi::Value, std::string> {
+    return message;
+  };
+}
+
 class PromiseVendor {
  public:
   /// @brief Vendor whose `createAsyncPromise` bodies run on a multi-worker pool.
-  PromiseVendor(jsi::Runtime *runtime, const std::shared_ptr<react::CallInvoker> &callInvoker)
-      : PromiseVendor(runtime, callInvoker, std::make_shared<PooledTaskExecutor>()) {}
+  PromiseVendor(jsi::Runtime *runtime, const std::shared_ptr<JsEventLoop> &eventLoop)
+      : PromiseVendor(runtime, eventLoop, std::make_shared<PooledTaskExecutor>()) {}
 
   /// @param executor Runs `createAsyncPromise` bodies. A `SerialTaskExecutor` makes the vendor
   /// a lane: bodies run in the order the promises were created.
   PromiseVendor(
       jsi::Runtime *runtime,
-      const std::shared_ptr<react::CallInvoker> &callInvoker,
+      const std::shared_ptr<JsEventLoop> &eventLoop,
       std::shared_ptr<ITaskExecutor> executor)
-      : runtime_(runtime), callInvoker_(callInvoker), executor_(std::move(executor)) {}
+      : runtime_(runtime), eventLoop_(eventLoop), executor_(std::move(executor)) {}
 
   /// @brief Creates an asynchronous promise.
   /// @param function The function to execute asynchronously. It should return either a jsi::Value on success or a std::string error message on failure.
@@ -112,14 +105,14 @@ class PromiseVendor {
 
  private:
   jsi::Runtime *runtime_;
-  std::shared_ptr<react::CallInvoker> callInvoker_;
+  std::shared_ptr<JsEventLoop> eventLoop_;
   std::shared_ptr<ITaskExecutor> executor_;
 
   static void asyncPromiseJob(
-      const std::shared_ptr<react::CallInvoker> &callInvoker,
+      const std::shared_ptr<JsEventLoop> &eventLoop,
       const std::function<PromiseResolver()> &function,
-      std::shared_ptr<jsi::Function> &&resolve,
-      std::shared_ptr<jsi::Function> &&reject);
+      RuntimeBound<jsi::Function> &&resolve,
+      RuntimeBound<jsi::Function> &&reject);
 };
 
 } // namespace audioapi
