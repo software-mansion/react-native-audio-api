@@ -41,7 +41,7 @@ class GraphNodeGrowthTest : public ::testing::Test {
 // The fix: pre-allocate the buffer on the main thread (same pattern as
 // sendPoolGrowIfNeeded) and only hand off the ready buffer via the event.
 TEST_F(GraphNodeGrowthTest, NodeGrowEventsDoNotAllocateOnAudioThread) {
-  if (!audioapi::test::AudioThreadAllocationGuard::isEnabled()) {
+  if (!audioapi::AudioThreadAllocationGuard::isEnabled()) {
     GTEST_SKIP() << "AudioThreadAllocationGuard operator new/delete overrides are disabled "
                     "under ASan/TSan — allocation tracking unavailable";
   }
@@ -86,7 +86,7 @@ TEST_F(GraphNodeGrowthTest, NodeGrowEventsDoNotAllocateOnAudioThread) {
 // thread stays allocation-free — even for 1000 nodes.
 // This serves as a control / regression baseline.
 TEST_F(GraphNodeGrowthTest, PreReservedCapacityKeepsAudioThreadAllocationFree) {
-  if (!audioapi::test::AudioThreadAllocationGuard::isEnabled()) {
+  if (!audioapi::AudioThreadAllocationGuard::isEnabled()) {
     GTEST_SKIP() << "AudioThreadAllocationGuard operator new/delete overrides are disabled "
                     "under ASan/TSan — allocation tracking unavailable";
   }

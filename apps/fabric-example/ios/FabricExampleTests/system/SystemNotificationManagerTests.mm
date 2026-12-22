@@ -1,7 +1,7 @@
 #import <XCTest/XCTest.h>
 
 #import <objc/runtime.h>
-#import "FakeEventDispatcher.h"
+#import "../FakeEventDispatcher.h"
 
 #import <audioapi/events/AudioEvent.h>
 #import <audioapi/events/AudioEventPayload.h>

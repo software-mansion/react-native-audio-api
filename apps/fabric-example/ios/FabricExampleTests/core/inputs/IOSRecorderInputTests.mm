@@ -2,7 +2,7 @@
 #import <XCTest/XCTest.h>
 #import <objc/runtime.h>
 
-#import "FakeRecordingPermission.h"
+#import "../../FakeRecordingPermission.h"
 
 #import <audioapi/core/inputs/ActiveRecorderHandle.h>
 #import <audioapi/core/inputs/AudioRecorder.h>

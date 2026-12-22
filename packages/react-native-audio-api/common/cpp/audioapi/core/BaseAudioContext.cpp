@@ -134,7 +134,7 @@ std::shared_ptr<ConvolverThreadPool> BaseAudioContext::getConvolverThreadPool() 
 
 void BaseAudioContext::processGraph(DSPAudioBuffer *buffer, int numFrames) {
 #ifdef DEBUG
-  test::AudioThreadAllocationGuard::Scope guard;
+  AudioThreadAllocationGuard::Scope guard;
 #endif
   // ongoing modifications of node's properties in graph (f.e. setting param's automation event)
   processAudioEvents();

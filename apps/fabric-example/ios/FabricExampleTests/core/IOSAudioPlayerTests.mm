@@ -3,7 +3,7 @@
 
 #include <mach/mach_time.h>
 
-#import "FakeRecordingPermission.h"
+#import "../FakeRecordingPermission.h"
 
 #import <audioapi/core/AudioPlayer.h>
 #import <audioapi/core/inputs/ActiveRecorderHandle.h>

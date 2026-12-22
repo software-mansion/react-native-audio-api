@@ -1,6 +1,6 @@
 #include <audioapi/core/graph/Graph.h>
 #include <gtest/gtest.h>
-#include <test/src/graph/TestGraphUtils.h>
+#include <test/src/core/graph/TestGraphUtils.h>
 
 #include <memory>
 

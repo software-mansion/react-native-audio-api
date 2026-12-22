@@ -244,7 +244,7 @@ elseif(APPLE)
   endif()
 
   # The example app's XCTests. XCTest.framework is in the platform, not the SDK.
-  file(GLOB IOS_TEST_SOURCES CONFIGURE_DEPENDS "${FABRIC_EXAMPLE_IOS_DIR}/FabricExampleTests/*.mm")
+  file(GLOB_RECURSE IOS_TEST_SOURCES CONFIGURE_DEPENDS "${FABRIC_EXAMPLE_IOS_DIR}/FabricExampleTests/*.mm")
   execute_process(
     COMMAND xcrun --sdk iphonesimulator --show-sdk-platform-path
     OUTPUT_VARIABLE IOS_PLATFORM_PATH

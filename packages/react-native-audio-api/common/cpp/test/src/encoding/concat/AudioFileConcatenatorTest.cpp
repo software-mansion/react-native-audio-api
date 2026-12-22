@@ -2,7 +2,7 @@
 #include <audioapi/encoding/utils/AdtsHeader.h>
 #include <audioapi/libs/miniaudio/miniaudio.h>
 #include <gtest/gtest.h>
-#include <test/src/utils/TestWavFile.h>
+#include <test/src/TestWavFile.h>
 
 #include <cstdint>
 #include <cstdio>

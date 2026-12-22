@@ -5,7 +5,7 @@
 #include <cstdlib>
 #include <new>
 
-namespace audioapi::test {
+namespace audioapi {
 
 // ── Thread-local state ────────────────────────────────────────────────────
 
@@ -81,7 +81,7 @@ bool AudioThreadAllocationGuard::Scope::clean() const {
   return allocationViolations() == 0;
 }
 
-} // namespace audioapi::test
+} // namespace audioapi
 
 // =========================================================================
 // Global operator new / operator delete overrides
@@ -105,13 +105,13 @@ bool AudioThreadAllocationGuard::Scope::clean() const {
 #if !defined(__SANITIZE_ADDRESS__) && !defined(__SANITIZE_THREAD__) && \
     !__has_feature(address_sanitizer) && !__has_feature(thread_sanitizer)
 
-bool audioapi::test::AudioThreadAllocationGuard::isEnabled() {
+bool audioapi::AudioThreadAllocationGuard::isEnabled() {
   return true;
 }
 
 #else
 
-bool audioapi::test::AudioThreadAllocationGuard::isEnabled() {
+bool audioapi::AudioThreadAllocationGuard::isEnabled() {
   return false;
 }
 
@@ -121,7 +121,7 @@ bool audioapi::test::AudioThreadAllocationGuard::isEnabled() {
     !__has_feature(address_sanitizer) && !__has_feature(thread_sanitizer)
 
 void *allocate_with_thread_guard(std::size_t size) {
-  audioapi::test::AudioThreadAllocationGuard::recordAllocation();
+  audioapi::AudioThreadAllocationGuard::recordAllocation();
   void *p = std::malloc(size);
   if (!p)
     throw std::bad_alloc();
@@ -129,7 +129,7 @@ void *allocate_with_thread_guard(std::size_t size) {
 }
 
 void deallocate_with_thread_guard(void *p) noexcept {
-  audioapi::test::AudioThreadAllocationGuard::recordDeallocation();
+  audioapi::AudioThreadAllocationGuard::recordDeallocation();
   std::free(p);
 }
 

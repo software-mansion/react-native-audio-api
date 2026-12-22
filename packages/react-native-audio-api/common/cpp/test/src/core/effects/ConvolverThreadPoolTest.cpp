@@ -8,7 +8,7 @@
 
 #include <memory>
 
-#include "../../MockEventDispatcher.h"
+#include <test/src/MockEventDispatcher.h>
 
 namespace audioapi {
 

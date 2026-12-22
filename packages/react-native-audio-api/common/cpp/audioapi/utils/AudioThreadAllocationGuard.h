@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace audioapi::test {
+namespace audioapi {
 
 /// @brief Thread-local allocation auditor for real-time safety testing.
 ///
@@ -97,4 +97,4 @@ class AudioThreadAllocationGuard {
   };
 };
 
-} // namespace audioapi::test
+} // namespace audioapi

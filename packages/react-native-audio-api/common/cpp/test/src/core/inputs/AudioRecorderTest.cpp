@@ -8,7 +8,7 @@
 #include <gtest/gtest.h>
 #include <test/src/MockEventDispatcher.h>
 #include <test/src/core/inputs/FakeRecorderInput.h>
-#include <test/src/utils/FakeFileBackend.h>
+#include <test/src/encoding/FakeFileBackend.h>
 
 #include <atomic>
 #include <cstdint>

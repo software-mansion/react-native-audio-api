@@ -55,7 +55,7 @@ class OscillatorWaveSwapTest : public OscillatorTest {
   }
 
   void SetUp() override {
-    if (!test::AudioThreadAllocationGuard::isEnabled()) {
+    if (!AudioThreadAllocationGuard::isEnabled()) {
       GTEST_SKIP() << "allocation tracking is off under sanitizers";
     }
     OscillatorTest::SetUp();
@@ -68,7 +68,7 @@ TEST_F(OscillatorWaveSwapTest, ReplacingAPeriodicWaveFreesNothingOnTheAudioThrea
 
   size_t violations = 0;
   {
-    test::AudioThreadAllocationGuard::Scope guard;
+    AudioThreadAllocationGuard::Scope guard;
     oscillator->setPeriodicWave(std::move(replacement), *context->getDisposer());
     violations = guard.allocationViolations();
   }
@@ -81,7 +81,7 @@ TEST_F(OscillatorWaveSwapTest, SwitchingAwayFromACustomWaveFreesNothingOnTheAudi
 
   size_t violations = 0;
   {
-    test::AudioThreadAllocationGuard::Scope guard;
+    AudioThreadAllocationGuard::Scope guard;
     oscillator->setType(OscillatorType::SINE, std::move(sine), *context->getDisposer());
     violations = guard.allocationViolations();
   }

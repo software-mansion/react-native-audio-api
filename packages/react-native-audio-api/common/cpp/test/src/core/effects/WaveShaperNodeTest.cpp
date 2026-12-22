@@ -62,7 +62,7 @@ TEST_F(WaveShaperNodeTest, NullCanBeAsignedToCurve) {
 // JS may release a curve before the audio thread replaces it, leaving the swap with the curve's
 // last reference: the disposer must free it, not the audio thread.
 TEST_F(WaveShaperNodeTest, ReplacingTheCurveFreesNothingOnTheAudioThread) {
-  if (!test::AudioThreadAllocationGuard::isEnabled()) {
+  if (!AudioThreadAllocationGuard::isEnabled()) {
     GTEST_SKIP() << "allocation tracking is off under sanitizers";
   }
   WaveShaperOptions options;
@@ -73,7 +73,7 @@ TEST_F(WaveShaperNodeTest, ReplacingTheCurveFreesNothingOnTheAudioThread) {
 
   size_t violations = 0;
   {
-    test::AudioThreadAllocationGuard::Scope guard;
+    AudioThreadAllocationGuard::Scope guard;
     waveShaper->setCurve(std::move(replacement), *context->getDisposer());
     violations = guard.allocationViolations();
   }

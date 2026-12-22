@@ -28,7 +28,7 @@
 
 #include <assert.h>
 #include <audioapi/utils/Constants.h>
-#include <test/src/core/effects/biquad/BiquadFilterChromium.h>
+#include <test/src/core/effects/BiquadFilterChromium.h>
 #include <algorithm>
 #include <cmath>
 #include <complex>

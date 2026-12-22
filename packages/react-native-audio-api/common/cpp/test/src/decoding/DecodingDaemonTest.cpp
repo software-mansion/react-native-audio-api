@@ -2,7 +2,7 @@
 #include <audioapi/decoding/DecoderSource.h>
 #include <audioapi/decoding/DecodingDaemon.h>
 #include <gtest/gtest.h>
-#include <test/src/utils/TestWavFile.h>
+#include <test/src/TestWavFile.h>
 
 #include <algorithm>
 #include <atomic>

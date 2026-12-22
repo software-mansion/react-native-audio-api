@@ -1,7 +1,7 @@
 #include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/core/utils/Constants.h>
-#include <test/src/core/effects/biquad/BiquadFilterChromium.h>
-#include <test/src/core/effects/biquad/BiquadFilterTest.h>
+#include <test/src/core/effects/BiquadFilterChromium.h>
+#include <test/src/core/effects/BiquadFilterTest.h>
 #include <memory>
 #include <vector>
 

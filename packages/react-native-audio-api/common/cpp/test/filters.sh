@@ -74,7 +74,7 @@ cpp_test_paths_for_suite() {
     graph)
       printf '%s\n' \
         "${CPP_TEST_PATH_PREFIX}/audioapi/core/graph/**" \
-        "${CPP_TEST_PATH_PREFIX}/test/src/graph/**"
+        "${CPP_TEST_PATH_PREFIX}/test/src/core/graph/**"
       ;;
     *)
       echo "error: unknown suite '$1'" >&2

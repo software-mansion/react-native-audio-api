@@ -1,7 +1,7 @@
 #include <audioapi/decoding/AudioDecoding.h>
 #include <audioapi/libs/miniaudio/miniaudio.h>
 #include <gtest/gtest.h>
-#include <test/src/utils/TestWavFile.h>
+#include <test/src/TestWavFile.h>
 
 #include <cmath>
 #include <cstdio>
