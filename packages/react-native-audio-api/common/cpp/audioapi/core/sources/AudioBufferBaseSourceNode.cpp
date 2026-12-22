@@ -5,6 +5,7 @@
 #include <audioapi/core/sources/buffer/BufferProcessorBase.h>
 #include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/core/utils/Constants.h>
+#include <audioapi/utils/Constants.h>
 
 #include <audioapi/dsp/WsolaStretcher.h>
 #include <algorithm>

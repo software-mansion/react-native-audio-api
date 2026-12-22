@@ -1,15 +1,14 @@
 #pragma once
 
 #include <audioapi/audiodata/AudioBuffer.hpp>
-#include <audioapi/core/graph/Disposer.hpp>
 #include <audioapi/core/graph/Graph.h>
 #include <audioapi/core/types/ContextState.h>
 #include <audioapi/core/types/OscillatorType.h>
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/events/AudioEvent.h>
 #include <audioapi/events/EventCaller.hpp>
 #include <audioapi/utils/Result.hpp>
 #include <audioapi/utils/concurrency/CrossThreadEventScheduler.hpp>
+#include <audioapi/utils/concurrency/Disposer.hpp>
 #include <audioapi/utils/concurrency/ThreadPool.hpp>
 
 #include <audioapi/utils/Macros.h>
@@ -109,7 +108,7 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   /// uses `graph_`.
   std::shared_ptr<graph::Graph> getGraph() const;
   std::shared_ptr<EventDispatcher> getEventDispatcher() const;
-  graph::DisposerImpl<DISPOSER_PAYLOAD_SIZE> *getDisposer() const;
+  DisposerImpl<DISPOSER_PAYLOAD_SIZE> *getDisposer() const;
 
   /// @brief Lazily created pool shared by every ConvolverNode of this context. Nodes render
   /// sequentially on the one render thread, so sharing keeps the pool single-producer.

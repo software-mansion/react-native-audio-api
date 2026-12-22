@@ -1,5 +1,5 @@
 #include <audioapi/core/param/GeneralizedAudioParam.h>
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/utils/Constants.h>
 
 #include <memory>
 #include <utility>

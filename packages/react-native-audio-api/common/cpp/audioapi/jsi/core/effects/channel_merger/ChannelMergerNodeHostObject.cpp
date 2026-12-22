@@ -2,9 +2,9 @@
 #include <audioapi/core/effects/channel_merger/ChannelMergerInputNode.h>
 #include <audioapi/core/effects/channel_merger/ChannelMergerOutputNode.h>
 #include <audioapi/core/types/NodeOptions.h>
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/jsi/core/TypedAudioNodePtr.hpp>
 #include <audioapi/jsi/core/effects/channel_merger/ChannelMergerNodeHostObject.h>
+#include <audioapi/utils/Constants.h>
 
 #include <cstddef>
 #include <memory>

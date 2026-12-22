@@ -1,6 +1,5 @@
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/types/EnumParser.h>
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/decoding/AudioDecoding.h>
 #include <audioapi/jsi/audiodata/AudioBufferHostObject.h>
 #include <audioapi/jsi/core/AudioListenerHostObject.h>
@@ -26,6 +25,7 @@
 #include <audioapi/jsi/core/sources/StreamSourceNodeHostObject.h>
 #include <audioapi/jsi/core/types/NodeOptionsParser.h>
 #include <audioapi/jsi/utils/JsiUtils.h>
+#include <audioapi/utils/Constants.h>
 #include <audioapi/utils/concurrency/SerialTaskExecutor.hpp>
 
 #include <algorithm>

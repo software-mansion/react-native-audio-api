@@ -2,9 +2,9 @@
 #include <audioapi/core/effects/channel_splitter/ChannelSplitterInputNode.h>
 #include <audioapi/core/effects/channel_splitter/ChannelSplitterOutputNode.h>
 #include <audioapi/core/types/NodeOptions.h>
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/jsi/core/TypedAudioNodePtr.hpp>
 #include <audioapi/jsi/core/effects/channel_splitter/ChannelSplitterNodeHostObject.h>
+#include <audioapi/utils/Constants.h>
 
 #include <cstddef>
 #include <memory>

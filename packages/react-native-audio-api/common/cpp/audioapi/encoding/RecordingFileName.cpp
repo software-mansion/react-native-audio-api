@@ -1,4 +1,4 @@
-#include <audioapi/core/inputs/RecordingFileName.h>
+#include <audioapi/encoding/RecordingFileName.h>
 
 #include <audioapi/encoding/AudioFileProperties.h>
 
@@ -8,7 +8,7 @@
 #include <memory>
 #include <string>
 
-namespace audioapi::recording_file_name {
+namespace audioapi::encoding::recording_file_name {
 
 namespace {
 
@@ -71,4 +71,4 @@ Result<NoneType, std::string> validateFileName(const std::string &fileName) {
   return Ok(None);
 }
 
-} // namespace audioapi::recording_file_name
+} // namespace audioapi::encoding::recording_file_name

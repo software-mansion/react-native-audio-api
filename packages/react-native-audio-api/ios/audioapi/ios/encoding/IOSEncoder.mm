@@ -5,8 +5,8 @@
 #include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/encoding/EncoderOutputSpec.h>
 #include <audioapi/encoding/utils/ChannelRemixer.h>
-#include <audioapi/ios/core/utils/IOSEncoder.h>
-#include <audioapi/ios/core/utils/WaveChannelOrder.h>
+#include <audioapi/ios/encoding/IOSEncoder.h>
+#include <audioapi/ios/utils/WaveChannelOrder.h>
 #include <audioapi/utils/files/FileSystem.hpp>
 
 #include <algorithm>
@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/utils/Constants.h>
 
 // NOLINTBEGIN
 namespace audioapi::ios::encoding {

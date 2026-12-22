@@ -1,11 +1,12 @@
 #pragma once
 
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/utils/BoundedPriorityQueue.hpp>
 #include <audioapi/utils/Macros.h>
 #include <utility>
 
 namespace audioapi {
+
+inline constexpr size_t AUDIO_PARAM_MAX_QUEUED_EVENTS = 256;
 
 template <typename TEvent>
 concept ParamEventConcept = requires(TEvent event) {

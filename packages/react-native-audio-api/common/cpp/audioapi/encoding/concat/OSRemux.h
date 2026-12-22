@@ -6,10 +6,10 @@
 #include <vector>
 
 #if defined(__ANDROID__)
-#include <audioapi/android/AndroidRemux.h>
+#include <audioapi/android/encoding/concat/AndroidRemux.h>
 #define RN_AUDIO_API_HAS_OS_REMUX 1
 #elif defined(__APPLE__) && !defined(RN_AUDIO_API_TEST) && !defined(RN_AUDIO_API_NODE)
-#include <audioapi/ios/core/utils/IOSRemux.h>
+#include <audioapi/ios/encoding/concat/IOSRemux.h>
 #define RN_AUDIO_API_HAS_OS_REMUX 1
 #else
 #define RN_AUDIO_API_HAS_OS_REMUX 0

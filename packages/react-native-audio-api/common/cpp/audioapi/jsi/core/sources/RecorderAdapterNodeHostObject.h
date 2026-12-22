@@ -1,8 +1,8 @@
 #pragma once
 
 #include <audioapi/core/sources/RecorderAdapterNode.h>
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/jsi/core/AudioNodeHostObject.h>
+#include <audioapi/utils/Constants.h>
 
 #include <memory>
 

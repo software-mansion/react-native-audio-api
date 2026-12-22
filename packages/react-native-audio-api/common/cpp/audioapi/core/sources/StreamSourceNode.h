@@ -1,7 +1,6 @@
 #pragma once
 
 #include <audioapi/core/AudioNode.h>
-#include <audioapi/core/graph/Disposer.hpp>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
 #include <audioapi/core/sources/BufferingStateDispatcher.h>
 #include <audioapi/core/sources/PositionChangedDispatcher.h>
@@ -11,6 +10,7 @@
 #include <audioapi/decoding/backends/AudioDecoderBackend.h>
 #include <audioapi/dsp/Declicker.h>
 #include <audioapi/dsp/PlaybackRateConverter.h>
+#include <audioapi/utils/concurrency/Disposer.hpp>
 
 #include <atomic>
 #include <cstddef>
@@ -117,7 +117,7 @@ class StreamSourceNode : public AudioScheduledSourceNode {
   /// Hands the daemon to the disposer once the node has finished: its frame channel holds about 4 MB
   /// that would otherwise stay until JS garbage-collects the node. Does nothing when the disposer is
   /// full, so call it again in the next quantum.
-  void releaseDecoder(graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
+  void releaseDecoder(Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
   void render(const RenderQuantum &quantum);
 

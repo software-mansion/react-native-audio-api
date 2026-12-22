@@ -3,7 +3,6 @@
 #if !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED
 
 #include <audioapi/audiodata/AudioBuffer.hpp>
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/r8brain/Resampler.hpp>
 #include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/encoding/EncoderOutputSpec.h>
@@ -12,6 +11,7 @@
 #include <audioapi/encoding/utils/VorbisChannelOrder.h>
 #include <audioapi/external/include/opus/opus.h>
 #include <audioapi/external/include/opus/opus_multistream.h>
+#include <audioapi/utils/Constants.h>
 #include <audioapi/utils/Macros.h>
 #include <audioapi/utils/files/FileSystem.hpp>
 

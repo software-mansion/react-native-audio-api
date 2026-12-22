@@ -1,5 +1,5 @@
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/PlaybackRateConverter.h>
+#include <audioapi/utils/Constants.h>
 
 #include <algorithm>
 #include <cmath>

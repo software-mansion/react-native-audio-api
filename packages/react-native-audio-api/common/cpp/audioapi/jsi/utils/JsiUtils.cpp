@@ -1,6 +1,7 @@
 #include <audioapi/jsi/utils/JsiUtils.h>
 
 #include <audioapi/core/inputs/FileInfo.h>
+#include <audioapi/encoding/EncodedFileInfo.h>
 #include <audioapi/jsi/audiodata/AudioBufferHostObject.h>
 
 #include <memory>
@@ -99,7 +100,7 @@ jsi::Object toJsiValue(jsi::Runtime &runtime, const FileInfo &info) {
   return fileInfo;
 }
 
-jsi::Object toJsiValue(jsi::Runtime &runtime, const EncodedFileInfo &info) {
+jsi::Object toJsiValue(jsi::Runtime &runtime, const encoding::EncodedFileInfo &info) {
   return makeObject(
       runtime,
       {{"path", toJsiValue(runtime, info.path)}, {"size", info.size}, {"duration", info.duration}});

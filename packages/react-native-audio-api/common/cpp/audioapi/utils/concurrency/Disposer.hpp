@@ -9,7 +9,10 @@
 #include <type_traits>
 #include <utility>
 
-namespace audioapi::graph {
+namespace audioapi {
+
+// sizeof(std::vector<T>)
+inline constexpr size_t DISPOSER_PAYLOAD_SIZE = 24;
 
 /// @brief A disposal payload that can hold any trivially-relocatable or
 /// move-constructible type up to N bytes. The value is moved into a raw byte
@@ -77,10 +80,8 @@ template <size_t N>
 class DisposerImpl : public Disposer<N> {
   using Payload = DisposalPayload<N>;
 
-  using Sender = audioapi::spsc::Sender<
-      Payload,
-      audioapi::spsc::OverflowStrategy::WAIT_ON_FULL,
-      audioapi::spsc::WaitStrategy::ATOMIC_WAIT>;
+  using Sender =
+      spsc::Sender<Payload, spsc::OverflowStrategy::WAIT_ON_FULL, spsc::WaitStrategy::ATOMIC_WAIT>;
 
  public:
   explicit DisposerImpl(size_t channelCapacity = 1024);
@@ -163,7 +164,7 @@ bool Disposer<N>::tryDispose(T &value) {
 
 template <size_t N>
 DisposerImpl<N>::DisposerImpl(size_t channelCapacity) {
-  using namespace audioapi::spsc;
+  using namespace spsc;
   auto [sender, receiver] =
       channel<Payload, OverflowStrategy::WAIT_ON_FULL, WaitStrategy::ATOMIC_WAIT>(channelCapacity);
   sender_ = std::move(sender);
@@ -200,7 +201,7 @@ bool DisposerImpl<N>::doDispose(DisposalPayload<N> &&payload) {
 
 template <size_t N>
 bool DisposerImpl<N>::tryEnqueue(DisposalPayload<N> &payload) {
-  return sender_.try_send(std::move(payload)) == audioapi::spsc::ResponseStatus::SUCCESS;
+  return sender_.try_send(std::move(payload)) == spsc::ResponseStatus::SUCCESS;
 }
 
-} // namespace audioapi::graph
+} // namespace audioapi

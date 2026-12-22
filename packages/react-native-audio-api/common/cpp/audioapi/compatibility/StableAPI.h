@@ -18,4 +18,5 @@
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/core/utils/RenderQuantum.h>
 #include <audioapi/dsp/SpectrumAnalyser.h>
+#include <audioapi/utils/Constants.h>
 #include <audioapi/utils/Macros.h>

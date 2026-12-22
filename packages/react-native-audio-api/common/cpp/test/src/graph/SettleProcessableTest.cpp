@@ -2,7 +2,8 @@
 #include <audioapi/core/graph/Graph.h>
 #include <audioapi/core/graph/NodeHandle.h>
 #include <audioapi/core/graph/RenderGraph.h>
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/utils/Constants.h>
+#include <audioapi/utils/concurrency/Disposer.hpp>
 #include <gtest/gtest.h>
 #include <test/src/RenderQuantumTestUtils.h>
 

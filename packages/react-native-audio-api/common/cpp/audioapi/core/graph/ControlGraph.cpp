@@ -5,7 +5,8 @@
 #include <audioapi/core/graph/ControlGraph.h>
 #include <audioapi/core/graph/GraphObject.h>
 #include <audioapi/core/types/ChannelCountMode.h>
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/utils/Constants.h>
+#include <audioapi/utils/concurrency/Disposer.hpp>
 #include <algorithm>
 
 #include <cassert>

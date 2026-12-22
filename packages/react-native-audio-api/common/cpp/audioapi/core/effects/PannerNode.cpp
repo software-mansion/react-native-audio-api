@@ -4,6 +4,7 @@
 #include <audioapi/core/effects/PannerSpatialization.h>
 #include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/core/utils/Constants.h>
+#include <audioapi/utils/Constants.h>
 
 #include <cmath>
 #include <memory>

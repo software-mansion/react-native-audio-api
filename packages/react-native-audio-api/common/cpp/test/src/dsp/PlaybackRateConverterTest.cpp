@@ -1,6 +1,6 @@
 #include <audioapi/audiodata/AudioBuffer.hpp>
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/PlaybackRateConverter.h>
+#include <audioapi/utils/Constants.h>
 #include <gtest/gtest.h>
 
 namespace audioapi::dsp {

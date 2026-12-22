@@ -1,6 +1,5 @@
 #pragma once
 
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/utils/Macros.h>
 #include <audioapi/utils/concurrency/ITaskExecutor.h>
 #include <audioapi/utils/concurrency/ThreadPool.hpp>
@@ -15,10 +14,14 @@ namespace audioapi {
 /// out of scheduling order, which suits independent jobs such as decoding separate files.
 class PooledTaskExecutor : public ITaskExecutor {
  public:
+  static constexpr size_t DEFAULT_WORKER_COUNT = 4;
+  static constexpr size_t DEFAULT_LOAD_BALANCER_QUEUE_SIZE = 32;
+  static constexpr size_t DEFAULT_WORKER_QUEUE_SIZE = 32;
+
   explicit PooledTaskExecutor(
-      size_t workerCount = PROMISE_VENDOR_THREAD_POOL_WORKER_COUNT,
-      size_t loadBalancerQueueSize = PROMISE_VENDOR_THREAD_POOL_LOAD_BALANCER_QUEUE_SIZE,
-      size_t workerQueueSize = PROMISE_VENDOR_THREAD_POOL_WORKER_QUEUE_SIZE)
+      size_t workerCount = DEFAULT_WORKER_COUNT,
+      size_t loadBalancerQueueSize = DEFAULT_LOAD_BALANCER_QUEUE_SIZE,
+      size_t workerQueueSize = DEFAULT_WORKER_QUEUE_SIZE)
       : pool_(workerCount, loadBalancerQueueSize, workerQueueSize) {}
   DELETE_COPY_AND_MOVE(PooledTaskExecutor);
   ~PooledTaskExecutor() override = default;

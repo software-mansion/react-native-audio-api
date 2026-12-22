@@ -1,11 +1,11 @@
-#include <audioapi/android/AndroidEncoder.h>
+#include <audioapi/android/encoding/AndroidEncoder.h>
 
 #include <audioapi/audiodata/AudioBuffer.hpp>
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/r8brain/Resampler.hpp>
 #include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/encoding/utils/AdtsHeader.h>
 #include <audioapi/encoding/utils/ChannelRemixer.h>
+#include <audioapi/utils/Constants.h>
 #include <audioapi/utils/files/FileSystem.hpp>
 
 #if !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED

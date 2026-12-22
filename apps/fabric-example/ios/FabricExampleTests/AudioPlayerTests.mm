@@ -8,8 +8,8 @@
 #import <audioapi/core/AudioPlayer.h>
 #import <audioapi/core/inputs/ActiveRecorderHandle.h>
 #import <audioapi/core/inputs/AudioRecorder.h>
-#import <audioapi/core/utils/Constants.h>
-#import <audioapi/ios/core/IOSRecorderInput.h>
+#import <audioapi/utils/Constants.h>
+#import <audioapi/ios/core/inputs/IOSRecorderInput.h>
 #import <audioapi/ios/system/AudioEngine+Testing.h>
 #import <audioapi/ios/system/AudioSessionManager+Testing.h>
 #import <audioapi/audiodata/AudioBuffer.hpp>

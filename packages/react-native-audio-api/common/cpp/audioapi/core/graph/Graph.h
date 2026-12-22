@@ -1,9 +1,10 @@
 #pragma once
 
 #include <audioapi/core/graph/ControlGraph.h>
-#include <audioapi/core/graph/Disposer.hpp>
 #include <audioapi/core/graph/InputPool.h>
 #include <audioapi/core/graph/RenderGraph.h>
+#include <audioapi/utils/concurrency/CacheLine.hpp>
+#include <audioapi/utils/concurrency/Disposer.hpp>
 
 #include <audioapi/utils/Result.hpp>
 #include <audioapi/utils/concurrency/SpscChannel.hpp>
@@ -17,6 +18,8 @@
 #include <utility>
 
 namespace audioapi::graph {
+
+inline constexpr std::uint32_t RENDER_GRAPH_INITIAL_CAPACITY = 64;
 
 /// @brief Thread-safe graph coordinator that bridges ControlGraph (main thread)
 /// and RenderGraph (audio thread) via two SPSC event channels.

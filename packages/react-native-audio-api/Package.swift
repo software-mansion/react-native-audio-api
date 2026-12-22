@@ -112,7 +112,7 @@ if isAudioRecorderDisabled {
   defines.append(("RN_AUDIO_API_AUDIO_RECORDER_DISABLED", "1"))
   mainTargetExcludes += [
     "common/cpp/audioapi/jsi/core/inputs/AudioRecorderHostObject.cpp",
-    "ios/audioapi/ios/core/IOSRecorderInput.mm",
+    "ios/audioapi/ios/core/inputs/IOSRecorderInput.mm",
   ]
 }
 

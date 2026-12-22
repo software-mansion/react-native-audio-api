@@ -1,6 +1,6 @@
 #pragma once
 
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/utils/Constants.h>
 #include <audioapi/utils/concurrency/SpscChannel.hpp>
 
 #include <array>

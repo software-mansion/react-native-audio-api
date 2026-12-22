@@ -1,6 +1,6 @@
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/decoding/AudioDecodeStream.h>
 #include <audioapi/decoding/DecoderSource.h>
+#include <audioapi/utils/Constants.h>
 
 #include <algorithm>
 #include <cmath>

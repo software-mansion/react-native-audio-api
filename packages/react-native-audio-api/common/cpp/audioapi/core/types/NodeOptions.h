@@ -17,8 +17,8 @@
 #include <audioapi/core/types/OscillatorType.h>
 #include <audioapi/core/types/OverSampleType.h>
 #include <audioapi/core/types/PannerTypes.h>
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/decoding/DecoderSource.h>
+#include <audioapi/utils/Constants.h>
 
 namespace audioapi {
 struct AudioNodeOptions {

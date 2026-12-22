@@ -1,9 +1,9 @@
 #include <android/log.h>
-#include <audioapi/android/core/AndroidRecorderInput.h>
+#include <audioapi/android/core/inputs/AndroidRecorderInput.h>
 #include <audioapi/android/system/NativeInputRouting.h>
 
 #include <audioapi/core/inputs/RecorderInputGate.h>
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/utils/Constants.h>
 
 #include <array>
 #include <cassert>

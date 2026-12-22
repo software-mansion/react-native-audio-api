@@ -1,5 +1,4 @@
 #include <audioapi/audiodata/AudioBuffer.hpp>
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/decoding/DecoderFactory.h>
 #include <audioapi/decoding/DecoderSource.h>
 #include <audioapi/encoding/AudioFileProperties.h>
@@ -10,6 +9,7 @@
 #include <audioapi/encoding/concat/OSRemux.h>
 #include <audioapi/encoding/concat/OggOpusRemux.h>
 #include <audioapi/encoding/utils/AdtsHeader.h>
+#include <audioapi/utils/Constants.h>
 #include <audioapi/utils/files/FileSystem.hpp>
 #include <audioapi/utils/files/Path.h>
 

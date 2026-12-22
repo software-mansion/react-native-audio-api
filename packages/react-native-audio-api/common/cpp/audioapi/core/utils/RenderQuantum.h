@@ -1,7 +1,6 @@
 #pragma once
 
-#include <audioapi/core/graph/Disposer.hpp>
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/utils/concurrency/Disposer.hpp>
 
 #include <cstddef>
 
@@ -18,7 +17,7 @@ struct RenderQuantum {
   int frames = 0;
   /// The graph's disposer, which outlives every node of the graph. Whatever a node drops while
   /// rendering goes through it, so nothing is freed on the audio thread.
-  graph::Disposer<DISPOSER_PAYLOAD_SIZE> *disposer = nullptr;
+  Disposer<DISPOSER_PAYLOAD_SIZE> *disposer = nullptr;
 };
 
 } // namespace audioapi

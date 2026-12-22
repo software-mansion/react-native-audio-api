@@ -7,9 +7,9 @@
 #include <audioapi/core/param/AudioParam.h>
 #include <audioapi/core/sources/AudioBufferSourceNode.h>
 #include <audioapi/core/types/NodeOptions.h>
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/WsolaStretcher.h>
 #include <audioapi/events/AudioEvent.h>
+#include <audioapi/utils/Constants.h>
 #include <gtest/gtest.h>
 #include <test/src/MockEventDispatcher.h>
 #include <memory>

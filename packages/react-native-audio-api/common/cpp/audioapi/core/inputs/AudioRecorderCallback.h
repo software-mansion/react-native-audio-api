@@ -5,7 +5,6 @@
 #include <audioapi/audiodata/CircularArray.hpp>
 #include <audioapi/audiodata/StreamFormat.h>
 #include <audioapi/core/inputs/AudioConsumer.h>
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/r8brain/Resampler.hpp>
 #include <audioapi/events/EventCaller.hpp>
 #include <audioapi/utils/Macros.h>

@@ -4,9 +4,10 @@
 #include <audioapi/core/sources/AudioBufferQueueSourceNode.h>
 #include <audioapi/core/sources/buffer/QueueBufferProcessor.h>
 #include <audioapi/core/types/NodeOptions.h>
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/AudioUtils.h>
 #include <audioapi/events/EventDispatcher.h>
+#include <audioapi/utils/Constants.h>
+#include <audioapi/utils/concurrency/Disposer.hpp>
 
 #include <algorithm>
 #include <memory>
@@ -72,7 +73,7 @@ void AudioBufferQueueSourceNode::enqueueBuffer(
 
 void AudioBufferQueueSourceNode::dequeueBuffer(
     const size_t bufferId,
-    graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+    Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   if (buffers_.empty()) {
     return;
   }
@@ -95,7 +96,7 @@ void AudioBufferQueueSourceNode::dequeueBuffer(
   }
 }
 
-void AudioBufferQueueSourceNode::clearBuffers(graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+void AudioBufferQueueSourceNode::clearBuffers(Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   for (auto it = buffers_.begin(); it != buffers_.end(); ++it) {
     disposer.dispose(std::move(it->second));
   }
@@ -135,8 +136,7 @@ bool AudioBufferQueueSourceNode::isEmpty() const {
   return buffers_.empty();
 }
 
-void AudioBufferQueueSourceNode::disposeSpentBuffers(
-    graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+void AudioBufferQueueSourceNode::disposeSpentBuffers(Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   for (auto &consumed : processor_->takeConsumedBuffers()) {
     disposer.dispose(std::move(consumed.second));
   }

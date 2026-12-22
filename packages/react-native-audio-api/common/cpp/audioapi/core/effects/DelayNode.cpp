@@ -1,6 +1,6 @@
 #include <audioapi/core/effects/DelayNode.h>
 #include <audioapi/core/types/NodeOptions.h>
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/utils/Constants.h>
 
 #include <algorithm>
 #include <cmath>

@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 
-#include <audioapi/ios/core/utils/IOSFilePath.h>
+#include <audioapi/ios/encoding/IOSFilePath.h>
 #define LOG_MODULE IOSFilePath
 #include <audioapi/encoding/AudioFileProperties.h>
 #import <audioapi/ios/utils/Log.h>

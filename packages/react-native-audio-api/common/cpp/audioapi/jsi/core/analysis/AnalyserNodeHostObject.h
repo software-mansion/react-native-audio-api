@@ -1,5 +1,6 @@
 #pragma once
 
+#include <audioapi/core/utils/Constants.h>
 #include <audioapi/jsi/core/AudioNodeHostObject.h>
 
 #include <memory>

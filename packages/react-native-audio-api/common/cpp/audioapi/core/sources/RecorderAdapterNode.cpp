@@ -1,7 +1,7 @@
 #include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/core/sources/RecorderAdapterNode.h>
 #include <audioapi/core/types/ChannelInterpretation.h>
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/utils/Constants.h>
 
 #include <algorithm>
 #include <cmath>

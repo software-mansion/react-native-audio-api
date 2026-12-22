@@ -7,8 +7,8 @@
 
 #include <audioapi/core/inputs/AudioRecorderOptions.h>
 #include <audioapi/core/inputs/RecorderInputGate.h>
-#include <audioapi/core/utils/Constants.h>
-#include <audioapi/ios/core/IOSRecorderInput.h>
+#include <audioapi/ios/core/inputs/IOSRecorderInput.h>
+#include <audioapi/utils/Constants.h>
 
 #include <algorithm>
 #include <array>

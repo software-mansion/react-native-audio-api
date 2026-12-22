@@ -1,8 +1,8 @@
 #import <AudioToolbox/AudioToolbox.h>
 #import <Foundation/Foundation.h>
 
-#include <audioapi/ios/core/utils/IOSDecoding.h>
-#include <audioapi/ios/core/utils/WaveChannelOrder.h>
+#include <audioapi/ios/decoding/IOSDecoder.h>
+#include <audioapi/ios/utils/WaveChannelOrder.h>
 
 #include <algorithm>
 #include <climits>

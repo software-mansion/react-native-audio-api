@@ -3,9 +3,9 @@
 #include <audioapi/core/param/AudioParam.h>
 #include <audioapi/core/sources/AudioBufferSourceNode.h>
 #include <audioapi/core/types/NodeOptions.h>
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/AudioUtils.h>
 #include <audioapi/events/EventDispatcher.h>
+#include <audioapi/utils/concurrency/Disposer.hpp>
 
 #include <audioapi/core/sources/buffer/SingleBufferProcessor.h>
 #include <algorithm>
@@ -56,7 +56,7 @@ void AudioBufferSourceNode::setLoopEnd(double loopEnd) {
 void AudioBufferSourceNode::setBuffer(
     const std::shared_ptr<AudioBuffer> &buffer,
     const std::shared_ptr<DSPAudioBuffer> &audioBuffer,
-    graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+    Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   if (isFinished()) {
     return;
   }
@@ -108,7 +108,7 @@ void AudioBufferSourceNode::applyStartToBuffer() {
   }
 }
 
-void AudioBufferSourceNode::disposeSpentBuffers(graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+void AudioBufferSourceNode::disposeSpentBuffers(Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   if (!isFinished() || buffer_ == nullptr) {
     return;
   }

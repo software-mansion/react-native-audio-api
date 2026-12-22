@@ -1,8 +1,8 @@
-#include <audioapi/android/AndroidDecoding.h>
-#include <audioapi/android/AndroidDecodingDataSource.h>
-#include <audioapi/android/ThroughputHintSession.h>
-#include <audioapi/android/core/utils/AndroidMediaFormat.h>
+#include <audioapi/android/decoding/AndroidDecoder.h>
+#include <audioapi/android/decoding/AndroidMemoryDataSource.h>
 #include <audioapi/android/system/NativeFileInfo.hpp>
+#include <audioapi/android/utils/AndroidMediaFormat.h>
+#include <audioapi/android/utils/ThroughputHintSession.h>
 
 #include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/dsp/r8brain/Resampler.hpp>

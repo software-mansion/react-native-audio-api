@@ -1,33 +1,33 @@
-#include <audioapi/core/inputs/RecordingFileName.h>
 #include <audioapi/encoding/AudioFileProperties.h>
+#include <audioapi/encoding/RecordingFileName.h>
 #include <gtest/gtest.h>
 #include <memory>
 #include <string>
 
-namespace audioapi {
+namespace audioapi::encoding {
 
 // NOLINTBEGIN
 
 namespace {
 
-std::shared_ptr<encoding::AudioFileProperties> makeProperties(
+std::shared_ptr<AudioFileProperties> makeProperties(
     const std::string &fileName,
     size_t rotateIntervalBytes = 0) {
-  return std::make_shared<encoding::AudioFileProperties>(
-      encoding::AudioFileProperties::PathConfig{
-          .directory = encoding::AudioFileProperties::FileDirectory::Cache,
+  return std::make_shared<AudioFileProperties>(
+      AudioFileProperties::PathConfig{
+          .directory = AudioFileProperties::FileDirectory::Cache,
           .subDirectory = "AudioAPI",
           .fileName = fileName,
       },
       AudioLayout{.sampleRate = 48000.0F, .channelCount = 2},
-      encoding::AudioFileProperties::EncodingConfig{
-          .format = encoding::AudioFileProperties::FileFormat::WAV,
+      AudioFileProperties::EncodingConfig{
+          .format = AudioFileProperties::FileFormat::WAV,
           .bitRate = 128000,
-          .bitDepth = encoding::AudioFileProperties::BitDepth::Bit16,
+          .bitDepth = AudioFileProperties::BitDepth::Bit16,
           .flacCompressionLevel = 5,
-          .iosAudioQuality = encoding::AudioFileProperties::IOSAudioQuality::High,
+          .iosAudioQuality = AudioFileProperties::IOSAudioQuality::High,
       },
-      encoding::AudioFileProperties::WriterConfig{
+      AudioFileProperties::WriterConfig{
           .rotateIntervalBytes = rotateIntervalBytes,
           .androidFlushIntervalMs = 0,
       });
@@ -96,4 +96,4 @@ TEST(RecordingFileNameTest, OverlyLongFileNameIsRejected) {
 
 // NOLINTEND
 
-} // namespace audioapi
+} // namespace audioapi::encoding

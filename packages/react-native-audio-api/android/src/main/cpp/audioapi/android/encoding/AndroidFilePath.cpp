@@ -1,5 +1,5 @@
 #include <android/log.h>
-#include <audioapi/android/core/utils/AndroidFilePath.h>
+#include <audioapi/android/encoding/AndroidFilePath.h>
 #include <audioapi/android/system/NativeFileInfo.hpp>
 #include <audioapi/encoding/AudioFileProperties.h>
 #include <filesystem>

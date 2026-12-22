@@ -1,7 +1,7 @@
 #include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/sources/StreamSourceNode.h>
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/utils/Constants.h>
 
 #include <audioapi/decoding/DecodedFrameReader.h>
 #include <audioapi/decoding/DecodingDaemon.h>
@@ -194,7 +194,7 @@ void StreamSourceNode::advanceWithoutRender(const RenderQuantum &quantum) {
   }
 }
 
-void StreamSourceNode::releaseDecoder(graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+void StreamSourceNode::releaseDecoder(Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   if (decodingDaemon_ != nullptr) {
     // When the queue is full, advanceWithoutRender() tries again next quantum.
     (void)disposer.tryDispose(decodingDaemon_);

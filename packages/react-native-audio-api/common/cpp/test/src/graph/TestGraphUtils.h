@@ -13,7 +13,6 @@
 #include <audioapi/core/graph/ControlNode.h>
 #include <audioapi/core/graph/RenderGraph.h>
 #include <audioapi/core/param/AudioParam.h>
-#include <audioapi/core/utils/Constants.h>
 #include <test/src/MockEventDispatcher.h>
 #include <atomic>
 #include <functional>

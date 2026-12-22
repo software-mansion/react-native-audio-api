@@ -1,5 +1,5 @@
-#include <audioapi/android/AndroidRemux.h>
-#include <audioapi/android/core/utils/AndroidMediaFormat.h>
+#include <audioapi/android/encoding/concat/AndroidRemux.h>
+#include <audioapi/android/utils/AndroidMediaFormat.h>
 
 #include <media/NdkMediaCodec.h>
 #include <media/NdkMediaExtractor.h>

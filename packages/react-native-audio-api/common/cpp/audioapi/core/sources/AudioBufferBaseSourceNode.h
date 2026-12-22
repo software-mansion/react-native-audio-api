@@ -1,12 +1,12 @@
 #pragma once
 
 #include <audioapi/audiodata/AudioBuffer.hpp>
-#include <audioapi/core/graph/Disposer.hpp>
 #include <audioapi/core/param/CompositeAudioParam.hpp>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
 #include <audioapi/core/sources/PositionChangedDispatcher.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/WsolaStretcher.h>
+#include <audioapi/utils/concurrency/Disposer.hpp>
 
 #include <cmath>
 #include <cstdint>
@@ -54,7 +54,7 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
   /// through, and all of them once it has finished.
   /// @note Audio Thread only, after every quantum the node renders, and once when it finishes
   /// without being rendered
-  virtual void disposeSpentBuffers(graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) = 0;
+  virtual void disposeSpentBuffers(Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) = 0;
 
   [[nodiscard]] virtual double getCurrentPosition() const = 0;
 

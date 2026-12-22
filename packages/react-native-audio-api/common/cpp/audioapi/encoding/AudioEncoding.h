@@ -1,8 +1,8 @@
 #pragma once
 
 #include <audioapi/audiodata/AudioBuffer.hpp>
-#include <audioapi/core/inputs/FileInfo.h>
 #include <audioapi/encoding/AudioFileProperties.h>
+#include <audioapi/encoding/EncodedFileInfo.h>
 #include <audioapi/encoding/PlatformFileBackend.h>
 #include <audioapi/utils/Result.hpp>
 

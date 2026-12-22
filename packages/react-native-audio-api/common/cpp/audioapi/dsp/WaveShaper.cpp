@@ -1,6 +1,7 @@
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/VectorMath.h>
 #include <audioapi/dsp/WaveShaper.h>
+#include <audioapi/utils/Constants.h>
+#include <audioapi/utils/concurrency/Disposer.hpp>
 
 #include <cstring>
 #include <memory>
@@ -44,7 +45,7 @@ void WaveShaper::setOversample(
     OverSampleType type,
     SingleChannelResamplerPtr upSampler,
     SingleChannelResamplerPtr downSampler,
-    graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+    Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   oversample_ = type;
   // Ship previous resamplers off the audio thread; only the 8-byte
   // unique_ptr crosses the disposer's SPSC, the actual ~CDSPResampler24

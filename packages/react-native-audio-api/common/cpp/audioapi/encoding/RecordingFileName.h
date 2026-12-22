@@ -10,7 +10,7 @@ namespace audioapi::encoding {
 class AudioFileProperties;
 } // namespace audioapi::encoding
 
-namespace audioapi::recording_file_name {
+namespace audioapi::encoding::recording_file_name {
 
 /// Local-time stamp that keeps generated names apart between sessions.
 std::string sessionTimestamp();
@@ -25,4 +25,4 @@ std::string segmentStem(const std::string &sessionStem, size_t segmentIndex);
 /// the session then generates one.
 Result<NoneType, std::string> validateFileName(const std::string &fileName);
 
-} // namespace audioapi::recording_file_name
+} // namespace audioapi::encoding::recording_file_name

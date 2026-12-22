@@ -3,7 +3,6 @@
 #include <audioapi/core/graph/GraphObject.h>
 #include <audioapi/core/graph/InputPool.h>
 #include <audioapi/core/graph/NodeHandle.h>
-#include <audioapi/core/utils/Constants.h>
 
 #include <cstddef>
 #include <cstdint>

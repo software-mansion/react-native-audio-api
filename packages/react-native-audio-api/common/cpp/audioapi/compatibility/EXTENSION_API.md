@@ -111,7 +111,7 @@ obvious in the podspec:
 | `audioapi::Result` (via `utils/Result.hpp`)                           | Success or error message returned by `AudioConsumer` calls                                                                             |
 | Node option structs (via `core/types/NodeOptions.h`)                  | `AudioScheduledSourceNodeOptions` for scheduled source HostObjects; `AnalyserOptions` defaults such as `kDefaultSmoothingTimeConstant` |
 | `audioapi::graph::Graph`                                              | Audio graph owned by the context                                                                                                       |
-| `RENDER_QUANTUM_SIZE` etc. (via `core/utils/Constants.h`)             | Frame-size and engine constants                                                                                                        |
+| `RENDER_QUANTUM_SIZE` etc. (via `utils/Constants.h`)                  | Frame-size and engine constants                                                                                                        |
 | `audioapi::AudioBuffer`                                               | Multi-channel float buffer                                                                                                             |
 | `audioapi::DSPAudioBuffer` / `audioapi::DSPAudioArray`                | SIMD-aligned multi-channel / single-channel buffers for DSP work                                                                       |
 | `audioapi::CircularDSPAudioArray` (via `audiodata/CircularArray.hpp`) | Ring of the newest frames; `push_back` then `pop_back` the latest window, as `AnalyserNode` does                                       |

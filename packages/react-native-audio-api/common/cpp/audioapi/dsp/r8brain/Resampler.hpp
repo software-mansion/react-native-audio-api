@@ -1,6 +1,6 @@
 #pragma once
 
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/utils/Constants.h>
 #include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/audiodata/AudioBuffer.hpp>
 #include <algorithm>

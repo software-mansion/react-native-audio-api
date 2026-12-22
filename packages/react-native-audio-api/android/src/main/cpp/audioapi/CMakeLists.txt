@@ -36,7 +36,7 @@ set_source_files_properties(
 )
 
 set_source_files_properties(
-  "${ANDROID_CPP_DIR}/audioapi/android/AndroidDecoding.cpp"
+  "${ANDROID_CPP_DIR}/audioapi/android/decoding/AndroidDecoder.cpp"
   PROPERTIES
   COMPILE_FLAGS "-O3 -D__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__ -Werror=unguarded-availability"
 )
@@ -53,7 +53,7 @@ set_source_files_properties(
 
 # APerformanceHint (API 33) is weak-linked and guarded the same way.
 set_source_files_properties(
-  "${ANDROID_CPP_DIR}/audioapi/android/ThroughputHintSession.cpp"
+  "${ANDROID_CPP_DIR}/audioapi/android/utils/ThroughputHintSession.cpp"
   PROPERTIES
   COMPILE_FLAGS "-D__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__ -Werror=unguarded-availability"
 )
@@ -70,7 +70,7 @@ endif()
 # devices; calls are guarded with __builtin_available and the guard is enforced
 # at compile time. Requires NDK r26+.
 set_source_files_properties(
-  "${ANDROID_CPP_DIR}/audioapi/android/AndroidDecodingDataSource.cpp"
+  "${ANDROID_CPP_DIR}/audioapi/android/decoding/AndroidMemoryDataSource.cpp"
   PROPERTIES
   COMPILE_FLAGS "-D__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__ -Werror=unguarded-availability"
 )

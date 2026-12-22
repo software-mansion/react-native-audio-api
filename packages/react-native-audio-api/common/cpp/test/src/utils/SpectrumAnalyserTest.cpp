@@ -1,5 +1,5 @@
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/SpectrumAnalyser.h>
+#include <audioapi/utils/Constants.h>
 #include <gtest/gtest.h>
 
 #include <cmath>

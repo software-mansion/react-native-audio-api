@@ -1,11 +1,10 @@
 #pragma once
 
-#include <audioapi/core/graph/Disposer.hpp>
 #include <audioapi/core/graph/NodeHandle.h>
 #include <audioapi/core/graph/RenderGraph.h>
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/utils/FatFunction.hpp>
 #include <audioapi/utils/Result.hpp>
+#include <audioapi/utils/concurrency/Disposer.hpp>
 
 #include <audioapi/utils/Macros.h>
 #include <memory>
@@ -15,6 +14,8 @@
 #include <vector>
 
 namespace audioapi::graph {
+
+inline constexpr size_t RENDER_GRAPH_EVENT_SIZE = 56;
 
 class Graph;
 class TestGraphUtils;

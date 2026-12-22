@@ -1,4 +1,4 @@
-#include <audioapi/android/ThroughputHintSession.h>
+#include <audioapi/android/utils/ThroughputHintSession.h>
 
 #include <android/performance_hint.h>
 

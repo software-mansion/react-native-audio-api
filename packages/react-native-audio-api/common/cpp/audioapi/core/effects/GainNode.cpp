@@ -1,6 +1,7 @@
 #include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/core/effects/GainNode.h>
 #include <audioapi/core/types/NodeOptions.h>
+#include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/VectorMath.h>
 
 #include <cassert>

@@ -2,8 +2,9 @@
 
 #include <audioapi/core/graph/ControlNode.h>
 #include <audioapi/core/param/ParamControlQueue.h>
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/core/param/ParamQueueBase.hpp>
 #include <audioapi/jsi/utils/HostObject.h>
+#include <audioapi/utils/Constants.h>
 #include <audioapi/utils/Result.hpp>
 #include <jsi/jsi.h>
 #include <cstddef>

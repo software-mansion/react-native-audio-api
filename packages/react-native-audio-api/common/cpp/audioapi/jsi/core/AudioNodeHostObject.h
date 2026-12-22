@@ -5,8 +5,8 @@
 #include <audioapi/core/types/ChannelCountMode.h>
 #include <audioapi/core/types/ChannelInterpretation.h>
 #include <audioapi/core/types/NodeOptions.h>
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/jsi/utils/HostObject.h>
+#include <audioapi/utils/Constants.h>
 
 #include <jsi/jsi.h>
 #include <cstddef>

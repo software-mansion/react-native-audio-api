@@ -1,5 +1,5 @@
-#include <audioapi/core/inputs/RecordingFileName.h>
 #include <audioapi/encoding/AudioEncoding.h>
+#include <audioapi/encoding/RecordingFileName.h>
 #include <audioapi/utils/files/FileSystem.hpp>
 #include <audioapi/utils/files/Path.h>
 

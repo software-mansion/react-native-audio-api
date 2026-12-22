@@ -6,10 +6,10 @@
 #include <string>
 
 #if defined(__ANDROID__)
-#include <audioapi/android/core/utils/AndroidFilePath.h>
+#include <audioapi/android/encoding/AndroidFilePath.h>
 #define RN_AUDIO_API_HAS_OS_FILE_PATH 1
 #elif defined(__APPLE__) && !defined(RN_AUDIO_API_TEST) && !defined(RN_AUDIO_API_NODE)
-#include <audioapi/ios/core/utils/IOSFilePath.h>
+#include <audioapi/ios/encoding/IOSFilePath.h>
 #define RN_AUDIO_API_HAS_OS_FILE_PATH 1
 #else
 #define RN_AUDIO_API_HAS_OS_FILE_PATH 0

@@ -15,6 +15,16 @@
 
 namespace audioapi {
 
+namespace {
+
+// One partitioned-convolution job per IR channel (at most 4) runs in parallel.
+constexpr size_t CONVOLVER_THREAD_POOL_WORKER_COUNT = 4;
+// Every convolver queues one tail per quantum; a refused tail is computed on the audio thread.
+constexpr size_t CONVOLVER_THREAD_POOL_LOAD_BALANCER_QUEUE_SIZE = 128;
+constexpr size_t CONVOLVER_THREAD_POOL_WORKER_QUEUE_SIZE = 128;
+
+} // namespace
+
 BaseAudioContext::BaseAudioContext(
     float sampleRate,
     const std::shared_ptr<EventDispatcher> &eventDispatcher)
@@ -108,7 +118,7 @@ std::shared_ptr<EventDispatcher> BaseAudioContext::getEventDispatcher() const {
   return eventDispatcher_;
 }
 
-graph::DisposerImpl<DISPOSER_PAYLOAD_SIZE> *BaseAudioContext::getDisposer() const {
+DisposerImpl<DISPOSER_PAYLOAD_SIZE> *BaseAudioContext::getDisposer() const {
   return graph_->getDisposer();
 }
 

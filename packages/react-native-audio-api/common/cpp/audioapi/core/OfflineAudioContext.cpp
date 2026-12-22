@@ -3,8 +3,8 @@
 #include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/core/AudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/events/AudioEventProducer.h>
+#include <audioapi/utils/Constants.h>
 
 #include <audioapi/core/types/ContextState.h>
 #include <algorithm>

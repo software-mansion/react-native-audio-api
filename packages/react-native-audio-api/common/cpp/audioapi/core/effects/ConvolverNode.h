@@ -2,9 +2,9 @@
 
 #include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/AudioNode.h>
-#include <audioapi/core/graph/Disposer.hpp>
 #include <audioapi/core/param/AudioParam.h>
 #include <audioapi/dsp/Convolver.h>
+#include <audioapi/utils/concurrency/Disposer.hpp>
 
 #include <memory>
 #include <vector>
@@ -33,7 +33,7 @@ class ConvolverNode : public AudioNode {
       const std::shared_ptr<DSPAudioBuffer> &internalBuffer,
       const std::shared_ptr<DSPAudioBuffer> &intermediateBuffer,
       float scaleFactor,
-      graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
+      Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
   float calculateNormalizationScale(const std::shared_ptr<AudioBuffer> &buffer) const;
 

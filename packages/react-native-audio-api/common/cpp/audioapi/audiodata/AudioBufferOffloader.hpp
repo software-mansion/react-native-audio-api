@@ -3,7 +3,7 @@
 #include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/audiodata/AudioBufferPool.hpp>
 #include <audioapi/audiodata/StreamFormat.h>
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/utils/Constants.h>
 #include <audioapi/utils/Macros.h>
 #include <audioapi/utils/concurrency/SpscChannel.hpp>
 #include <audioapi/utils/concurrency/TaskOffloader.hpp>

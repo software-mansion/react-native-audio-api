@@ -2,7 +2,7 @@
 #import <CoreMedia/CoreMedia.h>
 #import <Foundation/Foundation.h>
 
-#include <audioapi/ios/core/utils/IOSRemux.h>
+#include <audioapi/ios/encoding/concat/IOSRemux.h>
 
 #include <string>
 

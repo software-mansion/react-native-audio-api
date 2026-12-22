@@ -10,7 +10,7 @@
 #import <audioapi/events/AudioEventPayload.h>
 #import <audioapi/events/AudioEventProducer.h>
 #import <audioapi/events/EventDispatcher.h>
-#import <audioapi/ios/core/IOSRecorderInput.h>
+#import <audioapi/ios/core/inputs/IOSRecorderInput.h>
 #import <audioapi/ios/system/AudioAPIError.h>
 #import <audioapi/ios/system/AudioEngine+Testing.h>
 #import <audioapi/ios/system/AudioPermissions.h>

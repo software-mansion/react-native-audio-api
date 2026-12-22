@@ -1,7 +1,7 @@
 #include <audioapi/audiodata/StreamFormat.h>
 #include <audioapi/core/inputs/AudioFileWriter.h>
-#include <audioapi/core/inputs/RecordingFileName.h>
 #include <audioapi/encoding/AudioFileProperties.h>
+#include <audioapi/encoding/RecordingFileName.h>
 #include <audioapi/events/AudioEventPayload.h>
 #include <audioapi/utils/files/FileSystem.hpp>
 
@@ -34,7 +34,7 @@ Result<NoneType, std::string> AudioFileWriter::prepare(const StreamFormat &strea
       return Err("file already open");
     }
 
-    sessionStem_ = recording_file_name::sessionStem(fileProperties_);
+    sessionStem_ = encoding::recording_file_name::sessionStem(fileProperties_);
     sessionFilePaths_.clear();
     incompleteFiles_.clear();
     openedFileCount_ = 0;
@@ -164,7 +164,7 @@ encoding::CloseEncoderResult AudioFileWriter::finishCurrentFile() {
 
 std::string AudioFileWriter::fileStem(size_t fileNumber) const {
   if (rotatesFiles()) {
-    return recording_file_name::segmentStem(sessionStem_, fileNumber);
+    return encoding::recording_file_name::segmentStem(sessionStem_, fileNumber);
   }
 
   return sessionStem_;

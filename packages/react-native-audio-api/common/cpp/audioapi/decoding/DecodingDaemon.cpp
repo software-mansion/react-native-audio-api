@@ -1,6 +1,6 @@
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/decoding/DecoderFactory.h>
 #include <audioapi/decoding/DecodingDaemon.h>
+#include <audioapi/utils/Constants.h>
 
 #include <cstddef>
 #include <memory>

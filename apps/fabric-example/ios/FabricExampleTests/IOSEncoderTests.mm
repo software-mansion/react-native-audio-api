@@ -3,7 +3,7 @@
 
 #import <audioapi/encoding/EncoderCapabilities.h>
 #import <audioapi/encoding/utils/AdtsHeader.h>
-#import <audioapi/ios/core/utils/IOSEncoder.h>
+#import <audioapi/ios/encoding/IOSEncoder.h>
 #import <audioapi/audiodata/AudioBuffer.hpp>
 #import <audioapi/encoding/AudioFileProperties.h>
 

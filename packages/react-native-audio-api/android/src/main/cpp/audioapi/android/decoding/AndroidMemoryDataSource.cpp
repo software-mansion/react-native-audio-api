@@ -1,4 +1,4 @@
-#include <audioapi/android/AndroidDecodingDataSource.h>
+#include <audioapi/android/decoding/AndroidMemoryDataSource.h>
 
 #include <media/NdkMediaDataSource.h>
 #include <media/NdkMediaError.h>

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/utils/concurrency/CacheLine.hpp>
 #include <atomic>
 #include <concepts>
 #include <cstddef>

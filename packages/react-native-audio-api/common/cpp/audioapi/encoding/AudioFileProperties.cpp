@@ -1,8 +1,8 @@
 #include <audioapi/encoding/AudioFileProperties.h>
 
-#include <audioapi/core/inputs/RecordingFileName.h>
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/encoding/RecordingFileName.h>
 #include <audioapi/encoding/utils/AdtsHeader.h>
+#include <audioapi/utils/Constants.h>
 #include <memory>
 #include <string>
 #include <utility>

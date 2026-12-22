@@ -1,7 +1,8 @@
 #include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/core/effects/ConvolverNode.h>
 #include <audioapi/core/types/NodeOptions.h>
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/utils/Constants.h>
+#include <audioapi/utils/concurrency/Disposer.hpp>
 #include <tuple>
 
 #ifdef ANDROID
@@ -32,7 +33,7 @@ void ConvolverNode::setBuffer(
     const std::shared_ptr<DSPAudioBuffer> &internalBuffer,
     const std::shared_ptr<DSPAudioBuffer> &intermediateBuffer,
     float scaleFactor,
-    graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+    Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   if (buffer_ != nullptr) {
     disposer.dispose(std::move(buffer_));
   }

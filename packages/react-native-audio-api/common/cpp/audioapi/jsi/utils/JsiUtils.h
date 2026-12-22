@@ -16,8 +16,11 @@
 
 namespace audioapi {
 struct FileInfo;
-struct EncodedFileInfo;
 } // namespace audioapi
+
+namespace audioapi::encoding {
+struct EncodedFileInfo;
+} // namespace audioapi::encoding
 
 namespace audioapi::jsiutils {
 
@@ -67,7 +70,7 @@ jsi::Value toJsiValue(jsi::Runtime &runtime, const std::shared_ptr<AudioBuffer> 
 jsi::Object toJsiValue(jsi::Runtime &runtime, const FileInfo &info);
 
 /// The JS `EncodedFileInfo` that `encodeAudioData` returns.
-jsi::Object toJsiValue(jsi::Runtime &runtime, const EncodedFileInfo &info);
+jsi::Object toJsiValue(jsi::Runtime &runtime, const encoding::EncodedFileInfo &info);
 
 /// A JS value built later, on the JS thread, from what it captures.
 using JsValueFactory = std::function<jsi::Value(jsi::Runtime &)>;

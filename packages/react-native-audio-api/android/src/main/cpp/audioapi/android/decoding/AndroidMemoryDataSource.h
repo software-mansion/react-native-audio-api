@@ -11,7 +11,7 @@ struct AMediaExtractor;
 namespace audioapi::android::decoding {
 
 // AMediaDataSource / setDataSourceCustom require API 28. minSdk may be lower, so
-// AndroidDecodingDataSource.cpp weak-links these symbols and guards every call;
+// AndroidMemoryDataSource.cpp weak-links these symbols and guards every call;
 // below this level callers must use the temp-file fallback instead.
 constexpr int kMediaDataSourceMinApiLevel = 28;
 

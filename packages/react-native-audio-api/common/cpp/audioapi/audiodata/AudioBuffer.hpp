@@ -2,8 +2,8 @@
 
 #include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/core/types/ChannelInterpretation.h>
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/VectorMath.h>
+#include <audioapi/utils/Constants.h>
 
 #include <algorithm>
 #include <cstddef>

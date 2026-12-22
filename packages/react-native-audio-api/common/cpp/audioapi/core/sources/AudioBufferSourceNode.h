@@ -39,7 +39,7 @@ class AudioBufferSourceNode : public AudioBufferBaseSourceNode {
   void setBuffer(
       const std::shared_ptr<AudioBuffer> &buffer,
       const std::shared_ptr<DSPAudioBuffer> &audioBuffer,
-      graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
+      Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
   using AudioScheduledSourceNode::start;
   /// @note Audio Thread only
@@ -52,7 +52,7 @@ class AudioBufferSourceNode : public AudioBufferBaseSourceNode {
 
   bool isEmpty() const final;
 
-  void disposeSpentBuffers(graph::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) final;
+  void disposeSpentBuffers(Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) final;
 
   BufferProcessorBase &prepareBufferProcessor(float playbackRate) final;
 
