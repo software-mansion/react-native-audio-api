@@ -43,17 +43,17 @@ const PatternShape: React.FC<PatternShapeProps> = (props) => {
 
     pathPoints.push(pathPoints[0]);
 
-    const skPath = Skia.PathBuilder.Make().build();
+    const builder = Skia.PathBuilder.Make();
 
-    skPath.moveTo(pathPoints[0].x, pathPoints[0].y);
+    builder.moveTo(pathPoints[0].x, pathPoints[0].y);
 
     pathPoints.slice(1).forEach((point) => {
-      skPath.lineTo(point.x, point.y);
+      builder.lineTo(point.x, point.y);
     });
 
-    skPath.close();
+    builder.close();
 
-    return { path: skPath, points: pathPoints };
+    return { path: builder.detach(), points: pathPoints };
   }, [pattern, instrument]);
 
   if (!path || !instrument) {
