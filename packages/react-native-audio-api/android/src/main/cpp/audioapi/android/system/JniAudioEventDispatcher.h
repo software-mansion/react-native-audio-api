@@ -23,7 +23,9 @@ class JniAudioEventDispatcher : public jni::HybridClass<JniAudioEventDispatcher>
 
   explicit JniAudioEventDispatcher(std::shared_ptr<EventDispatcher> dispatcher);
 
-  void broadcastEvent(jint eventOrdinal, jni::alias_ref<jni::JMap<jstring, jobject>> eventBody);
+  void broadcastEvent(
+      jint eventOrdinal,
+      const jni::alias_ref<jni::JMap<jstring, jobject>> &eventBody);
 
   std::shared_ptr<EventDispatcher> dispatcher_;
 };

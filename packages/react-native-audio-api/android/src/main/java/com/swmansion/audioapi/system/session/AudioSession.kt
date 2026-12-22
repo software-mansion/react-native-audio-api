@@ -68,13 +68,10 @@ class AudioSession(
     focus: AudioFocusType,
     enabled: Boolean,
   ) = runOnMain {
-    if (communicationSession.isActive) {
-      return@runOnMain
-    }
-    if (enabled) {
-      focusListener.requestAudioFocus(focus.focusGain)
-    } else {
-      focusListener.abandonAudioFocus()
+    when {
+      communicationSession.isActive -> Unit
+      enabled -> focusListener.requestAudioFocus(focus.focusGain)
+      else -> focusListener.abandonAudioFocus()
     }
   }
 
@@ -93,13 +90,7 @@ class AudioSession(
   /** Called on the main thread when the platform's communication device changes. */
   fun onCommunicationDeviceChanged() = communicationSession.onCommunicationDeviceChanged()
 
-  fun observeVolumeChanges(observe: Boolean) {
-    if (observe) {
-      volumeChanges.register()
-    } else {
-      volumeChanges.unregister()
-    }
-  }
+  fun observeVolumeChanges(observe: Boolean) = if (observe) volumeChanges.register() else volumeChanges.unregister()
 
   /** STREAM_MUSIC volume as a 0..1 fraction of its maximum, the scale of the volumeChange event. */
   fun systemVolume(): Double {

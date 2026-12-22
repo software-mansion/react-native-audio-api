@@ -26,16 +26,9 @@ class PlaybackNotificationReceiver(
     when (intent?.action) {
       ACTION_NOTIFICATION_DISMISSED -> eventDispatcher.broadcastEvent(AudioEvent.PLAYBACK_NOTIFICATION_DISMISSED)
 
-      ACTION_SKIP_FORWARD, ACTION_SKIP_BACKWARD -> {
-        val event =
-          if (intent.action == ACTION_SKIP_FORWARD) {
-            AudioEvent.PLAYBACK_NOTIFICATION_SKIP_FORWARD
-          } else {
-            AudioEvent.PLAYBACK_NOTIFICATION_SKIP_BACKWARD
-          }
-        val skipInterval = intent.getIntExtra(EXTRA_SKIP_INTERVAL_SECONDS, PlaybackNotification.DEFAULT_SKIP_INTERVAL_SECONDS)
-        eventDispatcher.broadcastEvent(event, mapOf("value" to skipInterval))
-      }
+      ACTION_SKIP_FORWARD -> broadcastSkip(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_FORWARD, intent)
+
+      ACTION_SKIP_BACKWARD -> broadcastSkip(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_BACKWARD, intent)
 
       PlaybackNotification.MEDIA_BUTTON -> {
         val keyEvent = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
@@ -51,5 +44,13 @@ class PlaybackNotificationReceiver(
         eventDispatcher.broadcastEvent(audioEvent)
       }
     }
+  }
+
+  private fun broadcastSkip(
+    event: AudioEvent,
+    intent: Intent,
+  ) {
+    val skipInterval = intent.getIntExtra(EXTRA_SKIP_INTERVAL_SECONDS, PlaybackNotification.DEFAULT_SKIP_INTERVAL_SECONDS)
+    eventDispatcher.broadcastEvent(event, mapOf("value" to skipInterval))
   }
 }

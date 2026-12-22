@@ -50,13 +50,8 @@ class RecordingNotificationReceiver(
         pauseOrResume(nativePauseControl, NativeRecorderControl::resume, RecorderState.RECORDING, AudioEvent.RECORDING_NOTIFICATION_RESUME)
       ACTION_STOP -> stopRecording()
 
-      ACTION_DISMISSED -> {
-        if (intent.getBooleanExtra(EXTRA_DISMISS_STOPS_RECORDING, false)) {
-          stopRecording()
-        } else {
-          restoreWhileRecording()
-        }
-      }
+      ACTION_DISMISSED ->
+        if (intent.getBooleanExtra(EXTRA_DISMISS_STOPS_RECORDING, false)) stopRecording() else restoreWhileRecording()
     }
   }
 

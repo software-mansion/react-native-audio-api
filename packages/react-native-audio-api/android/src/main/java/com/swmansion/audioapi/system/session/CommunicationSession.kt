@@ -90,27 +90,18 @@ class CommunicationSession(
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
       throw AudioAPIError.communicationRoutingUnsupported()
     }
-    val deviceType = device.deviceType
-    if (deviceType == null) {
-      communicationRoute.requestForSession(null)
-      return
-    }
-
     val target =
-      audioManager.availableCommunicationDevices.firstOrNull { it.type == deviceType }
-        ?: throw AudioAPIError.communicationDeviceUnavailable(device.jsName)
+      device.deviceType?.let { deviceType ->
+        audioManager.availableCommunicationDevices.firstOrNull { it.type == deviceType }
+          ?: throw AudioAPIError.communicationDeviceUnavailable(device.jsName)
+      }
 
     if (!communicationRoute.requestForSession(target)) {
       throw AudioAPIError.communicationDeviceRejected(device.jsName)
     }
   }
 
-  fun currentDevice(): AudioDeviceInfo? {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-      return null
-    }
-    return audioManager.communicationDevice
-  }
+  fun currentDevice(): AudioDeviceInfo? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) audioManager.communicationDevice else null
 
   /** Reported to JS as an `Override` route change while the session is active. */
   fun onCommunicationDeviceChanged() {

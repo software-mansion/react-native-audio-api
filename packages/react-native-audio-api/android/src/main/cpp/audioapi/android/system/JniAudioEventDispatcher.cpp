@@ -17,7 +17,7 @@ void JniAudioEventDispatcher::registerNatives() {
 
 void JniAudioEventDispatcher::broadcastEvent(
     jint eventOrdinal,
-    jni::alias_ref<jni::JMap<jstring, jobject>> eventBody) {
+    const jni::alias_ref<jni::JMap<jstring, jobject>> &eventBody) {
   auto event = static_cast<AudioEvent>(eventOrdinal);
   dispatcher_->broadcastEvent(event, buildPayloadFromJniMap(event, eventBody));
 }

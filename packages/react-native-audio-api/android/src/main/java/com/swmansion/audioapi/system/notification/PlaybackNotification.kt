@@ -122,37 +122,24 @@ class PlaybackNotification(
       MediaSessionCompat(context, "PlaybackNotification").apply {
         setCallback(
           object : MediaSessionCompat.Callback() {
-            override fun onPlay() {
-              eventDispatcher.broadcastEvent(AudioEvent.PLAYBACK_NOTIFICATION_PLAY)
-            }
+            override fun onPlay() = eventDispatcher.broadcastEvent(AudioEvent.PLAYBACK_NOTIFICATION_PLAY)
 
-            override fun onPause() {
-              eventDispatcher.broadcastEvent(AudioEvent.PLAYBACK_NOTIFICATION_PAUSE)
-            }
+            override fun onPause() = eventDispatcher.broadcastEvent(AudioEvent.PLAYBACK_NOTIFICATION_PAUSE)
 
-            override fun onStop() {
-              eventDispatcher.broadcastEvent(AudioEvent.PLAYBACK_NOTIFICATION_STOP)
-            }
+            override fun onStop() = eventDispatcher.broadcastEvent(AudioEvent.PLAYBACK_NOTIFICATION_STOP)
 
-            override fun onSkipToNext() {
-              eventDispatcher.broadcastEvent(AudioEvent.PLAYBACK_NOTIFICATION_NEXT_TRACK)
-            }
+            override fun onSkipToNext() = eventDispatcher.broadcastEvent(AudioEvent.PLAYBACK_NOTIFICATION_NEXT_TRACK)
 
-            override fun onSkipToPrevious() {
-              eventDispatcher.broadcastEvent(AudioEvent.PLAYBACK_NOTIFICATION_PREVIOUS_TRACK)
-            }
+            override fun onSkipToPrevious() = eventDispatcher.broadcastEvent(AudioEvent.PLAYBACK_NOTIFICATION_PREVIOUS_TRACK)
 
-            override fun onFastForward() {
+            override fun onFastForward() =
               eventDispatcher.broadcastEvent(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_FORWARD, mapOf("value" to skipIntervalSeconds))
-            }
 
-            override fun onRewind() {
+            override fun onRewind() =
               eventDispatcher.broadcastEvent(AudioEvent.PLAYBACK_NOTIFICATION_SKIP_BACKWARD, mapOf("value" to skipIntervalSeconds))
-            }
 
-            override fun onSeekTo(pos: Long) {
+            override fun onSeekTo(pos: Long) =
               eventDispatcher.broadcastEvent(AudioEvent.PLAYBACK_NOTIFICATION_SEEK_TO, mapOf("value" to pos / 1000.0))
-            }
 
             override fun onCustomAction(
               action: String?,
@@ -174,32 +161,29 @@ class PlaybackNotification(
         .setSmallIcon(android.R.drawable.ic_media_play)
         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         .setPriority(NotificationCompat.PRIORITY_HIGH)
-
-    NotificationIntents.launchApp(context, requestCode = 0)?.let { notificationBuilder?.setContentIntent(it) }
-    notificationBuilder?.setDeleteIntent(
-      NotificationIntents.broadcast(context, Intent(PlaybackNotificationReceiver.ACTION_NOTIFICATION_DISMISSED), notificationId),
-    )
+        .setContentIntent(NotificationIntents.launchApp(context, requestCode = 0))
+        .setDeleteIntent(
+          NotificationIntents.broadcast(context, Intent(PlaybackNotificationReceiver.ACTION_NOTIFICATION_DISMISSED), notificationId),
+        )
 
     pb.setActions(controls)
   }
 
   override fun show(options: Map<String, Any?>?): Notification {
     initializeIfNeeded()
-    if (options != null) {
-      updateInternal(options)
-    }
+    options?.let(::updateInternal)
     return checkNotNull(notificationBuilder).build()
   }
 
   override fun hide() {
-    if (mediaSession == null) return
+    val session = mediaSession ?: return
 
     // Invalidates any load already on its way back to this queue; see artworkGeneration.
     artworkGeneration++
     artworkRequest?.cancel()
 
-    mediaSession?.isActive = false
-    mediaSession?.release()
+    session.isActive = false
+    session.release()
   }
 
   /** @return whether the interval changed. JS sends it with every update. */
@@ -248,23 +232,13 @@ class PlaybackNotification(
       }
     }
 
-    if ("speed" in info) {
-      speed = (info["speed"] as Number).toFloat()
-    }
+    if ("speed" in info) speed = (info["speed"] as Number).toFloat()
+    if (isPlaying && speed == 0F) speed = 1F
+    if ("elapsedTime" in info) elapsedTime = ((info["elapsedTime"] as Number).toDouble() * 1000).toLong()
 
-    if (isPlaying && speed == 0F) {
-      speed = 1F
-    }
-
-    if ("elapsedTime" in info) {
-      elapsedTime = ((info["elapsedTime"] as Number).toDouble() * 1000).toLong()
-    }
-
-    if ("state" in info) {
-      when (info["state"] as String?) {
-        "playing", "state_playing" -> playbackStateVal = PlaybackStateCompat.STATE_PLAYING
-        "paused", "state_paused" -> playbackStateVal = PlaybackStateCompat.STATE_PAUSED
-      }
+    when (info["state"] as String?) {
+      "playing", "state_playing" -> playbackStateVal = PlaybackStateCompat.STATE_PLAYING
+      "paused", "state_paused" -> playbackStateVal = PlaybackStateCompat.STATE_PAUSED
     }
 
     updatePlaybackState(playbackStateVal)
@@ -351,9 +325,6 @@ class PlaybackNotification(
   private fun updateNotificationsActions() {
     notificationBuilder?.clearActions()
 
-    val style = MediaStyle()
-    style.setMediaSession(mediaSession?.sessionToken)
-
     var actionCount = 0
 
     fun addActionIfEnabled(control: PlaybackControl): Int? {
@@ -374,11 +345,10 @@ class PlaybackNotification(
     val nextTrack = addActionIfEnabled(PlaybackControl.NEXT_TRACK)
 
     // The collapsed notification fits three actions; track changes take precedence over skips.
-    style.setShowActionsInCompactView(
-      *listOfNotNull(previousTrack ?: skipBackward, playbackToggle, nextTrack ?: skipForward).toIntArray(),
+    val compactActions = listOfNotNull(previousTrack ?: skipBackward, playbackToggle, nextTrack ?: skipForward).toIntArray()
+    notificationBuilder?.setStyle(
+      MediaStyle().setMediaSession(mediaSession?.sessionToken).setShowActionsInCompactView(*compactActions),
     )
-
-    notificationBuilder?.setStyle(style)
   }
 
   private fun createAction(control: PlaybackControl): NotificationCompat.Action {

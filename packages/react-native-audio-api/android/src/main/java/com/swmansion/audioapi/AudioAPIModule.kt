@@ -121,11 +121,9 @@ class AudioAPIModule(
     ios: ReadableMap?,
     android: ReadableMap?,
   ) = AudioSystem.setSystemOptions(
-    mode = android?.optionalString("mode"),
-    communicationDevice = android?.optionalString("communicationDevice"),
+    mode = android?.getString("mode"),
+    communicationDevice = android?.getString("communicationDevice"),
   )
-
-  private fun ReadableMap.optionalString(key: String): String? = if (hasKey(key)) getString(key) else null
 
   /** Android has no session to hand over to the app. */
   override fun disableSessionManagement() = Unit

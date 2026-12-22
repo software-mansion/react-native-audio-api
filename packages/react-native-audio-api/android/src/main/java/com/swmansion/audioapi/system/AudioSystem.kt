@@ -161,14 +161,11 @@ object AudioSystem {
     name: String?,
     onComplete: (Result<Unit>) -> Unit,
   ) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-      return onComplete(Result.failure(AudioAPIError.communicationRoutingUnsupported()))
-    }
-    if (name == null) {
-      return onComplete(Result.failure(AudioAPIError.communicationDeviceMissing()))
-    }
-    val device = runCatching { CommunicationDevice.fromJs(name) }.getOrElse { return onComplete(Result.failure(it)) }
-    val session = components?.session ?: return onComplete(Result.failure(AudioAPIError.notInitialized()))
+    val (device, session) =
+      runCatching {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) throw AudioAPIError.communicationRoutingUnsupported()
+        CommunicationDevice.fromJs(name ?: throw AudioAPIError.communicationDeviceMissing()) to initialized().session
+      }.getOrElse { return onComplete(Result.failure(it)) }
     session.setCommunicationDevice(device, onComplete)
   }
 

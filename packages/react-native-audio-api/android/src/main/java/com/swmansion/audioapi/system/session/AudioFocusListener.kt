@@ -34,13 +34,8 @@ class AudioFocusListener(
 
     Log.d(TAG, "onAudioFocusChange: $focusChange")
     when (focusChange) {
-      AudioManager.AUDIOFOCUS_LOSS -> {
-        isTransientLoss = false
-        emitInterruption("began", shouldResume = false)
-      }
-
-      AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-        isTransientLoss = true
+      AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+        isTransientLoss = focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
         emitInterruption("began", shouldResume = false)
       }
 
@@ -51,7 +46,7 @@ class AudioFocusListener(
       }
 
       AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-        isTransientLoss = communicationFocusRequest != null
+        isTransientLoss = hasCommunicationFocus
         eventDispatcher.broadcastEvent(AudioEvent.DUCK)
       }
     }
@@ -70,14 +65,12 @@ class AudioFocusListener(
     }
     abandonAudioFocus()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      hasLegacyFocusRequest = false
-      this.focusRequest =
+      focusRequest =
         AudioFocusRequest
           .Builder(focus)
           .setOnAudioFocusChangeListener(this, mainHandler)
           .build()
-
-      audioManager.get()?.requestAudioFocus(focusRequest!!)
+          .also { audioManager.get()?.requestAudioFocus(it) }
     } else {
       val result = audioManager.get()?.requestAudioFocus(this, AudioManager.STREAM_MUSIC, focus)
       hasLegacyFocusRequest = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
@@ -88,8 +81,9 @@ class AudioFocusListener(
     if (communicationFocusRequest != null) {
       return
     }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && this.focusRequest != null) {
-      audioManager.get()?.abandonAudioFocusRequest(focusRequest!!)
+    val request = focusRequest
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && request != null) {
+      audioManager.get()?.abandonAudioFocusRequest(request)
       focusRequest = null
     } else {
       audioManager.get()?.abandonAudioFocus(this)
@@ -120,12 +114,9 @@ class AudioFocusListener(
         .setOnAudioFocusChangeListener(this, mainHandler)
         .build()
 
-    val result = audioManager.get()?.requestAudioFocus(request)
-    if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-      communicationFocusRequest = request
-      return true
-    }
-    return false
+    val granted = audioManager.get()?.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    if (granted) communicationFocusRequest = request
+    return granted
   }
 
   @RequiresApi(Build.VERSION_CODES.O)
