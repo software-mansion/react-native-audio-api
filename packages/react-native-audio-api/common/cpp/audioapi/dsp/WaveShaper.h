@@ -2,9 +2,9 @@
 
 #include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/audiodata/AudioBuffer.hpp>
+#include <audioapi/core/graph/Disposer.hpp>
 #include <audioapi/core/types/OverSampleType.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/core/utils/Disposer.hpp>
 #include <audioapi/dsp/r8brain/Resampler.hpp>
 
 #include <memory>

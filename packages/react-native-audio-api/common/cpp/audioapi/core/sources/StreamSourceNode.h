@@ -1,11 +1,11 @@
 #pragma once
 
 #include <audioapi/core/AudioNode.h>
+#include <audioapi/core/graph/Disposer.hpp>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
 #include <audioapi/core/sources/BufferingStateDispatcher.h>
 #include <audioapi/core/sources/PositionChangedDispatcher.h>
 #include <audioapi/core/types/NodeOptions.h>
-#include <audioapi/core/utils/Disposer.hpp>
 #include <audioapi/decoding/DecodedFrameReader.h>
 #include <audioapi/decoding/DecodingDaemon.h>
 #include <audioapi/decoding/backends/AudioDecoderBackend.h>

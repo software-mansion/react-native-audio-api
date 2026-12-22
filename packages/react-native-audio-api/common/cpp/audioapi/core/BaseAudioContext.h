@@ -1,11 +1,11 @@
 #pragma once
 
 #include <audioapi/audiodata/AudioBuffer.hpp>
+#include <audioapi/core/graph/Disposer.hpp>
 #include <audioapi/core/graph/Graph.h>
 #include <audioapi/core/types/ContextState.h>
 #include <audioapi/core/types/OscillatorType.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/core/utils/Disposer.hpp>
 #include <audioapi/events/AudioEvent.h>
 #include <audioapi/events/EventCaller.hpp>
 #include <audioapi/utils/Result.hpp>

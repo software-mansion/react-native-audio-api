@@ -1,9 +1,9 @@
 #pragma once
 
 #include <audioapi/core/graph/AudioGraph.h>
+#include <audioapi/core/graph/Disposer.hpp>
 #include <audioapi/core/graph/HostGraph.h>
 #include <audioapi/core/graph/InputPool.h>
-#include <audioapi/core/utils/Disposer.hpp>
 
 #include <audioapi/utils/Result.hpp>
 #include <audioapi/utils/concurrency/SpscChannel.hpp>

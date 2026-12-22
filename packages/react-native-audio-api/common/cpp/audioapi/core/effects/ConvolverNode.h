@@ -2,8 +2,8 @@
 
 #include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/AudioNode.h>
+#include <audioapi/core/graph/Disposer.hpp>
 #include <audioapi/core/param/AudioParam.h>
-#include <audioapi/core/utils/Disposer.hpp>
 #include <audioapi/dsp/Convolver.h>
 
 #include <memory>
