@@ -16,15 +16,8 @@ module '*.svg' {
 declare module '@swmansion/t-rex-ui' {
   import type { ComponentType, ReactNode } from 'react';
 
-  export interface BannerZone {
-    zoneId: string;
-    contentId: string;
-    fallbackBgColor: string;
-  }
-
   export const HireUsSection: ComponentType<{
     content: ReactNode;
     href: string;
   }>;
 }
-declare module '@swmansion/t-rex-ui/topbar-banner';
