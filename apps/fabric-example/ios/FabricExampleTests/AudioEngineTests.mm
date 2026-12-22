@@ -16,6 +16,7 @@
 @property(nonatomic, strong) AVAudioFormat *outputFormat;
 
 - (instancetype)initWithOutputFormat:(AVAudioFormat *)outputFormat;
+- (AVAudioFormat *)inputFormatForBus:(AVAudioNodeBus)bus;
 - (AVAudioFormat *)outputFormatForBus:(AVAudioNodeBus)bus;
 
 @end
@@ -28,6 +29,10 @@
   }
 
   return self;
+}
+
+- (AVAudioFormat *)inputFormatForBus:(AVAudioNodeBus)bus {
+  return self.outputFormat;
 }
 
 - (AVAudioFormat *)outputFormatForBus:(AVAudioNodeBus)bus {
@@ -903,6 +908,124 @@
   XCTAssertFalse([self.audioEngine startIfNecessary]);
   XCTAssertEqual(fakeEngine.startCallCount, 1);
   XCTAssertNotEqual(self.audioEngine.state, AudioEngineStateRunning);
+}
+
+- (void)attachInputWithoutLiveFormat {
+  self.audioEngine.defaultCreatedEngineInputFormat = nil;
+  [self.audioEngine
+      attachInputNodeWithReceiverBlock:[self testInputReceiverBlock]
+                voiceProcessingEnabled:NO
+                   onInputNotification:nil];
+  XCTAssertNil(self.audioEngine.inputNode);
+}
+
+/// What `NativeAudioRecorder` does after its start fails: releases the input
+/// and stops the engine unless a player still uses it.
+- (void)releaseInputAfterFailedRecorderStart {
+  [self.audioEngine detachInputNode];
+  [self.audioEngine stopIfPossible];
+}
+
+- (void)testStartWithoutLiveInputFormatMakesTheNextStartUseANewEngine {
+  [self attachInputWithoutLiveFormat];
+  FakeAudioEngine *engineWithoutLiveInput =
+      self.audioEngine.currentFakeAudioEngine;
+
+  XCTAssertFalse([self.audioEngine startIfNecessary]);
+  XCTAssertEqual(self.audioEngine.createdFakeEngines.count, 1UL);
+
+  // Without a player, releasing the input leaves no tracked graph.
+  [self releaseInputAfterFailedRecorderStart];
+  AVAudioFormat *liveInputFormat =
+      [self testInputFormatWithSampleRate:48000 channelCount:1];
+  self.audioEngine.defaultCreatedEngineInputFormat = liveInputFormat;
+  [self.audioEngine
+      attachInputNodeWithReceiverBlock:[self testInputReceiverBlock]
+                voiceProcessingEnabled:NO
+                   onInputNotification:nil];
+
+  XCTAssertTrue([self.audioEngine startIfNecessary]);
+
+  FakeAudioEngine *newEngine = self.audioEngine.currentFakeAudioEngine;
+  XCTAssertNotEqual(newEngine, engineWithoutLiveInput);
+  XCTAssertEqual(self.audioEngine.createdFakeEngines.count, 2UL);
+  XCTAssertEqual(engineWithoutLiveInput.startCallCount, 0);
+  XCTAssertEqual(newEngine.startCallCount, 1);
+  XCTAssertEqual(self.audioEngine.state, AudioEngineStateRunning);
+  XCTAssertEqualObjects(newEngine.connections.firstObject[@"from"],
+                        newEngine.inputNode);
+  XCTAssertEqualObjects(newEngine.connections.firstObject[@"to"],
+                        self.audioEngine.inputNode);
+  XCTAssertEqualObjects(newEngine.connections.firstObject[@"format"],
+                        liveInputFormat);
+}
+
+- (void)testRebuiltEngineWithoutLiveInputFormatIsReplacedByTheNextStart {
+  [self attachInputWithoutLiveFormat];
+  self.audioEngine.graphNeedsRebuild = YES;
+
+  XCTAssertFalse([self.audioEngine startIfNecessary]);
+  XCTAssertEqual(self.audioEngine.createdFakeEngines.count, 2UL);
+
+  [self releaseInputAfterFailedRecorderStart];
+  self.audioEngine.defaultCreatedEngineInputFormat = [self testInputFormat];
+  [self.audioEngine
+      attachInputNodeWithReceiverBlock:[self testInputReceiverBlock]
+                voiceProcessingEnabled:NO
+                   onInputNotification:nil];
+
+  XCTAssertTrue([self.audioEngine startIfNecessary]);
+  XCTAssertEqual(self.audioEngine.createdFakeEngines.count, 3UL);
+  XCTAssertEqual(self.audioEngine.currentFakeAudioEngine.startCallCount, 1);
+}
+
+- (void)testEachStartWithoutLiveInputFormatBuildsAtMostOneEngine {
+  [self attachInputWithoutLiveFormat];
+  NSString *sourceNodeId = [self attachSourceNodeToAudioEngine];
+
+  for (NSUInteger start = 0; start < 3; start++) {
+    XCTAssertFalse([self.audioEngine startIfNecessary]);
+    XCTAssertEqual(self.audioEngine.createdFakeEngines.count, start + 1);
+    XCTAssertEqual(self.audioEngine.state, AudioEngineStatePaused);
+  }
+
+  for (FakeAudioEngine *engine in self.audioEngine.createdFakeEngines) {
+    XCTAssertEqual(engine.startCallCount, 0);
+  }
+  XCTAssertNotNil(self.audioEngine.sourceNodes[sourceNodeId]);
+}
+
+- (void)testNextStartNotifiesInputBeforeStartingEngineThatReplacedOneWithoutLiveInput {
+  self.audioEngine.defaultCreatedEngineInputFormat = nil;
+  NSArray<FakeAudioEngine *> *enginesNotifiedBeforeStart =
+      [self attachInputRecordingEnginesNotifiedBeforeStart:nil];
+  [self attachSourceNodeToAudioEngine];
+
+  XCTAssertFalse([self.audioEngine startIfNecessary]);
+  XCTAssertEqual(enginesNotifiedBeforeStart.count, 0UL);
+
+  // A player starts the engine the recording shares.
+  self.audioEngine.defaultCreatedEngineInputFormat = [self testInputFormat];
+  XCTAssertTrue([self.audioEngine startIfNecessary]);
+
+  FakeAudioEngine *startedEngine = self.audioEngine.currentFakeAudioEngine;
+  XCTAssertEqual(self.audioEngine.createdFakeEngines.count, 2UL);
+  XCTAssertEqual(startedEngine.startCallCount, 1);
+  XCTAssertEqual(enginesNotifiedBeforeStart.lastObject, startedEngine);
+}
+
+- (void)testRestartWithoutLiveInputFormatMakesTheNextStartUseANewEngine {
+  [self attachInputWithoutLiveFormat];
+  self.audioEngine.state = AudioEngineStateRunning;
+
+  [self.audioEngine restartAudioEngine];
+
+  XCTAssertEqual(self.audioEngine.createdFakeEngines.count, 2UL);
+  XCTAssertEqual(self.audioEngine.state, AudioEngineStatePaused);
+
+  self.audioEngine.defaultCreatedEngineInputFormat = [self testInputFormat];
+  XCTAssertTrue([self.audioEngine startIfNecessary]);
+  XCTAssertEqual(self.audioEngine.createdFakeEngines.count, 3UL);
 }
 
 /// Attaches an input that records each engine it hears `HardwareChanged` for
