@@ -1,7 +1,7 @@
 import { InvalidStateError } from '../../errors';
-import AudioBuffer from '../AudioBuffer.web';
+import AudioBuffer from '../audiodata/AudioBuffer.web';
 import AudioNode from '../AudioNode.web';
-import AudioParam from '../AudioParam.web';
+import AudioParam from '../param/AudioParam.web';
 import type BaseAudioContext from '../BaseAudioContext.web';
 import { AudioBufferSourceNodeBackend } from '../types.web';
 

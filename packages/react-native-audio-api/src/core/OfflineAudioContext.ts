@@ -2,7 +2,7 @@ import { InvalidStateError, NotSupportedError } from '../errors';
 import { assertSupportedSampleRate } from '../utils/validation';
 import { IOfflineAudioContext } from '../jsi-interfaces';
 import { OfflineAudioContextOptions } from '../types';
-import AudioBuffer from './AudioBuffer';
+import AudioBuffer from '../audiodata/AudioBuffer';
 import BaseAudioContext from './BaseAudioContext';
 
 export interface OfflineAudioCompletionEvent {

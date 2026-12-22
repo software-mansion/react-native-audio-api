@@ -1,7 +1,7 @@
 import { AudioEventEmitter, AudioEventSubscription } from '../../events';
 import { OnAudioReadyEventType } from '../../events/types';
 import { AudioRecorderCallbackOptions } from '../../types';
-import AudioBuffer from '../AudioBuffer';
+import AudioBuffer from '../../audiodata/AudioBuffer';
 import AudioConsumer from './AudioConsumer';
 
 /**

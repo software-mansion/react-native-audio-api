@@ -1,6 +1,6 @@
 import type BaseAudioContext from './BaseAudioContext.web';
 import { ChannelCountMode, ChannelInterpretation } from '../types';
-import AudioParam from './AudioParam.web';
+import AudioParam from './param/AudioParam.web';
 
 export default class AudioNode {
   readonly context: BaseAudioContext;

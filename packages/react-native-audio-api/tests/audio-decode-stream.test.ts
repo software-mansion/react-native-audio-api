@@ -6,10 +6,10 @@ import type {
   IAudioDecoder,
 } from '../src/jsi-interfaces';
 
-type AudioDecoderExports = typeof import('../src/core/AudioDecoder');
+type AudioDecoderExports = typeof import('../src/decoding/AudioDecoder');
 type WebAudioDecodeStreamExports =
-  typeof import('../src/web-core/AudioDecodeStream.web');
-type WebAudioBufferExports = typeof import('../src/web-core/AudioBuffer.web');
+  typeof import('../src/web-core/decoding/AudioDecodeStream.web');
+type WebAudioBufferExports = typeof import('../src/web-core/audiodata/AudioBuffer.web');
 
 jest.mock('react-native', () => ({
   Image: {
@@ -62,7 +62,7 @@ const installDecoder = (stream: IAudioDecodeStream) => {
 
 const loadAudioDecoder = (): AudioDecoderExports => {
   require('../src/registerModule');
-  return require('../src/core/AudioDecoder') as AudioDecoderExports;
+  return require('../src/decoding/AudioDecoder') as AudioDecoderExports;
 };
 
 describe('openAudioDecodeStream', () => {
@@ -402,9 +402,9 @@ describe('AudioDecodeStream on web', () => {
 
   const createStream = () => {
     const { default: AudioBuffer } =
-      require('../src/web-core/AudioBuffer.web') as WebAudioBufferExports;
+      require('../src/web-core/audiodata/AudioBuffer.web') as WebAudioBufferExports;
     const { default: AudioDecodeStream } =
-      require('../src/web-core/AudioDecodeStream.web') as WebAudioDecodeStreamExports;
+      require('../src/web-core/decoding/AudioDecodeStream.web') as WebAudioDecodeStreamExports;
 
     const decoded = new AudioBuffer({
       length,

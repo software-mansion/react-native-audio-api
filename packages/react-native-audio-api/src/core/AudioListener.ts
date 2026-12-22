@@ -1,6 +1,6 @@
 import { IAudioListener } from '../jsi-interfaces';
 import { assertFloat32Representable } from '../utils/float32';
-import AudioParam from './AudioParam';
+import AudioParam from './param/AudioParam';
 import type BaseAudioContext from './BaseAudioContext';
 
 /**

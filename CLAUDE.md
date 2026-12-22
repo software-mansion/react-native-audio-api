@@ -12,7 +12,7 @@ web), maintained by Software Mansion.
 - Mirror the golden references (C++ under `packages/react-native-audio-api/common/cpp/audioapi/`,
   TS under `packages/react-native-audio-api/`): `core/effects/GainNode.h` (effect node),
   `core/sources/OscillatorNode.h` (scheduled source), `jsi/core/effects/GainNodeHostObject.h`
-  (HostObject), `src/core/GainNode.ts` (TS class). Explain any deviation.
+  (HostObject), `src/core/effects/GainNode.ts` (TS class). Explain any deviation.
 - Android foreground service: its lifetime follows the notification's visibility, never recorder
   or player state. Keep new communication-session state in
   `system/session/CommunicationSession.kt`, not `AudioSession`.

@@ -1,5 +1,5 @@
 import { IAudioNode } from '../jsi-interfaces';
-import AudioParam from './AudioParam';
+import AudioParam from './param/AudioParam';
 import {
   AudioNodeOptions,
   ChannelCountMode,

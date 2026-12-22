@@ -1,5 +1,5 @@
-import AudioBuffer from '../src/core/AudioBuffer';
-import { encodeAudioData } from '../src/core/AudioEncoder';
+import AudioBuffer from '../src/audiodata/AudioBuffer';
+import { encodeAudioData } from '../src/encoding/AudioEncoder';
 import type { IAudioEncoder } from '../src/jsi-interfaces';
 import { FileDirectory, FileFormat } from '../src/types';
 import FilePreset from '../src/utils/filePresets';

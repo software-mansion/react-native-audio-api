@@ -1,26 +1,26 @@
 import { InvalidAccessError, NotSupportedError } from '../errors';
 import { assertSupportedSampleRate } from '../utils/validation';
 import { ContextState, DecodeDataInput } from '../types';
-import AnalyserNode from './AnalyserNode.web';
-import AudioBuffer from './AudioBuffer.web';
-import AudioBufferSourceNode from './AudioBufferSourceNode.web';
-import AudioDestinationNode from './AudioDestinationNode.web';
+import AnalyserNode from './analysis/AnalyserNode.web';
+import AudioBuffer from './audiodata/AudioBuffer.web';
+import AudioBufferSourceNode from './sources/AudioBufferSourceNode.web';
+import AudioDestinationNode from './destinations/AudioDestinationNode.web';
 import AudioListener from './AudioListener.web';
-import BiquadFilterNode from './BiquadFilterNode.web';
-import ChannelMergerNode from './ChannelMergerNode.web';
-import ChannelSplitterNode from './ChannelSplitterNode.web';
-import ConstantSourceNode from './ConstantSourceNode.web';
-import ConvolverNode from './ConvolverNode.web';
-import DelayNode from './DelayNode.web';
-import GainNode from './GainNode.web';
-import IIRFilterNode from './IIRFilterNode.web';
-import OscillatorNode from './OscillatorNode.web';
-import PeriodicWave from './PeriodicWave.web';
-import StereoPannerNode from './StereoPannerNode.web';
+import BiquadFilterNode from './effects/BiquadFilterNode.web';
+import ChannelMergerNode from './effects/channel_merger/ChannelMergerNode.web';
+import ChannelSplitterNode from './effects/channel_splitter/ChannelSplitterNode.web';
+import ConstantSourceNode from './sources/ConstantSourceNode.web';
+import ConvolverNode from './effects/ConvolverNode.web';
+import DelayNode from './effects/DelayNode.web';
+import GainNode from './effects/GainNode.web';
+import IIRFilterNode from './effects/IIRFilterNode.web';
+import OscillatorNode from './sources/OscillatorNode.web';
+import PeriodicWave from './effects/PeriodicWave.web';
+import StereoPannerNode from './effects/StereoPannerNode.web';
 import { notSupportedOnWeb } from './NotSupportedOnWeb.web';
-import PannerNode from './PannerNode.web';
-import { decodePCMInBase64 } from './AudioDecoder.web';
-import WaveShaperNode from './WaveShaperNode.web';
+import PannerNode from './effects/PannerNode.web';
+import { decodePCMInBase64 } from './decoding/AudioDecoder.web';
+import WaveShaperNode from './effects/WaveShaperNode.web';
 
 export default abstract class BaseAudioContext<
   BrowserAudioContext extends globalThis.BaseAudioContext =
