@@ -36,9 +36,6 @@ jobs:
         with:
           pattern: pr-report-*
           path: pr-reports
-          # Same layout for any number of artifacts: by default each gets its own folder only
-          # when there are several.
-          merge-multiple: true
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
@@ -63,7 +60,8 @@ jobs:
               : [];
 
             const reports = listDirs(reportsDir)
-              .map((kind) => ({ kind, file: path.join(reportsDir, kind, 'report.md') }))
+              .flatMap((artifact) => listDirs(path.join(reportsDir, artifact))
+                .map((kind) => ({ kind, file: path.join(reportsDir, artifact, kind, 'report.md') })))
               .filter((report) => fs.existsSync(report.file))
               .map((report) => ({ ...report, body: fs.readFileSync(report.file, 'utf8').trim() }));
 
