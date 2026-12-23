@@ -1,6 +1,6 @@
 #include <audioapi/core/effects/WaveShaperNode.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/dsp/VectorMath.h>
-#include <audioapi/types/NodeOptions.h>
 
 #include <algorithm>
 #include <memory>
@@ -13,13 +13,13 @@ WaveShaperNode::WaveShaperNode(float sampleRate, const WaveShaperOptions &option
 
   waveShapers_.reserve(6);
   for (int i = 0; i < channelCount_; i++) {
-    waveShapers_.emplace_back(std::make_unique<WaveShaper>(curve_, sampleRate));
+    waveShapers_.emplace_back(std::make_unique<dsp::WaveShaper>(curve_, sampleRate));
   }
 }
 
 void WaveShaperNode::setOversample(
     std::unique_ptr<OversampleUpdate> update,
-    utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+    Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   oversample_ = update->type;
 
   const size_t n = std::min(waveShapers_.size(), update->pairs.size());
@@ -35,7 +35,7 @@ void WaveShaperNode::setOversample(
 
 void WaveShaperNode::setCurve(
     std::shared_ptr<AudioArray> curve,
-    utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+    Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   for (auto &waveShaper : waveShapers_) {
     waveShaper->setCurve(curve);
   }

@@ -1,0 +1,229 @@
+import React, { useLayoutEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Animated,
+  Image,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import {
+  useAudioTagContext,
+  useAudioTagProgress,
+} from '../../../Audio/AudioTagContext';
+import { isPlaybackActive } from '../../../Audio/utils';
+import {
+  formatTime,
+  createTrackScrubber,
+  useBufferingSweep,
+  useExpandableTrackHeight,
+} from './audioControlUtils';
+
+import PlayIcon from './icons/play.png';
+import PauseIcon from './icons/pause.png';
+import VolumeIcon from './icons/speaker.png';
+import MuteIcon from './icons/speaker-x.png';
+
+const TRACK_BAR_HEIGHT = 12;
+const TRACK_BAR_HEIGHT_PRESSED = 18;
+const TRACK_BAR_ANIM_MS = 150;
+const BUFFERING_SWEEP_MS = 1100;
+const BUFFERING_SWEEP_WIDTH_RATIO = 0.35;
+const BUFFERING_SWEEP_SLICE_OPACITIES = [
+  0.04, 0.18, 0.45, 0.6, 0.45, 0.18, 0.04,
+];
+
+type ToggleIconProps = {
+  isOn: boolean;
+  onIcon: number;
+  offIcon: number;
+};
+
+const ToggleIcon: React.FC<ToggleIconProps> = ({ isOn, onIcon, offIcon }) => (
+  <>
+    <Image source={onIcon} style={[styles.icon, !isOn && styles.hiddenIcon]} />
+    <Image source={offIcon} style={[styles.icon, isOn && styles.hiddenIcon]} />
+  </>
+);
+
+const AudioControls: React.FC = () => {
+  const { ready, play, pause, seekToTime, playbackState, muted, setMuted } =
+    useAudioTagContext();
+  const { currentTime, duration } = useAudioTagProgress();
+
+  const { expand, collapse, animatedStyle } = useExpandableTrackHeight(
+    TRACK_BAR_HEIGHT,
+    TRACK_BAR_HEIGHT_PRESSED,
+    TRACK_BAR_ANIM_MS
+  );
+
+  const [scrubTime, setScrubTime] = useState<number | null>(null);
+  const [trackWidth, setTrackWidth] = useState(0);
+  const isBuffering = playbackState === 'buffering';
+  const isActive = isPlaybackActive(playbackState);
+  const bufferingSweepStyle = useBufferingSweep(
+    isBuffering,
+    trackWidth,
+    BUFFERING_SWEEP_WIDTH_RATIO,
+    BUFFERING_SWEEP_MS
+  );
+
+  const [scrubber] = useState(() =>
+    createTrackScrubber({
+      onScrubStart: expand,
+      onScrubMove: setScrubTime,
+      onScrubEnd: () => {
+        collapse();
+        setScrubTime(null);
+      },
+    })
+  );
+  useLayoutEffect(() => {
+    scrubber.setTarget({ duration, trackWidth, seekToTime });
+  }, [scrubber, duration, trackWidth, seekToTime]);
+
+  const onPlayPausePress = () => {
+    if (isActive) {
+      pause();
+    } else {
+      // Failures reach onError; an AbortError is the user pausing.
+      play().catch(() => {});
+    }
+  };
+
+  if (!ready) {
+    return (
+      <View style={styles.container}>
+        <ActivityIndicator color="#333" size="small" />
+      </View>
+    );
+  }
+
+  const displayTime = scrubTime ?? currentTime;
+  const progress = duration > 0 ? displayTime / duration : 0;
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.topRow}>
+        <Pressable style={styles.playPause} onPress={onPlayPausePress}>
+          <ToggleIcon isOn={isActive} onIcon={PauseIcon} offIcon={PlayIcon} />
+        </Pressable>
+
+        <Text style={styles.timeText}>
+          {formatTime(displayTime)} / {formatTime(duration)}
+        </Text>
+
+        {/* prettier-ignore */}
+        <View
+          onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
+          style={styles.progressTrack}
+          {...scrubber.panHandlers}>
+          <Animated.View
+            style={[styles.trackInner, animatedStyle]}>
+            <View style={[styles.trackFill, { width: `${progress * 100}%` }]} />
+            {isBuffering && (
+              <Animated.View
+                pointerEvents="none"
+                style={[styles.bufferingSweep, bufferingSweepStyle]}>
+                {BUFFERING_SWEEP_SLICE_OPACITIES.map((opacity, index) => (
+                  <View
+                    key={index}
+                    style={[styles.bufferingSweepSlice, { opacity }]}
+                  />
+                ))}
+              </Animated.View>
+            )}
+          </Animated.View>
+        </View>
+
+        <Pressable style={styles.volumeIcon} onPress={() => setMuted(!muted)}>
+          <ToggleIcon isOn={muted} onIcon={MuteIcon} offIcon={VolumeIcon} />
+        </Pressable>
+      </View>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flexDirection: 'column',
+    alignSelf: 'stretch',
+    minWidth: 200,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    backgroundColor: '#f5f5f5',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#333',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.15,
+        shadowRadius: 4,
+      },
+      android: {
+        elevation: 4,
+      },
+    }),
+  },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  icon: {
+    width: 24,
+    height: 24,
+  },
+  hiddenIcon: {
+    position: 'absolute',
+    opacity: 0,
+  },
+  playPause: {
+    padding: 4,
+    marginRight: 12,
+  },
+  timeText: {
+    color: '#000',
+    fontSize: 12,
+    // Fixed-width digits: otherwise each new second changes the label's width
+    // and resizes the track next to it.
+    fontVariant: ['tabular-nums'],
+    marginRight: 10,
+    minWidth: 48,
+  },
+  progressTrack: {
+    flex: 1,
+    minWidth: 40,
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  trackInner: {
+    alignSelf: 'stretch',
+    backgroundColor: '#ccc',
+    overflow: 'hidden',
+  },
+  trackFill: {
+    height: '100%',
+    backgroundColor: '#000',
+  },
+  bufferingSweep: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    flexDirection: 'row',
+  },
+  bufferingSweepSlice: {
+    flex: 1,
+    backgroundColor: '#000',
+  },
+  volumeIcon: {
+    padding: 4,
+    marginRight: 12,
+  },
+});
+
+export default AudioControls;

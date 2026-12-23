@@ -1,11 +1,11 @@
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/dsp/LinearStretcher.h>
-#include <audioapi/utils/AudioBuffer.hpp>
+#include <audioapi/utils/Constants.h>
 #include <gtest/gtest.h>
 
-// NOLINTBEGIN
+namespace audioapi::dsp {
 
-using namespace audioapi;
+// NOLINTBEGIN
 
 namespace {
 
@@ -85,3 +85,5 @@ TEST_F(LinearStretcherTest, ResetForgetsEarlierInput) {
 } // namespace
 
 // NOLINTEND
+
+} // namespace audioapi::dsp

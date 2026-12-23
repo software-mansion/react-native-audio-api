@@ -1,20 +1,20 @@
-#include <audioapi/core/AudioParam.h>
+#include <audioapi/audiodata/AudioArray.hpp>
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
+#include <audioapi/core/graph/ControlGraph.h>
+#include <audioapi/core/graph/Graph.h>
+#include <audioapi/core/param/AudioParam.h>
 #include <audioapi/core/sources/AudioBufferSourceNode.h>
-#include <audioapi/core/utils/Constants.h>
-#include <audioapi/core/utils/graph/Graph.h>
-#include <audioapi/core/utils/graph/HostGraph.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/dsp/WsolaStretcher.h>
 #include <audioapi/events/AudioEvent.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioArray.hpp>
-#include <audioapi/utils/AudioBuffer.hpp>
+#include <audioapi/utils/Constants.h>
 #include <gtest/gtest.h>
 #include <test/src/MockEventDispatcher.h>
 #include <memory>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 
@@ -45,33 +45,33 @@ class TestableAudioBufferSourceNode : public AudioBufferSourceNode {
 /// Recovers the concrete audio node owned by a graph node that was just added
 /// via Graph::addNode (the unique_ptr payload lives inside the NodeHandle).
 template <typename NodeT>
-NodeT *nodeOf(utils::graph::HostGraph::HostVertex *hostNode) {
-  return static_cast<NodeT *>(hostNode->handle->audioNode->asAudioNode());
+NodeT *nodeOf(graph::ControlGraph::ControlVertex *controlNode) {
+  return static_cast<NodeT *>(controlNode->handle->audioNode->asAudioNode());
 }
 
 } // namespace
 
 class AudioBufferSourceNodeTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockEventDispatcher> eventDispatcher;
+  std::shared_ptr<test::MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
-  utils::graph::HostGraph::HostVertex *destinationHostNode = nullptr;
+  graph::ControlGraph::ControlVertex *destinationControlNode = nullptr;
 
   void SetUp() override {
-    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    eventDispatcher = std::make_shared<test::MockEventDispatcher>();
     context =
         std::make_shared<OfflineAudioContext>(1, 5 * SAMPLE_RATE, SAMPLE_RATE, eventDispatcher);
     auto destination = std::make_unique<AudioDestinationNode>(context->getSampleRate());
-    destinationHostNode = context->getGraph()->addNode(std::move(destination));
+    destinationControlNode = context->getGraph()->addNode(std::move(destination));
   }
 
   /// Registers `node` in the context graph and connects it to the destination
   /// so `processGraph()` will pull through it. Returns the live node pointer
   /// (ownership lives in the graph).
   TestableAudioBufferSourceNode *addNode(std::unique_ptr<TestableAudioBufferSourceNode> node) {
-    auto *hostNode = context->getGraph()->addNode(std::move(node));
-    EXPECT_TRUE(context->getGraph()->addEdge(hostNode, destinationHostNode).is_ok());
-    return nodeOf<TestableAudioBufferSourceNode>(hostNode);
+    auto *controlNode = context->getGraph()->addNode(std::move(node));
+    EXPECT_TRUE(context->getGraph()->addEdge(controlNode, destinationControlNode).is_ok());
+    return nodeOf<TestableAudioBufferSourceNode>(controlNode);
   }
 
   /// Renders one quantum through the real graph pull path.
@@ -110,7 +110,7 @@ class AudioBufferSourceNodeTest : public ::testing::Test {
       bool pitchCorrection) {
     if (pitchCorrection) {
       auto playbackRateBuffer = std::make_shared<DSPAudioBuffer>(
-          static_cast<size_t>(WsolaStretcher::MAX_PLAYBACK_RATE * QUANTUM),
+          static_cast<size_t>(dsp::WsolaStretcher::MAX_PLAYBACK_RATE * QUANTUM),
           1,
           static_cast<float>(SAMPLE_RATE));
       node->initStretch(1, static_cast<float>(SAMPLE_RATE), playbackRateBuffer);
@@ -260,10 +260,10 @@ TEST_F(AudioBufferSourceNodeTest, BufferAssignedAfterNullBufferSourceEndedIsIgno
   EXPECT_TRUE(node->isEmpty());
 }
 
-/// Only the host thread publishes the output channel number. Applying an older
-/// buffer on the audio thread must not overwrite the width the host published
-/// for a newer one, or the host would skip the renegotiation for the next change.
-TEST_F(AudioBufferSourceNodeTest, BufferSwapKeepsHostPublishedOutputChannelNumber) {
+/// Only the control thread publishes the output channel number. Applying an older
+/// buffer on the audio thread must not overwrite the width the control thread published
+/// for a newer one, or the control thread would skip the renegotiation for the next change.
+TEST_F(AudioBufferSourceNodeTest, BufferSwapKeepsControlPublishedOutputChannelNumber) {
   auto *node = addNode(makeNodeWithoutBuffer());
   node->setOutputChannelNumber(1);
 
@@ -286,7 +286,7 @@ TEST_F(AudioBufferSourceNodeTest, PitchCorrectedSourceDrainsStretcherTailAfterBu
   // At the modulated 2x rate the whole buffer is consumed in two quanta.
   static constexpr size_t BUFFER_FRAMES = 2 * QUANTUM * 2;
   static constexpr size_t QUANTA_TO_CONSUME_BUFFER = 2;
-  const size_t tailFrames = WsolaStretcher::latencyTailFrames(SAMPLE_RATE);
+  const size_t tailFrames = dsp::WsolaStretcher::latencyTailFrames(SAMPLE_RATE);
   const size_t quantaToDrainTail = tailFrames / (2 * QUANTUM) + 1;
 
   auto *node = addNode(startWithBuffer(
@@ -352,10 +352,10 @@ TEST_F(AudioBufferSourceNodeTest, SourceDisconnectedBeforeStopFrameStillEndsAndI
   static constexpr uint64_t ENDED_CALLBACK_ID = 56;
 
   auto *graph = context->getGraph().get();
-  auto *hostNode = graph->addNode(makeNode(/*pitchCorrection=*/true));
-  ASSERT_TRUE(graph->addEdge(hostNode, destinationHostNode).is_ok());
-  auto *node = nodeOf<TestableAudioBufferSourceNode>(hostNode);
-  std::weak_ptr<utils::graph::NodeHandle> handleWatch = hostNode->handle;
+  auto *controlNode = graph->addNode(makeNode(/*pitchCorrection=*/true));
+  ASSERT_TRUE(graph->addEdge(controlNode, destinationControlNode).is_ok());
+  auto *node = nodeOf<TestableAudioBufferSourceNode>(controlNode);
+  std::weak_ptr<graph::NodeHandle> handleWatch = controlNode->handle;
 
   node->assignOnEndedCallbackId(ENDED_CALLBACK_ID);
   EXPECT_CALL(*eventDispatcher, removeListener(AudioEvent::ENDED, ENDED_CALLBACK_ID))
@@ -370,8 +370,8 @@ TEST_F(AudioBufferSourceNodeTest, SourceDisconnectedBeforeStopFrameStillEndsAndI
 
   // Same JS tick as the stop: the node loses its consumer before the stop frame renders.
   node->stop(context->getCurrentTime());
-  ASSERT_TRUE(graph->removeAllEdges(hostNode).is_ok());
-  ASSERT_TRUE(graph->removeNode(hostNode).is_ok());
+  ASSERT_TRUE(graph->removeAllEdges(controlNode).is_ok());
+  ASSERT_TRUE(graph->removeNode(controlNode).is_ok());
 
   // Quantum starting at the stop frame itself: still owed to the render path's rules,
   // the stop frame is not strictly in the past yet.
@@ -382,7 +382,7 @@ TEST_F(AudioBufferSourceNodeTest, SourceDisconnectedBeforeStopFrameStillEndsAndI
   processGraph();
   EXPECT_TRUE(node->isFinished());
 
-  // Orphaned + finished: compaction releases the graph's handle, the host side frees the
+  // Orphaned + finished: compaction releases the graph's handle, the control side frees the
   // ghost. `node` dangles from here on.
   processGraph();
   graph->collectDisposedNodes();
@@ -486,7 +486,7 @@ TEST_F(AudioBufferSourceNodeTest, StartDurationCountsBufferTimeWithPitchCorrecti
       std::make_unique<TestableAudioBufferSourceNode>(
           context, AudioBufferSourceOptions(baseOptions)));
   auto playbackRateBuffer = std::make_shared<DSPAudioBuffer>(
-      static_cast<size_t>(WsolaStretcher::MAX_PLAYBACK_RATE * QUANTUM),
+      static_cast<size_t>(dsp::WsolaStretcher::MAX_PLAYBACK_RATE * QUANTUM),
       1,
       static_cast<float>(SAMPLE_RATE));
   node->initStretch(1, static_cast<float>(SAMPLE_RATE), playbackRateBuffer);
@@ -568,7 +568,7 @@ TEST_F(AudioBufferSourceNodeTest, PitchCorrectionReadsBufferAtItsOwnSampleRate) 
       std::make_unique<TestableAudioBufferSourceNode>(
           context, AudioBufferSourceOptions(baseOptions)));
   auto playbackRateBuffer = std::make_shared<DSPAudioBuffer>(
-      static_cast<size_t>(WsolaStretcher::MAX_PLAYBACK_RATE * QUANTUM),
+      static_cast<size_t>(dsp::WsolaStretcher::MAX_PLAYBACK_RATE * QUANTUM),
       1,
       static_cast<float>(SAMPLE_RATE));
   node->initStretch(1, static_cast<float>(SAMPLE_RATE), playbackRateBuffer);
@@ -675,3 +675,5 @@ TEST_F(AudioBufferSourceNodeTest, LoopFromConstructorOptionsKeepsPlayingPastBuff
 }
 
 // NOLINTEND
+
+} // namespace audioapi

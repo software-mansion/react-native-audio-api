@@ -5,7 +5,7 @@
 #import <audioapi/core/inputs/AudioRecorder.h>
 #import <audioapi/core/inputs/IRecorderInput.h>
 #import <audioapi/core/inputs/RecordingSessionManager.h>
-#import <audioapi/ios/AudioAPIModule.h>
+#import <audioapi/ios/react-native/AudioAPIModule.h>
 #import <audioapi/ios/system/AudioAPIError.h>
 #import <audioapi/ios/system/AudioEngine+Testing.h>
 #import <audioapi/ios/system/AudioSessionManager+Testing.h>
@@ -320,13 +320,22 @@ class FakeStoppingInput final : public audioapi::IRecorderInput {
   XCTAssertEqualObjects(eventsAtResolve, (@[ @"setActive", @"resolve" ]));
 }
 
+/// A reinstall waits for a session call in progress, so it can't run inside one. On the main queue
+/// it lands right after `setActive`, ahead of the main-queue work of the same call.
+- (void)reinstallDuringNextSetActive
+{
+  self.fakeSessionManager.afterSetActive = ^{
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [AudioSystem startWithEventDispatcher:std::make_shared<FakeEventDispatcher>()];
+    });
+  };
+}
+
 - (void)testDeactivationOvertakenByAReinstallLeavesTheNewInstallAlone
 {
   [AudioSystem startWithEventDispatcher:std::make_shared<FakeEventDispatcher>()];
   self.fakeSessionManager.isActive = YES;
-  self.fakeSessionManager.afterSetActive = ^{
-    [AudioSystem startWithEventDispatcher:std::make_shared<FakeEventDispatcher>()];
-  };
+  [self reinstallDuringNextSetActive];
 
   XCTestExpectation *completed = [self expectationWithDescription:@"setSessionActivity"];
   [AudioSystem setSessionActivity:NO
@@ -371,9 +380,7 @@ class FakeStoppingInput final : public audioapi::IRecorderInput {
 {
   [AudioSystem startWithEventDispatcher:std::make_shared<FakeEventDispatcher>()];
   self.fakeSessionManager.isActive = YES;
-  self.fakeSessionManager.afterSetActive = ^{
-    [AudioSystem startWithEventDispatcher:std::make_shared<FakeEventDispatcher>()];
-  };
+  [self reinstallDuringNextSetActive];
 
   [AudioSystem setSessionActivity:NO completion:^(NSError *error){}];
   XCTestExpectation *activated = [self expectationWithDescription:@"setSessionActivity"];
@@ -527,25 +534,19 @@ class FakeStoppingInput final : public audioapi::IRecorderInput {
   XCTAssertNil(AudioSystem.notifications);
 }
 
-- (void)testNotificationCallsCompleteWhileNoInstallIsLive
+- (void)testNotificationCallsFailWhileNoInstallIsLive
 {
   [AudioSystem cleanup];
+  NSMutableArray<NSString *> *codes = [[NSMutableArray alloc] init];
+  AudioSystemCompletion recordCode = ^(NSError *error) {
+    [codes addObject:error == nil ? @"success" : [AudioAPIError codeOf:error]];
+  };
 
-  XCTestExpectation *shown = [self expectationWithDescription:@"show"];
-  [AudioSystem showNotificationWithType:@"playback"
-                                    key:@"key"
-                                options:@{}
-                             completion:^(NSError *error) {
-                               XCTAssertEqual(error.code, AudioAPIErrorCodeNotificationShowFailed);
-                               [shown fulfill];
-                             }];
-  XCTestExpectation *hidden = [self expectationWithDescription:@"hide"];
-  [AudioSystem hideNotificationWithKey:@"key"
-                            completion:^(NSError *error) {
-                              XCTAssertNil(error);
-                              [hidden fulfill];
-                            }];
-  [self waitForExpectations:@[ shown, hidden ] timeout:1.0];
+  [AudioSystem showNotificationWithType:@"playback" key:@"key" options:@{} completion:recordCode];
+  XCTAssertEqualObjects(codes, (@[ @"E_NOT_INITIALIZED" ]));
+
+  [AudioSystem hideNotificationWithKey:@"key" completion:recordCode];
+  XCTAssertEqualObjects(codes, (@[ @"E_NOT_INITIALIZED", @"E_NOT_INITIALIZED" ]));
 }
 
 - (void)testShowFailsOnARegistryThatWasCleanedUp

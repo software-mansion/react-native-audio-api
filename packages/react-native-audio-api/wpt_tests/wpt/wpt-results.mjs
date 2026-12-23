@@ -275,10 +275,17 @@ export class WptResultsCollector {
     const file = this.#currentFile;
     this.#currentFile = null;
 
+    // wpt-runner only prints a page load error, so the file ends without any result.
+    if (status === 'ok' && file.pass + file.fail === 0) {
+      status = 'no results';
+    }
+
     const category = this.#ensureCategory(file.category);
     if (status !== 'ok') {
       category.filesFailed += 1;
-      category.filesCrashed += 1;
+      if (status !== 'no results') {
+        category.filesCrashed += 1;
+      }
     } else if (file.fail === 0 && file.pass > 0) {
       category.filesPassed += 1;
     } else if (file.fail > 0) {

@@ -14,20 +14,18 @@
 #include <utility>
 #include <vector>
 
-namespace audioapi::audiodecoding {
+namespace audioapi::decoding {
 
 namespace {
 
 template <typename Fn, typename Result>
-concept DecoderOperation = std::invocable<Fn, decoding::AudioDecoderBackend &> &&
-    std::same_as<std::invoke_result_t<Fn, decoding::AudioDecoderBackend &>, Result>;
+concept DecoderOperation = std::invocable<Fn, AudioDecoderBackend &> &&
+    std::same_as<std::invoke_result_t<Fn, AudioDecoderBackend &>, Result>;
 
 template <typename Result, DecoderOperation<Result> Fn>
-Result withDecoderFromSource(
-    const decoding::DecoderSource &source,
-    const char *errorMessage,
-    Fn &&operation) {
-  auto decoderResult = decoding::createDecoder(source);
+Result
+withDecoderFromSource(const DecoderSource &source, const char *errorMessage, Fn &&operation) {
+  auto decoderResult = createDecoder(source);
   if (decoderResult.is_err()) {
     return Err(errorMessage);
   }
@@ -41,10 +39,9 @@ Result withDecoderFromSource(
   return result;
 }
 
-decoding::EncodedMemorySource
-makeEncodedMemorySource(const void *data, size_t size, int sampleRate) {
-  return decoding::EncodedMemorySource{
-      .data = decoding::EncodedBytes(
+EncodedMemorySource makeEncodedMemorySource(const void *data, size_t size, int sampleRate) {
+  return EncodedMemorySource{
+      .data = EncodedBytes(
           static_cast<const uint8_t *>(data), static_cast<const uint8_t *>(data) + size),
       .sampleRate = sampleRate};
 }
@@ -63,7 +60,7 @@ constexpr size_t IN_PLACE_TRIM_SLACK_DIVISOR = 8;
 
 // A request up to this many frames is allocated as asked: a chunked read then never
 // reallocates, and at 1.4 s of 48 kHz audio it cannot be a large allocation.
-constexpr size_t EAGER_REQUEST_FRAMES = 16 * decoding::AudioDecoderBackend::CHUNK_SIZE;
+constexpr size_t EAGER_REQUEST_FRAMES = 16 * AudioDecoderBackend::CHUNK_SIZE;
 
 // Frames to allocate before decoding. A larger request is bounded by the decoder's estimate of
 // the source, so asking for far more than a short source holds (decoding a whole file asks for
@@ -89,7 +86,7 @@ size_t grownDecodeCapacity(size_t currentCapacity, size_t requiredFrames, size_t
   return std::min(grown, maxFrames);
 }
 
-AudioBufferResult decodeAll(decoding::AudioDecoderBackend &decoder) {
+AudioBufferResult decodeAll(AudioDecoderBackend &decoder) {
   decoder.setPreferThroughput(true);
   auto audioBuffer = decodeFrames(decoder, std::numeric_limits<size_t>::max());
   if (audioBuffer == nullptr) {
@@ -98,16 +95,12 @@ AudioBufferResult decodeAll(decoding::AudioDecoderBackend &decoder) {
   return Ok(std::move(audioBuffer));
 }
 
-AudioDurationResult probeDurationFromSource(
-    const decoding::DecoderSource &source,
-    const char *errorMessage) {
+AudioDurationResult probeDurationFromSource(const DecoderSource &source, const char *errorMessage) {
   return withDecoderFromSource<AudioDurationResult>(
       source, errorMessage, resolveDurationFromDecoder);
 }
 
-AudioBufferResult decodeFromSource(
-    const decoding::DecoderSource &source,
-    const char *errorMessage) {
+AudioBufferResult decodeFromSource(const DecoderSource &source, const char *errorMessage) {
   return withDecoderFromSource<AudioBufferResult>(source, errorMessage, decodeAll);
 }
 
@@ -115,10 +108,8 @@ AudioBufferResult decodeFromSource(
 
 // Decodes straight into the returned planar buffer, sized up front, so peak memory stays near
 // one copy of the PCM.
-std::shared_ptr<AudioBuffer> decodeFrames(
-    decoding::AudioDecoderBackend &decoder,
-    size_t maxFrames) {
-  constexpr size_t chunkFrames = decoding::AudioDecoderBackend::CHUNK_SIZE;
+std::shared_ptr<AudioBuffer> decodeFrames(AudioDecoderBackend &decoder, size_t maxFrames) {
+  constexpr size_t chunkFrames = AudioDecoderBackend::CHUNK_SIZE;
   const int channels = std::max(1, decoder.outputChannels());
   const auto outputSampleRate = static_cast<float>(decoder.outputSampleRate());
 
@@ -159,10 +150,6 @@ std::shared_ptr<AudioBuffer> decodeFrames(
   return audioBuffer;
 }
 
-bool pathHasExtension(const std::string &path, const std::vector<std::string> &extensions) {
-  return decoding::pathHasExtension(path, extensions);
-}
-
 bool isHttpUrl(const std::string &path) {
   return path.starts_with("http://") || path.starts_with("https://");
 }
@@ -173,7 +160,7 @@ bool isValidDuration(float duration) {
 
 AudioDurationResult probeDurationWithFilePath(const std::string &path) {
   return probeDurationFromSource(
-      decoding::LocalFileSource{.path = path, .sampleRate = 0},
+      LocalFileSource{.path = path, .sampleRate = 0},
       "Cannot read duration: file could not be decoded");
 }
 
@@ -195,14 +182,14 @@ AudioDurationResult probeDurationWithUrl(
     return Err("Failed to open URL with FFmpeg decoder: url is empty");
   }
   return probeDurationFromSource(
-      decoding::RemoteUrlSource{.url = url, .httpHeaders = headers, .sampleRate = sampleRate},
+      RemoteUrlSource{.url = url, .httpHeaders = headers, .sampleRate = sampleRate},
       "Failed to open URL with FFmpeg decoder");
 }
 
 AudioBufferResult decodeWithFilePath(const std::string &path, float sampleRate) {
   const int sr = static_cast<int>(sampleRate);
   return decodeFromSource(
-      decoding::LocalFileSource{.path = path, .sampleRate = sr},
+      LocalFileSource{.path = path, .sampleRate = sr},
       "Cannot decode file: unsupported or invalid audio format");
 }
 
@@ -222,7 +209,7 @@ AudioBufferResult decodeWithPCMInBase64(
     int inputChannelCount,
     bool interleaved) {
   return decodeFromSource(
-      decoding::RawPcmBase64Source{
+      RawPcmBase64Source{
           .base64 = data,
           .channelCount = inputChannelCount,
           .interleaved = interleaved,
@@ -230,4 +217,4 @@ AudioBufferResult decodeWithPCMInBase64(
       "Cannot decode PCM base64 data");
 }
 
-} // namespace audioapi::audiodecoding
+} // namespace audioapi::decoding

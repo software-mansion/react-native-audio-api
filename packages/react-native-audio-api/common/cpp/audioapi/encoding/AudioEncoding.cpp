@@ -1,7 +1,7 @@
-#include <audioapi/core/utils/RecordingFileName.h>
 #include <audioapi/encoding/AudioEncoding.h>
-#include <audioapi/utils/FileSystem.hpp>
-#include <audioapi/utils/Path.h>
+#include <audioapi/encoding/RecordingFileName.h>
+#include <audioapi/utils/files/FileSystem.hpp>
+#include <audioapi/utils/files/Path.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-namespace audioapi::audioencoding {
+namespace audioapi::encoding {
 
 namespace {
 
@@ -122,4 +122,4 @@ EncodeAudioDataResult encodeAudioData(
           .path = path::toFileUrl(filePath), .size = sizeMB, .duration = durationSeconds});
 }
 
-} // namespace audioapi::audioencoding
+} // namespace audioapi::encoding

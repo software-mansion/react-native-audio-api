@@ -9,7 +9,7 @@ import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import com.swmansion.audioapi.system.AudioEvent
-import com.swmansion.audioapi.system.AudioEventEmitter
+import com.swmansion.audioapi.system.AudioEventDispatcher
 import com.swmansion.audioapi.system.BroadcastSubscription
 import com.swmansion.audioapi.system.CommunicationRoute
 import com.swmansion.audioapi.system.SystemSubscription
@@ -22,17 +22,17 @@ import java.lang.ref.WeakReference
  */
 class AudioSession(
   private val audioManager: AudioManager,
-  emitter: AudioEventEmitter,
+  eventDispatcher: AudioEventDispatcher,
   private val mainHandler: Handler,
   context: Context,
   communicationRoute: CommunicationRoute,
 ) {
   private val focusListener: AudioFocusListener =
-    AudioFocusListener(WeakReference(audioManager), emitter, mainHandler) {
+    AudioFocusListener(WeakReference(audioManager), eventDispatcher, mainHandler) {
       communicationSession.isActive
     }
   private val communicationSession: CommunicationSession =
-    CommunicationSession(audioManager, focusListener, communicationRoute, emitter::emitRouteChange)
+    CommunicationSession(audioManager, focusListener, communicationRoute, eventDispatcher::broadcastRouteChange)
 
   /** Sends JS `volumeChange` on every system volume change, while JS observes it; see [observeVolumeChanges]. */
   private val volumeChanges: SystemSubscription =
@@ -42,7 +42,7 @@ class AudioSession(
         override fun onReceive(
           context: Context?,
           intent: Intent?,
-        ) = emitter.emit(AudioEvent.VOLUME_CHANGE, mapOf("value" to systemVolume()))
+        ) = eventDispatcher.broadcastEvent(AudioEvent.VOLUME_CHANGE, mapOf("value" to systemVolume()))
       },
       // Not in the public SDK, but every Android version sends it.
       IntentFilter("android.media.VOLUME_CHANGED_ACTION"),
@@ -50,7 +50,7 @@ class AudioSession(
     )
 
   /** Registered for the session's lifetime; see [observeRecordingInterruptions]. */
-  private val recordingSilence = RecordingSilenceListener(audioManager, emitter, mainHandler)
+  private val recordingSilence = RecordingSilenceListener(audioManager, eventDispatcher, mainHandler)
 
   init {
     recordingSilence.register()
@@ -65,14 +65,9 @@ class AudioSession(
 
   fun setActivity(
     enabled: Boolean,
-    onComplete: (String?) -> Unit,
+    onComplete: (Result<Unit>) -> Unit,
   ) = runOnMain {
-    if (enabled) {
-      onComplete(communicationSession.activate())
-    } else {
-      communicationSession.deactivate()
-      onComplete(null)
-    }
+    onComplete(runCatching { if (enabled) communicationSession.activate() else communicationSession.deactivate() })
   }
 
   /** Ignored while a communication session holds its own focus. */
@@ -80,13 +75,10 @@ class AudioSession(
     focus: AudioFocusType,
     enabled: Boolean,
   ) = runOnMain {
-    if (communicationSession.isActive) {
-      return@runOnMain
-    }
-    if (enabled) {
-      focusListener.requestAudioFocus(focus.focusGain)
-    } else {
-      focusListener.abandonAudioFocus()
+    when {
+      communicationSession.isActive -> Unit
+      enabled -> focusListener.requestAudioFocus(focus.focusGain)
+      else -> focusListener.abandonAudioFocus()
     }
   }
 
@@ -97,9 +89,9 @@ class AudioSession(
 
   fun setCommunicationDevice(
     device: CommunicationDevice,
-    onComplete: (String?) -> Unit,
+    onComplete: (Result<Unit>) -> Unit,
   ) = runOnMain {
-    onComplete(communicationSession.requestDevice(device))
+    onComplete(runCatching { communicationSession.requestDevice(device) })
   }
 
   fun getCommunicationDevice(onComplete: (AudioDeviceInfo?) -> Unit) =
@@ -110,13 +102,7 @@ class AudioSession(
   /** Called on the main thread when the platform's communication device changes. */
   fun onCommunicationDeviceChanged() = communicationSession.onCommunicationDeviceChanged()
 
-  fun observeVolumeChanges(observe: Boolean) {
-    if (observe) {
-      volumeChanges.register()
-    } else {
-      volumeChanges.unregister()
-    }
-  }
+  fun observeVolumeChanges(observe: Boolean) = if (observe) volumeChanges.register() else volumeChanges.unregister()
 
   /** STREAM_MUSIC volume as a 0..1 fraction of its maximum, the scale of the volumeChange event. */
   fun systemVolume(): Double {

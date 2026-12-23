@@ -1,7 +1,7 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/AudioNode.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 
 #include <cstddef>
 #include <memory>

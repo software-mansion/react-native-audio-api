@@ -99,6 +99,8 @@ static NSString *nameOfSessionErrorCode(NSInteger code)
     case AudioAPIErrorCodeNotificationShowFailed:
     case AudioAPIErrorCodeNotificationHideFailed:
       return @"E_NOTIFICATION";
+    case AudioAPIErrorCodeNotInitialized:
+      return @"E_NOT_INITIALIZED";
     default:
       return @"E_AUDIO_API";
   }
@@ -151,7 +153,7 @@ static NSString *nameOfSessionErrorCode(NSInteger code)
     case AudioAPIErrorCodeVoiceProcessingChangeFailed:
       return @"Voice processing on the audio input could not be changed";
     case AudioAPIErrorCodeRecordingDisabled:
-      return @"Recording is unavailable: react-native-audio-api was built with \"disableAudioRecorder\": true.";
+      return @"Recording is unavailable: the app was built with \"disableAudioRecorder\": true.";
     case AudioAPIErrorCodeMicrophoneUsageDescriptionMissing:
       return @"There is no NSMicrophoneUsageDescription entry in info.plist file. App cannot access microphone without it.";
     case AudioAPIErrorCodeInputDeviceNotFound:
@@ -168,6 +170,8 @@ static NSString *nameOfSessionErrorCode(NSInteger code)
       return @"Failed to show notification";
     case AudioAPIErrorCodeNotificationHideFailed:
       return @"Failed to hide notification";
+    case AudioAPIErrorCodeNotInitialized:
+      return @"The audio system is not initialized: the module is not installed or was invalidated.";
   }
 }
 

@@ -1,12 +1,12 @@
 #pragma once
 
-#include <audioapi/core/CompositeAudioParam.hpp>
+#include <audioapi/audiodata/AudioBuffer.hpp>
+#include <audioapi/core/param/CompositeAudioParam.hpp>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
+#include <audioapi/core/sources/PositionChangedDispatcher.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/core/utils/Disposer.hpp>
 #include <audioapi/dsp/WsolaStretcher.h>
-#include <audioapi/utils/AudioBuffer.hpp>
-#include <audioapi/utils/events/PositionChangedDispatcher.h>
+#include <audioapi/utils/concurrency/Disposer.hpp>
 
 #include <cmath>
 #include <cstdint>
@@ -54,7 +54,7 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
   /// through, and all of them once it has finished.
   /// @note Audio Thread only, after every quantum the node renders, and once when it finishes
   /// without being rendered
-  virtual void disposeSpentBuffers(utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) = 0;
+  virtual void disposeSpentBuffers(Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) = 0;
 
   [[nodiscard]] virtual double getCurrentPosition() const = 0;
 
@@ -83,7 +83,7 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
   // pitch correction parameters
   // late init to avoid unnecessary allocation when pitch correction is not used.
   const bool pitchCorrection_;
-  WsolaStretcher wsolaStretcher_;
+  dsp::WsolaStretcher wsolaStretcher_;
   std::shared_ptr<DSPAudioBuffer> playbackRateBuffer_;
   /// Silence still owed to the stretcher after the source runs dry, so the audio it
   /// buffers is played out instead of being cut off with the last real sample. This

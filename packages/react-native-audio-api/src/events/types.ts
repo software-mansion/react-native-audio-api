@@ -1,4 +1,4 @@
-import AudioBuffer from '../core/AudioBuffer';
+import AudioBuffer from '../audiodata/AudioBuffer';
 import type { ContextState } from '../types';
 import { NotificationEvents } from '../system';
 

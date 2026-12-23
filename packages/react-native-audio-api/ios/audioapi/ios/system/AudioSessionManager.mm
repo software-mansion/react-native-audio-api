@@ -5,8 +5,7 @@
 #import <audioapi/ios/system/AudioSessionManager.h>
 #define LOG_MODULE AudioSessionManager
 #import <audioapi/ios/utils/Log.h>
-
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/utils/Constants.h>
 
 @interface AudioSessionManager ()
 

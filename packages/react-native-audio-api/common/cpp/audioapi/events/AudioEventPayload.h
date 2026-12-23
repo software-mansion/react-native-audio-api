@@ -1,6 +1,6 @@
 #pragma once
 
-#include <audioapi/utils/AudioBuffer.hpp>
+#include <audioapi/audiodata/AudioBuffer.hpp>
 
 #include <cstddef>
 #include <cstdint>

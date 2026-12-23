@@ -70,10 +70,11 @@ file(GLOB_RECURSE RNAUDIOAPI_COMMON_SOURCES
 list(FILTER RNAUDIOAPI_COMMON_SOURCES EXCLUDE REGEX ".*/android/.*\\.cpp$")
 list(FILTER RNAUDIOAPI_COMMON_SOURCES EXCLUDE REGEX ".*/ios/.*\\.cpp$")
 list(FILTER RNAUDIOAPI_COMMON_SOURCES EXCLUDE REGEX ".*/ios/.*\\.mm$")
-list(FILTER RNAUDIOAPI_COMMON_SOURCES EXCLUDE REGEX ".*/HostObjects/inputs/AudioRecorderHostObject\\.cpp$")
+list(FILTER RNAUDIOAPI_COMMON_SOURCES EXCLUDE REGEX ".*/jsi/core/inputs/AudioRecorderHostObject\\.cpp$")
 list(FILTER RNAUDIOAPI_COMMON_SOURCES EXCLUDE REGEX ".*/decoding/backends/FfmpegDecoder\\.cpp$")
 
 list(APPEND RNAUDIOAPI_COMMON_SOURCES
+  "${PACKAGE_ROOT}/common/cpp/test/src/DesktopPlatform.cpp"
   "${CMAKE_SOURCE_DIR}/src/addon_init.cpp"
   "${CMAKE_SOURCE_DIR}/src/NodeJSRuntimeApi.cpp"
   "${CMAKE_SOURCE_DIR}/src/jsi_install.cpp"

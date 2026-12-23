@@ -7,7 +7,7 @@
 
 #if !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED
 
-namespace audioapi::ogg_opus {
+namespace audioapi::encoding::ogg_opus {
 
 /// Joins Ogg/Opus files into one logical stream without re-encoding: the first input's
 /// OpusHead and OpusTags open the output, and every audio packet is re-paged with its granule
@@ -20,6 +20,6 @@ namespace audioapi::ogg_opus {
     const std::vector<std::string> &inputPaths,
     const std::string &outputPath);
 
-} // namespace audioapi::ogg_opus
+} // namespace audioapi::encoding::ogg_opus
 
 #endif // !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED

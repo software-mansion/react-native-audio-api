@@ -10,6 +10,7 @@
     "test": "exit 0",
     "android": "react-native run-android",
     "ios": "react-native run-ios",
+    "ios:clear-prebuild-caches": "rm -rf $HOME/Library/Caches/ReactNative",
     "lint": "oxlint .",
     "start": "react-native start",
     "server": "node --env-file-if-exists=.env.local server/realtime-token-server.mjs"
@@ -25,9 +26,8 @@
     "@babel/core": "catalog:",
     "@babel/runtime": "catalog:",
     "@react-native-community/cli": "catalog:",
-    "@react-native-community/cli-platform-android": "catalog:",
-    "@react-native-community/cli-platform-ios": "catalog:",
     "@react-native/babel-preset": "catalog:",
+    "@react-native/community-cli-plugin": "catalog:",
     "@react-native/metro-config": "catalog:",
     "@types/react": "catalog:",
     "babel-plugin-module-resolver": "^4.1.0",

@@ -1,11 +1,11 @@
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/dsp/PlaybackRateConverter.h>
-#include <audioapi/utils/AudioBuffer.hpp>
+#include <audioapi/utils/Constants.h>
 #include <gtest/gtest.h>
 
-// NOLINTBEGIN
+namespace audioapi::dsp {
 
-using namespace audioapi;
+// NOLINTBEGIN
 
 namespace {
 
@@ -99,3 +99,5 @@ TEST_F(PlaybackRateConverterTest, InputBufferHoldsTheMostAnyModeRequires) {
 } // namespace
 
 // NOLINTEND
+
+} // namespace audioapi::dsp

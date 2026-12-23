@@ -28,9 +28,12 @@ jobs:
       worklets: ${{ github.event_name != 'pull_request' || steps.filter.outputs.worklets == 'true' }}
       audiodocs: ${{ github.event_name != 'pull_request' || steps.filter.outputs.audiodocs == 'true' }}
       internaldocs: ${{ github.event_name != 'pull_request' || steps.filter.outputs.internaldocs == 'true' }}
+      nitro: ${{ github.event_name != 'pull_request' || steps.filter.outputs.nitro == 'true' }}
       fabric-example: ${{ github.event_name != 'pull_request' || steps.filter.outputs.fabric-example == 'true' }}
       android: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.native == 'true' || steps.filter.outputs.android == 'true' }}
       ios: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.native == 'true' || steps.filter.outputs.ios == 'true' }}
+      nitro-android: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.nitro-native == 'true' || steps.filter.outputs.nitro-android == 'true' }}
+      nitro-ios: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.nitro-native == 'true' || steps.filter.outputs.nitro-ios == 'true' }}
       wpt: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && steps.filter.outputs.wpt == 'true') }}
     steps:
       - name: Checkout
@@ -62,6 +65,10 @@ jobs:
             worklets: &worklets
               - *audio-api
               - 'packages/react-native-audio-worklets/**'
+            # Nitro compiles react-native-audio-api's sources, so changes there can break it.
+            nitro:
+              - *audio-api
+              - 'packages/nitro-audio-api/**'
             docs-theme: &docs-theme
               - 'packages/docs-theme/**'
             audiodocs:
@@ -79,7 +86,7 @@ jobs:
             native:
               - *toolchain
               - 'packages/react-native-audio-api/common/**'
-              - 'packages/react-native-audio-api/src/specs/**'
+              - 'packages/react-native-audio-api/src/react-native/specs/**'
               - 'packages/react-native-audio-api/scripts/**'
               - 'packages/react-native-audio-api/package.json'
               - 'packages/react-native-audio-worklets/common/**'
@@ -101,6 +108,18 @@ jobs:
               - 'apps/fabric-example/ios/**'
               - 'apps/fabric-example/Gemfile'
               - 'apps/fabric-example/Gemfile.lock'
+            nitro-native:
+              - *toolchain
+              - 'packages/react-native-audio-api/common/**'
+              - 'packages/react-native-audio-api/scripts/**'
+              - 'packages/react-native-audio-api/package.json'
+              - 'packages/nitro-audio-api/**'
+              - 'apps/nitro-example/**'
+              - '.github/workflows/nitro-build.yml'
+            nitro-android:
+              - 'packages/react-native-audio-api/android/**'
+            nitro-ios:
+              - 'packages/react-native-audio-api/ios/**'
             wpt:
               - *toolchain
               - 'package.json'
@@ -125,6 +144,14 @@ jobs:
     uses: ./.github/workflows/check-package.yml
     with:
       directory: packages/react-native-audio-worklets
+      test-all: ${{ needs.changes.outputs.shared == 'true' }}
+
+  nitro-audio-api:
+    needs: changes
+    if: needs.changes.outputs.nitro == 'true'
+    uses: ./.github/workflows/check-package.yml
+    with:
+      directory: packages/nitro-audio-api
       test-all: ${{ needs.changes.outputs.shared == 'true' }}
 
   audiodocs:
@@ -160,6 +187,15 @@ jobs:
       android: ${{ needs.changes.outputs.android == 'true' }}
       ios: ${{ needs.changes.outputs.ios == 'true' }}
 
+  nitro-build:
+    name: Nitro example app
+    needs: changes
+    if: needs.changes.outputs.nitro-android == 'true' || needs.changes.outputs.nitro-ios == 'true'
+    uses: ./.github/workflows/nitro-build.yml
+    with:
+      android: ${{ needs.changes.outputs.nitro-android == 'true' }}
+      ios: ${{ needs.changes.outputs.nitro-ios == 'true' }}
+
   wpt:
     name: WPT
     needs: changes
@@ -182,10 +218,12 @@ jobs:
       - changes
       - react-native-audio-api
       - react-native-audio-worklets
+      - nitro-audio-api
       - audiodocs
       - internaldocs
       - fabric-example
       - native-build
+      - nitro-build
       - wpt
       - cpp-coverage
     runs-on: ubuntu-24.04

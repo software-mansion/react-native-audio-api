@@ -1,10 +1,10 @@
 #include <audioapi/core/inputs/AudioRecorder.h>
 
+#include <audioapi/core/inputs/AudioFileWriter.h>
 #include <audioapi/core/inputs/IRecorderInput.h>
 #include <audioapi/core/inputs/RecorderInputEvents.h>
 #include <audioapi/core/inputs/RecorderInputGate.h>
 #include <audioapi/core/inputs/RecordingSessionManager.h>
-#include <audioapi/core/utils/AudioFileWriter.h>
 #include <audioapi/events/EventCaller.hpp>
 
 #include <memory>
@@ -18,7 +18,7 @@ AudioRecorder::AudioRecorder(
     const std::shared_ptr<EventDispatcher> &eventDispatcher,
     std::shared_ptr<IRecorderInput> input,
     std::shared_ptr<RecordingSessionManager> sessionManager,
-    const std::shared_ptr<const PlatformFileBackend> &fileBackend)
+    const std::shared_ptr<const encoding::PlatformFileBackend> &fileBackend)
     : input_(std::move(input)),
       inputGate_(
           std::make_shared<RecorderInputGate>(
@@ -26,14 +26,16 @@ AudioRecorder::AudioRecorder(
                 onInputFrames(channels, channelCount, numFrames);
               })),
       errorEvent_(std::make_shared<EventCaller<AudioEvent::RECORDER_ERROR>>(eventDispatcher)),
-      consumers_(errorEvent_, fileBackend != nullptr ? fileBackend : osFileBackend()),
+      consumers_(
+          errorEvent_,
+          fileBackend != nullptr ? fileBackend : encoding::platformFileBackend()),
       sessionManager_(std::move(sessionManager)) {}
 
 /// The platform input can outlive the recorder and keeps calling the gate, whose sink holds a raw
 /// pointer to it: disarm before any teardown, whatever state the recorder is in.
 AudioRecorder::~AudioRecorder() {
   inputGate_->disarmAndWait();
-  stop();
+  (void)stop();
 }
 
 Result<NoneType, std::string> AudioRecorder::start() {
@@ -88,7 +90,7 @@ Result<NoneType, std::string> AudioRecorder::start() {
     break;
   }
 
-  RecorderConsumers::finalize(abandoned);
+  (void)RecorderConsumers::finalize(abandoned);
   return startResult;
 }
 
@@ -163,46 +165,42 @@ Result<NoneType, std::string> AudioRecorder::resume() {
     return resumeResult;
   }
   return std::move(formatResult)
-      .map([](const StreamFormat &) { return None; })
-      .map_err([](const std::string &error) {
-        return "Recorder input format is unavailable after resuming: " + error;
-      });
+      .map([] { return None; })
+      .prefix_err("Recorder input format is unavailable after resuming: ");
 }
 
-void AudioRecorder::pause() {
+Result<NoneType, std::string> AudioRecorder::pause() {
   std::scoped_lock controlLock(controlMutex_);
 
   const auto stateBefore = getSessionState();
   if (stateBefore.isPaused) {
-    return;
+    return Ok(None);
   }
 
   switch (stateBefore.phase) {
     case Phase::Idle:
-      return;
+      break;
     case Phase::Starting:
     case Phase::Rerouting:
       setSessionState({.phase = stateBefore.phase, .isPaused = true});
-      return;
+      break;
     case Phase::Open:
       setSessionState({.phase = Phase::Open, .isPaused = true});
       input_->pause();
-      return;
+      break;
   }
+  return Ok(None);
 }
 
 Result<NoneType, std::string> AudioRecorder::rerouteInput(
     std::optional<uint64_t> openedGeneration) {
   uint64_t failedGeneration = 0;
-  auto reopenResult = reopenInput(openedGeneration, failedGeneration);
-
-  if (reopenResult.is_err()) {
+  return reopenInput(openedGeneration, failedGeneration).inspect_err([&](const std::string &error) {
     // Bound to the failed opening: the control mutex was released on the way here, and a later
     // reroute may have reopened the input since.
-    stop(failedGeneration);
-    reportError("Recorder input could not be reopened: " + reopenResult.unwrap_err());
-  }
-  return reopenResult;
+    (void)stop(failedGeneration);
+    reportError("Recorder input could not be reopened: " + error);
+  });
 }
 
 void AudioRecorder::onInputFormatChanged(uint64_t openedGeneration) {
@@ -237,7 +235,7 @@ void AudioRecorder::onInputFailed(uint64_t openedGeneration, const std::string &
 }
 
 Result<NoneType, std::string> AudioRecorder::enableFileOutput(
-    std::shared_ptr<AudioFileProperties> properties) {
+    std::shared_ptr<encoding::AudioFileProperties> properties) {
   std::scoped_lock controlLock(controlMutex_);
 
   if (!isIdle()) {
@@ -247,7 +245,7 @@ Result<NoneType, std::string> AudioRecorder::enableFileOutput(
   return consumers_.enableFile(std::move(properties));
 }
 
-void AudioRecorder::disableFileOutput() {
+Result<NoneType, std::string> AudioRecorder::disableFileOutput() {
   std::shared_ptr<AudioFileWriter> detached;
 
   {
@@ -255,7 +253,8 @@ void AudioRecorder::disableFileOutput() {
     detached = consumers_.disableFile();
   }
 
-  RecorderConsumers::finalize(detached);
+  (void)RecorderConsumers::finalize(detached);
+  return Ok(None);
 }
 
 Result<NoneType, std::string> AudioRecorder::addConsumer(
@@ -409,15 +408,13 @@ Result<NoneType, std::string> AudioRecorder::openInput(RouteLease route, InputOp
           purpose,
           inputGate_,
           RecorderInputEvents(weak_from_this(), session_.inputGeneration))
-      .and_then([this, isPaused](NoneType) {
+      .and_then([this, isPaused] {
         // Paused while the route was on its way: the input opens stopped.
         return isPaused ? Result<NoneType, std::string>::Ok(None) : input_->start();
       })
-      .and_then([this](NoneType) {
+      .and_then([this] {
         // Read only now: starting can reconfigure the input.
-        return input_->getCurrentFormat().map_err([](const std::string &error) {
-          return "Recorder input format is unavailable: " + error;
-        });
+        return input_->getCurrentFormat().prefix_err("Recorder input format is unavailable: ");
       })
       .and_then([this](const StreamFormat &format) {
         // The session's first opening has no consumers prepared yet; a later one carries them over.
@@ -431,7 +428,7 @@ Result<NoneType, std::string> AudioRecorder::openInput(RouteLease route, InputOp
           return Result<NoneType, std::string>::Ok(None);
         });
       })
-      .map([this, isPaused](NoneType) {
+      .map([this, isPaused] {
         setSessionState({.phase = Phase::Open, .isPaused = isPaused});
         return None;
       });

@@ -58,7 +58,7 @@ let reactHeaders: [Target.Dependency] = [
 // from `swiftpmConfig.name` in package.json, which repeats it.
 let package = Package(
   name: "ReactNativeAudioWorklets",
-  platforms: [.iOS(.v15)],
+  platforms: [.iOS("15.1")],
   products: [
     .library(name: "ReactNativeAudioWorklets", targets: ["RNAudioWorklets"])
   ],

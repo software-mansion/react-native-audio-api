@@ -1,5 +1,5 @@
-import type AudioParam from './AudioParam.web';
-import type AudioBuffer from './AudioBuffer.web';
+import type AudioParam from './param/AudioParam.web';
+import type AudioBuffer from './audiodata/AudioBuffer.web';
 import type AudioNode from './AudioNode.web';
 
 export interface AudioBufferSourceNodeBackend {

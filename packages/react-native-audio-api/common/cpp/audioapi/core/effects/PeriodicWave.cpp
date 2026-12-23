@@ -29,6 +29,7 @@
 #include <audioapi/core/effects/PeriodicWave.h>
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/VectorMath.h>
+#include <audioapi/utils/Constants.h>
 #include <algorithm>
 #include <cmath>
 #include <memory>

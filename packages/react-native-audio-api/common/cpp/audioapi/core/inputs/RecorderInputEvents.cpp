@@ -15,7 +15,7 @@ void RecorderInputEvents::formatChanged() const {
 
 void RecorderInputEvents::lost() const {
   if (auto recorder = recorder_.lock()) {
-    recorder->rerouteInput(openedGeneration_);
+    (void)recorder->rerouteInput(openedGeneration_);
   }
 }
 

@@ -1,16 +1,15 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioArray.hpp>
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/types/OverSampleType.h>
-#include <audioapi/core/utils/Constants.h>
-#include <audioapi/core/utils/Disposer.hpp>
 #include <audioapi/dsp/r8brain/Resampler.hpp>
-#include <audioapi/utils/AudioArray.hpp>
-#include <audioapi/utils/AudioBuffer.hpp>
+#include <audioapi/utils/concurrency/Disposer.hpp>
 
 #include <memory>
 #include <utility>
 
-namespace audioapi {
+namespace audioapi::dsp {
 
 using SingleChannelResamplerPtr = std::unique_ptr<r8b::SingleChannelResampler>;
 
@@ -29,7 +28,7 @@ class WaveShaper {
       OverSampleType type,
       SingleChannelResamplerPtr upSampler,
       SingleChannelResamplerPtr downSampler,
-      utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
+      Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
   /// @note JS thread (or any non-audio thread). Builds a matched up/down
   /// resampler pair for the given oversample type. Returns {nullptr, nullptr}
@@ -53,4 +52,4 @@ class WaveShaper {
   void processResampled(DSPAudioArray &channelData, int framesToProcess);
 };
 
-} // namespace audioapi
+} // namespace audioapi::dsp

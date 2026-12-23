@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi {
 
 namespace {
 
@@ -101,3 +101,5 @@ TEST_F(EventLoopTest, DestroyedContextReleasesItsProducer) {
 
   EXPECT_FALSE(dispatchFromAudioThread(*producer));
 }
+
+} // namespace audioapi

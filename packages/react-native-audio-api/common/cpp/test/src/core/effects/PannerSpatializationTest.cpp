@@ -1,8 +1,7 @@
 #include <audioapi/core/effects/PannerSpatialization.h>
 #include <gtest/gtest.h>
 
-using namespace audioapi;
-using namespace audioapi::panner;
+namespace audioapi::panner {
 
 TEST(PannerSpatializationTest, WrapAzimuth) {
   EXPECT_DOUBLE_EQ(wrapAzimuth(120.0), 60.0);
@@ -93,3 +92,5 @@ TEST(PannerSpatializationTest, ComputeConeGain) {
   EXPECT_DOUBLE_EQ(
       computeConeGain(sourcePos, listenerPos, orientationZero, 60.0, 90.0, 0.0), FULL_GAIN);
 }
+
+} // namespace audioapi::panner

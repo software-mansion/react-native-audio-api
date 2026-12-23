@@ -1,12 +1,12 @@
 #pragma once
 
-#include <audioapi/core/utils/Constants.h>
-#include <audioapi/utils/AudioBuffer.hpp>
+#include <audioapi/audiodata/AudioBuffer.hpp>
+#include <audioapi/utils/Constants.h>
 
 #include <array>
 #include <cstddef>
 
-namespace audioapi {
+namespace audioapi::dsp {
 
 /// @brief Changes the playback rate of audio that arrives in blocks, so the pitch follows the
 /// speed. Interpolation and the fractional read position continue across blocks.
@@ -44,4 +44,4 @@ class LinearStretcher {
   double position_ = HISTORY_FRAMES;
 };
 
-} // namespace audioapi
+} // namespace audioapi::dsp

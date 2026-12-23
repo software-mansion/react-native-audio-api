@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <utility>
 
-namespace audioapi {
+namespace audioapi::dsp {
 
 void Declicker::process(DSPAudioBuffer &block) {
   if (std::exchange(rampRequested_, false)) {
@@ -39,4 +39,4 @@ void Declicker::captureLastFrame(const DSPAudioBuffer &block) {
   }
 }
 
-} // namespace audioapi
+} // namespace audioapi::dsp

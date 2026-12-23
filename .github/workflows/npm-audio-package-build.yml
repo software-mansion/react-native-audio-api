@@ -5,6 +5,13 @@ on:
     - cron: '01 00 * * *' # Every day at 00:01 UTC
   workflow_dispatch:
     inputs:
+      package:
+        description: 'Package to publish'
+        required: true
+        type: choice
+        options:
+          - react-native-audio-api
+          - nitro-audio-api
       latest-build:
         description: 'Whether to publish as a latest build'
         required: true
@@ -27,11 +34,16 @@ jobs:
     if: github.repository == 'software-mansion/react-native-audio-api'
     runs-on: ubuntu-latest
     environment: deployment
+    strategy:
+      fail-fast: false
+      matrix:
+        # The nightly schedule has no inputs and publishes both.
+        package: ${{ fromJSON(inputs.package && format('["{0}"]', inputs.package) || '["react-native-audio-api", "nitro-audio-api"]') }}
     permissions:
       contents: read
       id-token: write
     env:
-      AUDIO_API_DIR: packages/react-native-audio-api
+      AUDIO_API_DIR: packages/${{ matrix.package }}
       AUDIO_API_VERSION: PLACEHOLDER # all placeholders to be replaced during the run
       TRUNKATED_VERSION: PLACEHOLDER
       PACKAGE_NAME: PLACEHOLDER
@@ -70,12 +82,12 @@ jobs:
       - name: Set tag
         run: |
           if [[ "${{ inputs.old-version-patch }}" == "true" ]]; then
-            CURRENT_VERSION=$(npm view react-native-audio-api version | cut -d. -f1,2)
+            CURRENT_VERSION=$(npm view ${{ matrix.package }} version | cut -d. -f1,2)
             if [[ "$CURRENT_VERSION" == "${{ env.TRUNKATED_VERSION }}" ]]; then
               echo "Old version patch requested but current published version matches package version. Exiting."
               exit 1
             fi
-            echo "TAG=rn-audio-api-${{ env.TRUNKATED_VERSION }}" >> $GITHUB_ENV
+            echo "TAG=${{ env.TRUNKATED_VERSION }}-stable" >> $GITHUB_ENV
           elif [[ "${{ inputs.latest-build }}" != "true" ]]; then
             echo "TAG=audio-api-nightly" >> $GITHUB_ENV
           else
@@ -90,14 +102,14 @@ jobs:
         working-directory: ${{ env.AUDIO_API_DIR }}
         run: |
           if [[ "${{ inputs.latest-build }}" != "true" && "${{ inputs.old-version-patch }}" != "true" ]]; then
-            ./scripts/create-package.sh generate_nightly_version
+            ../../scripts/create-package.sh generate_nightly_version
           else
-            ./scripts/create-package.sh
+            ../../scripts/create-package.sh
           fi
 
       - name: Add package name to env
         working-directory: ${{ env.AUDIO_API_DIR }}
-        run: echo "PACKAGE_NAME=$(ls -l | egrep -o "react-native-audio-api-(.*)(=?\.tgz)")" >> $GITHUB_ENV
+        run: echo "PACKAGE_NAME=$(ls -l | egrep -o "${{ matrix.package }}-(.*)(=?\.tgz)")" >> $GITHUB_ENV
 
       - name: Assert package name
         if: ${{ env.PACKAGE_NAME == 'PLACEHOLDER' }}

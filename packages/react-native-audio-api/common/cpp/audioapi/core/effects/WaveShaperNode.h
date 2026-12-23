@@ -1,12 +1,11 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioArray.hpp>
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/AudioNode.h>
 #include <audioapi/core/types/OverSampleType.h>
-#include <audioapi/core/utils/Constants.h>
-#include <audioapi/core/utils/Disposer.hpp>
 #include <audioapi/dsp/WaveShaper.h>
-#include <audioapi/utils/AudioArray.hpp>
-#include <audioapi/utils/AudioBuffer.hpp>
+#include <audioapi/utils/concurrency/Disposer.hpp>
 
 #include <memory>
 #include <utility>
@@ -22,7 +21,7 @@ struct WaveShaperOptions;
 /// disposer payload and the FatFunction inline storage.
 struct OversampleUpdate {
   OverSampleType type = OverSampleType::OVERSAMPLE_NONE;
-  std::vector<std::pair<SingleChannelResamplerPtr, SingleChannelResamplerPtr>> pairs;
+  std::vector<std::pair<dsp::SingleChannelResamplerPtr, dsp::SingleChannelResamplerPtr>> pairs;
 };
 
 class WaveShaperNode : public AudioNode {
@@ -33,13 +32,11 @@ class WaveShaperNode : public AudioNode {
   /// disposes any previous ones via the supplied disposer.
   void setOversample(
       std::unique_ptr<OversampleUpdate> update,
-      utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
+      Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
   /// @note Audio Thread only. JS may already have released the old curve, so the disposer, not
   /// the audio thread, drops its last reference.
-  void setCurve(
-      std::shared_ptr<AudioArray> curve,
-      utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
+  void setCurve(std::shared_ptr<AudioArray> curve, Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
  protected:
   void processNode(const RenderQuantum &quantum) override;
@@ -48,7 +45,7 @@ class WaveShaperNode : public AudioNode {
   OverSampleType oversample_;
   std::shared_ptr<AudioArray> curve_;
 
-  std::vector<std::unique_ptr<WaveShaper>> waveShapers_;
+  std::vector<std::unique_ptr<dsp::WaveShaper>> waveShapers_;
 };
 
 } // namespace audioapi

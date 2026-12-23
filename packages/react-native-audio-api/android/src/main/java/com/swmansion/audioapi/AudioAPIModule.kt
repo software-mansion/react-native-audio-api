@@ -1,5 +1,6 @@
 package com.swmansion.audioapi
 
+import android.media.AudioDeviceInfo
 import android.os.Build
 import android.util.Base64
 import androidx.annotation.RequiresApi
@@ -9,22 +10,21 @@ import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.bridge.WritableArray
+import com.facebook.react.bridge.WritableMap
 import com.facebook.react.common.annotations.FrameworkAPI
 import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.turbomodule.core.CallInvokerHolderImpl
+import com.swmansion.audioapi.system.AudioAPIError
+import com.swmansion.audioapi.system.AudioEventDispatcher
 import com.swmansion.audioapi.system.AudioPermissions
 import com.swmansion.audioapi.system.AudioSystem
-import com.swmansion.audioapi.system.NativeRecorderControl
 import com.swmansion.audioapi.system.PermissionStatus
-import com.swmansion.audioapi.system.notification.ArtworkLoader
-import com.swmansion.audioapi.system.session.AndroidAudioMode
-import com.swmansion.audioapi.system.session.AudioFocusType
-import com.swmansion.audioapi.system.session.CommunicationDevice
+import com.swmansion.audioapi.system.routing.AudioDeviceDescription
 import java.lang.ref.WeakReference
 import kotlin.concurrent.thread
 
-// BuildConfig flags are constants of this build, but each app build sets them its own way.
-@Suppress("SimplifyBooleanWithConstants")
+/** Adapts the library to React Native: [AudioSystem] does the work, this converts arguments and settles promises. */
 @OptIn(FrameworkAPI::class)
 @ReactModule(name = AudioAPIModule.NAME)
 class AudioAPIModule(
@@ -32,44 +32,32 @@ class AudioAPIModule(
 ) : NativeAudioAPIModuleSpec(reactContext) {
   companion object {
     const val NAME = NativeAudioAPIModuleSpec.NAME
-    private const val INPUT_DEVICE_ERROR = "E_INPUT_DEVICE"
-    private const val RECORDING_DISABLED_ERROR = "E_RECORDER_DISABLED"
-    private const val NOTIFICATION_ERROR = "E_NOTIFICATION"
-    private const val SESSION_ACTIVATION_ERROR = "SessionActivationError"
 
-    /** The permission dialog could not be shown, e.g. with no foreground activity. */
-    private const val PERMISSION_REQUEST_ERROR = "E_PERMISSION_REQUEST"
-    private const val RECORDING_DISABLED_MESSAGE =
-      "Recording is unavailable: react-native-audio-api was built with \"disableAudioRecorder\": true."
-    private const val NOT_INITIALIZED_ERROR = "E_NOT_INITIALIZED"
-    private const val NOT_INITIALIZED_MESSAGE = "The audio system is not initialized: the module is not installed or was invalidated."
+    /** Keeps [AudioSystem]'s `initialize` and `cleanup` from running at once, which it leaves to its host. */
+    private val liveModuleLock = Any()
 
-    /** For synchronous calls, where the error reaches JS as an exception. */
-    private fun <T : Any> ready(component: T?): T = checkNotNull(component) { NOT_INITIALIZED_MESSAGE }
+    /**
+     * The module whose install is live, guarded by [liveModuleLock]. An app with two React hosts
+     * has two modules and the later install wins, so only this one cleans up.
+     */
+    private var liveModule: WeakReference<AudioAPIModule>? = null
 
-    private fun Promise?.rejectNotInitialized() {
-      this?.reject(NOT_INITIALIZED_ERROR, NOT_INITIALIZED_MESSAGE)
-    }
-
-    /** The callback a session call reports to: null resolves, an error message rejects with [errorCode]. */
-    private fun Promise?.settle(errorCode: String): (String?) -> Unit =
-      { error -> if (error == null) this?.resolve(null) else this?.reject(errorCode, error) }
-
-    /** Resolves once [operation] returns, rejects with [NOTIFICATION_ERROR] if it throws. */
-    private inline fun Promise?.settleNotification(
-      failureMessage: String,
-      operation: () -> Unit,
+    /**
+     * Resolves with [toJs] of the value, null by default, or rejects with the failure's code. The
+     * rejection's native stack is the cause's when there is one, where the failure started.
+     */
+    private fun <T> Promise?.settle(
+      result: Result<T>,
+      toJs: (T) -> Any? = { null },
     ) {
-      try {
-        operation()
-        this?.resolve(null)
-      } catch (e: Exception) {
-        this?.reject(NOTIFICATION_ERROR, e.message ?: failureMessage, e)
-      }
+      result.fold(
+        onSuccess = { value -> this?.resolve(toJs(value)) },
+        onFailure = { error ->
+          val code = (error as? AudioAPIError)?.code ?: AudioAPIError.UNKNOWN_CODE
+          this?.reject(code, error.message, error.cause ?: error)
+        },
+      )
     }
-
-    private inline fun Promise.unlessRecordingDisabled(block: () -> Unit) =
-      if (BuildConfig.RN_AUDIO_API_AUDIO_RECORDER_DISABLED) reject(RECORDING_DISABLED_ERROR, RECORDING_DISABLED_MESSAGE) else block()
   }
 
   val reactContext: WeakReference<ReactApplicationContext> = WeakReference(reactContext)
@@ -87,10 +75,7 @@ class AudioAPIModule(
 
   private external fun injectJSIBindings()
 
-  external fun invokeHandlerWithEventNameAndEventBody(
-    eventOrdinal: Int,
-    eventBody: Map<String, Any>,
-  )
+  private external fun createEventDispatcher(): AudioEventDispatcher
 
   init {
     try {
@@ -108,44 +93,41 @@ class AudioAPIModule(
     val jsCallInvokerHolder = context.jsCallInvokerHolder as CallInvokerHolderImpl
 
     mHybridData = initHybrid(jsContext, jsCallInvokerHolder)
-    AudioSystem.initialize(WeakReference(this), context.applicationContext, ArtworkLoader(reactContext))
+    synchronized(liveModuleLock) {
+      AudioSystem.initialize(createEventDispatcher(), context.applicationContext, FrescoArtworkLoader(reactContext))
+      liveModule = WeakReference(this)
+    }
     injectJSIBindings()
 
     return true
   }
 
   override fun invalidate() {
-    // Before the cleanup below pulls the foreground service and input routing from under it.
-    NativeRecorderControl.stop()
-    AudioSystem.cleanup()
+    synchronized(liveModuleLock) {
+      if (liveModule?.get() === this) {
+        AudioSystem.cleanup()
+        liveModule = null
+      }
+    }
   }
 
-  override fun getDevicePreferredSampleRate(): Double = ready(AudioSystem.session).preferredSampleRate()
+  override fun getDevicePreferredSampleRate(): Double = AudioSystem.devicePreferredSampleRate()
 
   override fun isFfmpegEnabled(): Boolean = BuildConfig.RN_AUDIO_API_FFMPEG_ENABLED
 
   override fun setAudioSessionActivity(
     enabled: Boolean,
     promise: Promise?,
-  ) {
-    val session = AudioSystem.session ?: return promise.rejectNotInitialized()
-    session.setActivity(enabled, promise.settle(SESSION_ACTIVATION_ERROR))
-  }
+  ) = AudioSystem.setSessionActivity(enabled) { promise.settle(it) }
 
   /** The iOS options are AVAudioSession settings and have no Android counterpart. */
   override fun setSystemOptions(
     ios: ReadableMap?,
     android: ReadableMap?,
-  ) {
-    val communicationDevice =
-      android?.optionalString("communicationDevice")?.takeIf { it.isNotEmpty() }?.let { name ->
-        CommunicationDevice.fromJs(name)?.let { Result.success(it) }
-          ?: Result.failure(IllegalArgumentException(CommunicationDevice.unsupportedMessage(name)))
-      }
-    AudioSystem.session?.setSystemOptions(AndroidAudioMode.fromJs(android?.optionalString("mode")), communicationDevice)
-  }
-
-  private fun ReadableMap.optionalString(key: String): String? = if (hasKey(key)) getString(key) else null
+  ) = AudioSystem.setSystemOptions(
+    mode = android?.getString("mode"),
+    communicationDevice = android?.getString("communicationDevice"),
+  )
 
   /** Android has no session to hand over to the app. */
   override fun disableSessionManagement() = Unit
@@ -153,122 +135,82 @@ class AudioAPIModule(
   override fun observeAudioInterruptions(
     focusType: String?,
     enabled: Boolean,
-  ) {
-    AudioSystem.session?.observeInterruptions(AudioFocusType.fromJs(focusType), enabled)
-  }
+  ) = AudioSystem.observeAudioInterruptions(focusType, enabled)
 
-  override fun observeRecordingInterruptions(enabled: Boolean) {
-    AudioSystem.session?.observeRecordingInterruptions(enabled)
-  }
+  override fun observeRecordingInterruptions(enabled: Boolean) = AudioSystem.observeRecordingInterruptions(enabled)
 
-  override fun isRecordingInterrupted(): Boolean = NativeRecorderControl.isRecordingInterrupted()
+  override fun isRecordingInterrupted(): Boolean = AudioSystem.isRecordingInterrupted()
 
   /** iOS only: Android gives focus back to the app by itself. */
   override fun activelyReclaimSession(enabled: Boolean) = Unit
 
-  override fun observeVolumeChanges(enabled: Boolean) {
-    AudioSystem.session?.observeVolumeChanges(enabled)
-  }
+  override fun observeVolumeChanges(enabled: Boolean) = AudioSystem.observeVolumeChanges(enabled)
 
-  override fun getSystemVolume(): Double = ready(AudioSystem.session).systemVolume()
+  override fun getSystemVolume(): Double = AudioSystem.systemVolume()
 
-  override fun requestRecordingPermissions(promise: Promise) =
-    promise.unlessRecordingDisabled { permissions.requestRecording { promise.settle(it) } }
+  override fun requestRecordingPermissions(promise: Promise) = permissions.requestRecording { promise.settle(it, PermissionStatus::jsName) }
 
   override fun checkRecordingPermissions(promise: Promise) =
-    promise.unlessRecordingDisabled { promise.resolve(permissions.checkRecording().jsName) }
+    promise.settle(runCatching { permissions.checkRecording() }, PermissionStatus::jsName)
 
-  override fun requestNotificationPermissions(promise: Promise) = permissions.requestNotifications { promise.settle(it) }
+  override fun requestNotificationPermissions(promise: Promise) =
+    permissions.requestNotifications { promise.settle(it, PermissionStatus::jsName) }
 
   override fun checkNotificationPermissions(promise: Promise) = promise.resolve(permissions.checkNotifications().jsName)
 
-  private fun Promise.settle(result: Result<PermissionStatus>) =
-    result.fold(
-      onSuccess = { resolve(it.jsName) },
-      onFailure = { reject(PERMISSION_REQUEST_ERROR, it.message, it) },
-    )
+  @RequiresApi(Build.VERSION_CODES.O)
+  override fun getDevicesInfo(promise: Promise) =
+    promise.settle(runCatching { AudioSystem.devicesInfo() }) { devices ->
+      Arguments.createMap().apply {
+        putArray("currentInputs", devices.currentInputs.toWritableArray())
+        putArray("currentOutputs", Arguments.createArray())
+        putArray("availableInputs", devices.availableInputs.toWritableArray())
+        putArray("availableOutputs", devices.availableOutputs.toWritableArray())
+      }
+    }
 
   @RequiresApi(Build.VERSION_CODES.O)
-  override fun getDevicesInfo(promise: Promise) {
-    val routing = AudioSystem.routing ?: return promise.rejectNotInitialized()
-    val devices = routing.devicesInfo()
-    promise.resolve(
-      Arguments.createMap().apply {
-        putArray("currentInputs", AudioDeviceDescriptions.describeAll(devices.currentInputs))
-        putArray("currentOutputs", Arguments.createArray())
-        putArray("availableInputs", AudioDeviceDescriptions.describeAll(devices.availableInputs))
-        putArray("availableOutputs", AudioDeviceDescriptions.describeAll(devices.availableOutputs))
-      },
-    )
+  private fun List<AudioDeviceInfo>.toWritableArray(): WritableArray =
+    Arguments.createArray().also { array -> forEach { array.pushMap(it.toWritableMap()) } }
+
+  @RequiresApi(Build.VERSION_CODES.O)
+  private fun AudioDeviceInfo.toWritableMap(): WritableMap {
+    val description = AudioDeviceDescription(this)
+    return Arguments.createMap().apply {
+      putString("id", description.id)
+      putString("name", description.name)
+      putString("category", description.category)
+    }
   }
 
   override fun setInputDevice(
     deviceId: String?,
     promise: Promise?,
-  ) {
-    val routing = AudioSystem.routing ?: return promise.rejectNotInitialized()
-    val device = deviceId?.let(routing::findInputDevice)
-    when {
-      deviceId != null && device == null -> promise?.reject(INPUT_DEVICE_ERROR, "Input device with id $deviceId not found")
-      !routing.setPreferredInputDevice(device) ->
-        promise?.reject(INPUT_DEVICE_ERROR, "The running recording could not continue on the selected input device.")
-      else -> promise?.resolve(null)
-    }
-  }
+  ) = AudioSystem.setInputDevice(deviceId) { promise.settle(it) }
 
   override fun setCommunicationDevice(
     device: String?,
     promise: Promise?,
-  ) {
-    val communicationDevice = device?.let(CommunicationDevice::fromJs)
-    val session = AudioSystem.session
-    when {
-      Build.VERSION.SDK_INT < Build.VERSION_CODES.S ->
-        promise?.reject("E_UNSUPPORTED", "Communication-device routing requires Android 12 (API 31) or later")
-      device == null -> promise?.reject("E_INVALID_COMMUNICATION_DEVICE", "A communication device is required")
-      communicationDevice == null -> promise?.reject("E_COMMUNICATION_DEVICE", CommunicationDevice.unsupportedMessage(device))
-      session == null -> promise.rejectNotInitialized()
-      else -> session.setCommunicationDevice(communicationDevice, promise.settle("E_COMMUNICATION_DEVICE"))
-    }
-  }
+  ) = AudioSystem.setCommunicationDevice(device) { promise.settle(it) }
 
   @RequiresApi(Build.VERSION_CODES.O)
-  override fun getCommunicationDevice(promise: Promise?) {
-    val session = AudioSystem.session ?: return promise.rejectNotInitialized()
-    session.getCommunicationDevice { device -> promise?.resolve(device?.let(AudioDeviceDescriptions::describe)) }
-  }
+  override fun getCommunicationDevice(promise: Promise?) =
+    AudioSystem.getCommunicationDevice { result ->
+      promise.settle(result) { device -> device?.toWritableMap() }
+    }
 
-  // Notification system methods
   @RequiresPermission(android.Manifest.permission.POST_NOTIFICATIONS)
   override fun showNotification(
     type: String?,
     key: String?,
     options: ReadableMap?,
     promise: Promise?,
-  ) {
-    if (type == null || key == null) {
-      promise?.reject(NOTIFICATION_ERROR, "Type and key are required")
-      return
-    }
-    if (type == "recording" && BuildConfig.RN_AUDIO_API_AUDIO_RECORDER_DISABLED) {
-      promise?.reject(RECORDING_DISABLED_ERROR, RECORDING_DISABLED_MESSAGE)
-      return
-    }
-    val notifications = AudioSystem.notifications ?: return promise.rejectNotInitialized()
-    promise.settleNotification("Failed to show notification") { notifications.show(type, key, options?.toHashMap()) }
-  }
+  ) = promise.settle(runCatching { AudioSystem.showNotification(type, key, options?.toHashMap()) })
 
   override fun hideNotification(
     key: String?,
     promise: Promise?,
-  ) {
-    if (key == null) {
-      promise?.reject(NOTIFICATION_ERROR, "Key is required")
-      return
-    }
-    val notifications = AudioSystem.notifications ?: return promise.rejectNotInitialized()
-    promise.settleNotification("Failed to hide notification") { notifications.hide(key) }
-  }
+  ) = promise.settle(runCatching { AudioSystem.hideNotification(key) })
 
   override fun readAndroidReleaseAssetBytesAsBase64(
     assetPath: String?,

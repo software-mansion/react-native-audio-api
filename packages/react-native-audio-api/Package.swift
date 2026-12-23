@@ -87,11 +87,11 @@ var mainTargetExcludes = [
   "common/cpp/audioapi/external",
   // including them prints warning in the xcode so we exclude them from the main target
   "common/cpp/audioapi/compatibility/EXTENSION_API.md",
-  "common/cpp/audioapi/core/utils/graph/README.md",
+  "common/cpp/audioapi/core/graph/README.md",
   "common/cpp/audioapi/libs/ffmpeg/relinking.md",
   // Compiled through the wrappers in ios/spm.
-  "common/cpp/audioapi/utils/MiniaudioImplementation.cpp",
-  "common/cpp/audioapi/utils/AudioThreadGuard.cpp",
+  "common/cpp/audioapi/libs/miniaudio/MiniaudioImplementation.cpp",
+  "common/cpp/audioapi/utils/AudioThreadAllocationGuard.cpp",
 ]
 
 if areStaticExternalLibsDisabled {
@@ -111,8 +111,8 @@ if areStaticExternalLibsDisabled {
 if isAudioRecorderDisabled {
   defines.append(("RN_AUDIO_API_AUDIO_RECORDER_DISABLED", "1"))
   mainTargetExcludes += [
-    "common/cpp/audioapi/jsi/HostObjects/inputs/AudioRecorderHostObject.cpp",
-    "ios/audioapi/ios/core/IOSRecorderInput.mm",
+    "common/cpp/audioapi/jsi/core/inputs/AudioRecorderHostObject.cpp",
+    "ios/audioapi/ios/core/inputs/IOSRecorderInput.mm",
   ]
 }
 
@@ -146,7 +146,7 @@ let reactHeaders: [Target.Dependency] = [
 
 let package = Package(
   name: "ReactNativeAudioApi",
-  platforms: [.iOS(.v15)],
+  platforms: [.iOS("15.1")],
   products: [
     .library(name: "ReactNativeAudioApi", targets: ["RNAudioAPI"])
   ],

@@ -68,11 +68,8 @@ import type {
 } from '../system/notification/types';
 import { useAudioTagContext } from '../Audio/AudioTagContext';
 import type { RefAttributes } from 'react';
-import type {
-  AudioProps,
-  AudioTagHandle,
-  AudioTagPlaybackState,
-} from '../Audio/types';
+import type { AudioTagHandle } from '../core/AudioTagHandle';
+import type { AudioProps, AudioTagPlaybackState } from '../Audio/types';
 import FilePreset from '../utils/filePresets';
 import { toFloat32Array } from '../utils';
 

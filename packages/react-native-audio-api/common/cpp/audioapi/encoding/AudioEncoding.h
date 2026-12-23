@@ -1,16 +1,16 @@
 #pragma once
 
-#include <audioapi/core/inputs/FileInfo.h>
+#include <audioapi/audiodata/AudioBuffer.hpp>
+#include <audioapi/encoding/AudioFileProperties.h>
+#include <audioapi/encoding/EncodedFileInfo.h>
 #include <audioapi/encoding/PlatformFileBackend.h>
-#include <audioapi/utils/AudioBuffer.hpp>
-#include <audioapi/utils/AudioFileProperties.h>
 #include <audioapi/utils/Result.hpp>
 
 #include <memory>
 #include <string>
 #include <vector>
 
-namespace audioapi::audioencoding {
+namespace audioapi::encoding {
 
 using EncodeAudioDataResult = Result<EncodedFileInfo, std::string>;
 
@@ -21,6 +21,6 @@ using EncodeAudioDataResult = Result<EncodedFileInfo, std::string>;
 [[nodiscard]] EncodeAudioDataResult encodeAudioData(
     const std::vector<std::shared_ptr<const AudioBuffer>> &buffers,
     const std::shared_ptr<AudioFileProperties> &properties,
-    const PlatformFileBackend &backend = *osFileBackend());
+    const PlatformFileBackend &backend = *platformFileBackend());
 
-} // namespace audioapi::audioencoding
+} // namespace audioapi::encoding

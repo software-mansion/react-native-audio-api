@@ -50,16 +50,16 @@ ma_decoder_config makeDecoderConfig(const int outputSampleRate) {
 /// reserves. miniaudio's MP3 reader skips the header as junk and resyncs on whatever MPEG-like
 /// bytes the AAC data holds, decoding noise, so ADTS is left to the platform decoder.
 bool startsWithAdtsHeader(const uint8_t *bytes, size_t size) {
-  adts::HeaderBytes header{};
+  encoding::adts::HeaderBytes header{};
   if (size < header.size()) {
     return false;
   }
   std::copy_n(bytes, header.size(), header.begin());
-  return adts::parseHeader(header).has_value();
+  return encoding::adts::parseHeader(header).has_value();
 }
 
 bool fileStartsWithAdtsHeader(const std::string &path) {
-  adts::HeaderBytes header{};
+  encoding::adts::HeaderBytes header{};
   std::ifstream file(path, std::ios::binary);
   file.read(reinterpret_cast<char *>(header.data()), static_cast<std::streamsize>(header.size()));
   return file.gcount() == static_cast<std::streamsize>(header.size()) &&

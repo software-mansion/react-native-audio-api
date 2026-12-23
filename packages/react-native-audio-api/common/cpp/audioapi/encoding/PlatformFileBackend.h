@@ -1,16 +1,16 @@
 #pragma once
 
+#include <audioapi/audiodata/StreamFormat.h>
 #include <audioapi/encoding/AudioEncoder.h>
+#include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/encoding/EncoderOutputSpec.h>
-#include <audioapi/encoding/StreamFormat.h>
-#include <audioapi/utils/AudioFileProperties.h>
 #include <audioapi/utils/Result.hpp>
 
 #include <functional>
 #include <memory>
 #include <string>
 
-namespace audioapi {
+namespace audioapi::encoding {
 
 /// What a file output needs from the platform, so a test can swap the system pieces out.
 struct PlatformFileBackend {
@@ -30,7 +30,7 @@ struct PlatformFileBackend {
 };
 
 /// The iOS and Android backend, built once and shared by every writer.
-[[nodiscard]] const std::shared_ptr<const PlatformFileBackend> &osFileBackend();
+[[nodiscard]] const std::shared_ptr<const PlatformFileBackend> &platformFileBackend();
 
 /// Creates the encoder for @p properties and opens it on a file named @p stem, in the format's
 /// extension, in the directory the properties select. When a file already holds the name, user
@@ -42,4 +42,4 @@ struct PlatformFileBackend {
     const std::string &stem,
     const StreamFormat &inputFormat);
 
-} // namespace audioapi
+} // namespace audioapi::encoding

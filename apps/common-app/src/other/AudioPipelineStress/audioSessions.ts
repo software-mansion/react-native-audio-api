@@ -1,4 +1,5 @@
 import { AudioManager } from 'react-native-audio-api';
+import type { IOSMode } from 'react-native-audio-api';
 
 export async function activatePlaybackSession(): Promise<void> {
   AudioManager.setSystemOptions({
@@ -12,11 +13,13 @@ export async function activatePlaybackSession(): Promise<void> {
   await AudioManager.setAudioSessionActivity(true);
 }
 
-export async function activateRecordingSession(): Promise<void> {
+export async function activateRecordingSession(
+  iosMode: IOSMode = 'default'
+): Promise<void> {
   AudioManager.setSystemOptions({
     ios: {
       category: 'playAndRecord',
-      mode: 'default',
+      mode: iosMode,
       options: ['defaultToSpeaker', 'allowBluetoothA2DP'],
     },
   });

@@ -1,11 +1,11 @@
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/encoding/AudioEncoder.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
 
 #include <string>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi::encoding {
 
 // NOLINTBEGIN
 
@@ -118,3 +118,5 @@ TEST(AudioEncoderTest, ReopeningStartsTheCountFromZero) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi::encoding

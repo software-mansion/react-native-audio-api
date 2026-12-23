@@ -1,3 +1,4 @@
+import diagnosticsChannel from 'node:diagnostics_channel';
 import EventEmitter from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,6 +9,7 @@ import wptRunner from 'wpt-runner';
 
 import { wrapAudioNodeConstructors } from './wrap-audio-node-constructors.mjs';
 import { applyChannelMergerSplitterAttributeLocks } from './wpt-only/channel-merger-splitter-attribute-locks.mjs';
+import { exposeReadonlyAttributes } from './wpt-only/readonly-attributes.mjs';
 import {
   setCurrentTestWindow,
   wrapAudioBufferCopyMethods,
@@ -16,14 +18,23 @@ import {
 
 const require = createRequire(import.meta.url);
 const packageRoot = require('../package-root.js');
-const errorsModule = require(
-  path.join(packageRoot, 'lib/commonjs/errors/index.js')
+// Older package versions (loaded via RN_AUDIO_API_APP_ROOT) export the hook from
+// errors/, or predate it.
+const float32ArrayViewModule = require(
+  ['audiodata/createFloat32ArrayView.js', 'errors/index.js']
+    .map((file) => path.join(packageRoot, 'lib/commonjs', file))
+    .find((file) => fs.existsSync(file))
 );
 const createRequestAnimationFrame = require('./mocks/requestAnimationFrame.js');
 
-// Older package versions (loaded via RN_AUDIO_API_APP_ROOT) may predate this hook.
 const setFloat32ArrayViewFactory =
-  errorsModule.setFloat32ArrayViewFactory ?? (() => {});
+  float32ArrayViewModule.setFloat32ArrayViewFactory ?? (() => {});
+
+// wpt-runner creates its server internally. A test that blocks the event loop past the
+// keep-alive timeout makes the next page load reuse a connection the server is closing.
+diagnosticsChannel.subscribe('http.server.request.start', ({ server }) => {
+  server.keepAliveTimeout = 0;
+});
 
 export const harnessDir = path.dirname(new URL(import.meta.url).pathname);
 export const testsPath = path.join(harnessDir, '..', 'webaudio');
@@ -212,6 +223,7 @@ export function createWptEnvironment() {
     alignGlobalRealmConstructors(window);
     wrapAudioNodeConstructors(window);
     applyChannelMergerSplitterAttributeLocks(window);
+    exposeReadonlyAttributes(window);
     wrapWebAudioRealmErrors(window);
     wrapAudioBufferCopyMethods(window);
     if (window.navigator == null) {

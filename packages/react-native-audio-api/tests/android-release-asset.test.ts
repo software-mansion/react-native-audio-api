@@ -2,7 +2,7 @@
 
 import type { IAudioBuffer, IAudioDecoder } from '../src/jsi-interfaces';
 
-type AudioDecoderExports = typeof import('../src/core/AudioDecoder');
+type AudioDecoderExports = typeof import('../src/decoding/AudioDecoder');
 
 const mockReadAsset = jest.fn();
 
@@ -42,9 +42,9 @@ describe('decodeAudioData in an Android release build', () => {
       openStreamWithFilePath: jest.fn(),
     };
     globalThis.__createAudioDecoder = jest.fn(() => decoder);
-    require('../src/registerModule');
+    require('../src/react-native/registerModule');
     ({ decodeAudioData } =
-      require('../src/core/AudioDecoder') as AudioDecoderExports);
+      require('../src/decoding/AudioDecoder') as AudioDecoderExports);
   });
 
   afterEach(() => {

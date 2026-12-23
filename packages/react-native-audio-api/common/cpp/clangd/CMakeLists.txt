@@ -33,7 +33,7 @@ FetchContent_MakeAvailable(googletest)
 
 file(GLOB_RECURSE COMMON_CPP_SOURCES CONFIGURE_DEPENDS "${COMMON_CPP_DIR}/audioapi/*.cpp" "${COMMON_CPP_DIR}/audioapi/*.c")
 list(REMOVE_ITEM COMMON_CPP_SOURCES
-  "${COMMON_CPP_DIR}/audioapi/jsi/HostObjects/inputs/AudioRecorderHostObject.cpp"
+  "${COMMON_CPP_DIR}/audioapi/jsi/core/inputs/AudioRecorderHostObject.cpp"
 )
 file(GLOB_RECURSE TEST_CPP_SOURCES CONFIGURE_DEPENDS "${COMMON_CPP_DIR}/test/*.cpp")
 
@@ -244,7 +244,7 @@ elseif(APPLE)
   endif()
 
   # The example app's XCTests. XCTest.framework is in the platform, not the SDK.
-  file(GLOB IOS_TEST_SOURCES CONFIGURE_DEPENDS "${FABRIC_EXAMPLE_IOS_DIR}/FabricExampleTests/*.mm")
+  file(GLOB_RECURSE IOS_TEST_SOURCES CONFIGURE_DEPENDS "${FABRIC_EXAMPLE_IOS_DIR}/FabricExampleTests/*.mm")
   execute_process(
     COMMAND xcrun --sdk iphonesimulator --show-sdk-platform-path
     OUTPUT_VARIABLE IOS_PLATFORM_PATH

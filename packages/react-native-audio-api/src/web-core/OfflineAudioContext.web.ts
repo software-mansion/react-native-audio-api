@@ -2,7 +2,7 @@ import { OfflineAudioContextOptions } from '../types';
 import { NotSupportedError } from '../errors';
 import { assertSupportedSampleRate } from '../utils/validation';
 import BaseAudioContext from './BaseAudioContext.web';
-import AudioBuffer from './AudioBuffer.web';
+import AudioBuffer from './audiodata/AudioBuffer.web';
 
 function createBrowserOfflineContext(
   arg0: OfflineAudioContextOptions | number,

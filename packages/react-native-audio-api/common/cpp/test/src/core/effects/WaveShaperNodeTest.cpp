@@ -1,28 +1,28 @@
+#include <audioapi/audiodata/AudioArray.hpp>
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/effects/WaveShaperNode.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/core/types/OverSampleType.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioArray.hpp>
-#include <audioapi/utils/AudioBuffer.hpp>
-#include <audioapi/utils/AudioThreadGuard.h>
+#include <audioapi/utils/AudioThreadAllocationGuard.h>
 #include <gtest/gtest.h>
 #include <test/src/MockEventDispatcher.h>
 #include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
 #include <utility>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 
 class WaveShaperNodeTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockEventDispatcher> eventDispatcher;
+  std::shared_ptr<test::MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
   static constexpr int sampleRate = 44100;
 
   void SetUp() override {
-    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    eventDispatcher = std::make_shared<test::MockEventDispatcher>();
     context = std::make_shared<OfflineAudioContext>(2, 5 * sampleRate, sampleRate, eventDispatcher);
   }
 };
@@ -62,7 +62,7 @@ TEST_F(WaveShaperNodeTest, NullCanBeAsignedToCurve) {
 // JS may release a curve before the audio thread replaces it, leaving the swap with the curve's
 // last reference: the disposer must free it, not the audio thread.
 TEST_F(WaveShaperNodeTest, ReplacingTheCurveFreesNothingOnTheAudioThread) {
-  if (!test::AudioThreadGuard::isEnabled()) {
+  if (!AudioThreadAllocationGuard::isEnabled()) {
     GTEST_SKIP() << "allocation tracking is off under sanitizers";
   }
   WaveShaperOptions options;
@@ -73,7 +73,7 @@ TEST_F(WaveShaperNodeTest, ReplacingTheCurveFreesNothingOnTheAudioThread) {
 
   size_t violations = 0;
   {
-    test::AudioThreadGuard::Scope guard;
+    AudioThreadAllocationGuard::Scope guard;
     waveShaper->setCurve(std::move(replacement), *context->getDisposer());
     violations = guard.allocationViolations();
   }
@@ -105,3 +105,5 @@ TEST_F(WaveShaperNodeTest, NoneOverSamplingProcessesCorrectly) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi

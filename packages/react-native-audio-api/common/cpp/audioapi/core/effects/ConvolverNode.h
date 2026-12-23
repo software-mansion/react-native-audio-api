@@ -1,15 +1,15 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/AudioNode.h>
-#include <audioapi/core/AudioParam.h>
-#include <audioapi/core/utils/Disposer.hpp>
+#include <audioapi/core/param/AudioParam.h>
 #include <audioapi/dsp/Convolver.h>
-#include <audioapi/utils/AudioBuffer.hpp>
+#include <audioapi/utils/concurrency/Disposer.hpp>
 
 #include <memory>
 #include <vector>
 
-#include <audioapi/utils/ThreadPool.hpp>
+#include <audioapi/utils/concurrency/ThreadPool.hpp>
 
 static constexpr int GAIN_CALIBRATION =
     -58; // magic number so that processed signal and dry signal have roughly the same volume
@@ -28,12 +28,12 @@ class ConvolverNode : public AudioNode {
   /// @note Audio Thread only
   void setBuffer(
       const std::shared_ptr<AudioBuffer> &buffer,
-      std::vector<std::shared_ptr<Convolver>> convolvers,
+      std::vector<std::shared_ptr<dsp::Convolver>> convolvers,
       const std::shared_ptr<ConvolverThreadPool> &threadPool,
       const std::shared_ptr<DSPAudioBuffer> &internalBuffer,
       const std::shared_ptr<DSPAudioBuffer> &intermediateBuffer,
       float scaleFactor,
-      utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
+      Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
   float calculateNormalizationScale(const std::shared_ptr<AudioBuffer> &buffer) const;
 
@@ -57,7 +57,7 @@ class ConvolverNode : public AudioNode {
   // buffer to hold internal processed data
   std::shared_ptr<DSPAudioBuffer> internalBuffer_;
   // vectors of convolvers, one per channel
-  std::vector<std::shared_ptr<Convolver>> convolvers_;
+  std::vector<std::shared_ptr<dsp::Convolver>> convolvers_;
   std::shared_ptr<ConvolverThreadPool> threadPool_;
   std::array<int, 4> inputChannelMap_;
   std::array<int, 4> outputChannelMap_;

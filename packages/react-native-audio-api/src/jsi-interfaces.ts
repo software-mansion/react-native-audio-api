@@ -442,7 +442,7 @@ export interface IAudioFileUtils {
     input: ArrayBuffer | string,
     sampleRate?: number,
     headers?: Record<string, string>
-  ) => Promise<number | null>;
+  ) => Promise<number>;
 }
 
 export interface IAudioEventEmitter {

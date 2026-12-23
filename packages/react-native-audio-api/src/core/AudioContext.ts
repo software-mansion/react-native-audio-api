@@ -1,12 +1,12 @@
 import { InvalidStateError } from '../errors';
 import { assertSupportedSampleRate } from '../utils/validation';
-import { AudioTagHandle } from '../Audio/types';
 import { AudioEventEmitter } from '../events';
 import { IAudioContext } from '../jsi-interfaces';
 import AudioManager from '../system';
 import { AudioContextOptions, AudioTimestamp, ContextState } from '../types';
+import type { AudioTagHandle } from './AudioTagHandle';
 import BaseAudioContext from './BaseAudioContext';
-import MediaElementAudioSourceNode from './MediaElementAudioSourceNode';
+import MediaElementAudioSourceNode from './sources/MediaElementAudioSourceNode';
 
 export default class AudioContext extends BaseAudioContext {
   public onerror: (() => void) | null = null;

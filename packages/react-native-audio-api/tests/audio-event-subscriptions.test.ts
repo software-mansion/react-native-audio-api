@@ -20,9 +20,9 @@
  * - Once a node's handlers are cleared, no registration is left outstanding.
  */
 
-import AudioScheduledSourceNode from '../src/core/AudioScheduledSourceNode';
-import AudioBufferBaseSourceNode from '../src/core/AudioBufferBaseSourceNode';
-import AudioBufferQueueSourceNode from '../src/core/AudioBufferQueueSourceNode';
+import AudioScheduledSourceNode from '../src/core/sources/AudioScheduledSourceNode';
+import AudioBufferBaseSourceNode from '../src/core/sources/AudioBufferBaseSourceNode';
+import AudioBufferQueueSourceNode from '../src/core/sources/AudioBufferQueueSourceNode';
 
 /** Records every add/remove so a test can assert nothing is left dangling. */
 class RecordingEventEmitter {

@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "moduleSuffixes": [""],
+    "emitDeclarationOnly": true,
+    "outDir": "lib/typescript",
+    "rootDir": ".",
+    "stripInternal": true
+  },
+  "include": ["src", "shared/src/module/globals.d.ts"]
+}

@@ -37,29 +37,27 @@ export function Player() {
 
 Only **required** field is a `source`. Callbacks default to no-ops if omitted.
 
-|        Name        |            Type             | Default  | Description                                                                                                                                                                                                |
-| :----------------: | :-------------------------: | :------: | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-|      `source`      |        `AudioSource`        |    —     | Asset id (`require(...)`), string URI/path, or `{ uri?, headers? }` for HTTP(S).                                                                                                                           |
-|     `context`      |     `BaseAudioContext`      |    —     | Optional. Native: implicit [`AudioContext`](../core/audio-context.mdx) when omitted. Web: unused for HTML element playback.                                                                                |
-|     `autoPlay`     |          `boolean`          | `false`  | Start playback after load.                                                                                                                                                                                 |
-|     `controls`     |          `boolean`          | `false`  | When `true`, renders default `AudioControls` above `children`.                                                                                                                                             |
-|       `loop`       |          `boolean`          | `false`  | Loop playback.                                                                                                                                                                                             |
-|      `muted`       |          `boolean`          | `false`  | Muted state.                                                                                                                                                                                               |
-|      `volume`      |          `number`           |  `1.0`   | Linear volume passed to the underlying source.                                                                                                                                                             |
-|     `preload`      |        `PreloadType`        | `'auto'` | Loading strategy for the source (`'none'`, `'metadata'`, `'auto'`).                                                                                                                                        |
-|  `forceDownload`   |          `boolean`          | `false`  | **Native only.** When `true`, download the full remote file in JS instead of streaming via HTTP byte ranges (useful when servers rate-limit range requests). Ignored on web and for HLS (`.m3u8`) sources. |
-|   `playbackRate`   |          `number`           |  `1.0`   | Playback speed. Native playback accepts rates up to `4.0`×; negative reverse playback is not supported. No-op for live HLS streams.                                                                       |
-|  `preservesPitch`  |          `boolean`          |  `true`  | Preserve pitch when `playbackRate` changes. Set to `false` to let pitch change with playback speed.                                                                                                        |
-|   `onLoadStart`    |        `() => void`         |  no-op   | Load started.                                                                                                                                                                                              |
-|      `onLoad`      |        `() => void`         |  no-op   | Source decoded / graph attached.                                                                                                                                                                           |
-|     `onError`      |  `(error: Error) => void`   |  no-op   | Network, decode, or unsupported format (e.g. missing FFmpeg) errors.                                                                                                                                       |
-| `onPositionChange` | `(seconds: number) => void` |  no-op   | Playback position updates while playing.                                                                                                                                                                   |
-|     `onEnded`      |        `() => void`         |  no-op   | Natural end of playback (also used internally when looping restarts).                                                                                                                                      |
-|      `onPlay`      |        `() => void`         |  no-op   | After `play()`.                                                                                                                                                                                            |
-|     `onPause`      |        `() => void`         |  no-op   | After `pause()`.                                                                                                                                                                                           |
-|  `onVolumeChange`  | `(volume: number) => void`  |  no-op   | When effective volume changes.                                                                                                                                                                             |
-|    `onWaiting`     |        `() => void`         |  no-op   | Playback stalled waiting on decoded data (network/decoder). Mirrors the HTML `waiting` event — not fired for a deliberate pause or seek.                                                                   |
-|    `onPlaying`     |        `() => void`         |  no-op   | Playback resumed after a stall reported by `onWaiting`. Mirrors the HTML `playing` event — not fired for the initial `play()`, see `onPlay`.                                                               |
+|        Name        |                    Type                    | Default  | Description                                                                                                                                                                                                |
+| :----------------: | :----------------------------------------: | :------: | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+|      `source`      |               `AudioSource`                |    —     | Asset id (`require(...)`), string URI/path, or `{ uri?, headers? }` for HTTP(S).                                                                                                                           |
+|     `context`      |             `BaseAudioContext`             |    —     | Optional. Native: when omitted, one [`AudioContext`](../core/audio-context.mdx) shared by such tags, closed when the last unmounts. Web: unused.                                                           |
+|     `autoPlay`     |                 `boolean`                  | `false`  | Start playback after load.                                                                                                                                                                                 |
+|     `controls`     |                 `boolean`                  | `false`  | When `true`, renders default `AudioControls` above `children`.                                                                                                                                             |
+|       `loop`       |                 `boolean`                  | `false`  | Loop playback.                                                                                                                                                                                             |
+|      `muted`       |                 `boolean`                  | `false`  | Whether the tag starts muted. Read once on mount; use `setMuted` afterwards.                                                                                                                               |
+|     `preload`      |               `PreloadType`                | `'auto'` | Loading strategy for the source (`'none'`, `'metadata'`, `'auto'`).                                                                                                                                        |
+|  `forceDownload`   |                 `boolean`                  | `false`  | **Native only.** When `true`, download the full remote file in JS instead of streaming via HTTP byte ranges (useful when servers rate-limit range requests). Ignored on web and for HLS (`.m3u8`) sources. |
+|   `onLoadStart`    |                `() => void`                |  no-op   | Load started.                                                                                                                                                                                              |
+|      `onLoad`      |                `() => void`                |  no-op   | Source decoded / graph attached.                                                                                                                                                                           |
+|     `onError`      |          `(error: Error) => void`          |  no-op   | Network, decode, or unsupported format (e.g. missing FFmpeg) errors.                                                                                                                                       |
+| `onPositionChange` |        `(seconds: number) => void`         |  no-op   | Playback position updates while playing.                                                                                                                                                                   |
+|     `onEnded`      |                `() => void`                |  no-op   | Natural end of playback (also used internally when looping restarts).                                                                                                                                      |
+|      `onPlay`      |                `() => void`                |  no-op   | After `play()`.                                                                                                                                                                                            |
+|     `onPause`      |                `() => void`                |  no-op   | After `pause()`, and right before `onEnded` when the track reaches its end, as on the web.                                                                                                                 |
+|  `onVolumeChange`  | `(volume: number, muted: boolean) => void` |  no-op   | When the volume or the muted state changes. `volume` keeps its level while muted.                                                                                                                          |
+|   `onRateChange`   |      `(playbackRate: number) => void`      |  no-op   | When the playback rate changes, including the reset to `1` when a new source is loaded. Mirrors the HTML `ratechange` event.                                                                               |
+|    `onWaiting`     |                `() => void`                |  no-op   | Playback stalled waiting on decoded data (network/decoder). Mirrors the HTML `waiting` event — not fired for a deliberate pause or seek.                                                                   |
+|    `onPlaying`     |                `() => void`                |  no-op   | Playback resumed after a stall reported by `onWaiting`. Mirrors the HTML `playing` event — not fired for the initial `play()`, see `onPlay`.                                                               |
 
 ### `AudioSource`
 
@@ -81,9 +79,11 @@ When FFmpeg is disabled, `preload="metadata"` is treated as `none`: the source i
 
 ## Ref handle (`AudioTagHandle`) methods
 
+As on the web `<audio>` element, volume, playback rate and pitch preservation are not props: the handle owns them.
+
 ### `play`
 
-Start or resume playback.
+Start or resume playback. Returns a promise that, as on the web, resolves once playback starts and rejects with an `AbortError` when `pause()` or a new source interrupts it before then, or with the error that stopped the source from loading (also reported to `onError`). Catch it when you call `play()` from a button: a pause during loading rejects it.
 
 ### `pause`
 
@@ -97,15 +97,27 @@ Pause playback.
 
 ### `setVolume`
 
-| Parameter |   Type   | Description            |
-| :-------: | :------: | :--------------------- |
-|  volume   | `number` | Updates volume state . |
+| Parameter |   Type   | Description                                                                                                         |
+| :-------: | :------: | :------------------------------------------------------------------------------------------------------------------ |
+|   volume  | `number` | Linear volume from `0` to `1`, `1.0` by default. As on the web, a value outside that range throws `IndexSizeError`. |
 
 ### `setMuted`
 
-| Parameter |   Type    | Description           |
-| :-------: | :-------: | :-------------------- |
-|   muted   | `boolean` | Updates muted state . |
+| Parameter |    Type   | Description                           |
+| :-------: | :-------: | :------------------------------------ |
+|   muted   | `boolean` | Mutes or unmutes; the volume is kept. |
+
+### `setPlaybackRate`
+
+| Parameter |   Type   | Description                                                                                                                                                                                                                |
+| :-------: | :------: | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+|    rate   | `number` | Playback speed, `1.0` by default. Native playback accepts rates up to `4.0`×; negative reverse playback is not supported. No-op for live HLS streams. As on the web, the rate resets to `1.0` when a new source is loaded. |
+
+### `setPreservesPitch`
+
+| Parameter |    Type   | Description                                                                                           |
+| :-------: | :-------: | :---------------------------------------------------------------------------------------------------- |
+| preserves | `boolean` | Preserve pitch when the playback rate changes, `true` by default. `false` lets pitch follow the rate. |
 
 ## `useAudioTagContext`
 
@@ -114,11 +126,13 @@ Pause playback.
 
 ```typescript
 type AudioComponentContextType = {
-  play: () => void;
+  play: () => Promise<void>;
   pause: () => void;
   seekToTime: (seconds: number) => void;
   setVolume: (volume: number) => void;
   setMuted: (muted: boolean) => void;
+  setPlaybackRate: (playbackRate: number) => void;
+  setPreservesPitch: (preservesPitch: boolean) => void;
 
   ready: boolean;
   volume: number;
@@ -166,9 +180,9 @@ const AudioControls: React.FC = () => {
 
   return (
     <>
-      <Button onPress={() => play()}>Play</Button>
-      <Button onPress={() => pause()}>Pause</Button>
-      <Button onPress={() => seekToTime(10)}>Seek to 10</Button>
+      <Button title="Play" onPress={() => play().catch(() => {})} />
+      <Button title="Pause" onPress={() => pause()} />
+      <Button title="Seek to 10" onPress={() => seekToTime(10)} />
     </>
   );
 }
@@ -190,7 +204,7 @@ const MyAudioTagWrapper : React.FC = () => {
 <summary>Types</summary>
 
 ```typescript
-type AudioProgressContextType = {
+type AudioTagProgress = {
   currentTime: number;
   duration: number;
 };

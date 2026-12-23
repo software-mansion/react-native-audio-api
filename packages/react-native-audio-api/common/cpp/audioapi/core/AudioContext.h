@@ -1,14 +1,14 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/AudioPlayer.h>
 #include <audioapi/core/BaseAudioContext.h>
+#include <audioapi/core/ContextPromiseResolver.hpp>
 #include <audioapi/core/types/AudioContextLatencyHint.h>
 #include <audioapi/core/types/AudioContextOptions.h>
 #include <audioapi/core/types/AudioTimestamp.h>
 #include <audioapi/events/AudioEvent.h>
 #include <audioapi/events/EventCaller.hpp>
-#include <audioapi/jsi/ContextPromiseResolver.hpp>
-#include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/Macros.h>
 
 #include <atomic>
@@ -26,9 +26,9 @@ class AudioContext : public BaseAudioContext {
   ~AudioContext() override;
   DELETE_COPY_AND_MOVE(AudioContext);
 
-  void close(std::unique_ptr<ContextStateResolver> promise);
-  bool resume(std::unique_ptr<ContextStateResolver> promise);
-  bool suspend(std::unique_ptr<ContextStateResolver> promise);
+  void close(std::unique_ptr<ContextStateResolver> resolver);
+  bool resume(std::unique_ptr<ContextStateResolver> resolver);
+  bool suspend(std::unique_ptr<ContextStateResolver> resolver);
   bool start();
 
   /// @brief Returns the base latency of the audio context in seconds.

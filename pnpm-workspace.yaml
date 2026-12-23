@@ -1,5 +1,6 @@
 packages:
   - packages/react-native-audio-api
+  - packages/nitro-audio-api
   - packages/react-native-audio-worklets
   - packages/custom-node-generator
   - packages/audiodocs
@@ -8,6 +9,8 @@ packages:
   - packages/test-app-screen
   - apps/common-app
   - apps/fabric-example
+  - apps/nitro-example
+  - apps/nitro-example/Modules/*
 
 workspaceConcurrency: 16
 
@@ -31,13 +34,12 @@ catalog:
   '@babel/runtime': '^7.25.0'
   '@commitlint/config-conventional': '17.0.2'
   '@evilmartians/lefthook': '^1.5.0'
-  '@react-native-community/cli': '20.2.0'
-  '@react-native-community/cli-platform-android': '20.2.0'
-  '@react-native-community/cli-platform-ios': '20.2.0'
-  '@react-native/babel-preset': '0.88.0'
-  '@react-native/jest-preset': '0.88.0'
-  '@react-native/metro-config': '0.88.0'
-  '@react-native/typescript-config': '0.88.0'
+  '@react-native-community/cli': '21.1.2'
+  '@react-native/babel-preset': '0.89.1'
+  '@react-native/community-cli-plugin': '0.89.1'
+  '@react-native/jest-preset': '0.89.1'
+  '@react-native/metro-config': '0.89.1'
+  '@react-native/typescript-config': '0.89.1'
   '@types/jest': '^29.5.13'
   '@types/node': '^18.0.0'
   '@types/react': '^19.2.0'
@@ -48,12 +50,12 @@ catalog:
   prism-react-renderer: '^2.1.0'
   react: '19.3.0'
   react-dom: '19.3.0'
-  react-native: '0.88.0'
+  react-native: '0.89.1'
   react-native-builder-bob: '0.33.1'
-  react-native-nano-icons: '1.0.1'
-  react-native-reanimated: '4.7.1'
-  react-native-svg: '15.15.4'
-  react-native-worklets: '0.13.0'
+  react-native-nano-icons: '1.1.0'
+  react-native-reanimated: '4.8.1'
+  react-native-svg: '15.16.2'
+  react-native-worklets: '0.14.1'
   react-test-renderer: '19.3.0'
   typescript: '7.0.2'
   webpack: '5.101.3'

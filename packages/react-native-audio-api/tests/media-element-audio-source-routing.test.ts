@@ -7,7 +7,7 @@
  */
 
 import AudioNode from '../src/core/AudioNode';
-import MediaElementAudioSourceNode from '../src/core/MediaElementAudioSourceNode';
+import MediaElementAudioSourceNode from '../src/core/sources/MediaElementAudioSourceNode';
 import { StreamSourceNode } from '../src/Audio/StreamSourceNode';
 import { InvalidStateError } from '../src/errors';
 

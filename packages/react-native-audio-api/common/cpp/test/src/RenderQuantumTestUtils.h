@@ -1,8 +1,8 @@
 #pragma once
 
 #include <audioapi/core/BaseAudioContext.h>
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/core/utils/RenderQuantum.h>
+#include <audioapi/utils/Constants.h>
 
 #include <cmath>
 #include <cstddef>

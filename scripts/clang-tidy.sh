@@ -182,8 +182,6 @@ translation_units = (".cpp", ".mm", ".m")
 standalone_headers = {
     # The extension API: only other packages include it.
     "packages/react-native-audio-api/common/cpp/audioapi/compatibility/StableAPI.h",
-    # Nothing includes it.
-    "packages/react-native-audio-api/common/cpp/audioapi/utils/Benchmark.hpp",
 }
 standalone_headers = {os.path.join(top, name) for name in standalone_headers}
 

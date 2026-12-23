@@ -4,16 +4,16 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.AudioEvent
-import com.swmansion.audioapi.system.AudioEventEmitter
+import com.swmansion.audioapi.system.AudioEventDispatcher
 import com.swmansion.audioapi.system.AudioSystem
+import com.swmansion.audioapi.system.LogTag
 import com.swmansion.audioapi.system.NativeRecorderControl
 import com.swmansion.audioapi.system.RecorderState
 import java.util.concurrent.Executors
 
 class RecordingNotificationReceiver(
-  private val emitter: AudioEventEmitter,
+  private val eventDispatcher: AudioEventDispatcher,
   /**
    * Whether the pause and resume actions act on the recorder, or only notify JS and leave it to the
    * app. Null while no recording notification is shown: the receiver outlives the notification, so
@@ -50,13 +50,8 @@ class RecordingNotificationReceiver(
         pauseOrResume(nativePauseControl, NativeRecorderControl::resume, RecorderState.RECORDING, AudioEvent.RECORDING_NOTIFICATION_RESUME)
       ACTION_STOP -> stopRecording()
 
-      ACTION_DISMISSED -> {
-        if (intent.getBooleanExtra(EXTRA_DISMISS_STOPS_RECORDING, false)) {
-          stopRecording()
-        } else {
-          restoreWhileRecording()
-        }
-      }
+      ACTION_DISMISSED ->
+        if (intent.getBooleanExtra(EXTRA_DISMISS_STOPS_RECORDING, false)) stopRecording() else restoreWhileRecording()
     }
   }
 
@@ -137,7 +132,7 @@ class RecordingNotificationReceiver(
    * dispatch can throw, and that must not undo native work that already completed. */
   private fun dispatchEventToJs(event: AudioEvent) {
     try {
-      emitter.emit(event)
+      eventDispatcher.broadcastEvent(event)
     } catch (e: Exception) {
       Log.e(TAG, "Notifying JS of ${event.name} failed: ${e.message}", e)
     }

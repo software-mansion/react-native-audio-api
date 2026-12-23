@@ -1,7 +1,7 @@
 import { assertSupportedSampleRate } from '../utils/validation';
 import { AudioContextOptions, AudioTimestamp } from '../types';
 import BaseAudioContext from './BaseAudioContext.web';
-import MediaElementAudioSourceNode from './MediaElementAudioSourceNode.web';
+import MediaElementAudioSourceNode from './sources/MediaElementAudioSourceNode.web';
 
 export default class AudioContext extends BaseAudioContext<globalThis.AudioContext> {
   public onerror: (() => void) | null = null;

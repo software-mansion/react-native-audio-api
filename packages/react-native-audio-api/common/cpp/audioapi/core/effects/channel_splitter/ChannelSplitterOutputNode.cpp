@@ -1,6 +1,6 @@
+#include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/core/effects/channel_splitter/ChannelSplitterOutputNode.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioArray.hpp>
+#include <audioapi/core/types/NodeOptions.h>
 
 #include <cstddef>
 #include <memory>

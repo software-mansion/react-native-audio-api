@@ -1,12 +1,12 @@
 #pragma once
 
-#include <audioapi/core/AudioConsumer.h>
+#include <audioapi/audiodata/AudioBuffer.hpp>
+#include <audioapi/audiodata/CircularOverflowableAudioArray.h>
+#include <audioapi/audiodata/StreamFormat.h>
 #include <audioapi/core/AudioNode.h>
+#include <audioapi/core/inputs/AudioConsumer.h>
 #include <audioapi/core/utils/AudioThreadGate.h>
 #include <audioapi/dsp/r8brain/Resampler.hpp>
-#include <audioapi/encoding/StreamFormat.h>
-#include <audioapi/utils/AudioBuffer.hpp>
-#include <audioapi/utils/CircularOverflowableAudioArray.h>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>

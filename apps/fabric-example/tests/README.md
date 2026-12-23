@@ -58,3 +58,11 @@ A test is a bash script that sources `harness.sh` and alternates between:
 
 Record new fragments with Argent's e2e recorder against the Audio I/O Playground screen, whose
 controls carry stable `testID`s.
+
+## Tests without a person
+
+`.argent/e2e/audio-pipeline-stress.yaml` runs the Audio Pipeline Stress screen (Other tab).
+`.github/workflows/e2e-argent-cloud.yml` runs it every night on Argent Cloud, on iOS and Android.
+
+To run it locally, boot a simulator or emulator, grant the app microphone permission and run
+`argent e2e run audio-pipeline-stress` in `apps/fabric-example`.

@@ -7,26 +7,26 @@ import {
   AudioBufferQueueSourceOptions,
   PannerOptions,
 } from '../types';
-import AnalyserNode from './AnalyserNode';
-import AudioBuffer from './AudioBuffer';
-import AudioBufferQueueSourceNode from './AudioBufferQueueSourceNode';
-import AudioBufferSourceNode from './AudioBufferSourceNode';
-import { decodeAudioData, decodePCMInBase64 } from './AudioDecoder';
-import AudioDestinationNode from './AudioDestinationNode';
+import AnalyserNode from './analysis/AnalyserNode';
+import AudioBuffer from '../audiodata/AudioBuffer';
+import AudioBufferQueueSourceNode from './sources/AudioBufferQueueSourceNode';
+import AudioBufferSourceNode from './sources/AudioBufferSourceNode';
+import { decodeAudioData, decodePCMInBase64 } from '../decoding/AudioDecoder';
+import AudioDestinationNode from './destinations/AudioDestinationNode';
 import AudioListener from './AudioListener';
-import BiquadFilterNode from './BiquadFilterNode';
-import ChannelMergerNode from './ChannelMergerNode';
-import ChannelSplitterNode from './ChannelSplitterNode';
-import ConstantSourceNode from './ConstantSourceNode';
-import ConvolverNode from './ConvolverNode';
-import DelayNode from './DelayNode';
-import GainNode from './GainNode';
-import IIRFilterNode from './IIRFilterNode';
-import OscillatorNode from './OscillatorNode';
-import PeriodicWave from './PeriodicWave';
-import StereoPannerNode from './StereoPannerNode';
-import PannerNode from './PannerNode';
-import WaveShaperNode from './WaveShaperNode';
+import BiquadFilterNode from './effects/BiquadFilterNode';
+import ChannelMergerNode from './effects/channel_merger/ChannelMergerNode';
+import ChannelSplitterNode from './effects/channel_splitter/ChannelSplitterNode';
+import ConstantSourceNode from './sources/ConstantSourceNode';
+import ConvolverNode from './effects/ConvolverNode';
+import DelayNode from './effects/DelayNode';
+import GainNode from './effects/GainNode';
+import IIRFilterNode from './effects/IIRFilterNode';
+import OscillatorNode from './sources/OscillatorNode';
+import PeriodicWave from './effects/PeriodicWave';
+import StereoPannerNode from './effects/StereoPannerNode';
+import PannerNode from './effects/PannerNode';
+import WaveShaperNode from './effects/WaveShaperNode';
 
 export default class BaseAudioContext {
   readonly destination: AudioDestinationNode;

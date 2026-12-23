@@ -1,0 +1,236 @@
+name: E2E (Argent Cloud)
+
+# Runs the Argent tests in apps/fabric-example/.argent/e2e on a hosted iOS simulator and a hosted
+# Android emulator.
+#
+# Needs the ARGENT_CLOUD_API_KEY secret. There is no pull_request trigger because pull requests
+# from forks can't read it: to test a branch, start this workflow on it by hand.
+
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-argent-cloud
+  cancel-in-progress: false
+
+env:
+  ARGENT_VERSION: 0.39.0
+  # Argent updates a global install by itself, which would undo the pin above.
+  ARGENT_DISABLE_UPDATE_CHECK: '1'
+
+jobs:
+  # A missing key should fail here, not after the macOS build.
+  preflight:
+    name: Check credentials
+    if: github.repository == 'software-mansion/react-native-audio-api'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check that the API key is set
+        env:
+          HAS_KEY: ${{ secrets.ARGENT_CLOUD_API_KEY != '' }}
+        run: |
+          if [ "$HAS_KEY" != 'true' ]; then
+            echo '::error::Set the ARGENT_CLOUD_API_KEY repository secret (create a key at https://dashboard.argent.swmansion.com).'
+            exit 1
+          fi
+
+  # One build per platform, so that a broken one doesn't stop the other platform's tests.
+  build-ios:
+    name: Example app
+    needs: preflight
+    uses: ./.github/workflows/native-build.yml
+    with:
+      ios: true
+      ios-configuration: Release
+
+  build-android:
+    name: Example app
+    needs: preflight
+    uses: ./.github/workflows/native-build.yml
+    with:
+      android: true
+      android-configuration: Release
+
+  ios:
+    name: iOS
+    needs: build-ios
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      APP_BUNDLE_ID: com.reactnativeaudioapi.fabricexample
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: ./.github/actions/setup-env
+        with:
+          install: 'false'
+
+      - name: Install Argent
+        timeout-minutes: 10
+        run: npm install --global "@swmansion/argent@$ARGENT_VERSION"
+
+      - name: Download the app
+        uses: actions/download-artifact@v8
+        with:
+          name: fabric-example-ios-Release
+          path: ${{ runner.temp }}/app
+
+      - name: Unpack the app
+        run: tar -xzf "$RUNNER_TEMP/app/FabricExample.app.tar.gz" -C "$RUNNER_TEMP/app"
+
+      - name: Reserve a simulator
+        timeout-minutes: 35
+        env:
+          ARGENT_CLOUD_API_KEY: ${{ secrets.ARGENT_CLOUD_API_KEY }}
+        run: |
+          argent cloud login
+          argent cloud acquire --platform ios --timeout 1800
+
+      - name: Install the app
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          udid=$(argent cloud simctl list devices available --json |
+            jq -r '[.devices[][] | select(.name | startswith("iPhone"))]
+              | (map(select(.state == "Booted")) + .)[0].udid // empty')
+          if [ -z "$udid" ]; then
+            echo '::error::The session has no available iPhone simulator.'
+            exit 1
+          fi
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          argent cloud simctl bootstatus "$udid" -b
+          argent cloud simctl install "$udid" "$RUNNER_TEMP/app/FabricExample.app"
+          argent cloud simctl privacy "$udid" grant microphone "$APP_BUNDLE_ID"
+
+      # The simulator hosts have no microphone. This has to run before the app starts: Argent
+      # hooks the audio input at launch.
+      - name: Feed a tone to the microphone
+        timeout-minutes: 5
+        run: argent run audio-input --udid "remote:$UDID" --source tone
+
+      - name: Run the tests
+        timeout-minutes: 30
+        working-directory: apps/fabric-example
+        run: argent e2e run .argent/e2e --device "remote:$UDID" --output "$RUNNER_TEMP/e2e"
+
+      - name: Collect logs
+        if: failure() && env.UDID != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          mkdir -p "$RUNNER_TEMP/e2e"
+          cp ~/.argent/tool-server.log "$RUNNER_TEMP/e2e/" || true
+          argent cloud logs "$UDID" --kind unified --kind crash --process FabricExample \
+            --last 30m --archive "$RUNNER_TEMP/e2e/simulator-logs.tar.gz"
+
+      - name: Upload screenshots and logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-argent-cloud-ios
+          path: ${{ runner.temp }}/e2e
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Release the simulator
+        if: always()
+        timeout-minutes: 3
+        run: argent cloud logout || true
+
+  android:
+    name: Android
+    needs: build-android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: ./.github/actions/setup-env
+        with:
+          install: 'false'
+
+      - name: Add adb to the PATH
+        run: echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Install Argent
+        timeout-minutes: 10
+        run: npm install --global "@swmansion/argent@$ARGENT_VERSION"
+
+      - name: Download the app
+        uses: actions/download-artifact@v8
+        with:
+          name: fabric-example-android-Release
+          path: ${{ runner.temp }}/app
+
+      # Argent leases the emulator and connects adb to it; the wait for a free one counts toward
+      # the boot timeout.
+      - name: Reserve an emulator
+        timeout-minutes: 17
+        env:
+          ARGENT_CLOUD_API_KEY: ${{ secrets.ARGENT_CLOUD_API_KEY }}
+        run: |
+          set -euo pipefail
+          argent cloud login
+          # The login stays with Argent's daemon, and Argent ignores it while the key is set.
+          unset ARGENT_CLOUD_API_KEY
+          serial=$(argent run boot-device --udid argent-cloud:android --bootTimeoutMs 900000 --json |
+            jq -r '.serial // empty')
+          if [ -z "$serial" ]; then
+            echo '::error::Argent Cloud leased no Android emulator. Check that the API key has Android access.'
+            exit 1
+          fi
+          echo "SERIAL=$serial" >> "$GITHUB_ENV"
+
+      # -g grants the runtime permissions, the microphone included. Uploads through the tunnel to
+      # the emulator can drop, hence the retries.
+      - name: Install the app
+        timeout-minutes: 10
+        run: |
+          for attempt in 1 2 3; do
+            if timeout 180 adb -s "$SERIAL" install -r -g "$RUNNER_TEMP/app/app-release.apk"; then
+              exit 0
+            fi
+            echo "::warning::Installing the app failed (attempt $attempt)."
+            adb connect "$SERIAL" || true
+            sleep 5
+          done
+          exit 1
+
+      - name: Run the tests
+        timeout-minutes: 30
+        working-directory: apps/fabric-example
+        run: argent e2e run .argent/e2e --device "$SERIAL" --output "$RUNNER_TEMP/e2e"
+
+      - name: Collect logs
+        if: failure() && env.SERIAL != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          mkdir -p "$RUNNER_TEMP/e2e"
+          cp ~/.argent/tool-server.log "$RUNNER_TEMP/e2e/" || true
+          adb -s "$SERIAL" logcat -d > "$RUNNER_TEMP/e2e/logcat.txt"
+
+      - name: Upload screenshots and logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-argent-cloud-android
+          path: ${{ runner.temp }}/e2e
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Release the emulator
+        if: always()
+        timeout-minutes: 3
+        run: |
+          argent server stop || true
+          argent cloud logout || true

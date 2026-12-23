@@ -34,7 +34,7 @@ RecorderState ActiveRecorderHandle::resume() {
     return RecorderState::Idle;
   }
 
-  recorder->resume();
+  (void)recorder->resume();
   return recorder->getState();
 }
 
@@ -57,7 +57,7 @@ Result<FileInfo, std::string> ActiveRecorderHandle::stopAndReturnInfo() {
 }
 
 RecorderState ActiveRecorderHandle::stopAndReturnState() {
-  stopAndReturnInfo();
+  (void)stopAndReturnInfo();
   return currentState();
 }
 

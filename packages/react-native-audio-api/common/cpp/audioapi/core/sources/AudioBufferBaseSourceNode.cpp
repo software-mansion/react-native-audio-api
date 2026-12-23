@@ -1,10 +1,11 @@
-#include <audioapi/core/AudioParam.h>
+#include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/core/BaseAudioContext.h>
+#include <audioapi/core/param/AudioParam.h>
 #include <audioapi/core/sources/AudioBufferBaseSourceNode.h>
+#include <audioapi/core/sources/buffer/BufferProcessorBase.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/core/utils/buffer/BufferProcessorBase.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioArray.hpp>
+#include <audioapi/utils/Constants.h>
 
 #include <audioapi/dsp/WsolaStretcher.h>
 #include <algorithm>
@@ -50,7 +51,7 @@ void AudioBufferBaseSourceNode::initStretch(
     const std::shared_ptr<DSPAudioBuffer> &playbackRateBuffer) {
   wsolaStretcher_.configure(channelCount, sampleRate);
   playbackRateBuffer_ = playbackRateBuffer;
-  stretchTailFramesLeft_ = WsolaStretcher::latencyTailFrames(sampleRate);
+  stretchTailFramesLeft_ = dsp::WsolaStretcher::latencyTailFrames(sampleRate);
 }
 
 std::shared_ptr<AudioParam> AudioBufferBaseSourceNode::getDetuneParam() const {
@@ -116,8 +117,8 @@ void AudioBufferBaseSourceNode::processWithPitchCorrection(
   // is sized only for |rate| <= MAX_PLAYBACK_RATE.
   const auto rate = std::clamp(
       playbackRateParam_->processKRateParam(quantum),
-      -WsolaStretcher::MAX_PLAYBACK_RATE,
-      WsolaStretcher::MAX_PLAYBACK_RATE);
+      -dsp::WsolaStretcher::MAX_PLAYBACK_RATE,
+      dsp::WsolaStretcher::MAX_PLAYBACK_RATE);
 
   const int framesNeededToStretch = std::max(1, static_cast<int>(std::ceil(rate * quantum.frames)));
 

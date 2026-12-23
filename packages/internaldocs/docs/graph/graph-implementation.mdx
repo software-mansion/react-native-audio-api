@@ -4,16 +4,16 @@ sidebar_position: 4
 
 # Graph implementation
 
-Everything lives in [`core/utils/graph/`](https://github.com/software-mansion/react-native-audio-api/tree/1966b4ac91efb990f1bc626fdb8899b034b770f4/packages/react-native-audio-api/common/cpp/audioapi/core/utils/graph).
+Everything lives in [`core/graph/`](https://github.com/software-mansion/react-native-audio-api/tree/main/packages/react-native-audio-api/common/cpp/audioapi/core/graph).
 
-| Class         | Thread | Role                                                                                                                          |
-| ------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `Graph`       | both   | The facade. Owns the other two, the event channels and the pre-growth bookkeeping.                                            |
-| `HostGraph`   | JS     | Adjacency lists, validation, ghost nodes. Every mutation returns an event for the audio side.                                 |
-| `AudioGraph`  | audio  | Flat, topologically sorted node array. Toposort, compaction, processable-state settling, iteration.                           |
-| `InputPool`   | audio  | Slot pool backing every per-node list in `AudioGraph`.                                                                        |
-| `NodeHandle`  | shared | The one object both graphs point at: the `GraphObject` and its current index in `AudioGraph`.                                 |
-| `GraphObject` | audio  | What a node is from the graph's point of view: `process()`, an output buffer, processable state. `AudioNode` derives from it. |
+| Class          | Thread | Role                                                                                                                          |
+| -------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `Graph`        | both   | The facade. Owns the other two, the event channels and the pre-growth bookkeeping.                                            |
+| `ControlGraph` | JS     | Adjacency lists, validation, ghost nodes. Every mutation returns an event for the audio side.                                 |
+| `RenderGraph`  | audio  | Flat, topologically sorted node array. Toposort, compaction, processable-state settling, iteration.                           |
+| `InputPool`    | audio  | Slot pool backing every per-node list in `RenderGraph`.                                                                       |
+| `NodeHandle`   | shared | The one object both graphs point at: the `GraphObject` and its current index in `RenderGraph`.                                |
+| `GraphObject`  | audio  | What a node is from the graph's point of view: `process()`, an output buffer, processable state. `AudioNode` derives from it. |
 
 ## Node handle
 
@@ -22,30 +22,30 @@ struct NodeHandle {
   std::unique_ptr<GraphObject> audioNode;
 
  private:
-  friend class AudioGraph;
-  std::uint32_t index_;  // position in AudioGraph::nodes, audio thread writes it
+  friend class RenderGraph;
+  std::uint32_t index_;  // position in RenderGraph::nodes, audio thread writes it
 };
 ```
 
-A handle is created on the JS thread and stored in both `HostGraph::HostVertex` and `AudioGraph::Vertex`, so its reference
-count is 2 for as long as the node is alive in both graphs. `AudioGraph` sorts and compacts its array freely and rewrites `index` after every
+A handle is created on the JS thread and stored in both `ControlGraph::ControlVertex` and `RenderGraph::Vertex`, so its reference
+count is 2 for as long as the node is alive in both graphs. `RenderGraph` sorts and compacts its array freely and rewrites `index` after every
 move, which is how an event built on the JS thread (`graph[*handle]`, `graph.indexOf(*handle)`) finds the right node when it runs on
-the audio thread. The index is private to `AudioGraph`, so an event must capture the handle and resolve it inside the closure: an index
+the audio thread. The index is private to `RenderGraph`, so an event must capture the handle and resolve it inside the closure: an index
 captured on the JS thread goes stale as soon as the audio thread sorts or compacts (the `disconnect()` crash fixed in `removeAllEdges`).
 
-The count going from 2 to 1 is the signal that the audio thread has dropped the node. Nothing else is sent; the host side polls
+The count going from 2 to 1 is the signal that the audio thread has dropped the node. Nothing else is sent; the control side polls
 `use_count() == 1` when it is convenient (see [Ghost collection](#ghost-collection)).
 
 ```mermaid
 flowchart LR
   subgraph JS["JS thread"]
-    HN["HostGraph::HostVertex<br/>inputs / outputs<br/>ghost"]
+    HN["ControlGraph::ControlVertex<br/>inputs / outputs<br/>ghost"]
   end
   subgraph shared["shared_ptr, use_count = 2"]
     H["NodeHandle<br/>audioNode: unique_ptr&lt;GraphObject&gt;<br/>index_: uint32 (private)"]
   end
   subgraph audio["audio thread"]
-    AN["AudioGraph::Vertex<br/>input_head<br/>orphaned"]
+    AN["RenderGraph::Vertex<br/>input_head<br/>orphaned"]
   end
   HN --> H
   AN --> H
@@ -68,14 +68,14 @@ stateDiagram-v2
 
 The audio thread decides _when_ (a node may be a ghost for a long time if it is still playing), and the JS thread does the deleting.
 
-## Host graph
+## Control graph
 
-`HostGraph::HostVertex` is a plain adjacency-list node:
+`ControlGraph::ControlVertex` is a plain adjacency-list node:
 
 ```cpp
-struct HostVertex {
-  std::vector<HostVertex *> inputs;      // reversed edges
-  std::vector<HostVertex *> outputs;     // forward edges
+struct ControlVertex {
+  std::vector<ControlVertex *> inputs;      // reversed edges
+  std::vector<ControlVertex *> outputs;     // forward edges
   TraversalState traversalState;        // DFS visit stamp
   bool breaksCycle;                         // copy of GraphObject::breaksCycle_, see "Cycles"
   ChannelLayoutState channelLayout;     // pending channel-count negotiation
@@ -84,9 +84,9 @@ struct HostVertex {
 };
 ```
 
-All nodes are heap-allocated and held in a `std::vector<HostVertex *>`, so pointers stay valid across mutations; `Graph::addNode` returns the raw
-pointer, and the `HostNode` RAII wrapper keeps it until destruction. Every public method takes `nodesMutex_`. That mutex is JS-side only: it
-serializes the JS thread against the GC finalizer thread, which also calls `removeNode`. The audio thread never touches `HostGraph`.
+All nodes are heap-allocated and held in a `std::vector<ControlVertex *>`, so pointers stay valid across mutations; `Graph::addNode` returns the raw
+pointer, and the `ControlNode` RAII wrapper keeps it until destruction. Every public method takes `nodesMutex_`. That mutex is JS-side only: it
+serializes the JS thread against the GC finalizer thread, which also calls `removeNode`. The audio thread never touches `ControlGraph`.
 
 ### Validation
 
@@ -97,7 +97,7 @@ term and no per-traversal storage is cleared. The DFS uses an explicit stack (`s
 
 ### Events
 
-Every mutation returns an `AGEvent`: a closure that captures node handles and applies the same structural change on the audio side by
+Every mutation returns a `RenderGraphEvent`: a closure that captures node handles and applies the same structural change on the audio side by
 index. `addNode` captures nothing but the handle and appends it; `removeNode` flips one flag; `addEdge` pushes one pool slot and marks the
 order dirty. That structural part is small and the same shape for every mutation.
 
@@ -115,7 +115,7 @@ Whatever the audio thread replaces this way, an old scratch vector or an old ren
 so the audio thread never frees it. The `addEdge` event shows all of that in one place:
 
 ```cpp
-[hTo, hFrom, negotiations, reservedInputs](AudioGraph &graph, auto &disposer) mutable {
+[hTo, hFrom, negotiations, reservedInputs](RenderGraph &graph, auto &disposer) mutable {
   applyChannelNegotiations(*negotiations, disposer);          // swap in new render buffers, dispose old ones
   disposer.dispose(std::move(negotiations));
   disposer.dispose(toNode->exchangeInputScratch(std::move(*reservedInputs)));
@@ -128,20 +128,20 @@ so the audio thread never frees it. The `addEdge` event shows all of that in one
 ### Ghosts
 
 `removeNode` does not delete anything. It flips `ghost = true` and returns an event that sets `orphaned = true` on the audio node. The ghost
-keeps its `inputs` and `outputs`, so `hasPath` still walks through it. That matters because the node is still alive in `AudioGraph`, where its
+keeps its `inputs` and `outputs`, so `hasPath` still walks through it. That matters because the node is still alive in `RenderGraph`, where its
 edges still exist, and a cycle that goes through a ghost is a real cycle on the audio thread. `addEdge` and `removeEdge` refuse ghosts as
 endpoints, but traverse them.
 
 ### Ghost collection
 
 `collectDisposedNodes` scans for ghosts whose handle has `use_count() == 1`, removes them from the vector (swap with last, pop), and
-`delete`s them. `HostVertex::~HostVertex` unlinks the node from every neighbour's `inputs` and `outputs`. This runs on the JS side, so `delete` is fine.
-It is called from `HostNode::~HostNode` just before `removeNode`, and from the context's promise worker before a lifecycle operation, so
+`delete`s them. `ControlVertex::~ControlVertex` unlinks the node from every neighbour's `inputs` and `outputs`. This runs on the JS side, so `delete` is fine.
+It is called from `ControlNode::~ControlNode` just before `removeNode`, and from the context's promise worker before a lifecycle operation, so
 ghosts are collected as a side effect of the next node going away rather than on a timer.
 
-## Audio graph
+## Render graph
 
-`AudioGraph::Vertex` holds no pointers to other nodes, only indices, and packs its scratch fields into bitfields:
+`RenderGraph::Vertex` holds no pointers to other nodes, only indices, and packs its scratch fields into bitfields:
 
 ```cpp
 struct Vertex {
@@ -202,7 +202,7 @@ reverse, sinks first, and it uses no extra memory:
 5. Apply the permutation in place with cycle sort: `while (nodes[i].target_place != i) swap(nodes[i], nodes[target])`.
 6. Write the new position into each handle's `index` and reset scratch.
 
-Cycles cannot reach this code because `HostGraph` rejects them, so every node is eventually popped.
+Cycles cannot reach this code because `ControlGraph` rejects them, so every node is eventually popped.
 
 #### Worked example
 
@@ -265,7 +265,7 @@ agrees it can be destroyed (a source that is still playing says no). It is two p
 2. **Assign, remap and shift.** Survivors get consecutive `target_place` values in array order; deleted nodes keep −1 and hand their pool
    slots back right away. Every stored index is rewritten through `target_place` (the same helper the sort uses), then survivors are moved left
    with a single read cursor and write cursor. Slots past the write cursor have their `handle` set to null, which is the `2 → 1` decrement the
-   host side is waiting for, and `resize` drops them; on a vector that only shrinks, that does not allocate.
+   control side is waiting for, and `resize` drops them; on a vector that only shrinks, that does not allocate.
 
 Rewriting indices before moving nodes is the order that matters. Once a node has moved, the old index stored in someone's input list points at
 whatever is now sitting there.
@@ -313,7 +313,7 @@ flowchart LR
   a0 ~~~ h1 ~~~ h2
 ```
 
-The two released handles are what `HostGraph::collectDisposedNodes` will find on the JS side.
+The two released handles are what `ControlGraph::collectDisposedNodes` will find on the JS side.
 
 ### Processable state
 
@@ -333,7 +333,7 @@ lies on a cycle, which is placed before its inputs (next section).
 The graph accepts a cycle only when it runs through a **cycle breaker**: a graph object whose `canBreakCycle()` returns true, which today is
 the `DelayNode`. A delay is one ordinary vertex. Nothing else in the graph knows about delays.
 
-- **Host side.** `addEdge` rejects a cycle that avoids every breaker. After every edge change `markCycleBreakers()` finds each breaker that can
+- **Control side.** `addEdge` rejects a cycle that avoids every breaker. After every edge change `markCycleBreakers()` finds each breaker that can
   reach itself, and the event for that change carries the breakers whose answer changed. The audio thread therefore sees the flag
   (`GraphObject::breaksCycle_`) change together with the edges.
 - **Toposort.** It skips the input edges of a node with `breaksCycle_` set. Every accepted cycle contains such a node, so the remaining edges
@@ -364,7 +364,7 @@ touched at all; `iter()` simply skips it.
 
 ## Input pool
 
-Every list an `AudioGraph::Vertex` owns, inputs and links, is a singly linked list whose nodes are slots in one `InputPool`. A slot is 8 bytes:
+Every list a `RenderGraph::Vertex` owns, inputs and links, is a singly linked list whose nodes are slots in one `InputPool`. A slot is 8 bytes:
 
 ```cpp
 struct Slot {
@@ -399,11 +399,11 @@ buffer.
 
 The pool can grow itself, and does so during construction and in tests, but on the audio thread the free list must never run dry. That is
 arranged on the JS side: `Graph` remembers the capacity it has ensured so far, and before it sends any event that pushes a slot it checks
-whether the host-side edge and link count exceeds half of it. If so it allocates a slot array twice the current need and sends a grow event
+whether the control-side edge and link count exceeds half of it. If so it allocates a slot array twice the current need and sends a grow event
 ahead of the mutation. On the audio thread the pool copies the old slots with `memcpy` (valid because they hold indices, not pointers),
 threads the new slots onto the free list, swaps the buffer in and returns the old one, which the event hands to the disposer.
 
-The node vector grows the same way: the host node count is compared with the ensured capacity, a vector with the new capacity is reserved on the
+The node vector grows the same way: the control node count is compared with the ensured capacity, a vector with the new capacity is reserved on the
 JS thread, and the audio thread adopts it by moving every live node across. Both checks run _before_ the mutation event is sent, so the FIFO
 channel delivers the grow first.
 
@@ -413,7 +413,7 @@ sequenceDiagram
     participant A as Channel A
     participant AU as Audio thread
     participant D as Disposer
-    JS->>JS: addEdge: host graph updated,<br/>edges + links > ensured / 2
+    JS->>JS: addEdge: control graph updated,<br/>edges + links > ensured / 2
     JS->>JS: allocate slots[2 × need]
     JS->>A: grow(slots)
     JS->>A: push edge
@@ -429,7 +429,7 @@ sequenceDiagram
 `Graph` owns two SPSC channels into the audio thread, one per producing thread:
 
 - **Channel A**, JS thread producer: `addNode`, `addEdge`, `removeEdge`, `removeAllEdges`, channel renegotiation and grow events.
-- **Channel B**, GC finalizer producer: `removeNode` only, because `HostNode` destructors run on the JS GC thread.
+- **Channel B**, GC finalizer producer: `removeNode` only, because `ControlNode` destructors run on the JS GC thread.
 
 A single-producer channel keeps its order, but two channels have no order between them. That matters for exactly one pair of messages: a
 node's removal on B must not be applied before that node's creation, or a connection to it, that is still queued on A. So every removal sent
@@ -452,6 +452,6 @@ sequenceDiagram
     AU->>B: removeNode(X) is now allowed, apply it
 ```
 
-"So far" is enough because the GC thread flips the host-side `ghost` flag before it sends, and from that moment `addEdge` / `removeEdge`
+"So far" is enough because the GC thread flips the control-side `ghost` flag before it sends, and from that moment `addEdge` / `removeEdge`
 refuse the node, so nothing that references it can be sent on A afterwards. The rule turns "sent before" on the producers' side into "applied
 before" on the audio side without a lock between the two producers.

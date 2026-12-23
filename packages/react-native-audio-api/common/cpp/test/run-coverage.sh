@@ -46,7 +46,7 @@ readonly COVERAGE_HTML_DIR="${SCRIPT_DIR}/coverage-html"
 readonly PROFDATA_FILE="${BUILD_DIR}/coverage.profdata"
 readonly LCOV_FILE="${BUILD_DIR}/coverage.lcov"
 readonly TOTALS_FILE="${BUILD_DIR}/coverage-totals.md"
-readonly IGNORE_FILENAME_REGEX='(/common/cpp/test/|/_deps/|/googletest|/gmock|/audioapi/libs/|/r8brain/|/jsi/|/HostObjects/)'
+readonly IGNORE_FILENAME_REGEX='(/common/cpp/test/|/_deps/|/googletest|/gmock|/audioapi/libs/|/r8brain/|/jsi/)'
 readonly FILTER="${GTEST_FILTER:-$(cpp_test_smoke_filter)}"
 
 resolve_llvm_tool() {

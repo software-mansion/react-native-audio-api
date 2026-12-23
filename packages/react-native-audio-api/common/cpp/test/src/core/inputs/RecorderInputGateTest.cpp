@@ -5,7 +5,7 @@
 #include <chrono>
 #include <thread>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 
@@ -65,3 +65,5 @@ TEST(RecorderInputGateTest, DisarmWaitsForACallbackThatHasNotDeliveredYet) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi

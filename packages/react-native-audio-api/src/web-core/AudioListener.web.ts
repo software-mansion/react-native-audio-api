@@ -1,4 +1,4 @@
-import AudioParam from './AudioParam.web';
+import AudioParam from './param/AudioParam.web';
 import type BaseAudioContext from './BaseAudioContext.web';
 
 type ListenerParamName =

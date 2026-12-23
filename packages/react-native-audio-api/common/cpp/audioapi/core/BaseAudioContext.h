@@ -1,15 +1,15 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
+#include <audioapi/core/graph/Graph.h>
 #include <audioapi/core/types/ContextState.h>
 #include <audioapi/core/types/OscillatorType.h>
-#include <audioapi/core/utils/Constants.h>
-#include <audioapi/core/utils/Disposer.hpp>
-#include <audioapi/core/utils/graph/Graph.h>
 #include <audioapi/events/AudioEvent.h>
 #include <audioapi/events/EventCaller.hpp>
-#include <audioapi/utils/AudioBuffer.hpp>
-#include <audioapi/utils/CrossThreadEventScheduler.hpp>
-#include <audioapi/utils/ThreadPool.hpp>
+#include <audioapi/utils/Result.hpp>
+#include <audioapi/utils/concurrency/CrossThreadEventScheduler.hpp>
+#include <audioapi/utils/concurrency/Disposer.hpp>
+#include <audioapi/utils/concurrency/ThreadPool.hpp>
 
 #include <audioapi/utils/Macros.h>
 #include <atomic>
@@ -30,19 +30,23 @@ class PeriodicWave;
 class AudioDestinationNode;
 class BaseAudioContext;
 
+template <typename ResolvedValue>
 class ContextPromiseResolver;
-class ContextStateResolver;
-class ContextRenderResolver;
+
+/// Resolves with nothing (`undefined` in JS): resume / suspend / close.
+using ContextStateResolver = ContextPromiseResolver<NoneType>;
+/// Resolves with the rendered buffer: offline `startRendering`.
+using ContextRenderResolver = ContextPromiseResolver<std::shared_ptr<AudioBuffer>>;
 
 /// Settles a state-only lifecycle promise (resume / suspend / close).
 using LifecycleResolver = std::unique_ptr<ContextStateResolver>;
 /// Settles the offline `startRendering` promise with the rendered buffer.
 using RenderResolver = std::unique_ptr<ContextRenderResolver>;
 
-/// A `unique_ptr` to one of the `ContextPromiseResolver` subclasses.
+/// A `unique_ptr` to one of the two context resolvers.
 template <typename T>
-concept ContextPromiseResolverPtr = std::same_as<T, std::unique_ptr<typename T::element_type>> &&
-    std::derived_from<typename T::element_type, ContextPromiseResolver>;
+concept ContextPromiseResolverPtr =
+    std::same_as<T, LifecycleResolver> || std::same_as<T, RenderResolver>;
 
 /// A lifecycle body: receives the context and takes over the resolver the core method settles
 /// or keeps for later. The resolver type says what the promise resolves with, so a body cannot
@@ -102,9 +106,9 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   /// the last HostObject that can reach one of its nodes.
   /// @note Not callable while the context is being constructed or destroyed; the context itself
   /// uses `graph_`.
-  std::shared_ptr<utils::graph::Graph> getGraph() const;
+  std::shared_ptr<graph::Graph> getGraph() const;
   std::shared_ptr<EventDispatcher> getEventDispatcher() const;
-  utils::DisposerImpl<DISPOSER_PAYLOAD_SIZE> *getDisposer() const;
+  DisposerImpl<DISPOSER_PAYLOAD_SIZE> *getDisposer() const;
 
   /// @brief Lazily created pool shared by every ConvolverNode of this context. Nodes render
   /// sequentially on the one render thread, so sharing keeps the pool single-producer.
@@ -194,7 +198,7 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   std::shared_ptr<ConvolverThreadPool> convolverThreadPool_;
 
  protected:
-  const std::unique_ptr<utils::graph::Graph> graph_;
+  const std::unique_ptr<graph::Graph> graph_;
 
  private:
   [[nodiscard]] virtual bool isDriverRunning() const = 0;

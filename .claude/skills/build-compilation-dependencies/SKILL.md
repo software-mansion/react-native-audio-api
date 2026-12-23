@@ -12,12 +12,14 @@ description: >
 
 # Builds and dependencies
 
-Build files: `android/build.gradle`, `android/CMakeLists.txt` (flags, SIMD detection) +
-`android/src/main/cpp/audioapi/CMakeLists.txt` (sources, target), `RNAudioAPI.podspec`,
-`Package.swift`, `common/cpp/test/CMakeLists.txt`; prebuilt libraries come from
+Build files: `android/build.gradle` + `android/audioapi.gradle` (build options, dependencies,
+prebuilts), `android/CMakeLists.txt` (flags) + `android/src/main/cpp/audioapi/audioapi.cmake`
+(sources, defines, prebuilts), where nitro-audio-api builds with both `audioapi.*` files too,
+`RNAudioAPI.podspec`, `Package.swift` (nitro-audio-api has its own),
+`common/cpp/test/CMakeLists.txt`; prebuilt libraries come from
 `scripts/download-prebuilt-binaries.sh`. Sources are globbed, so a new `.cpp` under
 `common/cpp/audioapi` needs no build-file edit, except one that includes libav headers: builds
-without FFmpeg exclude only `FfmpegDecoder.cpp` (in all five build files, the WPT build's
+without FFmpeg exclude only `FfmpegDecoder.cpp` (in all six build files, the WPT build's
 `wpt_tests/CMakeLists.txt` included), so guard it with `RN_AUDIO_API_FFMPEG_ENABLED` or add it to
 those exclusions. The extension ABI is described in
 `common/cpp/audioapi/compatibility/EXTENSION_API.md`.
@@ -52,8 +54,10 @@ those exclusions. The extension ABI is described in
 - A hot includer of header-only r8brain needs its own `-O3`.
 - JSI internals keep distinct names (`HostObject`, `RuntimeBound`) so they don't
   clash with react-native-skia headers.
-- A platform selector header (`decoding/OSDecoding.h`, `encoding/OSEncoding.h`) names only the
-  platform type; the library choice belongs in the factory.
+- The engine never includes a platform header (`<audioapi/android/...>`, `<audioapi/ios/...>`). It
+  declares what it needs (`createPlatformDecoder()`, `createPlatformAudioPlayer()`) and each
+  platform defines it. The codec and file ones also need a desktop definition, in
+  `test/src/DesktopPlatform.cpp`, shared with the WPT addon.
 
 ## Test build
 

@@ -2,19 +2,18 @@
 
 #if !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED
 
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/dsp/r8brain/Resampler.hpp>
+#include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/encoding/EncoderOutputSpec.h>
 #include <audioapi/encoding/utils/ChannelRemixer.h>
 #include <audioapi/encoding/utils/OggStreamWriter.h>
 #include <audioapi/encoding/utils/VorbisChannelOrder.h>
 #include <audioapi/external/include/opus/opus.h>
 #include <audioapi/external/include/opus/opus_multistream.h>
-#include <audioapi/utils/AudioBuffer.hpp>
-#include <audioapi/utils/AudioFileProperties.h>
-#include <audioapi/utils/FileSystem.hpp>
+#include <audioapi/utils/Constants.h>
 #include <audioapi/utils/Macros.h>
-#include <audioapi/utils/UnitConversion.h>
+#include <audioapi/utils/files/FileSystem.hpp>
 
 #include <algorithm>
 #include <array>
@@ -26,7 +25,7 @@
 #include <tuple>
 #include <vector>
 
-namespace audioapi::ogg_opus {
+namespace audioapi::encoding::ogg_opus {
 
 namespace {
 
@@ -166,21 +165,11 @@ std::vector<unsigned char> opusTags() {
 /// Each header packet gets a page of its own (RFC 7845 §3).
 Result<NoneType, std::string> writeHeaders(EncoderState &state) {
   const auto head = opusHead(state);
-  auto headResult = state.ogg.submit(head.data(), head.size(), 0, true, false);
-  if (headResult.is_err()) {
-    return headResult;
-  }
-  auto headPages = state.ogg.writePages(true);
-  if (headPages.is_err()) {
-    return headPages;
-  }
-
   const auto tags = opusTags();
-  auto tagsResult = state.ogg.submit(tags.data(), tags.size(), 0, false, false);
-  if (tagsResult.is_err()) {
-    return tagsResult;
-  }
-  return state.ogg.writePages(true);
+  return state.ogg.submit(head.data(), head.size(), 0, true, false)
+      .and_then([&] { return state.ogg.writePages(true); })
+      .and_then([&] { return state.ogg.submit(tags.data(), tags.size(), 0, false, false); })
+      .and_then([&] { return state.ogg.writePages(true); });
 }
 
 /// Codes the pending packet; its silent tail must already be zeroed when it is partial.
@@ -297,7 +286,7 @@ OggOpusEncoder::OggOpusEncoder(const EncoderSettings &settings)
 
 OggOpusEncoder::~OggOpusEncoder() {
   if (isOpen()) {
-    close();
+    (void)close();
   }
 }
 
@@ -376,20 +365,13 @@ OpenEncoderResult OggOpusEncoder::open(
     return Err(streamResult.unwrap_err());
   }
 
-  auto headersResult = writeHeaders(state);
-  if (headersResult.is_err()) {
-    discardOutputFile();
-    return Err(headersResult.unwrap_err());
-  }
-
-  auto conversionResult = prepareConversion(inputFormat);
-  if (conversionResult.is_err()) {
-    discardOutputFile();
-    return Err(conversionResult.unwrap_err());
-  }
-
-  markOpen();
-  return Ok(filePath_);
+  return writeHeaders(state)
+      .and_then([&] { return prepareConversion(inputFormat); })
+      .inspect_err([this] { discardOutputFile(); })
+      .map([this] {
+        markOpen();
+        return filePath_;
+      });
 }
 
 OpenEncoderResult OggOpusEncoder::reprepareInput(const StreamFormat &inputFormat) {
@@ -399,11 +381,7 @@ OpenEncoderResult OggOpusEncoder::reprepareInput(const StreamFormat &inputFormat
   if (inputFormat.layout.sampleRate <= 0 || inputFormat.layout.channelCount <= 0) {
     return Err("Invalid input format: sampleRate and channelCount must be greater than 0");
   }
-  auto conversionResult = prepareConversion(inputFormat);
-  if (conversionResult.is_err()) {
-    return Err(conversionResult.unwrap_err());
-  }
-  return Ok(filePath_);
+  return prepareConversion(inputFormat).map([this] { return filePath_; });
 }
 
 Result<NoneType, std::string> OggOpusEncoder::prepareConversion(const StreamFormat &inputFormat) {
@@ -489,12 +467,10 @@ EncodeResult OggOpusEncoder::encode(const AudioBuffer &input, int numFrames) {
     return Err("Encode input exceeds the buffer size declared at open()");
   }
 
-  auto result = convertAndQueue(input, numFrames);
-  if (result.is_err()) {
-    return Err(result.unwrap_err());
-  }
-  addEncodedFrames(static_cast<size_t>(numFrames));
-  return Ok(static_cast<size_t>(numFrames));
+  return convertAndQueue(input, numFrames).map([&] {
+    addEncodedFrames(static_cast<size_t>(numFrames));
+    return static_cast<size_t>(numFrames);
+  });
 }
 
 CloseEncoderResult OggOpusEncoder::close() {
@@ -504,21 +480,17 @@ CloseEncoderResult OggOpusEncoder::close() {
   markClosed();
 
   EncoderState &state = *state_;
-  auto finishResult = finishStream(state);
-  if (finishResult.is_ok()) {
-    finishResult = state.ogg.flush();
-  }
-  const std::string error = finishResult.is_err() ? finishResult.unwrap_err() : "";
+  auto finishResult = finishStream(state).and_then([&] { return state.ogg.flush(); });
 
   const size_t sizeBytes = state.ogg.bytesWritten();
   const double durationSeconds = getEncodedDurationSeconds();
   state.release();
   resetEncodedDuration();
 
-  if (!error.empty()) {
-    return Err(error);
-  }
-  return Ok(std::make_tuple(static_cast<double>(sizeBytes) / MB_IN_BYTES, durationSeconds));
+  return std::move(finishResult).map([&] {
+    return std::make_tuple(
+        static_cast<double>(sizeBytes) / file_system::MB_IN_BYTES, durationSeconds);
+  });
 }
 
 size_t OggOpusEncoder::getFileSizeBytes() const {
@@ -531,6 +503,6 @@ void OggOpusEncoder::discardOutputFile() {
   file_system::removeFile(filePath_);
 }
 
-} // namespace audioapi::ogg_opus
+} // namespace audioapi::encoding::ogg_opus
 
 #endif // !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED

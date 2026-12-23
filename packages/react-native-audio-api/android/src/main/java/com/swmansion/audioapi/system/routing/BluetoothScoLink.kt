@@ -10,8 +10,8 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
-import com.swmansion.audioapi.LogTag
 import com.swmansion.audioapi.system.CommunicationRoute
+import com.swmansion.audioapi.system.LogTag
 
 /**
  * The Bluetooth SCO link a headset mic carries its audio over.

@@ -22,6 +22,7 @@ typedef NS_ERROR_ENUM(AudioAPIErrorDomain, AudioAPIErrorCode){
     AudioAPIErrorCodeNotificationTypeUnknown,
     AudioAPIErrorCodeNotificationShowFailed,
     AudioAPIErrorCodeNotificationHideFailed,
+    AudioAPIErrorCodeNotInitialized,
 };
 
 /// @brief Builds the errors the iOS layer reports itself. The description comes from the code.

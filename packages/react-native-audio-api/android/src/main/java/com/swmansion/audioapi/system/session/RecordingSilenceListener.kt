@@ -6,7 +6,7 @@ import android.os.Build
 import android.os.Handler
 import androidx.annotation.RequiresApi
 import com.swmansion.audioapi.system.AudioEvent
-import com.swmansion.audioapi.system.AudioEventEmitter
+import com.swmansion.audioapi.system.AudioEventDispatcher
 import com.swmansion.audioapi.system.NativeRecorderControl
 import com.swmansion.audioapi.system.RecorderState
 import com.swmansion.audioapi.system.SystemSubscription
@@ -28,7 +28,7 @@ import com.swmansion.audioapi.system.SystemSubscription
  */
 class RecordingSilenceListener(
   private val audioManager: AudioManager,
-  private val emitter: AudioEventEmitter,
+  private val eventDispatcher: AudioEventDispatcher,
   private val mainHandler: Handler,
 ) : SystemSubscription {
   private val recordingCallback =
@@ -111,7 +111,7 @@ class RecordingSilenceListener(
   private fun emit(
     type: String,
     shouldResume: Boolean,
-  ) = emitter.emit(
+  ) = eventDispatcher.broadcastEvent(
     AudioEvent.INTERRUPTION,
     mapOf("type" to type, "shouldResume" to shouldResume, "source" to "recording"),
   )

@@ -1,14 +1,14 @@
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/dsp/Declicker.h>
-#include <audioapi/utils/AudioBuffer.hpp>
+#include <audioapi/utils/Constants.h>
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cmath>
 
-// NOLINTBEGIN
+namespace audioapi::dsp {
 
-using namespace audioapi;
+// NOLINTBEGIN
 
 namespace {
 
@@ -111,3 +111,5 @@ TEST(DeclickerLongBlockTest, RampKeepsItsLengthAndLeavesTheRestAlone) {
 } // namespace
 
 // NOLINTEND
+
+} // namespace audioapi::dsp

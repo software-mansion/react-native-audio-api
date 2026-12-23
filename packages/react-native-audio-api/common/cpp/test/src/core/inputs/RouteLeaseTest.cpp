@@ -5,7 +5,7 @@
 #include <optional>
 #include <utility>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 
@@ -61,3 +61,5 @@ TEST(RouteLeaseTest, AnEmptyLeaseGivesNothingBack) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi

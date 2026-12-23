@@ -5,7 +5,11 @@
   "bin": {
     "setup-rn-audio-api-web": "./scripts/setup-rn-audio-api-web.js"
   },
-  "sideEffects": false,
+  "sideEffects": [
+    "./src/index.ts",
+    "./lib/*/index.js",
+    "**/react-native/registerModule*"
+  ],
   "exports": {
     ".": {
       "react-native": {
@@ -142,7 +146,7 @@
     "wpt:ci-report": "pnpm wpt:build && node ./wpt_tests/wpt/wpt-harness.mjs --report-json ./wpt_tests/results/latest.json --allow-failures",
     "wpt:compare": "node ./wpt_tests/wpt/wpt-compare.mjs",
     "wpt:markdown": "node ./wpt_tests/wpt/wpt-markdown.mjs --from-json ./wpt_tests/results/latest.json",
-    "create:package": "./scripts/create-package.sh",
+    "create:package": "../../scripts/create-package.sh",
     "prepack": "cp ../../README.md ./README.md",
     "postpack": "rm ./README.md"
   },
@@ -179,7 +183,7 @@
   "peerDependencies": {
     "@expo/config-plugins": "*",
     "react": "*",
-    "react-native": "*"
+    "react-native": ">=0.76.0"
   },
   "peerDependenciesMeta": {
     "@expo/config-plugins": {
@@ -250,7 +254,7 @@
   "codegenConfig": {
     "name": "rnaudioapi",
     "type": "modules",
-    "jsSrcsDir": "src/specs",
+    "jsSrcsDir": "src/react-native/specs",
     "android": {
       "javaPackageName": "com.swmansion.audioapi"
     }

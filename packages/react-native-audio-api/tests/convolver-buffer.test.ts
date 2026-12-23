@@ -1,5 +1,5 @@
-import AudioBuffer from '../src/core/AudioBuffer';
-import ConvolverNode from '../src/core/ConvolverNode';
+import AudioBuffer from '../src/audiodata/AudioBuffer';
+import ConvolverNode from '../src/core/effects/ConvolverNode';
 import { NotSupportedError } from '../src/errors';
 import type BaseAudioContext from '../src/core/BaseAudioContext';
 

@@ -9,9 +9,9 @@
  */
 
 #include <audioapi/compatibility/StableAPI.h>
-#include <audioapi/jsi/AudioArrayView.h>
-#include <audioapi/jsi/HostObjects/AudioConsumerHostObject.h>
-#include <audioapi/jsi/HostObjects/AudioNodeHostObject.h>
-#include <audioapi/jsi/HostObjects/BaseAudioContextHostObject.h>
-#include <audioapi/jsi/HostObjects/TypedAudioNodePtr.hpp>
-#include <audioapi/jsi/HostObjects/sources/AudioScheduledSourceNodeHostObject.h>
+#include <audioapi/jsi/audiodata/AudioArrayView.h>
+#include <audioapi/jsi/core/AudioNodeHostObject.h>
+#include <audioapi/jsi/core/BaseAudioContextHostObject.h>
+#include <audioapi/jsi/core/TypedAudioNodePtr.hpp>
+#include <audioapi/jsi/core/inputs/AudioConsumerHostObject.h>
+#include <audioapi/jsi/core/sources/AudioScheduledSourceNodeHostObject.h>

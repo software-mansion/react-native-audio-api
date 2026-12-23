@@ -20,7 +20,7 @@ function loadDefault(relativePath) {
 // registers the host module. Versions without this file need no registration.
 const registerModulePath = path.join(
   packageRoot,
-  'lib/commonjs/registerModule.js'
+  'lib/commonjs/react-native/registerModule.js'
 );
 if (fs.existsSync(registerModulePath)) {
   require(registerModulePath);
@@ -53,11 +53,29 @@ const WEB_AUDIO_CLASSES = [
   'WaveShaperNode',
 ];
 
+// Looked up by name: RN_AUDIO_API_APP_ROOT may point at a published version whose
+// folder layout differs from this one.
+const classPaths = new Map();
+for (const dir of ['lib/commonjs/core', 'lib/commonjs/audiodata']) {
+  const absoluteDir = path.join(packageRoot, dir);
+  if (!fs.existsSync(absoluteDir)) {
+    continue;
+  }
+  for (const file of fs.readdirSync(absoluteDir, { recursive: true })) {
+    if (file.endsWith('.js')) {
+      classPaths.set(path.basename(file, '.js'), path.join(dir, file));
+    }
+  }
+}
+
 const api = {};
 
 for (const name of WEB_AUDIO_CLASSES) {
   try {
-    api[name] = loadDefault(`lib/commonjs/core/${name}`);
+    if (!classPaths.has(name)) {
+      throw new Error('file not found');
+    }
+    api[name] = loadDefault(classPaths.get(name));
   } catch (error) {
     if (process.env.RN_AUDIO_API_APP_ROOT) {
       console.warn(

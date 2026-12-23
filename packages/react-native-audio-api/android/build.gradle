@@ -21,45 +21,6 @@ def isNewArchitectureEnabled() {
   return !rootProject.hasProperty("newArchEnabled") || rootProject.getProperty("newArchEnabled") != "false"
 }
 
-// Build options come from the app's package.json:
-// "react-native-audio-api": { "enableFFmpeg": true, "disableStaticExternalLibs": false, "disableAudioRecorder": false }.
-// Bare apps write the section by hand; in Expo apps `expo prebuild` writes the two older options
-// from the (deprecated) plugin options.
-// The Gradle root project is the app's android/, so the app root is its parent.
-def readAudioApiBuildOptions() {
-  def packageJsonFile = new File(rootProject.projectDir.parentFile, "package.json")
-  if (!packageJsonFile.exists()) {
-    return [:]
-  }
-  return new groovy.json.JsonSlurper().parse(packageJsonFile)["react-native-audio-api"] ?: [:]
-}
-
-// `false` when the key is absent; anything but a JSON boolean fails the build rather than
-// silently building the wrong configuration.
-def booleanBuildOption(key) {
-  def options = readAudioApiBuildOptions()
-  if (!options.containsKey(key)) {
-    return false
-  }
-  def value = options[key]
-  if (!(value instanceof Boolean)) {
-    throw new GradleException("[AudioAPI] \"${key}\" in package.json must be true or false, got ${value.inspect()}.")
-  }
-  return value
-}
-
-def isFFmpegEnabled() {
-  return booleanBuildOption("enableFFmpeg")
-}
-
-def isStaticExternalLibsDisabled() {
-  return booleanBuildOption("disableStaticExternalLibs")
-}
-
-def isAudioRecorderDisabled() {
-  return booleanBuildOption("disableAudioRecorder")
-}
-
 apply plugin: "com.android.library"
 // AGP 9 ships built-in Kotlin support and registers the `kotlin` extension
 // itself. Applying the Kotlin plugin on top of it fails configuration with
@@ -160,11 +121,11 @@ def audioApiPrefabHeaderIncludes = ["audioapi/**/*.h", "audioapi/**/*.hpp"]
 // and are not guaranteed to exist in every build, so they never reach the prefab.
 // AudioAPIModuleInstaller.h is the library's own JSI install, not for extensions, and it
 // compiles differently depending on private build defines (RN_AUDIO_API_AUDIO_RECORDER_DISABLED).
-// android/AudioAPIModule.h, the JNI module, includes it, so it stays out too.
+// android/react-native/AudioAPIModule.h, the JNI module, includes it, so it stays out too.
 def audioApiPrefabHeaderExcludes = [
   "audioapi/external/**",
   "audioapi/jsi/AudioAPIModuleInstaller.h",
-  "audioapi/android/AudioAPIModule.h",
+  "audioapi/android/react-native/AudioAPIModule.h",
 ]
 
 def reactProperties = new Properties()
@@ -173,17 +134,19 @@ file("$reactNativeRootDir/ReactAndroid/gradle.properties").withInputStream { rea
 def REACT_NATIVE_VERSION = reactProperties.getProperty("VERSION_NAME")
 def REACT_NATIVE_MINOR_VERSION = REACT_NATIVE_VERSION.startsWith("0.0.0-") ? 1000 : REACT_NATIVE_VERSION.split("\\.")[1].toInteger()
 def IS_NEW_ARCHITECTURE_ENABLED = isNewArchitectureEnabled()
-def IS_RN_AUDIO_API_FFMPEG_ENABLED = isFFmpegEnabled()
-def IS_RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED = isStaticExternalLibsDisabled()
-def IS_RN_AUDIO_API_AUDIO_RECORDER_DISABLED = isAudioRecorderDisabled()
 
 apply from: "./fix-prefab.gradle"
+
+// The options are in the app's package.json. Bare apps write the section by hand; in Expo apps
+// `expo prebuild` writes the two older options from the (deprecated) plugin options.
+ext.audioApiPackageName = "react-native-audio-api"
+apply from: "./audioapi.gradle"
 
 android {
   sourceSets {
       main {
         // if ffmpeg is disabled, don't include the jniLibs directory, where the ffmpeg .so files are located
-        jniLibs.srcDirs = IS_RN_AUDIO_API_FFMPEG_ENABLED ? ['src/main/jniLibs'] : []
+        jniLibs.srcDirs = audioApiFFmpegEnabled ? ['src/main/jniLibs'] : []
       }
   }
   if (supportsNamespace()) {
@@ -205,9 +168,6 @@ android {
     consumerProguardFiles("proguard-rules.pro")
 
     buildConfigField "boolean", "IS_NEW_ARCHITECTURE_ENABLED", isNewArchitectureEnabled().toString()
-    buildConfigField "boolean", "RN_AUDIO_API_FFMPEG_ENABLED", IS_RN_AUDIO_API_FFMPEG_ENABLED.toString()
-    buildConfigField "boolean", "RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED", isStaticExternalLibsDisabled().toString()
-    buildConfigField "boolean", "RN_AUDIO_API_AUDIO_RECORDER_DISABLED", IS_RN_AUDIO_API_AUDIO_RECORDER_DISABLED.toString()
 
     externalNativeBuild {
       cmake {
@@ -219,13 +179,10 @@ android {
           "-DANDROID_TOOLCHAIN=clang",
           "-DREACT_NATIVE_DIR=${toPlatformFileString(reactNativeRootDir.path)}",
           "-DIS_NEW_ARCHITECTURE_ENABLED=${IS_NEW_ARCHITECTURE_ENABLED}",
-          "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
-          "-DRN_AUDIO_API_FFMPEG_ENABLED=${IS_RN_AUDIO_API_FFMPEG_ENABLED}",
-          "-DRN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED=${IS_RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED}",
-          "-DRN_AUDIO_API_AUDIO_RECORDER_DISABLED=${IS_RN_AUDIO_API_AUDIO_RECORDER_DISABLED}"
+          "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
         ]
 
-        arguments = cmakeArgs
+        arguments(*cmakeArgs)
       }
     }
   }
@@ -334,33 +291,7 @@ dependencies {
   // For > 0.71, this will be replaced by `com.facebook.react:react-android:$version` by react gradle plugin
   //noinspection GradleDynamicVersion
   implementation "com.facebook.react:react-native:+"
-  implementation 'androidx.core:core-ktx:1.13.1'
   implementation 'com.facebook.fbjni:fbjni:0.6.0'
-  implementation 'com.google.oboe:oboe:1.9.3'
-  implementation 'androidx.media:media:1.7.0'
-}
-
-def assertMinimalReactNativeVersion = task assertMinimalReactNativeVersionTask {
-    // If you change the minimal React Native version remember to update Compatibility Table in docs
-    def minimalReactNativeVersion = 76
-    onlyIf { REACT_NATIVE_MINOR_VERSION < minimalReactNativeVersion }
-    doFirst {
-        throw new GradleException("[AudioAPI] Unsupported React Native version. Please use $minimalReactNativeVersion. or newer.")
-    }
-}
-
-task downloadPrebuiltBinaries(type: Exec) {
-  def isWindows = Os.isFamily(Os.FAMILY_WINDOWS)
-  if (isWindows) {
-    commandLine 'C:\\Program Files\\Git\\usr\\bin\\bash.exe', '../scripts/download-prebuilt-binaries.sh', 'android', isFFmpegEnabled() ? '' : 'skipffmpeg'
-    // Git's bash inherits the caller's PATH, which usually lacks the tools in its own usr\bin.
-    def pathKey = System.getenv().keySet().find { it.equalsIgnoreCase('PATH') } ?: 'PATH'
-    environment pathKey, 'C:\\Program Files\\Git\\usr\\bin;' + (System.getenv(pathKey) ?: '')
-  } else {
-    // Invoked through bash on purpose: the script needs no executable bit this way.
-    commandLine 'bash', '../scripts/download-prebuilt-binaries.sh', 'android', isFFmpegEnabled() ? '' : 'skipffmpeg'
-  }
-  environment 'DISABLE_AUDIOAPI_STATIC_EXTERNAL_LIBS', isStaticExternalLibsDisabled() ? '1' : '0'
 }
 
 tasks.register('prepareAudioApiHeadersForPrefabs', Copy) {
@@ -375,10 +306,7 @@ tasks.register('prepareAudioApiHeadersForPrefabs', Copy) {
     into(audioApiPrefabHeadersDir)
 }
 
-// Make preBuild depend on the download task
 tasks.preBuild {
-    dependsOn assertMinimalReactNativeVersion
-    dependsOn downloadPrebuiltBinaries
     dependsOn prepareAudioApiHeadersForPrefabs
 }
 
