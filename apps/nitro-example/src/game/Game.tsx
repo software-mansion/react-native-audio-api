@@ -38,6 +38,8 @@ const gradeColors: Record<Grade, string> = {
 };
 const liveBursts = 6;
 const gloomMs = 650;
+/** How far the falling tiles may run off the audio clock, in seconds. */
+const clockTolerance = 0.05;
 
 interface TileProps {
   note: TimedNote;
@@ -48,23 +50,36 @@ interface TileProps {
   /** Points per second. */
   speed: number;
   band: Band;
+  /** Changes when the audio clock stalled or jumped. */
+  clockJumps: number;
 }
 
 const Tile = memo(
-  ({ note, color, laneWidth, height, hitY, speed, band }: TileProps) => {
+  ({
+    note,
+    color,
+    laneWidth,
+    height,
+    hitY,
+    speed,
+    band,
+    clockJumps,
+  }: TileProps) => {
     const ref = useRef<ViewHandle>(null);
     useLayoutEffect(() => {
-      // Placed by the audio clock as it appears, then left to the platform's animation.
+      // Placed by the audio clock as it appears and after each clock jump, then left to the
+      // platform's animation.
       const start = (band.songTime - note.time) * speed;
       const end = height * 3;
       const duration = (end - start) / speed;
-      fly(
+      const animation = fly(
         ref.current,
         { y: start },
         { y: end },
         { duration, curve: AnimationCurve.Linear }
       );
-    }, [band, height, note, speed]);
+      return () => animation?.stopAnimation(true);
+    }, [band, clockJumps, height, note, speed]);
     return (
       <View
         ref={ref}
@@ -162,6 +177,7 @@ export default function Game({
   );
   const [tiles, setTiles] = useState<readonly TimedNote[]>([]);
   const [bursts, setBursts] = useState<readonly Burst[]>([]);
+  const [clockJumps, setClockJumps] = useState(0);
   const gloomTimer = useRef(0);
 
   const setMood = (gloom: number) => {
@@ -170,8 +186,19 @@ export default function Game({
     backdrop.setMood(0.35 + 0.6 * heat, song.hue + match.combo * 0.0035, gloom);
   };
 
-  const tap = (lane: number) => {
-    const time = band.songTime;
+  const expire = (time: number) => {
+    const missed = match.expire(time);
+    if (missed.length === 0) return;
+    band.muffle();
+    setMood(1);
+    clearTimeout(gloomTimer.current);
+    gloomTimer.current = setTimeout(() => setMood(0), gloomMs);
+    setTiles((current) => current.filter((note) => !missed.includes(note)));
+  };
+
+  const tap = (lane: number, time = band.songTime) => {
+    // A miss since the last frame has to break the combo first.
+    expire(time);
     const hit = match.tap(lane, time);
     if (!hit) return;
 
@@ -195,24 +222,24 @@ export default function Game({
     setMood(0);
   };
 
-  const miss = (missed: readonly TimedNote[]) => {
-    band.muffle();
-    setMood(1);
-    clearTimeout(gloomTimer.current);
-    gloomTimer.current = setTimeout(() => setMood(0), gloomMs);
-    setTiles((current) => current.filter((note) => !missed.includes(note)));
-  };
-
-  const actions = useLatest({ tap, miss, onFinish });
+  const actions = useLatest({ tap, expire, onFinish });
 
   useEffect(() => {
     const endTime = song.harmony.length * stepsPerBar * stepSeconds + 0.6;
     let frame = 0;
     let nextNote = 0;
     let lastBeat = -1;
+    let clockOffset = 0;
 
     const loop = () => {
       const time = band.songTime;
+      // An interruption stops the audio clock, but not the platform's animations.
+      const offset = performance.now() / 1000 - time;
+      if (Math.abs(offset - clockOffset) > clockTolerance) {
+        clockOffset = offset;
+        setClockJumps((count) => count + 1);
+      }
+
       const firstNew = nextNote;
       while (
         nextNote < match.notes.length &&
@@ -225,10 +252,13 @@ export default function Game({
         setTiles((current) => [...current, ...appearing]);
       }
 
-      if (isAutoplay)
-        match.due(time).forEach(({ lane }) => actions.current.tap(lane));
-      const missed = match.expire(time);
-      if (missed.length > 0) actions.current.miss(missed);
+      if (isAutoplay) {
+        // At the note's own time: a late frame must not cost the grade.
+        match
+          .due(time)
+          .forEach((note) => actions.current.tap(note.lane, note.time));
+      }
+      actions.current.expire(time);
 
       const beat = Math.floor(time / (stepSeconds * 2));
       if (beat > lastBeat) {
@@ -295,6 +325,7 @@ export default function Game({
             hitY={hitY}
             speed={speed}
             band={band}
+            clockJumps={clockJumps}
           />
         ))}
         {bursts.map((burst) => (

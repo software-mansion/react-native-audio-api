@@ -1,6 +1,7 @@
 import { AudioContext } from 'nitro-audio-api';
 import type {
   AudioBuffer,
+  AudioBufferSourceNode,
   AudioNode,
   BiquadFilterNode,
   GainNode,
@@ -70,6 +71,8 @@ export class Band {
   private startTime = 0;
   private nextStep = 0;
   private timer = 0;
+  /** Sounds that are scheduled or playing. */
+  private readonly voices = new Set<AudioBufferSourceNode>();
 
   constructor() {
     const { context } = this;
@@ -137,6 +140,11 @@ export class Band {
 
   async start(song: Song) {
     this.stop();
+    // The last song's sounds would come back with the master's level.
+    this.voices.forEach((voice) => {
+      voice.stop();
+      this.release(voice);
+    });
     await this.context.resume();
     const now = this.context.currentTime;
     this.song = song;
@@ -233,15 +241,23 @@ export class Band {
     }
   }
 
-  /**
-   * No `onended` handler here: its subscription outlives the sound and keeps it
-   * in the audio graph, where hundreds of finished notes add up to dropouts.
-   */
   private play(sound: AudioBuffer, output: AudioNode, time: number, rate = 1) {
     const source = this.context.createBufferSource();
     source.buffer = sound;
     source.playbackRate.value = rate;
     source.connect(output);
+    source.onended = () => this.release(source);
+    this.voices.add(source);
     source.start(time);
+  }
+
+  /**
+   * Clears `onended` too: a handler that stays set keeps the finished sound in
+   * the audio graph, where hundreds of them add up to dropouts.
+   */
+  private release(voice: AudioBufferSourceNode) {
+    voice.onended = null;
+    voice.disconnect();
+    this.voices.delete(voice);
   }
 }

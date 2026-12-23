@@ -5,25 +5,46 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.doOnPreDraw
+import androidx.fragment.app.FragmentActivity
+import com.margelo.nitro.renderer.ActivityAttachment
+import com.margelo.nitro.renderer.AndroidHost
 
-class HybridShaderBackdrop : HybridShaderBackdropSpec() {
+class HybridShaderBackdrop : HybridShaderBackdropSpec(), ActivityAttachment {
   private val mainThread = Handler(Looper.getMainLooper())
   private var view: BackdropView? = null
 
+  init {
+    onMain { AndroidHost.register(this) }
+  }
+
   override fun attach() = onMain {
     val content = ShaderBackdropInitializer.currentActivity
-      ?.findViewById<ViewGroup>(android.R.id.content)
+      ?.findViewById<ViewGroup>(android.R.id.content) ?: return@onMain
     // The app's views sit in the same container, so they have to let the backdrop through. A new
     // screen gets its size just before it is drawn.
-    content?.doOnPreDraw { clearFullScreenBackgrounds(content, content) }
-    if (view == null && content != null) {
-      view = BackdropView(content.context).also { content.addView(it, 0) }
-    }
+    content.doOnPreDraw { clearFullScreenBackgrounds(content, content) }
+    // The view moves between activities, so it must not hold on to one.
+    val backdrop = view ?: BackdropView(content.context.applicationContext).also { view = it }
+    if (backdrop.parent == null) content.addView(backdrop, 0)
   }
 
   override fun detach() = onMain {
-    view?.let { (it.parent as? ViewGroup)?.removeView(it) }
+    removeFromParent()
     view = null
+  }
+
+  /**
+   * JavaScript survives the activity's recreation and doesn't call [attach] again. This is the first
+   * moment to do it: until now, NitroUI requires its own container to be the activity's only view.
+   */
+  override fun onActivityAttached(activity: FragmentActivity) {
+    if (view != null) attach()
+  }
+
+  override fun onActivityDetached() = removeFromParent()
+
+  private fun removeFromParent() {
+    view?.let { (it.parent as? ViewGroup)?.removeView(it) }
   }
 
   override fun pulse(strength: Double) = onMain { view?.pulse(strength.toFloat()) }

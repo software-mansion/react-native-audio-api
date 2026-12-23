@@ -40,7 +40,7 @@ function applyPose(
 
 /**
  * Moves a view between two poses. The platform animates it, so a busy JS thread
- * can't stall it.
+ * can't stall it. Returns the running animation.
  */
 export function fly(
   view: ViewHandle | null,
@@ -48,7 +48,7 @@ export function fly(
   to: Pose,
   timing: Timing
 ) {
-  if (!view) return;
+  if (!view) return null;
   const { duration, delay, curve = AnimationCurve.EaseOut, damping } = timing;
   applyPose(view, from);
   const settle = () => applyPose(view, to);
@@ -57,6 +57,7 @@ export function fly(
       ? view.animate(duration, curve, settle)
       : view.animateSpring(duration, damping, settle);
   animator.startAnimation(delay);
+  return animator;
 }
 
 type FlyProps = PropsWithChildren<
