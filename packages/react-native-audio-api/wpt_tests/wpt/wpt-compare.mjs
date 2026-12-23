@@ -133,6 +133,10 @@ const subtestIdentity = (message) =>
       ' $1 […]'
     );
 
+/** Older reports say `ok` for a file that ended without any result. */
+const fileStatus = ({ status, pass, fail }) =>
+  status === 'ok' && pass + fail === 0 ? 'no results' : status;
+
 /**
  * Exact per-file comparison. Category pass counts cannot see an equal-count
  * swap (test X regresses while test Y starts passing), so when both reports
@@ -162,7 +166,7 @@ function compareFiles(baselineReport, candidateReport) {
       brokenFiles.push({ path: filePath, status: 'missing' });
       continue;
     }
-    if (head.status !== 'ok' && base.status === 'ok') {
+    if (head.status !== 'ok' && fileStatus(base) === 'ok') {
       brokenFiles.push({ path: filePath, status: head.status });
       continue;
     }

@@ -1,6 +1,7 @@
 import { AutomationEventData, AutomationEventType } from '../types';
 import { InvalidStateError, NotSupportedError, RangeError } from '../errors';
 import { IAudioParam } from '../jsi-interfaces';
+import { assertFiniteSequence, toFloat32Array } from '../utils';
 import type BaseAudioContext from './BaseAudioContext';
 
 export default class AudioParam {
@@ -141,6 +142,8 @@ export default class AudioParam {
       throw new InvalidStateError(`values must contain at least two values`);
     }
 
+    assertFiniteSequence(values, 'values must contain only finite numbers');
+
     const clampedTime = Math.max(startTime, this.context.currentTime);
     this.checkCurveExclusion({
       type: AutomationEventType.SET_VALUE_CURVE,
@@ -148,7 +151,12 @@ export default class AudioParam {
       duration,
     });
 
-    this.audioParam.setValueCurveAtTime(values, clampedTime, duration);
+    // Spec: `sequence<float>`, so plain arrays are valid; native takes only typed arrays.
+    this.audioParam.setValueCurveAtTime(
+      toFloat32Array(values),
+      clampedTime,
+      duration
+    );
 
     return this;
   }
