@@ -22,6 +22,7 @@ class RecorderInputGate;
 /// stream.
 class AndroidRecorderInput final : public IRecorderInput,
                                    public oboe::AudioStreamCallback,
+                                   public oboe::AudioStreamRoutingCallback,
                                    public std::enable_shared_from_this<AndroidRecorderInput> {
  public:
   explicit AndroidRecorderInput(const AudioRecorderOptions &options);
@@ -54,12 +55,19 @@ class AndroidRecorderInput final : public IRecorderInput,
   /// reopens it; any other error pauses capture until resume() opens a new stream.
   void onErrorAfterClose(oboe::AudioStream *stream, oboe::Result error) override;
 
+  /// Oboe's helper thread, when the platform moves the stream to another device instead of
+  /// disconnecting it (Android 17+).
+  void onRoutingChanged(oboe::AudioStream *stream, const int32_t *deviceIds, int32_t numDevices)
+      override;
+
  private:
   static constexpr const char *LOG_TAG = RN_AUDIO_API_LOG_TAG("AndroidRecorderInput");
 
   /// Opens a validated stream on @p deviceId and takes its format. Control thread, with the gate
   /// disarmed: it reallocates what the data callback reads.
   Result<std::shared_ptr<oboe::AudioStream>, std::string> openStream(int32_t deviceId);
+  /// Tells the router which device stream_ captures from.
+  void reportCaptureDevice();
 
   const AudioRecorderOptions::AndroidInputPreset inputPreset_;
 
@@ -68,10 +76,7 @@ class AndroidRecorderInput final : public IRecorderInput,
   /// The open stream's format. Control thread.
   StreamFormat format_{};
 
-  /// Set in open(), before the stream starts, and read by the data callback. close() leaves
-  /// them in place: Oboe can deliver one more callback shortly after a stop, even after a close
-  /// (see oboe::AudioStream::setDelayBeforeCloseMillis), and a gate that is not armed drops its
-  /// frames.
+  /// Set in open(), before the stream starts, and read by the data callback.
   std::shared_ptr<RecorderInputGate> gate_;
   AudioBuffer planarInput_;
   int channelCount_ = 0;
@@ -81,6 +86,9 @@ class AndroidRecorderInput final : public IRecorderInput,
   /// querying a stream that close() is tearing down.
   mutable std::mutex streamMutex_;
   std::shared_ptr<oboe::AudioStream> stream_;
+  /// Held across reading the device and reporting it, so a report never overtakes a newer one or
+  /// close(). Taken before streamMutex_.
+  std::mutex deviceReportMutex_;
   /// Those of the open() that opened stream_; guarded by streamMutex_ with it.
   std::optional<RecorderInputEvents> events_;
   /// The last session that reported a capture outranking its preset, or 0. Keyed by session

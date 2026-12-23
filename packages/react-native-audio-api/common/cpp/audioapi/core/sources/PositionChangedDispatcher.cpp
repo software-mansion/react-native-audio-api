@@ -1,5 +1,6 @@
 #include <audioapi/core/sources/PositionChangedDispatcher.h>
 #include <audioapi/dsp/AudioUtils.h>
+#include <audioapi/utils/UnitConversion.h>
 
 #include <algorithm>
 #include <memory>
@@ -21,7 +22,8 @@ void PositionChangedDispatcher::setIntervalInFrames(int intervalInFrames) {
 }
 
 void PositionChangedDispatcher::setIntervalMs(int intervalInMs, float sampleRate) {
-  setIntervalInFrames(static_cast<int>(dsp::timeToSampleFrame(intervalInMs * 0.001, sampleRate)));
+  setIntervalInFrames(
+      static_cast<int>(dsp::timeToSampleFrame(millisecondsToSeconds(intervalInMs), sampleRate)));
 }
 
 void PositionChangedDispatcher::requestFlush() {

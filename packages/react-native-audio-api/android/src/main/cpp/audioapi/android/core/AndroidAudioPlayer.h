@@ -49,10 +49,10 @@ class AndroidAudioPlayer : public AudioPlayer,
   DataCallbackResult onAudioReady(AudioStream *oboeStream, void *audioData, int32_t numFrames)
       override;
 
-  void onErrorAfterClose(AudioStream *audioStream, Result error) override;
+  void onErrorAfterClose(AudioStream *oboeStream, Result error) override;
 
  private:
-  std::shared_ptr<AudioStream> mStream_;
+  std::shared_ptr<AudioStream> stream_;
   /// `Locked` methods require it to be held by the caller and must not call the public locking methods.
   /// The context calls in with its driver mutex held, so that one always comes first.
   mutable std::mutex streamMutex_;

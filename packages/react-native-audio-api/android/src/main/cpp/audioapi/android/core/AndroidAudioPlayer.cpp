@@ -4,6 +4,7 @@
 #include <audioapi/android/utils/OboeStreamErrors.h>
 #include <audioapi/utils/Constants.h>
 #include <audioapi/utils/Macros.h>
+#include <audioapi/utils/UnitConversion.h>
 
 #include <sched.h>
 
@@ -80,8 +81,9 @@ bool AndroidAudioPlayer::openAudioStreamLocked() {
       break;
   }
 
-  auto result = builder.openStream(mStream_);
-  if (result != oboe::Result::OK || mStream_ == nullptr) {
+  std::shared_ptr<AudioStream> stream;
+  auto result = builder.openStream(stream);
+  if (result != oboe::Result::OK || stream == nullptr) {
     __android_log_print(
         ANDROID_LOG_ERROR,
         RN_AUDIO_API_LOG_TAG("AndroidAudioPlayer"),
@@ -90,7 +92,8 @@ bool AndroidAudioPlayer::openAudioStreamLocked() {
     return false;
   }
 
-  mStream_->setPerformanceHintEnabled(true);
+  stream->setPerformanceHintEnabled(true);
+  stream_ = std::move(stream);
   return true;
 }
 
@@ -102,7 +105,7 @@ bool AndroidAudioPlayer::rebuildStreamLocked() {
 bool AndroidAudioPlayer::startStreamLocked() {
   streamStartedAtNs_ = steadyClockNowNs();
   beginOutputGeneration();
-  return mStream_ != nullptr && mStream_->requestStart() == oboe::Result::OK;
+  return stream_ != nullptr && stream_->requestStart() == oboe::Result::OK;
 }
 
 bool AndroidAudioPlayer::start(std::function<void()> onStreamFailure) {
@@ -121,9 +124,9 @@ bool AndroidAudioPlayer::start(std::function<void()> onStreamFailure) {
 
 void AndroidAudioPlayer::stop() {
   std::scoped_lock lock(streamMutex_);
-  if (mStream_ != nullptr) {
+  if (stream_ != nullptr) {
     // Not requestStop(): a pause keeps the buffered audio for the next start().
-    mStream_->requestPause();
+    stream_->requestPause();
   }
 }
 
@@ -135,9 +138,9 @@ void AndroidAudioPlayer::cleanup() {
 void AndroidAudioPlayer::cleanupLocked() {
   lastCallbackFrameCount_.store(0, std::memory_order_release);
 
-  if (mStream_ != nullptr) {
-    mStream_->close();
-    mStream_.reset();
+  if (stream_ != nullptr) {
+    stream_->close();
+    stream_.reset();
   }
 }
 
@@ -147,7 +150,7 @@ bool AndroidAudioPlayer::isRunning() const {
 }
 
 bool AndroidAudioPlayer::isRunningLocked() const {
-  return mStream_ != nullptr && mStream_->getState() == oboe::StreamState::Started &&
+  return stream_ != nullptr && stream_->getState() == oboe::StreamState::Started &&
       renderGate_->isArmed();
 }
 
@@ -212,21 +215,19 @@ void AndroidAudioPlayer::keepAudioThreadOnOneCore() {
   sched_setaffinity(0, sizeof(thisCore), &thisCore);
 }
 
-void AndroidAudioPlayer::onErrorAfterClose(oboe::AudioStream * /*stream*/, oboe::Result /*error*/) {
+void AndroidAudioPlayer::onErrorAfterClose(AudioStream * /*oboeStream*/, oboe::Result /*error*/) {
   // Takes the context's driver mutex, so it would deadlock if it was called inside a running
-  // recovery. Oboe 1.9.3 cannot cause that: it calls this once per stream, on a new thread, even
-  // when the stream that recovery has just rebuilt fails too.
+  // recovery. Oboe cannot cause that: it calls this once per stream, on a new thread, even when the
+  // stream that recovery has just rebuilt fails too.
   onStreamFailure_();
 }
 
 bool AndroidAudioPlayer::tryRecoverStream() {
   std::scoped_lock lock(streamMutex_);
 
-  // The error thread is detached and can arrive late: if a restart or a concurrent
-  // recovery already replaced the stream, don't tear down the healthy new stream.
-  // Comparing addresses would not tell: Oboe keeps only the inner stream of a converting one alive
-  // here, so the new stream may reuse the address. A failed stream is always closed by now.
-  if (mStream_ == nullptr || mStream_->getState() != oboe::StreamState::Closed) {
+  // A restart or another recovery may have replaced the failed stream already. Oboe closes a stream
+  // before it reports the failure, so one that is not closed is healthy.
+  if (stream_ == nullptr || stream_->getState() != oboe::StreamState::Closed) {
     return true;
   }
 
@@ -234,7 +235,7 @@ bool AndroidAudioPlayer::tryRecoverStream() {
   const bool wasRunning = renderGate_->isArmed();
 
   // The stream's own error: the one reported may belong to a stream this one has replaced.
-  const bool deviceLost = isDeviceLost(mStream_->getLastErrorCallbackResult());
+  const bool deviceLost = isDeviceLost(stream_->getLastErrorCallbackResult());
 
   // Best effort rebuild; a suspended context keeps the rebuilt stream paused until resume().
   if (deviceLost && rebuildStreamLocked() && (!wasRunning || startStreamLocked())) {
@@ -258,7 +259,7 @@ double AndroidAudioPlayer::getBaseLatencyLocked() const {
 
   int32_t frames = lastCallbackFrameCount_.load(std::memory_order_acquire);
   if (frames <= 0) {
-    frames = mStream_->getFramesPerBurst();
+    frames = stream_->getFramesPerBurst();
   }
   if (frames <= 0) {
     frames = RENDER_QUANTUM_SIZE;
@@ -267,8 +268,8 @@ double AndroidAudioPlayer::getBaseLatencyLocked() const {
 }
 
 std::optional<OutputPresentation> AndroidAudioPlayer::getOutputPresentation() {
-  // Held across the anchor read: recovery swaps mStream_ and begins a new output generation under
-  // it, so a generation match also means the anchor came from the current mStream_.
+  // Held across the anchor read: recovery swaps stream_ and begins a new output generation under
+  // it, so a generation match also means the anchor came from the current stream_.
   std::scoped_lock lock(streamMutex_);
   const auto anchor = latestOutputAnchor();
   if (!anchor) {
@@ -277,7 +278,7 @@ std::optional<OutputPresentation> AndroidAudioPlayer::getOutputPresentation() {
 
   // A device timestamp from before the start is AAudio's stale pre-pause report.
   if (isRunningLocked()) {
-    const auto presented = mStream_->getTimestamp(CLOCK_MONOTONIC);
+    const auto presented = stream_->getTimestamp(CLOCK_MONOTONIC);
     if (presented && presented.value().timestamp >= streamStartedAtNs_) {
       return OutputPresentation{
           .contextFrame =
@@ -304,8 +305,8 @@ double AndroidAudioPlayer::getOutputLatencyLocked() const {
   }
 
   const double baseLatency = getBaseLatencyLocked();
-  const auto latencyMs = mStream_->calculateLatencyMillis();
-  return latencyMs ? std::max(latencyMs.value() / 1000.0, baseLatency) : baseLatency;
+  const auto latencyMs = stream_->calculateLatencyMillis();
+  return latencyMs ? std::max(millisecondsToSeconds(latencyMs.value()), baseLatency) : baseLatency;
 }
 
 std::shared_ptr<AudioPlayer> createPlatformAudioPlayer(

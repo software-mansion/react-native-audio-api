@@ -53,7 +53,7 @@ android {
 dependencies {
   implementation 'androidx.core:core-ktx:1.13.1'
   implementation 'androidx.media:media:1.7.0'
-  implementation 'com.google.oboe:oboe:1.9.3'
+  implementation 'com.google.oboe:oboe:1.11.2'
 }
 
 def downloadPrebuiltBinaries = tasks.register('downloadPrebuiltBinaries', Exec) {
