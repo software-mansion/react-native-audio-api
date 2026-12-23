@@ -94,11 +94,16 @@ jsi::Object makeObject(
     jsi::Runtime &runtime,
     std::initializer_list<std::pair<const char *, jsi::Value>> properties = {});
 
-/// @throws jsi::JSError when the view does not lie entirely inside its buffer or is not aligned to
-/// `Element`. JS can pass a view of another element type, and can shadow the built-in `buffer`,
-/// `byteOffset` and `byteLength` getters with own properties of any value.
+/// @throws jsi::JSError when the value is not an object, or the view does not lie entirely inside
+/// its buffer or is not aligned to `Element`. JS can pass any value, a view of another element
+/// type, and can shadow the built-in `buffer`, `byteOffset` and `byteLength` getters with own
+/// properties of any value.
 template <typename Element>
 std::span<Element> typedArrayElements(jsi::Runtime &runtime, const jsi::Value &typedArray) {
+  if (!typedArray.isObject()) {
+    throwException(runtime, "TypeError", "Expected a typed array");
+  }
+
   auto view = typedArray.getObject(runtime);
   auto bufferObject = view.getPropertyAsObject(runtime, "buffer");
   auto byteOffset = view.getProperty(runtime, "byteOffset").asNumber();

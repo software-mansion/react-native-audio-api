@@ -1,3 +1,4 @@
+import diagnosticsChannel from 'node:diagnostics_channel';
 import EventEmitter from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,6 +25,12 @@ const createRequestAnimationFrame = require('./mocks/requestAnimationFrame.js');
 // Older package versions (loaded via RN_AUDIO_API_APP_ROOT) may predate this hook.
 const setFloat32ArrayViewFactory =
   errorsModule.setFloat32ArrayViewFactory ?? (() => {});
+
+// wpt-runner creates its server internally. A test that blocks the event loop past the
+// keep-alive timeout makes the next page load reuse a connection the server is closing.
+diagnosticsChannel.subscribe('http.server.request.start', ({ server }) => {
+  server.keepAliveTimeout = 0;
+});
 
 export const harnessDir = path.dirname(new URL(import.meta.url).pathname);
 export const testsPath = path.join(harnessDir, '..', 'webaudio');
