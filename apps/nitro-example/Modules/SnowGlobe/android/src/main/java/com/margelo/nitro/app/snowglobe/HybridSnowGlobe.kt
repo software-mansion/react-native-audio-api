@@ -1,0 +1,22 @@
+package com.margelo.nitro.app.snowglobe
+
+import com.margelo.nitro.core.Callback
+
+/** The globe is drawn on iOS only. The app offers no way to open it on Android. */
+class HybridSnowGlobe : HybridSnowGlobeSpec() {
+  override fun attach() = Unit
+
+  override fun detach() = Unit
+
+  override fun stir(strength: Double) = Unit
+
+  override fun chime(pitch: Double, delay: Double) = Unit
+
+  override fun setSpeed(speed: Double) = Unit
+
+  override fun setOnShake(listener: Callback<(strength: Double) -> Unit>?) = Unit
+
+  companion object : HybridSnowGlobeSpec.Companion {
+    override fun constructor() = HybridSnowGlobe()
+  }
+}

@@ -10,7 +10,15 @@ import { Fly } from './ui/motion';
 
 const titleLines = ['NITRO', 'ELISE'];
 
-function SongCard({ song, onPick }: { song: Song; onPick: () => void }) {
+interface CardProps {
+  title: string;
+  subtitle: string;
+  /** The gradient's ends, with the glow's colour between them. */
+  colors: readonly [from: string, glow: string, to: string];
+  onPick: () => void;
+}
+
+function Card({ title, subtitle, colors, onPick }: CardProps) {
   const gestures = useTap(onPick);
   return (
     <View
@@ -25,25 +33,25 @@ function SongCard({ song, onPick }: { song: Song; onPick: () => void }) {
       style={{
         background: {
           type: 'linear-gradient',
-          colors: [song.colors[0], song.colors[2]],
+          colors: [colors[0], colors[2]],
           start: { x: 0, y: 0 },
           end: { x: 1, y: 1 },
         },
         borderColor: 'rgba(255,255,255,0.7)',
         cornerRadius: 24,
         boxShadow: [
-          { offsetX: 0, offsetY: 6, blurRadius: 30, color: song.colors[1] },
+          { offsetX: 0, offsetY: 6, blurRadius: 30, color: colors[1] },
         ],
       }}
     >
       <View layout={{ flex: 1 }}>
-        <Label fontSize={24}>{song.remix}</Label>
+        <Label fontSize={24}>{title}</Label>
         <Label
           fontSize={14}
           fontWeight="semibold"
           color="rgba(255,255,255,0.85)"
         >
-          {`${song.title} · ${song.bpm} BPM`}
+          {subtitle}
         </Label>
       </View>
       <Label fontSize={26}>▶</Label>
@@ -53,9 +61,11 @@ function SongCard({ song, onPick }: { song: Song; onPick: () => void }) {
 
 interface MenuProps {
   onPlay: (song: Song, isAutoplay: boolean) => void;
+  /** Null where the globe can't be drawn. */
+  onOpenGlobe: (() => void) | null;
 }
 
-export default function Menu({ onPlay }: MenuProps) {
+export default function Menu({ onPlay, onOpenGlobe }: MenuProps) {
   const insets = useSafeAreaInsets();
   const [isAutoplay, setIsAutoplay] = useState(false);
   const autoplayGestures = useTap(() => setIsAutoplay(!isAutoplay));
@@ -105,17 +115,27 @@ export default function Menu({ onPlay }: MenuProps) {
         </Label>
       </View>
 
-      <View layout={{ gap: 16 }}>
+      <View layout={{ gap: 12 }}>
         {songs.map((song) => (
-          <SongCard
+          <Card
             key={song.id}
-            song={song}
+            title={song.remix}
+            subtitle={`${song.title} · ${song.bpm} BPM`}
+            colors={[song.colors[0], song.colors[1], song.colors[2]]}
             onPick={() => {
               backdrop.ripple(0.5, 0.7, 1.4);
               onPlay(song, isAutoplay);
             }}
           />
         ))}
+        {onOpenGlobe && (
+          <Card
+            title="Snow Globe"
+            subtitle="A music box you shake"
+            colors={['#1f5fae', '#9fd8ff', '#c2384a']}
+            onPick={onOpenGlobe}
+          />
+        )}
         <View
           gestureRecognizers={autoplayGestures}
           layout={{ padding: 10, alignItems: 'center' }}

@@ -6,12 +6,15 @@ import { Band } from './game/Band';
 import Game from './game/Game';
 import type { Match } from './game/Match';
 import type { Song } from './game/songs';
+import Globe from './globe/Globe';
+import { globe } from './globe/renderer';
 import Menu from './Menu';
 import Results from './Results';
 
 type Screens = {
   Menu: undefined;
   Game: { song: Song; isAutoplay: boolean };
+  Globe: undefined;
 };
 
 const Stack = createStackNavigator<Screens>();
@@ -49,6 +52,21 @@ function GameScreen({ song, isAutoplay, band, onQuit }: GameScreenProps) {
 
 const setMenuMood = () => backdrop.setMood(0.45, 0.62, 0);
 
+/**
+ * Puts the focused screen's picture behind the app. Both cover the whole window, so the other one
+ * is removed first.
+ */
+function showBehind(screen: keyof Screens) {
+  if (screen === 'Globe') {
+    backdrop.detach();
+    globe?.attach();
+    return;
+  }
+  globe?.detach();
+  backdrop.attach();
+  if (screen === 'Menu') setMenuMood();
+}
+
 export function App() {
   const [band] = useState(() => new Band());
 
@@ -56,21 +74,27 @@ export function App() {
   useLayoutEffect(() => {
     backdrop.attach();
     setMenuMood();
-    return () => backdrop.detach();
+    return () => {
+      globe?.detach();
+      backdrop.detach();
+    };
   }, []);
 
   return (
     <NavigationContainer>
       <Stack.Navigator
         screenOptions={{ headerShown: false }}
-        screenListeners={{ focus: () => backdrop.attach() }}
+        screenListeners={({ route }) => ({
+          focus: () => showBehind(route.name),
+        })}
       >
-        <Stack.Screen name="Menu" listeners={{ focus: setMenuMood }}>
+        <Stack.Screen name="Menu">
           {({ navigation }) => (
             <Menu
               onPlay={(song, isAutoplay) =>
                 navigation.navigate('Game', { song, isAutoplay })
               }
+              onOpenGlobe={globe ? () => navigation.navigate('Globe') : null}
             />
           )}
         </Stack.Screen>
@@ -78,6 +102,9 @@ export function App() {
           {({ navigation, route: { params } }) => (
             <GameScreen {...params} band={band} onQuit={navigation.goBack} />
           )}
+        </Stack.Screen>
+        <Stack.Screen name="Globe">
+          {({ navigation }) => <Globe onQuit={navigation.goBack} />}
         </Stack.Screen>
       </Stack.Navigator>
     </NavigationContainer>

@@ -464,6 +464,9 @@ importers:
       app-shaderbackdrop:
         specifier: workspace:*
         version: link:Modules/ShaderBackdrop
+      app-snowglobe:
+        specifier: workspace:*
+        version: link:Modules/SnowGlobe
       nitro-audio-api:
         specifier: workspace:*
         version: link:../../packages/nitro-audio-api
@@ -491,6 +494,16 @@ importers:
         version: 7.0.2
 
   apps/nitro-example/Modules/ShaderBackdrop:
+    dependencies:
+      nitro-core:
+        specifier: 1.0.0-alpha.nightly.137.gd4793c40b8b8
+        version: 1.0.0-alpha.nightly.137.gd4793c40b8b8
+    devDependencies:
+      nitrogen:
+        specifier: 1.0.0-alpha.nightly.137.gd4793c40b8b8
+        version: 1.0.0-alpha.nightly.137.gd4793c40b8b8
+
+  apps/nitro-example/Modules/SnowGlobe:
     dependencies:
       nitro-core:
         specifier: 1.0.0-alpha.nightly.137.gd4793c40b8b8
