@@ -1,11 +1,10 @@
 {
+  "extends": "../../tsconfig.json",
   "compilerOptions": {
     "target": "ESNext",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "strict": true,
-    "skipLibCheck": true,
-    "declaration": true,
+    "moduleSuffixes": [""],
     "emitDeclarationOnly": true,
     "outDir": "lib/typescript",
     "rootDir": ".",
