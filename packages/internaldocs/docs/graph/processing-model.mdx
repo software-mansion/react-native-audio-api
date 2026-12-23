@@ -100,7 +100,7 @@ position or `currentTime`, cannot be shadowed; for those we use atomics (see [Th
 ### The queue
 
 The queue is a single-producer, single-consumer (SPSC) ring buffer.
-[Detailed implementation](https://github.com/software-mansion/react-native-audio-api/blob/1966b4ac91efb990f1bc626fdb8899b034b770f4/packages/react-native-audio-api/common/cpp/audioapi/utils/SpscChannel.hpp).
+[Detailed implementation](https://github.com/software-mansion/react-native-audio-api/blob/main/packages/react-native-audio-api/common/cpp/audioapi/utils/concurrency/SpscChannel.hpp).
 Knowing that there is exactly one thread on each end is what makes it cheap. The ring has a write position and a read position. The JS thread
 is the only one that moves the first, the audio thread is the only one that moves the second, and each of them only reads the other's position
 to tell whether the ring is full or empty. There is no retry loop on either side, so both operations finish in a bounded number of steps.
@@ -170,7 +170,7 @@ is replaced, a node finishes playing, a connection is removed.
 
 The rule is the mirror image of the alloc-free one: **the audio thread hands objects over, and someone else destroys them.**
 The graph owns a small worker thread whose only job is to run destructors,
-[detailed implementation](https://github.com/software-mansion/react-native-audio-api/blob/1966b4ac91efb990f1bc626fdb8899b034b770f4/packages/react-native-audio-api/common/cpp/audioapi/core/utils/Disposer.hpp).
+[detailed implementation](https://github.com/software-mansion/react-native-audio-api/blob/main/packages/react-native-audio-api/common/cpp/audioapi/utils/concurrency/Disposer.hpp).
 When the audio thread is done with an object, it moves the object into a fixed-size message and pushes it on an SPSC queue to that worker. The
 queue is the same kind as the one in the [lock-free section](#the-queue), with the roles reversed: the audio thread is the producer. The
 worker takes the message, runs the destructor, and that is where the memory is freed.
@@ -188,8 +188,8 @@ storage and letting go of the old one.
 A node is the largest thing the audio thread ever stops needing, and it is not disposed through the worker. Its lifetime is split in two:
 
 - On the **audio thread**, a node whose JS object was released is marked as orphaned. The next time the graph is rendered, and once the node
-  has nothing left to render, it is dropped from the audio graph. Dropping it only releases one reference to a shared handle.
-- On the **JS side**, whenever another node is released, the host side of the graph looks for handles that only it still holds. Those are the
+  has nothing left to render, it is dropped from the render graph. Dropping it only releases one reference to a shared handle.
+- On the **JS side**, whenever another node is released, the control side of the graph looks for handles that only it still holds. Those are the
   nodes the audio thread has let go, and this is where they are deleted.
 
 So the audio thread decides _when_ a node dies, and the JS thread does the deleting. This is why a node can be garbage-collected by JS while it is
@@ -207,11 +207,11 @@ bridge is created on the first `connect()` to the param, with one edge, `bridge 
 The param has three owners: its node, its HostObject, and the bridge. The bridge owns it because the bridge writes into it on every quantum it
 renders, and that must not depend on the graph's removal order.
 
-JS can keep a param after releasing its node, so the param HostObject cannot keep a pointer to the owner's host vertex: that vertex belongs
+JS can keep a param after releasing its node, so the param HostObject cannot keep a pointer to the owner's control vertex: that vertex belongs
 to the owner's HostObject, is deleted once the owner is released, and its address can be reused by a new node. It keeps the owner's node
 handle as a `weak_ptr` instead, and on the first `connect()` locks it and looks the vertex up (`Graph::vertexOf`). While the handle is held the
 vertex cannot be collected; a released owner leaves the bridge without a consumer, so it never renders. The same rule holds anywhere: only a
-vertex's owner keeps its `HostVertex *`.
+vertex's owner keeps its `ControlVertex *`.
 
 A `PannerNode` co-owns the context's `AudioListener` for the same reason: the listener's HostObject belongs to the context's HostObject,
 which JS can release while the panner still renders.
@@ -226,7 +226,7 @@ So ownership of the context stays with what JS holds: the context's HostObject, 
 while it is pending. A JS runtime releases these in no particular order, but each of them owns the context, so the context is always destroyed
 last, by whichever goes last, and in one fixed sequence: stop the driver and wait for renders to return, apply the remaining events, destroy
 the graph and its nodes, then the rest of the context. A node HostObject removes its own vertex before it gives up the context
-(`~HostNode` runs before its graph pointer is released), so a node is never destroyed after its context.
+(`~ControlNode` runs before its graph pointer is released), so a node is never destroyed after its context.
 
 Nothing inside the engine owns the context. A node and a param hold a plain reference to it, valid because the context owns the graph that owns
 them, and no queued event captures the graph pointer. Their destructors must not use that reference: they run while the context is being
@@ -284,20 +284,20 @@ So the JS thread keeps a graph of its own, one it can consult immediately, and t
 
 ### Two copies, two owners
 
-- The **host graph** lives on the JS thread. It is an ordinary adjacency-list graph, optimized for questions: does this node exist, is this
+- The **control graph** lives on the JS thread. It is an ordinary adjacency-list graph, optimized for questions: does this node exist, is this
   edge already there, would this connection close a cycle. It is what `connect()` and `disconnect()` talk to, and where they fail with an error
   before anything reaches the audio thread.
-- The **audio graph** lives on the audio thread. It is a flat array of nodes kept in topological order, sources first, sinks last, so that
+- The **render graph** lives on the audio thread. It is a flat array of nodes kept in topological order, sources first, sinks last, so that
   rendering is a single pass over the array. It is optimized for the per-quantum work: sorting, compaction and iteration, all alloc-free (see
   [A graph that grows without allocating](#a-graph-that-grows-without-allocating)).
 
-Each copy is touched only by its own thread. Every mutation of the host graph produces a message that applies the same mutation to the audio
-graph, sent through the queue from the [lock-free section](#the-queue) and applied at the start of a quantum. The host graph is therefore always
-ahead, by at most one quantum, and the audio graph never sees a mutation the host graph has rejected.
+Each copy is touched only by its own thread. Every mutation of the control graph produces a message that applies the same mutation to the render
+graph, sent through the queue from the [lock-free section](#the-queue) and applied at the start of a quantum. The control graph is therefore always
+ahead, by at most one quantum, and the render graph never sees a mutation the control graph has rejected.
 
 ### Ghosts
 
-Removing a node shows why the two copies need to be slightly out of step. When JS releases a node, the host graph does not delete it. It marks it as a
-**ghost** and keeps its edges. The node is still alive in the audio graph, possibly still producing sound, and any connection JS makes in the
-meantime must be validated against the graph as the audio thread will see it, ghosts included. Otherwise a cycle could pass the host check and
-reach the audio thread. The ghost is removed only when the audio graph has let go of the node.
+Removing a node shows why the two copies need to be slightly out of step. When JS releases a node, the control graph does not delete it. It marks it as a
+**ghost** and keeps its edges. The node is still alive in the render graph, possibly still producing sound, and any connection JS makes in the
+meantime must be validated against the graph as the audio thread will see it, ghosts included. Otherwise a cycle could pass the control check and
+reach the audio thread. The ghost is removed only when the render graph has let go of the node.

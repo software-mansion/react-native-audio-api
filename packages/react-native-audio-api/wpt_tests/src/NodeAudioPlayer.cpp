@@ -1,6 +1,6 @@
 #include "NodeAudioPlayer.h"
 
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/utils/Constants.h>
 
 #include <algorithm>
 #include <chrono>

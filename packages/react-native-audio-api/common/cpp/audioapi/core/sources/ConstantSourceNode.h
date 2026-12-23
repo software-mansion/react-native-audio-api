@@ -1,8 +1,8 @@
 #pragma once
 
-#include <audioapi/core/AudioParam.h>
+#include <audioapi/audiodata/AudioBuffer.hpp>
+#include <audioapi/core/param/AudioParam.h>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 
 #include <memory>
 

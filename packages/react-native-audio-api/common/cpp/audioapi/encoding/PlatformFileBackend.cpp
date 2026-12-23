@@ -1,21 +1,21 @@
 #include <audioapi/encoding/EncoderCapabilities.h>
 #include <audioapi/encoding/EncoderFactory.h>
-#include <audioapi/encoding/OSFilePath.h>
 #include <audioapi/encoding/PlatformFileBackend.h>
-#include <audioapi/utils/FileSystem.hpp>
+#include <audioapi/encoding/PlatformFilePath.h>
+#include <audioapi/utils/files/FileSystem.hpp>
 
 #include <memory>
 #include <mutex>
 #include <string>
 #include <utility>
 
-namespace audioapi {
+namespace audioapi::encoding {
 
-const std::shared_ptr<const PlatformFileBackend> &osFileBackend() {
+const std::shared_ptr<const PlatformFileBackend> &platformFileBackend() {
   static const auto backend = std::make_shared<const PlatformFileBackend>(PlatformFileBackend{
-      .resolveOutputSpec = &encoder_capabilities::resolveOutputSpec,
-      .resolvePath = &resolveOsFilePath,
-      .createEncoder = &encoding::createEncoder,
+      .resolveOutputSpec = &resolveOutputSpec,
+      .resolvePath = &resolvePlatformFilePath,
+      .createEncoder = &createEncoder,
   });
   return backend;
 }
@@ -77,4 +77,4 @@ CreateEncoderResult openFileEncoder(
   return Ok(std::move(encoder));
 }
 
-} // namespace audioapi
+} // namespace audioapi::encoding

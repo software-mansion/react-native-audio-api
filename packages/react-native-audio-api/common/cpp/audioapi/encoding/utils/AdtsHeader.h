@@ -1,6 +1,6 @@
 #pragma once
 
-#include <audioapi/utils/AudioLayout.h>
+#include <audioapi/audiodata/AudioLayout.h>
 #include <audioapi/utils/Result.hpp>
 
 #include <array>
@@ -12,7 +12,7 @@
 /// ADTS framing for raw AAC-LC streams (ISO/IEC 13818-7 / 14496-3): every access unit is
 /// prefixed with a 7-byte header carrying the sync word, the stream layout and the frame
 /// length, so a file cut off at any point stays decodable up to its last complete frame.
-namespace audioapi::adts {
+namespace audioapi::encoding::adts {
 
 inline constexpr size_t HEADER_SIZE = 7;
 /// Largest header + payload the 13-bit frame-length field can describe.
@@ -50,4 +50,4 @@ struct FrameInfo {
 /// not hold the header. The inverse of makeHeader().
 std::optional<FrameInfo> parseHeader(const HeaderBytes &header);
 
-} // namespace audioapi::adts
+} // namespace audioapi::encoding::adts

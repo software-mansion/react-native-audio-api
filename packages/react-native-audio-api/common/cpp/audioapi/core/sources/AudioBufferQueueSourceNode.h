@@ -1,9 +1,9 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/sources/AudioBufferBaseSourceNode.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 
-#include <audioapi/core/utils/buffer/QueueBufferProcessor.h>
+#include <audioapi/core/sources/buffer/QueueBufferProcessor.h>
 #include <cstddef>
 #include <memory>
 
@@ -30,10 +30,10 @@ class AudioBufferQueueSourceNode : public AudioBufferBaseSourceNode {
 
   /// @param disposer Destroys the removed buffer off the audio thread.
   /// @note Audio Thread only
-  void dequeueBuffer(size_t bufferId, utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
+  void dequeueBuffer(size_t bufferId, Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
   /// @param disposer Destroys the removed buffers off the audio thread.
   /// @note Audio Thread only
-  void clearBuffers(utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
+  void clearBuffers(Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
   void assignOnBufferEndedCallbackId(uint64_t callbackId);
 
@@ -51,7 +51,7 @@ class AudioBufferQueueSourceNode : public AudioBufferBaseSourceNode {
 
   bool endsWhenStartedEmpty() const final;
 
-  void disposeSpentBuffers(utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) final;
+  void disposeSpentBuffers(Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) final;
 
   BufferProcessorBase &prepareBufferProcessor(float playbackRate) final;
 

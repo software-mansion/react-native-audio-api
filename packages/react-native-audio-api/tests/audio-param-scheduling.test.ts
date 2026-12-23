@@ -1,6 +1,6 @@
 /* eslint-disable */
 
-import AudioParam from '../src/core/AudioParam';
+import AudioParam from '../src/core/param/AudioParam';
 import { RangeError } from '../src/errors';
 import type { IAudioParam } from '../src/jsi-interfaces';
 import type BaseAudioContext from '../src/core/BaseAudioContext';

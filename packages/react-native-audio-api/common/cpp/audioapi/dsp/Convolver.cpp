@@ -5,16 +5,16 @@
 #include <arm_neon.h>
 #endif
 
+#include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/dsp/Convolver.h>
 #include <audioapi/dsp/VectorMath.h>
-#include <audioapi/utils/AudioArray.hpp>
 
 #include <algorithm>
 #include <memory>
 #include <optional>
 #include <vector>
 
-namespace audioapi {
+namespace audioapi::dsp {
 
 Convolver::Convolver()
     : _trueSegmentCount(0),
@@ -342,4 +342,4 @@ void Convolver::computeTail(size_t block) {
   slot.fft->doInverseFFT(slot.spectrum, *slot.frames);
   slot.state.store(readyState(block), std::memory_order_release);
 }
-} // namespace audioapi
+} // namespace audioapi::dsp

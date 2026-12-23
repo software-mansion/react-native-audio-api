@@ -1,11 +1,11 @@
 #include <audioapi/core/inputs/RecorderConsumers.h>
 
-#include <audioapi/core/AudioConsumer.h>
-#include <audioapi/core/utils/AudioFileWriter.h>
+#include <audioapi/core/inputs/AudioConsumer.h>
+#include <audioapi/core/inputs/AudioFileWriter.h>
+#include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/events/AudioEventPayload.h>
 #include <audioapi/events/EventCaller.hpp>
-#include <audioapi/utils/AudioFileProperties.h>
-#include <audioapi/utils/Path.h>
+#include <audioapi/utils/files/Path.h>
 
 #include <algorithm>
 #include <memory>
@@ -18,7 +18,7 @@ namespace audioapi {
 
 RecorderConsumers::RecorderConsumers(
     std::shared_ptr<EventCaller<AudioEvent::RECORDER_ERROR>> errorEvent,
-    const std::shared_ptr<const PlatformFileBackend> &fileBackend)
+    const std::shared_ptr<const encoding::PlatformFileBackend> &fileBackend)
     : errorEvent_(std::move(errorEvent)), fileBackend_(fileBackend) {}
 
 void RecorderConsumers::write(const float *const *channels, int numFrames) {
@@ -136,7 +136,7 @@ Result<FileInfo, std::string> RecorderConsumers::finalize(
 }
 
 Result<NoneType, std::string> RecorderConsumers::enableFile(
-    std::shared_ptr<AudioFileProperties> properties) {
+    std::shared_ptr<encoding::AudioFileProperties> properties) {
   if (properties == nullptr) {
     return Err("File output requires file properties");
   }

@@ -2,15 +2,15 @@
 
 #include <audioapi/core/AudioNode.h>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
-#include <audioapi/core/utils/Disposer.hpp>
+#include <audioapi/core/sources/BufferingStateDispatcher.h>
+#include <audioapi/core/sources/PositionChangedDispatcher.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/decoding/DecodedFrameReader.h>
 #include <audioapi/decoding/DecodingDaemon.h>
 #include <audioapi/decoding/backends/AudioDecoderBackend.h>
 #include <audioapi/dsp/Declicker.h>
 #include <audioapi/dsp/PlaybackRateConverter.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/events/BufferingStateDispatcher.h>
-#include <audioapi/utils/events/PositionChangedDispatcher.h>
+#include <audioapi/utils/concurrency/Disposer.hpp>
 
 #include <atomic>
 #include <cstddef>
@@ -53,7 +53,7 @@ class StreamSourceNode : public AudioScheduledSourceNode {
     volume_ = v;
   }
 
-  /// Ignores rates outside [0, PlaybackRateConverter::MAX_PLAYBACK_RATE]. 0 holds the playhead.
+  /// Ignores rates outside [0, dsp::PlaybackRateConverter::MAX_PLAYBACK_RATE]. 0 holds the playhead.
   /// Ignores every rate on a live source, which always plays at 1.
   /// @note Audio thread only.
   void setPlaybackRate(float v);
@@ -117,7 +117,7 @@ class StreamSourceNode : public AudioScheduledSourceNode {
   /// Hands the daemon to the disposer once the node has finished: its frame channel holds about 4 MB
   /// that would otherwise stay until JS garbage-collects the node. Does nothing when the disposer is
   /// full, so call it again in the next quantum.
-  void releaseDecoder(utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
+  void releaseDecoder(Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
   void render(const RenderQuantum &quantum);
 
@@ -129,12 +129,12 @@ class StreamSourceNode : public AudioScheduledSourceNode {
   /// Playback rate 0: fades out and takes no frames, so they play once the rate is nonzero.
   void renderHeldPlayhead();
 
-  void continueFromSeek(DecodedFrameReader &reader);
+  void continueFromSeek(decoding::DecodedFrameReader &reader);
 
   /// For when the rate converter dropped the audio it held.
   void dropReadAhead();
 
-  void renderFrames(DecodedFrameReader &reader, int framesToProcess);
+  void renderFrames(decoding::DecodedFrameReader &reader, int framesToProcess);
 
   /// Renders a quantum of the end of the stream: what the rate converter still holds, then a fade,
   /// which schedules the stop. The end stays at the head of the reader, so pausing, rate 0 and
@@ -148,14 +148,14 @@ class StreamSourceNode : public AudioScheduledSourceNode {
   /// Fills the rate converter's input. Also arms @ref framesUntilLoopStart_ when the read runs
   /// through a loop restart.
   /// @return Frames read; fewer than requested at a seek, at the end or when the decoder runs dry.
-  size_t readFrames(DecodedFrameReader &reader, size_t frameCount);
+  size_t readFrames(decoding::DecodedFrameReader &reader, size_t frameCount);
 
   /// @param framesPlayed source frames, not output frames.
   void advancePosition(int framesPlayed);
 
   float volume_;
-  PlaybackRateConverter rateConverter_;
-  Declicker declicker_;
+  dsp::PlaybackRateConverter rateConverter_;
+  dsp::Declicker declicker_;
 
   double duration_{0};
   double sampleRate_{0};
@@ -176,7 +176,7 @@ class StreamSourceNode : public AudioScheduledSourceNode {
 
   /// Null once released. Its destructor joins the decoding thread, so it must never run on the audio
   /// thread.
-  std::unique_ptr<DecodingDaemon> decodingDaemon_;
+  std::unique_ptr<decoding::DecodingDaemon> decodingDaemon_;
 };
 
 } // namespace audioapi

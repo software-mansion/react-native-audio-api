@@ -13,8 +13,14 @@
 #include <thread>
 #include <utility>
 
+namespace audioapi {
+class StreamSourceNodeTest;
+} // namespace audioapi
+
+namespace audioapi::decoding {
+
 struct DecodingDaemonOptions {
-  audioapi::decoding::DecoderSource source;
+  DecoderSource source;
   float contextSampleRate;
   bool loop;
 };
@@ -30,13 +36,11 @@ struct DecodedStreamInfo {
 
 inline constexpr auto SLEEP_DURATION_ON_FULL = std::chrono::milliseconds(10);
 
-namespace audioapi {
-
 /// @brief DecodingDaemon is a dedicated thread worker that manages an incremental
 /// audio decoder. It takes seek requests from the audio thread, performs seeks on the
 /// decoder and decodes audio frames, which the audio thread reads back through tryGetReader().
 class DecodingDaemon final {
-  friend class StreamSourceNodeTest;
+  friend class audioapi::StreamSourceNodeTest;
 
  public:
   /// @brief Opens the source at the context's sample rate and starts the decoding thread.
@@ -90,7 +94,7 @@ class DecodingDaemon final {
   /// @brief Ends a wait in threadFunction (seek, start or stop).
   void wake();
 
-  std::unique_ptr<decoding::AudioDecoderBackend> decoder_;
+  std::unique_ptr<AudioDecoderBackend> decoder_;
   DecodedStreamInfo info_;
 
   FrameSender frameSender_;
@@ -135,4 +139,4 @@ class DecodingDaemon final {
   bool decodeNextChunk(DecodedChunk &data);
 };
 
-} // namespace audioapi
+} // namespace audioapi::decoding

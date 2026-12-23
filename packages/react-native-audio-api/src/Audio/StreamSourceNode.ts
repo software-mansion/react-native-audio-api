@@ -1,7 +1,7 @@
 import { AudioEventEmitter, AudioEventSubscription } from '../events';
 import type { IStreamSourceNode } from '../jsi-interfaces';
 import type AudioNode from '../core/AudioNode';
-import AudioScheduledSourceNode from '../core/AudioScheduledSourceNode';
+import AudioScheduledSourceNode from '../core/sources/AudioScheduledSourceNode';
 import { NotSupportedError } from '../errors';
 
 const MAX_PLAYBACK_RATE = 4;

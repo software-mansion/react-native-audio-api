@@ -27,7 +27,7 @@ jest.mock('../src/core/AudioContext', () => ({
   }),
 }));
 let mockProbe: { resolve: (d: number) => void; reject: (e: Error) => void };
-jest.mock('../src/core/AudioFileUtils', () => ({
+jest.mock('../src/encoding/AudioFileUtils', () => ({
   probeDuration: () =>
     new Promise((resolve, reject) => {
       mockProbe = { resolve, reject };

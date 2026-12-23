@@ -1,7 +1,7 @@
 #include <audioapi/encoding/AudioEncoding.h>
 #include <audioapi/encoding/EncoderCapabilities.h>
 #include <audioapi/encoding/PlatformFileBackend.h>
-#include <audioapi/utils/Path.h>
+#include <audioapi/utils/files/Path.h>
 #include <gtest/gtest.h>
 
 #include <chrono>
@@ -15,7 +15,7 @@
 #include <thread>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi::encoding {
 
 // NOLINTBEGIN
 
@@ -83,8 +83,7 @@ PlatformFileBackend makeBackend(bool refusesFrames = false) {
       // The desktop build supports no format, so the spec is resolved without that check.
       .resolveOutputSpec =
           [](AudioFileProperties::FileFormat format) {
-            return Result<EncoderOutputSpec, std::string>::Ok(
-                encoder_capabilities::specForFormat(format));
+            return Result<EncoderOutputSpec, std::string>::Ok(specForFormat(format));
           },
       .resolvePath =
           [](const std::shared_ptr<AudioFileProperties> &, const std::string &fileName) {
@@ -151,8 +150,7 @@ TEST(AudioEncodingTest, EncodesBuffersBackToBackAcrossChunks) {
   const auto first = makeBuffer(5000, 0.0F);
   const auto second = makeBuffer(3, 5000.0F);
 
-  auto result = audioencoding::encodeAudioData(
-      {first, second}, makeProperties("encode-back-to-back"), backend);
+  auto result = encodeAudioData({first, second}, makeProperties("encode-back-to-back"), backend);
 
   ASSERT_TRUE(result.is_ok()) << result.unwrap_err();
   EXPECT_EQ(result.unwrap().size, closedSizeMB);
@@ -169,7 +167,7 @@ TEST(AudioEncodingTest, SwitchesTheEncoderInputWhenTheBufferLayoutChanges) {
   const auto backend = makeBackend();
   inputSwitches.clear();
 
-  auto result = audioencoding::encodeAudioData(
+  auto result = encodeAudioData(
       {makeBuffer(4, 0.0F),
        makeBuffer(3, 4.0F, 44100.0F, 2),
        makeBuffer(2, 7.0F, 44100.0F, 2),
@@ -191,7 +189,7 @@ TEST(AudioEncodingTest, SwitchesTheEncoderInputWhenTheBufferLayoutChanges) {
 TEST(AudioEncodingTest, CapsAnUnsetFileLayoutAtWhatAFileHolds) {
   const auto backend = makeBackend();
 
-  auto result = audioencoding::encodeAudioData(
+  auto result = encodeAudioData(
       {makeBuffer(4, 0.0F, 96000.0F, 6)},
       makeProperties("encode-unset-layout", {.sampleRate = 0, .channelCount = 0}),
       backend);
@@ -206,8 +204,7 @@ TEST(AudioEncodingTest, CapsAnUnsetChannelCountAtTheFormatsMaximum) {
   auto properties = makeProperties("encode-unset-adts", {.sampleRate = 0, .channelCount = 0});
   properties->encoding.format = AudioFileProperties::FileFormat::ADTS;
 
-  auto result =
-      audioencoding::encodeAudioData({makeBuffer(4, 0.0F, sampleRate, 8)}, properties, backend);
+  auto result = encodeAudioData({makeBuffer(4, 0.0F, sampleRate, 8)}, properties, backend);
 
   ASSERT_TRUE(result.is_ok()) << result.unwrap_err();
   EXPECT_EQ(createdFileLayout.channelCount, 6);
@@ -218,8 +215,7 @@ TEST(AudioEncodingTest, KeepsEveryChannelOfAnUncompressedFile) {
   const auto backend = makeBackend();
   auto properties = makeProperties("encode-unset-wide", {.sampleRate = 0, .channelCount = 0});
 
-  auto result =
-      audioencoding::encodeAudioData({makeBuffer(4, 0.0F, sampleRate, 32)}, properties, backend);
+  auto result = encodeAudioData({makeBuffer(4, 0.0F, sampleRate, 32)}, properties, backend);
 
   ASSERT_TRUE(result.is_ok()) << result.unwrap_err();
   EXPECT_EQ(createdFileLayout.channelCount, 32);
@@ -231,7 +227,7 @@ TEST(AudioEncodingTest, RejectsMoreChannelsThanTheFormatHolds) {
   auto properties =
       makeProperties("encode-too-wide", {.sampleRate = sampleRate, .channelCount = 33});
 
-  auto result = audioencoding::encodeAudioData({makeBuffer(4, 0.0F)}, properties, backend);
+  auto result = encodeAudioData({makeBuffer(4, 0.0F)}, properties, backend);
 
   ASSERT_TRUE(result.is_err());
   EXPECT_FALSE(std::filesystem::exists(::testing::TempDir() + "encode-too-wide.wav"));
@@ -239,15 +235,14 @@ TEST(AudioEncodingTest, RejectsMoreChannelsThanTheFormatHolds) {
 
 TEST(AudioEncodingTest, RejectsEmptyInput) {
   const auto backend = makeBackend();
-  auto result = audioencoding::encodeAudioData({}, makeProperties("encode-empty"), backend);
+  auto result = encodeAudioData({}, makeProperties("encode-empty"), backend);
   EXPECT_TRUE(result.is_err());
 }
 
 TEST(AudioEncodingTest, LeavesNoFileWhenEncodingFails) {
   const auto backend = makeBackend(/*refusesFrames=*/true);
 
-  auto result = audioencoding::encodeAudioData(
-      {makeBuffer(4, 0.0F)}, makeProperties("encode-failing"), backend);
+  auto result = encodeAudioData({makeBuffer(4, 0.0F)}, makeProperties("encode-failing"), backend);
 
   ASSERT_TRUE(result.is_err());
   EXPECT_FALSE(std::filesystem::exists(::testing::TempDir() + "encode-failing.wav"));
@@ -336,8 +331,7 @@ TEST(AudioEncodingTest, ConcurrentOpensNeverShareAGeneratedName) {
   const PlatformFileBackend backend{
       .resolveOutputSpec =
           [](AudioFileProperties::FileFormat format) {
-            return Result<EncoderOutputSpec, std::string>::Ok(
-                encoder_capabilities::specForFormat(format));
+            return Result<EncoderOutputSpec, std::string>::Ok(specForFormat(format));
           },
       .resolvePath =
           [&directory](const std::shared_ptr<AudioFileProperties> &, const std::string &fileName) {
@@ -389,3 +383,5 @@ TEST(AudioEncodingTest, ConcurrentOpensNeverShareAGeneratedName) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi::encoding

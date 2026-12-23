@@ -1,12 +1,12 @@
 #pragma once
 
-#include <audioapi/core/AudioParam.h>
-#include <audioapi/core/CompositeAudioParam.hpp>
 #include <audioapi/core/effects/PeriodicWave.h>
+#include <audioapi/core/param/AudioParam.h>
+#include <audioapi/core/param/CompositeAudioParam.hpp>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
 #include <audioapi/core/types/OscillatorType.h>
 #include <audioapi/core/utils/Constants.h>
-#include <audioapi/core/utils/Disposer.hpp>
+#include <audioapi/utils/concurrency/Disposer.hpp>
 
 #include <cmath>
 #include <memory>
@@ -35,13 +35,13 @@ class OscillatorNode : public AudioScheduledSourceNode {
   void setType(
       OscillatorType type,
       std::shared_ptr<PeriodicWave> basicWave,
-      utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
+      Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
   /// @param disposer Destroys the replaced wave off the audio thread.
   /// @note Audio Thread only
   void setPeriodicWave(
       std::shared_ptr<PeriodicWave> periodicWave,
-      utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
+      Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 
  protected:
   void processNode(const RenderQuantum &quantum) override;
@@ -58,6 +58,6 @@ class OscillatorNode : public AudioScheduledSourceNode {
 
   void replacePeriodicWave(
       std::shared_ptr<PeriodicWave> periodicWave,
-      utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
+      Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
 };
 } // namespace audioapi

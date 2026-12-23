@@ -11,7 +11,7 @@
 #define LOG_MODULE AudioAPIModule
 #import <audioapi/ios/utils/Log.h>
 
-#import <audioapi/jsi/JsEventLoop.h>
+#import <audioapi/jsi/events/JsEventLoop.h>
 #import <audioapi/jsi/react/RNInvoker.h>
 
 #include <mutex>

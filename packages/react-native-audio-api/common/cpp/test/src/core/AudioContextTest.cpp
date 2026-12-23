@@ -4,11 +4,11 @@
 #include <audioapi/core/effects/DelayNode.h>
 #include <audioapi/core/effects/GainNode.h>
 #include <audioapi/core/effects/StereoPannerNode.h>
+#include <audioapi/core/graph/ControlNode.h>
 #include <audioapi/core/sources/ConstantSourceNode.h>
 #include <audioapi/core/sources/OscillatorNode.h>
-#include <audioapi/core/utils/Constants.h>
-#include <audioapi/core/utils/graph/HostNode.h>
-#include <audioapi/types/NodeOptions.h>
+#include <audioapi/core/types/NodeOptions.h>
+#include <audioapi/utils/Constants.h>
 #include <gtest/gtest.h>
 #include <test/src/MockEventDispatcher.h>
 #include <algorithm>
@@ -24,7 +24,7 @@
 #include <thread>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 
@@ -88,7 +88,7 @@ class TestAudioContext : public AudioContext {
       : AudioContext(
             44100,
             AndroidOutputProfile::Media,
-            std::make_shared<MockEventDispatcher>(),
+            std::make_shared<test::MockEventDispatcher>(),
             AudioContextLatencyHint::INTERACTIVE) {}
 
   bool startDriver() {
@@ -215,10 +215,9 @@ TEST_F(AudioContextTest, AnyTeardownOrderIsSafeWhileTheAudioThreadRenders) {
     ASSERT_TRUE(context->startDriver());
     auto player = lastPlayer;
 
-    std::vector<std::unique_ptr<utils::graph::HostNode>> nodes;
+    std::vector<std::unique_ptr<graph::ControlNode>> nodes;
     auto add = [&](std::unique_ptr<AudioNode> node) {
-      nodes.push_back(
-          std::make_unique<utils::graph::HostNode>(context->getGraph(), std::move(node)));
+      nodes.push_back(std::make_unique<graph::ControlNode>(context->getGraph(), std::move(node)));
     };
     add(std::make_unique<AudioDestinationNode>(context->getSampleRate()));
     add(std::make_unique<GainNode>(context->getSampleRate(), GainOptions()));
@@ -279,3 +278,5 @@ TEST_F(AudioContextTest, AnyTeardownOrderIsSafeWhileTheAudioThreadRenders) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi

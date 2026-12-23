@@ -1,7 +1,9 @@
 #include <audioapi/core/analysis/AnalyserNode.h>
+#include <audioapi/core/types/NodeOptions.h>
+#include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/AudioUtils.h>
 #include <audioapi/dsp/VectorMath.h>
-#include <audioapi/types/NodeOptions.h>
+#include <audioapi/utils/Constants.h>
 
 #include <algorithm>
 #include <memory>

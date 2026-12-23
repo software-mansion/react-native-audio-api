@@ -1,14 +1,14 @@
 #include <audioapi/core/OfflineAudioContext.h>
+#include <audioapi/core/inputs/AudioFileWriter.h>
 #include <audioapi/core/inputs/AudioRecorder.h>
+#include <audioapi/core/inputs/AudioRecorderCallback.h>
 #include <audioapi/core/inputs/IRecorderInput.h>
 #include <audioapi/core/inputs/RecordingSessionManager.h>
 #include <audioapi/core/sources/RecorderAdapterNode.h>
-#include <audioapi/core/utils/AudioFileWriter.h>
-#include <audioapi/core/utils/AudioRecorderCallback.h>
 #include <gtest/gtest.h>
 #include <test/src/MockEventDispatcher.h>
 #include <test/src/core/inputs/FakeRecorderInput.h>
-#include <test/src/utils/FakeFileBackend.h>
+#include <test/src/encoding/FakeFileBackend.h>
 
 #include <atomic>
 #include <cstdint>
@@ -17,8 +17,7 @@
 #include <thread>
 #include <vector>
 
-using namespace audioapi;
-using namespace audioapi::test_support;
+namespace audioapi {
 
 // NOLINTBEGIN
 
@@ -33,7 +32,7 @@ class AudioRecorderTest : public ::testing::Test {
   }
 
   void enableFileOutput() {
-    ASSERT_TRUE(recorder_->enableFileOutput(wavFileProperties()).is_ok());
+    ASSERT_TRUE(recorder_->enableFileOutput(test::wavFileProperties()).is_ok());
   }
 
   /// Buffers the file encoder received. Exact only once the file is closed, which joins its
@@ -46,7 +45,7 @@ class AudioRecorderTest : public ::testing::Test {
   /// returns it.
   RecorderAdapterConsumer *connectAdapter() {
     adapterContext_ = std::make_shared<OfflineAudioContext>(
-        2, 512, 48000.0F, std::make_shared<MockEventDispatcher>());
+        2, 512, 48000.0F, std::make_shared<test::MockEventDispatcher>());
     adapterNode_ = std::make_unique<RecorderAdapterNode>(adapterContext_->getSampleRate());
     EXPECT_TRUE(recorder_->addConsumer(adapterNode_->consumer()).is_ok());
     return adapterNode_->consumer().get();
@@ -67,7 +66,7 @@ class AudioRecorderTest : public ::testing::Test {
   /// A second recorder reporting to the same event dispatcher, without consumers.
   std::shared_ptr<AudioRecorder> makeOtherRecorder() {
     return std::make_shared<AudioRecorder>(
-        nullptr, std::make_shared<FakeRecorderInput>(), sessions_, backend_);
+        nullptr, std::make_shared<test::FakeRecorderInput>(), sessions_, backend_);
   }
 
   /// False while a session of another recorder holds the session manager's claim.
@@ -78,15 +77,15 @@ class AudioRecorderTest : public ::testing::Test {
   static constexpr int FRAMES = 128;
   static constexpr uint64_t CALLBACK_ID = 99;
 
-  std::shared_ptr<testing::NiceMock<MockEventDispatcher>> registry_ =
-      std::make_shared<testing::NiceMock<MockEventDispatcher>>();
+  std::shared_ptr<testing::NiceMock<test::MockEventDispatcher>> registry_ =
+      std::make_shared<testing::NiceMock<test::MockEventDispatcher>>();
   std::shared_ptr<OfflineAudioContext> adapterContext_;
   std::unique_ptr<RecorderAdapterNode> adapterNode_;
 
-  FakeEncoderLog log_;
-  std::shared_ptr<const PlatformFileBackend> backend_ =
-      std::make_shared<const PlatformFileBackend>(makeFakeBackend(log_));
-  std::shared_ptr<FakeRecorderInput> input_ = std::make_shared<FakeRecorderInput>();
+  test::FakeEncoderLog log_;
+  std::shared_ptr<const encoding::PlatformFileBackend> backend_ =
+      std::make_shared<const encoding::PlatformFileBackend>(test::makeFakeBackend(log_));
+  std::shared_ptr<test::FakeRecorderInput> input_ = std::make_shared<test::FakeRecorderInput>();
   std::shared_ptr<RecordingSessionManager> sessions_ = std::make_shared<RecordingSessionManager>();
   std::shared_ptr<AudioRecorder> recorder_;
 };
@@ -199,7 +198,7 @@ TEST_F(AudioRecorderTest, AStartWaitingForItsRouteHoldsTheSessionAndReadsAsRecor
 // The race the claim decides: the start that comes second has not touched routing when it is
 // refused, even though the first one is not recording yet.
 TEST_F(AudioRecorderTest, AStartRacingAStartThatWaitsForItsRouteIsRefusedBeforeItsRouteIsAcquired) {
-  auto otherInput = std::make_shared<FakeRecorderInput>();
+  auto otherInput = std::make_shared<test::FakeRecorderInput>();
   auto other = std::make_shared<AudioRecorder>(nullptr, otherInput, sessions_, backend_);
   input_->duringAcquireRoute = [&other] {
     auto result = other->start();
@@ -1153,3 +1152,5 @@ TEST_F(AudioRecorderTest, DestroyingARecorderWhileItsInputDeliversIsSafe) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi

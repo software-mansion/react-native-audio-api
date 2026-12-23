@@ -45,6 +45,10 @@ public abstract class NativeAudioAPIModuleSpec extends ReactContextBaseJavaModul
 
   @ReactMethod(isBlockingSynchronousMethod = true)
   @DoNotStrip
+  public abstract double getSystemVolume();
+
+  @ReactMethod(isBlockingSynchronousMethod = true)
+  @DoNotStrip
   public abstract boolean isFfmpegEnabled();
 
   @ReactMethod

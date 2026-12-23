@@ -2,19 +2,18 @@
 
 #if !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED
 
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/dsp/r8brain/Resampler.hpp>
+#include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/encoding/EncoderOutputSpec.h>
 #include <audioapi/encoding/utils/ChannelRemixer.h>
 #include <audioapi/encoding/utils/OggStreamWriter.h>
 #include <audioapi/encoding/utils/VorbisChannelOrder.h>
 #include <audioapi/external/include/opus/opus.h>
 #include <audioapi/external/include/opus/opus_multistream.h>
-#include <audioapi/utils/AudioBuffer.hpp>
-#include <audioapi/utils/AudioFileProperties.h>
-#include <audioapi/utils/FileSystem.hpp>
+#include <audioapi/utils/Constants.h>
 #include <audioapi/utils/Macros.h>
-#include <audioapi/utils/UnitConversion.h>
+#include <audioapi/utils/files/FileSystem.hpp>
 
 #include <algorithm>
 #include <array>
@@ -26,7 +25,7 @@
 #include <tuple>
 #include <vector>
 
-namespace audioapi::ogg_opus {
+namespace audioapi::encoding::ogg_opus {
 
 namespace {
 
@@ -489,7 +488,8 @@ CloseEncoderResult OggOpusEncoder::close() {
   resetEncodedDuration();
 
   return std::move(finishResult).map([&] {
-    return std::make_tuple(static_cast<double>(sizeBytes) / MB_IN_BYTES, durationSeconds);
+    return std::make_tuple(
+        static_cast<double>(sizeBytes) / file_system::MB_IN_BYTES, durationSeconds);
   });
 }
 
@@ -503,6 +503,6 @@ void OggOpusEncoder::discardOutputFile() {
   file_system::removeFile(filePath_);
 }
 
-} // namespace audioapi::ogg_opus
+} // namespace audioapi::encoding::ogg_opus
 
 #endif // !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED

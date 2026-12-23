@@ -1,11 +1,11 @@
 #pragma once
 
-#include <audioapi/utils/AudioBuffer.hpp>
+#include <audioapi/audiodata/AudioBuffer.hpp>
 
 #include <cstddef>
 #include <vector>
 
-namespace audioapi {
+namespace audioapi::dsp {
 
 class WsolaStretcher {
  public:
@@ -111,4 +111,4 @@ class WsolaStretcher {
   void compactInputQueue(size_t synthesisFramesToRemove, float playbackRate);
 };
 
-} // namespace audioapi
+} // namespace audioapi::dsp

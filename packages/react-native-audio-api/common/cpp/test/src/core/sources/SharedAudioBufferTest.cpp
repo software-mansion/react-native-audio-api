@@ -1,11 +1,11 @@
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/sources/SharedAudioBuffer.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
 
 #include <memory>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 static constexpr size_t BUF_SIZE = 8;
@@ -127,3 +127,5 @@ TEST_F(SharedAudioBufferTest, CopiesPastTheEndOfTheChannelAreTruncated) {
   EXPECT_FLOAT_EQ(destination[3], -1.0f) << "Frames past the channel end stay untouched.";
 }
 // NOLINTEND
+
+} // namespace audioapi

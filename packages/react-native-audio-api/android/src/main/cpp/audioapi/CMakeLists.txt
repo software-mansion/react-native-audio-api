@@ -27,7 +27,7 @@ if (RN_AUDIO_API_AUDIO_RECORDER_DISABLED)
 endif()
 
 # Debug-only: operator new/delete overrides must not ship in Release.
-list(FILTER COMMON_CPP_SOURCES EXCLUDE REGEX ".*AudioThreadGuard\\.cpp$")
+list(FILTER COMMON_CPP_SOURCES EXCLUDE REGEX ".*AudioThreadAllocationGuard\\.cpp$")
 
 set_source_files_properties(
   ${DSP_CPP_SOURCES}
@@ -36,7 +36,7 @@ set_source_files_properties(
 )
 
 set_source_files_properties(
-  "${ANDROID_CPP_DIR}/audioapi/android/AndroidDecoding.cpp"
+  "${ANDROID_CPP_DIR}/audioapi/android/decoding/AndroidDecoder.cpp"
   PROPERTIES
   COMPILE_FLAGS "-O3 -D__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__ -Werror=unguarded-availability"
 )
@@ -44,7 +44,7 @@ set_source_files_properties(
 # Decoding is throughput-bound even in Debug builds, so the in-process MiniAudio path stays
 # optimized like the MediaCodec one above.
 set_source_files_properties(
-  "${COMMON_CPP_DIR}/audioapi/utils/MiniaudioImplementation.cpp"
+  "${COMMON_CPP_DIR}/audioapi/libs/miniaudio/MiniaudioImplementation.cpp"
   "${COMMON_CPP_DIR}/audioapi/libs/miniaudio/decoders/libvorbis/miniaudio_libvorbis.c"
   "${COMMON_CPP_DIR}/audioapi/libs/miniaudio/decoders/libopus/miniaudio_libopus.c"
   PROPERTIES
@@ -53,7 +53,7 @@ set_source_files_properties(
 
 # APerformanceHint (API 33) is weak-linked and guarded the same way.
 set_source_files_properties(
-  "${ANDROID_CPP_DIR}/audioapi/android/ThroughputHintSession.cpp"
+  "${ANDROID_CPP_DIR}/audioapi/android/utils/ThroughputHintSession.cpp"
   PROPERTIES
   COMPILE_FLAGS "-D__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__ -Werror=unguarded-availability"
 )
@@ -70,7 +70,7 @@ endif()
 # devices; calls are guarded with __builtin_available and the guard is enforced
 # at compile time. Requires NDK r26+.
 set_source_files_properties(
-  "${ANDROID_CPP_DIR}/audioapi/android/AndroidDecodingDataSource.cpp"
+  "${ANDROID_CPP_DIR}/audioapi/android/decoding/AndroidMemoryDataSource.cpp"
   PROPERTIES
   COMPILE_FLAGS "-D__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__ -Werror=unguarded-availability"
 )
@@ -84,7 +84,7 @@ add_library(react-native-audio-api SHARED ${ANDROID_CPP_SOURCES} ${COMMON_CPP_SO
 
 # Debug-only allocation auditor used by BaseAudioContext::processGraph.
 target_sources(react-native-audio-api PRIVATE
-  $<$<CONFIG:Debug>:${COMMON_CPP_DIR}/audioapi/utils/AudioThreadGuard.cpp>
+  $<$<CONFIG:Debug>:${COMMON_CPP_DIR}/audioapi/utils/AudioThreadAllocationGuard.cpp>
 )
 
 if (NOT RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED)

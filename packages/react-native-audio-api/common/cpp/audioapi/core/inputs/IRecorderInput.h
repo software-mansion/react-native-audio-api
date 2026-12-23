@@ -1,8 +1,8 @@
 #pragma once
 
+#include <audioapi/audiodata/StreamFormat.h>
 #include <audioapi/core/inputs/RecorderInputEvents.h>
 #include <audioapi/core/inputs/RouteLease.h>
-#include <audioapi/encoding/StreamFormat.h>
 #include <audioapi/utils/Macros.h>
 #include <audioapi/utils/Result.hpp>
 

@@ -14,7 +14,7 @@ import {
 } from '../../types';
 // Imported for {@link concatAudioFiles} in enableFileOutput docs.
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- JSDoc link target
-import { concatAudioFiles } from '../AudioFileUtils';
+import { concatAudioFiles } from '../../encoding/AudioFileUtils';
 import { withDefaultEncoderOptions } from '../../utils/filePresets';
 import AudioConsumer from './AudioConsumer';
 import OnAudioReadyConsumer from './OnAudioReadyConsumer';

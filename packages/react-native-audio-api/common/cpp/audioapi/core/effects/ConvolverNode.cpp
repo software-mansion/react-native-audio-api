@@ -1,13 +1,9 @@
+#include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/core/effects/ConvolverNode.h>
-#include <audioapi/core/utils/Constants.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioArray.hpp>
+#include <audioapi/core/types/NodeOptions.h>
+#include <audioapi/utils/Constants.h>
+#include <audioapi/utils/concurrency/Disposer.hpp>
 #include <tuple>
-
-#ifdef ANDROID
-#include <android/log.h>
-#include <audioapi/utils/AndroidLogTag.h>
-#endif
 
 #include <algorithm>
 #include <memory>
@@ -27,12 +23,12 @@ ConvolverNode::ConvolverNode(float sampleRate, const ConvolverOptions &options)
 
 void ConvolverNode::setBuffer(
     const std::shared_ptr<AudioBuffer> &buffer,
-    std::vector<std::shared_ptr<Convolver>> convolvers,
+    std::vector<std::shared_ptr<dsp::Convolver>> convolvers,
     const std::shared_ptr<ConvolverThreadPool> &threadPool,
     const std::shared_ptr<DSPAudioBuffer> &internalBuffer,
     const std::shared_ptr<DSPAudioBuffer> &intermediateBuffer,
     float scaleFactor,
-    utils::Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+    Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   if (buffer_ != nullptr) {
     disposer.dispose(std::move(buffer_));
   }
@@ -98,18 +94,6 @@ float ConvolverNode::calculateNormalizationScale(const std::shared_ptr<AudioBuff
 void ConvolverNode::processNode(const RenderQuantum &quantum) {
   if (buffer_ == nullptr) {
     return;
-  }
-
-  if (quantum.frames != RENDER_QUANTUM_SIZE) {
-#ifdef ANDROID
-    __android_log_print(
-        ANDROID_LOG_WARN,
-        RN_AUDIO_API_LOG_TAG("ConvolverNode"),
-        "convolver requires 128 buffer size for each render quantum, otherwise quality of convolution is very poor");
-#else
-    printf(
-        "[RN_AUDIOAPI WARN] convolver requires 128 buffer size for each render quantum, otherwise quality of convolution is very poor\n");
-#endif
   }
 
   // Once the base-class tail counter has fully drained, stop convolving and

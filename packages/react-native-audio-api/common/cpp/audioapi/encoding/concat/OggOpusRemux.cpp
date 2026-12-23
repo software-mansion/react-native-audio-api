@@ -6,7 +6,7 @@
 #include <audioapi/encoding/utils/OggStreamWriter.h>
 #include <audioapi/external/include/ogg/ogg.h>
 #include <audioapi/external/include/opus/opus.h>
-#include <audioapi/utils/FileSystem.hpp>
+#include <audioapi/utils/files/FileSystem.hpp>
 
 #include <algorithm>
 #include <cstdint>
@@ -16,7 +16,7 @@
 #include <utility>
 #include <vector>
 
-namespace audioapi::ogg_opus {
+namespace audioapi::encoding::ogg_opus {
 
 namespace {
 
@@ -256,6 +256,6 @@ Result<std::string, std::string> concatOggOpusFiles(
       .map([&] { return outputPath; });
 }
 
-} // namespace audioapi::ogg_opus
+} // namespace audioapi::encoding::ogg_opus
 
 #endif // !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED

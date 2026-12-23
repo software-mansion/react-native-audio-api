@@ -1,13 +1,13 @@
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
+#include <audioapi/core/graph/Graph.h>
 #include <audioapi/core/sources/StreamSourceNode.h>
-#include <audioapi/core/utils/Constants.h>
-#include <audioapi/core/utils/graph/Graph.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioBuffer.hpp>
+#include <audioapi/core/types/NodeOptions.h>
+#include <audioapi/utils/Constants.h>
 #include <gtest/gtest.h>
 #include <test/src/MockEventDispatcher.h>
-#include <test/src/utils/TestWavFile.h>
+#include <test/src/TestWavFile.h>
 
 #include <algorithm>
 #include <chrono>
@@ -28,7 +28,7 @@ namespace audioapi {
 /// so the rendered output shows which frames of the file were played, and in what order.
 class StreamSourceNodeTest : public ::testing::Test {
  protected:
-  using HostVertex = utils::graph::HostGraph::HostVertex;
+  using ControlVertex = graph::ControlGraph::ControlVertex;
 
   static constexpr int SAMPLE_RATE = 44100;
   static constexpr float FRAME_NUMBER_SCALE = 32768.0F;
@@ -36,17 +36,17 @@ class StreamSourceNodeTest : public ::testing::Test {
   static constexpr size_t FADED_FRAMES = 2 * RENDER_QUANTUM_SIZE;
 
   std::string path = test::testFilePath("stream-source-node.wav");
-  std::shared_ptr<MockEventDispatcher> eventDispatcher;
+  std::shared_ptr<test::MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
-  utils::graph::Graph *graph = nullptr;
-  HostVertex *destinationHostNode = nullptr;
+  graph::Graph *graph = nullptr;
+  ControlVertex *destinationControlNode = nullptr;
 
   void SetUp() override {
-    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    eventDispatcher = std::make_shared<test::MockEventDispatcher>();
     context =
         std::make_shared<OfflineAudioContext>(2, 60 * SAMPLE_RATE, SAMPLE_RATE, eventDispatcher);
     graph = context->getGraph().get();
-    destinationHostNode =
+    destinationControlNode =
         graph->addNode(std::make_unique<AudioDestinationNode>(context->getSampleRate()));
   }
 
@@ -70,9 +70,9 @@ class StreamSourceNodeTest : public ::testing::Test {
     test::writeFloatWavFile(path, samples, SAMPLE_RATE, 1);
 
     options.source = decoding::LocalFileSource{.path = path};
-    auto *hostNode = graph->addNode(std::make_unique<StreamSourceNode>(context, options));
-    EXPECT_TRUE(graph->addEdge(hostNode, destinationHostNode).is_ok());
-    return static_cast<StreamSourceNode *>(hostNode->handle->audioNode->asAudioNode());
+    auto *controlNode = graph->addNode(std::make_unique<StreamSourceNode>(context, options));
+    EXPECT_TRUE(graph->addEdge(controlNode, destinationControlNode).is_ok());
+    return static_cast<StreamSourceNode *>(controlNode->handle->audioNode->asAudioNode());
   }
 
   /// Renders one quantum and appends the number of every frame heard in it. Silent samples are
@@ -111,7 +111,7 @@ class StreamSourceNodeTest : public ::testing::Test {
       }
       const auto queuedChunks =
           daemon.frameSender_.sendCursor() - daemon.frameReader_.frameReceiver_.rcvCursor();
-      return queuedChunks >= FRAME_CHANNEL_CAPACITY - 1;
+      return queuedChunks >= decoding::FRAME_CHANNEL_CAPACITY - 1;
     };
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (!isReady() && std::chrono::steady_clock::now() < deadline) {
@@ -392,7 +392,7 @@ TEST_F(StreamSourceNodeTest, GapsInPlaybackDoNotClick) {
   ASSERT_TRUE(streamSource->isPlaying());
 
   // More than the frame channel holds, faster than the decoder refills it.
-  expectNoClick("decoder running dry", 3 * static_cast<size_t>(FRAME_CHANNEL_CAPACITY));
+  expectNoClick("decoder running dry", 3 * static_cast<size_t>(decoding::FRAME_CHANNEL_CAPACITY));
   waitForDecoder(*streamSource);
   expectNoClick("decoder back", 8);
 }

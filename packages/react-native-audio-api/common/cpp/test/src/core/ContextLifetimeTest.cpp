@@ -1,14 +1,14 @@
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
 #include <audioapi/core/effects/BiquadFilterNode.h>
 #include <audioapi/core/effects/DelayNode.h>
 #include <audioapi/core/effects/GainNode.h>
 #include <audioapi/core/effects/StereoPannerNode.h>
+#include <audioapi/core/graph/ControlNode.h>
 #include <audioapi/core/sources/ConstantSourceNode.h>
 #include <audioapi/core/sources/OscillatorNode.h>
-#include <audioapi/core/utils/graph/HostNode.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioBuffer.hpp>
+#include <audioapi/core/types/NodeOptions.h>
 #include <gtest/gtest.h>
 #include <test/src/MockEventDispatcher.h>
 #include <algorithm>
@@ -17,7 +17,7 @@
 #include <random>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 
@@ -27,7 +27,7 @@ constexpr int SAMPLE_RATE = 44100;
 
 std::shared_ptr<OfflineAudioContext> makeContext() {
   return std::make_shared<OfflineAudioContext>(
-      1, SAMPLE_RATE, SAMPLE_RATE, std::make_shared<MockEventDispatcher>());
+      1, SAMPLE_RATE, SAMPLE_RATE, std::make_shared<test::MockEventDispatcher>());
 }
 
 void renderQuantum(BaseAudioContext &context) {
@@ -40,11 +40,11 @@ constexpr size_t SOURCE_COUNT = 2;
 /// One node HostObject of each kind a test graph mixes: the destination, effects with params,
 /// tail-bearing nodes, and started sources. The sources are the last `SOURCE_COUNT` nodes; they
 /// have no inputs, so nothing may connect to them.
-std::vector<std::unique_ptr<utils::graph::HostNode>> makeNodes(
+std::vector<std::unique_ptr<graph::ControlNode>> makeNodes(
     const std::shared_ptr<OfflineAudioContext> &context) {
-  std::vector<std::unique_ptr<utils::graph::HostNode>> nodes;
+  std::vector<std::unique_ptr<graph::ControlNode>> nodes;
   auto add = [&](std::unique_ptr<AudioNode> node) {
-    nodes.push_back(std::make_unique<utils::graph::HostNode>(context->getGraph(), std::move(node)));
+    nodes.push_back(std::make_unique<graph::ControlNode>(context->getGraph(), std::move(node)));
   };
   add(std::make_unique<AudioDestinationNode>(context->getSampleRate()));
   add(std::make_unique<GainNode>(context->getSampleRate(), GainOptions()));
@@ -67,9 +67,9 @@ std::vector<std::unique_ptr<utils::graph::HostNode>> makeNodes(
 TEST(ContextLifetimeTest, ContextLivesUntilItsLastNodeIsReleased) {
   auto context = makeContext();
   std::weak_ptr<BaseAudioContext> observedContext = context;
-  auto source = std::make_unique<utils::graph::HostNode>(
+  auto source = std::make_unique<graph::ControlNode>(
       context->getGraph(), std::make_unique<GainNode>(context->getSampleRate(), GainOptions()));
-  auto destination = std::make_unique<utils::graph::HostNode>(
+  auto destination = std::make_unique<graph::ControlNode>(
       context->getGraph(), std::make_unique<AudioDestinationNode>(context->getSampleRate()));
 
   context.reset();
@@ -136,3 +136,5 @@ TEST(ContextLifetimeTest, AnyTeardownOrderOfContextAndNodesIsSafe) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi

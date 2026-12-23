@@ -1,6 +1,6 @@
 #pragma once
 
-#include <audioapi/jsi/JsEventLoop.h>
+#include <audioapi/jsi/events/JsEventLoop.h>
 #include <audioapi/utils/Macros.h>
 #include <node_api.h>
 

@@ -3,7 +3,7 @@
 #include <array>
 #include <string>
 
-namespace audioapi::adts {
+namespace audioapi::encoding::adts {
 
 namespace {
 
@@ -98,4 +98,4 @@ std::optional<FrameInfo> parseHeader(const HeaderBytes &header) {
   return info;
 }
 
-} // namespace audioapi::adts
+} // namespace audioapi::encoding::adts

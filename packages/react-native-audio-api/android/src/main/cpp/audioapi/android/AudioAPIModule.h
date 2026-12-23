@@ -2,7 +2,7 @@
 
 #include <ReactCommon/CallInvokerHolder.h>
 #include <audioapi/jsi/AudioAPIModuleInstaller.h>
-#include <audioapi/jsi/JsEventLoop.h>
+#include <audioapi/jsi/events/JsEventLoop.h>
 #include <fbjni/fbjni.h>
 #include <memory>
 

@@ -2,7 +2,7 @@
 
 #include <array>
 
-namespace audioapi::vorbis_order {
+namespace audioapi::encoding::vorbis_order {
 
 /// Vorbis I §4.3.9 defines speaker positions for 1 to 8 channels; Opus channel mapping family 1
 /// reuses them (RFC 7845 §5.1.1.2).
@@ -23,4 +23,4 @@ inline constexpr std::array<std::array<int, MAX_CHANNELS>, MAX_CHANNELS> kSource
     {0, 2, 1, 6, 7, 4, 5, 3}, // L C R Ls Rs Rls Rrs LFE <- L R C LFE Rls Rrs Ls Rs
 }};
 
-} // namespace audioapi::vorbis_order
+} // namespace audioapi::encoding::vorbis_order

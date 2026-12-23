@@ -2,9 +2,9 @@
 
 import type { IAudioDecoder, IAudioFileUtils } from '../src/jsi-interfaces';
 
-type AudioDecoderExports = typeof import('../src/core/AudioDecoder');
-type AudioFileUtilsExports = typeof import('../src/core/AudioFileUtils');
-type WebAudioDecoderExports = typeof import('../src/web-core/AudioDecoder.web');
+type AudioDecoderExports = typeof import('../src/decoding/AudioDecoder');
+type AudioFileUtilsExports = typeof import('../src/encoding/AudioFileUtils');
+type WebAudioDecoderExports = typeof import('../src/web-core/decoding/AudioDecoder.web');
 
 jest.mock('react-native', () => ({
   Image: {
@@ -45,15 +45,15 @@ const installFileUtils = (fileUtils: IAudioFileUtils) => {
 };
 
 const loadAudioFileUtils = (): AudioFileUtilsExports => {
-  return require('../src/core/AudioFileUtils') as AudioFileUtilsExports;
+  return require('../src/encoding/AudioFileUtils') as AudioFileUtilsExports;
 };
 
 const loadAudioDecoder = (): AudioDecoderExports => {
-  return require('../src/core/AudioDecoder') as AudioDecoderExports;
+  return require('../src/decoding/AudioDecoder') as AudioDecoderExports;
 };
 
 const loadWebAudioDecoder = (): WebAudioDecoderExports => {
-  return require('../src/web-core/AudioDecoder.web') as WebAudioDecoderExports;
+  return require('../src/web-core/decoding/AudioDecoder.web') as WebAudioDecoderExports;
 };
 
 const installMockAudio = ({

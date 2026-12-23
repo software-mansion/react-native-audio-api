@@ -1,7 +1,7 @@
 import type AudioContext from '../core/AudioContext';
 import type AudioNode from '../core/AudioNode';
 import type BaseAudioContext from '../core/BaseAudioContext';
-import { probeDuration } from '../core/AudioFileUtils';
+import { probeDuration } from '../encoding/AudioFileUtils';
 import { AbortError, NotSupportedError } from '../errors';
 import { audioAPIModule } from '../module';
 import { isFfmpegEnabled } from '../utils/flags';

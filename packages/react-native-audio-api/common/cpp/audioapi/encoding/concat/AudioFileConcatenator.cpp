@@ -1,17 +1,16 @@
-#include <audioapi/core/utils/Constants.h>
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/decoding/DecoderFactory.h>
 #include <audioapi/decoding/DecoderSource.h>
+#include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/encoding/EncoderCapabilities.h>
 #include <audioapi/encoding/EncoderFactory.h>
-#include <audioapi/encoding/OSEncoding.h>
 #include <audioapi/encoding/concat/AudioFileConcatenator.h>
-#include <audioapi/encoding/concat/OSRemux.h>
 #include <audioapi/encoding/concat/OggOpusRemux.h>
+#include <audioapi/encoding/concat/PlatformRemux.h>
 #include <audioapi/encoding/utils/AdtsHeader.h>
-#include <audioapi/utils/AudioBuffer.hpp>
-#include <audioapi/utils/AudioFileProperties.h>
-#include <audioapi/utils/FileSystem.hpp>
-#include <audioapi/utils/Path.h>
+#include <audioapi/utils/Constants.h>
+#include <audioapi/utils/files/FileSystem.hpp>
+#include <audioapi/utils/files/Path.h>
 
 #include <algorithm>
 #include <array>
@@ -28,7 +27,7 @@
 #include <utility>
 #include <vector>
 
-namespace audioapi {
+namespace audioapi::encoding {
 
 namespace {
 
@@ -78,7 +77,7 @@ constexpr std::array CONCAT_OUTPUT_FORMATS =
     {FileFormat::WAV, FileFormat::M4A, FileFormat::FLAC, FileFormat::ADTS, FileFormat::OPUS_OGG};
 
 std::string extensionOf(FileFormat format) {
-  return std::string(encoder_capabilities::specForFormat(format).extension);
+  return std::string(specForFormat(format).extension);
 }
 
 std::string toUpper(std::string text) {
@@ -278,12 +277,6 @@ ValidationResult validateRiffWaveOutputSize(
   return Ok(None);
 }
 
-AudioFileConcatResult concatAudioFilesWithOsRemux(
-    const std::vector<std::string> &inputPaths,
-    const std::string &outputPath) {
-  return remuxConcatAudioFiles(inputPaths, outputPath);
-}
-
 /// Ogg/Opus has no OS remux on either platform; the bundled libogg re-pages the packets.
 AudioFileConcatResult concatAudioFilesWithOggOpusRemux(
     const std::vector<std::string> &inputPaths,
@@ -320,7 +313,7 @@ AudioFileConcatResult concatAudioFilesWithEncoder(
     const std::string &outputPath,
     FileFormat format,
     const EncoderFactory &createEncoder) {
-  const EncoderOutputSpec outputSpec = encoder_capabilities::specForFormat(format);
+  const EncoderOutputSpec outputSpec = specForFormat(format);
   const bool isWav = format == FileFormat::WAV;
   const std::string formatName = concatFormatName(format);
 
@@ -554,7 +547,7 @@ AudioFileConcatResult concatAudioFilesAs(
     const EncoderFactory &createEncoder) {
   switch (format) {
     case FileFormat::M4A:
-      return concatAudioFilesWithOsRemux(inputPaths, outputPath);
+      return remuxOnPlatform(inputPaths, outputPath);
     case FileFormat::ADTS:
       return concatAudioFilesWithFrameAppend(inputPaths, outputPath);
     case FileFormat::OPUS_OGG:
@@ -567,20 +560,12 @@ AudioFileConcatResult concatAudioFilesAs(
   }
 }
 
-EncoderFactory platformEncoderFactory() {
-#if RN_AUDIO_API_HAS_OS_ENCODER
-  return &encoding::createEncoder;
-#else
-  return {};
-#endif
-}
-
 } // namespace
 
 AudioFileConcatResult concatAudioFiles(
     const std::vector<std::string> &inputPaths,
     const std::string &outputPath) {
-  return concatAudioFiles(inputPaths, outputPath, platformEncoderFactory());
+  return concatAudioFiles(inputPaths, outputPath, &createEncoder);
 }
 
 AudioFileConcatResult concatAudioFiles(
@@ -624,4 +609,4 @@ AudioFileConcatResult concatAudioFiles(
   return Ok(outputPath);
 }
 
-} // namespace audioapi
+} // namespace audioapi::encoding

@@ -1,6 +1,6 @@
+#include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/dsp/Convolver.h>
-#include <audioapi/utils/AudioArray.hpp>
-#include <audioapi/utils/ThreadPool.hpp>
+#include <audioapi/utils/concurrency/ThreadPool.hpp>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace audioapi {
+namespace audioapi::dsp {
 
 /// Test-side definition of the friend declared in Convolver.h.
 struct ConvolverInspector {
@@ -19,9 +19,6 @@ struct ConvolverInspector {
     return convolver._tailMisses;
   }
 };
-} // namespace audioapi
-
-namespace audioapi::test {
 
 namespace {
 
@@ -345,4 +342,4 @@ TEST(ConvolverTest, TailsRacingTheAudioThreadMatchDirectConvolution) {
   EXPECT_LE(ConvolverInspector::tailMisses(*convolver), tailBlocksRendered(fx.blocks));
 }
 
-} // namespace audioapi::test
+} // namespace audioapi::dsp

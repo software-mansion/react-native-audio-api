@@ -18,7 +18,7 @@
 		A1B2C3D90E00000100A0A0F1 /* AudioPermissionsTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D91E00000100A0A0F1 /* AudioPermissionsTests.mm */; };
 		A1B2C3E01E00000100A0A001 /* AudioSessionManagerTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3E11E00000100A0A001 /* AudioSessionManagerTests.mm */; };
 		A1B2C3F01E00000100A0A001 /* SystemNotificationManagerTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3F11E00000100A0A001 /* SystemNotificationManagerTests.mm */; };
-		A1B2C4001E00000100A0A001 /* AudioPlayerTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C4011E00000100A0A001 /* AudioPlayerTests.mm */; };
+		A1B2C4001E00000100A0A001 /* IOSAudioPlayerTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C4011E00000100A0A001 /* IOSAudioPlayerTests.mm */; };
 		A1B2C4101E00000100A0A001 /* IOSRecorderInputTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C4111E00000100A0A001 /* IOSRecorderInputTests.mm */; };
 		A1B2C4301E00000100A0A001 /* AudioAPIModuleTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C4311E00000100A0A001 /* AudioAPIModuleTests.mm */; };
 		A1B2C4401E00000100A0A001 /* IOSEncoderTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C4411E00000100A0A001 /* IOSEncoderTests.mm */; };
@@ -55,7 +55,7 @@
 		A1B2C3D91E00000100A0A0F1 /* AudioPermissionsTests.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = AudioPermissionsTests.mm; sourceTree = "<group>"; };
 		A1B2C3E11E00000100A0A001 /* AudioSessionManagerTests.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = AudioSessionManagerTests.mm; sourceTree = "<group>"; };
 		A1B2C3F11E00000100A0A001 /* SystemNotificationManagerTests.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = SystemNotificationManagerTests.mm; sourceTree = "<group>"; };
-		A1B2C4011E00000100A0A001 /* AudioPlayerTests.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = AudioPlayerTests.mm; sourceTree = "<group>"; };
+		A1B2C4011E00000100A0A001 /* IOSAudioPlayerTests.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = IOSAudioPlayerTests.mm; sourceTree = "<group>"; };
 		A1B2C4111E00000100A0A001 /* IOSRecorderInputTests.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = IOSRecorderInputTests.mm; sourceTree = "<group>"; };
 		A1B2C4311E00000100A0A001 /* AudioAPIModuleTests.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = AudioAPIModuleTests.mm; sourceTree = "<group>"; };
 		A1B2C4411E00000100A0A001 /* IOSEncoderTests.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = IOSEncoderTests.mm; sourceTree = "<group>"; };
@@ -156,16 +156,48 @@
 		A1B2C3D81E00000100A0A001 /* FabricExampleTests */ = {
 			isa = PBXGroup;
 			children = (
-				A1B2C4411E00000100A0A001 /* IOSEncoderTests.mm */,
+				A1B2C4501E00000100A0A001 /* core */,
+				A1B2C4521E00000100A0A001 /* encoding */,
+				A1B2C4531E00000100A0A001 /* system */,
 				A1B2C4311E00000100A0A001 /* AudioAPIModuleTests.mm */,
-				A1B2C4011E00000100A0A001 /* AudioPlayerTests.mm */,
-				A1B2C3D61E00000100A0A001 /* AudioEngineTests.mm */,
+			);
+			path = FabricExampleTests;
+			sourceTree = "<group>";
+		};
+		A1B2C4501E00000100A0A001 /* core */ = {
+			isa = PBXGroup;
+			children = (
+				A1B2C4511E00000100A0A001 /* inputs */,
+				A1B2C4011E00000100A0A001 /* IOSAudioPlayerTests.mm */,
+			);
+			path = core;
+			sourceTree = "<group>";
+		};
+		A1B2C4511E00000100A0A001 /* inputs */ = {
+			isa = PBXGroup;
+			children = (
 				A1B2C4111E00000100A0A001 /* IOSRecorderInputTests.mm */,
+			);
+			path = inputs;
+			sourceTree = "<group>";
+		};
+		A1B2C4521E00000100A0A001 /* encoding */ = {
+			isa = PBXGroup;
+			children = (
+				A1B2C4411E00000100A0A001 /* IOSEncoderTests.mm */,
+			);
+			path = encoding;
+			sourceTree = "<group>";
+		};
+		A1B2C4531E00000100A0A001 /* system */ = {
+			isa = PBXGroup;
+			children = (
+				A1B2C3D61E00000100A0A001 /* AudioEngineTests.mm */,
 				A1B2C3D91E00000100A0A0F1 /* AudioPermissionsTests.mm */,
 				A1B2C3E11E00000100A0A001 /* AudioSessionManagerTests.mm */,
 				A1B2C3F11E00000100A0A001 /* SystemNotificationManagerTests.mm */,
 			);
-			path = FabricExampleTests;
+			path = system;
 			sourceTree = "<group>";
 		};
 		B2C3D621E00000100A0A001 /* FabricExampleTestHost */ = {
@@ -501,7 +533,7 @@
 			files = (
 				A1B2C4401E00000100A0A001 /* IOSEncoderTests.mm in Sources */,
 				A1B2C4301E00000100A0A001 /* AudioAPIModuleTests.mm in Sources */,
-				A1B2C4001E00000100A0A001 /* AudioPlayerTests.mm in Sources */,
+				A1B2C4001E00000100A0A001 /* IOSAudioPlayerTests.mm in Sources */,
 				A1B2C3D41E00000100A0A001 /* AudioEngineTests.mm in Sources */,
 				A1B2C4101E00000100A0A001 /* IOSRecorderInputTests.mm in Sources */,
 				A1B2C3D90E00000100A0A0F1 /* AudioPermissionsTests.mm in Sources */,

@@ -6,8 +6,8 @@
 # Override any computed filter with GTEST_FILTER=...
 
 # Slow graph suites only. GraphNodeGrowthTest stays in smoke (short; needs
-# unsanitized AudioThreadGuard — see TESTING.md).
-CPP_TEST_EXTENDED_GRAPH_FILTER="AudioGraphTest.*:AudioGraphFuzzTest.*:GraphTest.*:GraphFuzzTest.*:GraphCycleDebugTest.*:HostGraphTest.*:Seeds/*"
+# unsanitized AudioThreadAllocationGuard — see TESTING.md).
+CPP_TEST_EXTENDED_GRAPH_FILTER="RenderGraphTest.*:RenderGraphFuzzTest.*:GraphTest.*:GraphFuzzTest.*:GraphCycleDebugTest.*:ControlGraphTest.*:Seeds/*"
 
 # Space-separated registered extended categories (add new names here).
 CPP_TEST_EXTENDED_CATEGORIES="graph"
@@ -73,8 +73,8 @@ cpp_test_paths_for_suite() {
       ;;
     graph)
       printf '%s\n' \
-        "${CPP_TEST_PATH_PREFIX}/audioapi/core/utils/graph/**" \
-        "${CPP_TEST_PATH_PREFIX}/test/src/graph/**"
+        "${CPP_TEST_PATH_PREFIX}/audioapi/core/graph/**" \
+        "${CPP_TEST_PATH_PREFIX}/test/src/core/graph/**"
       ;;
     *)
       echo "error: unknown suite '$1'" >&2

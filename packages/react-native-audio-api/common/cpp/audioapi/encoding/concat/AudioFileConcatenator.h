@@ -2,7 +2,7 @@
 
 #include <audioapi/decoding/backends/AudioDecoderBackend.h>
 #include <audioapi/encoding/AudioEncoder.h>
-#include <audioapi/utils/AudioFileProperties.h>
+#include <audioapi/encoding/AudioFileProperties.h>
 #include <audioapi/utils/Result.hpp>
 
 #include <cstdint>
@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace audioapi {
+namespace audioapi::encoding {
 
 /// Ok carries the output path exactly as the caller passed it.
 using AudioFileConcatResult = Result<std::string, std::string>;
@@ -59,4 +59,4 @@ class AudioFileReader {
     const std::string &outputPath,
     const EncoderFactory &createEncoder);
 
-} // namespace audioapi
+} // namespace audioapi::encoding

@@ -1,5 +1,5 @@
 #include <audioapi/core/sources/MediaElementAudioSourceNode.h>
-#include <audioapi/types/NodeOptions.h>
+#include <audioapi/core/types/NodeOptions.h>
 
 #include <memory>
 

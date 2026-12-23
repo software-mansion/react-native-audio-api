@@ -1,13 +1,13 @@
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/VectorMath.h>
 #include <audioapi/dsp/WsolaStretcher.h>
+#include <audioapi/utils/Constants.h>
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <vector>
 
-namespace audioapi {
+namespace audioapi::dsp {
 namespace {
 
 size_t framesFromMs(float sampleRate, float ms) {
@@ -465,4 +465,4 @@ void WsolaStretcher::compactInputQueue(size_t synthesisFramesToRemove, float pla
   }
 }
 
-} // namespace audioapi
+} // namespace audioapi::dsp

@@ -1,8 +1,8 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/ContextPromiseResolver.hpp>
-#include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/Macros.h>
 
 #include <condition_variable>

@@ -9,7 +9,7 @@
 
 #if !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED
 
-namespace audioapi::ogg_opus {
+namespace audioapi::encoding::ogg_opus {
 
 struct EncoderState;
 
@@ -56,6 +56,6 @@ class OggOpusEncoder final : public AudioEncoder {
   std::unique_ptr<EncoderState> state_;
 };
 
-} // namespace audioapi::ogg_opus
+} // namespace audioapi::encoding::ogg_opus
 
 #endif // !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED

@@ -1,16 +1,16 @@
 #include <gtest/gtest.h>
 
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
 #include <audioapi/core/effects/ConvolverNode.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioBuffer.hpp>
+#include <audioapi/core/types/NodeOptions.h>
 
 #include <memory>
 
-#include "../../MockEventDispatcher.h"
+#include <test/src/MockEventDispatcher.h>
 
-using namespace audioapi;
+namespace audioapi {
 
 namespace {
 
@@ -29,14 +29,14 @@ class RealtimeContext : public BaseAudioContext {
 
 class ConvolverThreadPoolTest : public ::testing::Test {
  protected:
-  std::shared_ptr<MockEventDispatcher> eventDispatcher;
+  std::shared_ptr<test::MockEventDispatcher> eventDispatcher;
 
   std::shared_ptr<BaseAudioContext> makeContext() {
     return std::make_shared<RealtimeContext>(kSampleRate, eventDispatcher);
   }
 
   void SetUp() override {
-    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    eventDispatcher = std::make_shared<test::MockEventDispatcher>();
   }
 };
 
@@ -82,3 +82,5 @@ TEST_F(ConvolverThreadPoolTest, ReassigningBufferKeepsTheSharedPoolAlive) {
 }
 
 } // namespace
+
+} // namespace audioapi

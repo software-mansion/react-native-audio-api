@@ -5,7 +5,7 @@
 
 #include <memory>
 
-namespace audioapi::test {
+namespace audioapi {
 
 namespace {
 
@@ -16,7 +16,7 @@ const StreamFormat MONO_44K{
 
 std::shared_ptr<OfflineAudioContext> makeContext() {
   return std::make_shared<OfflineAudioContext>(
-      2, 128, 44100.0f, std::make_shared<MockEventDispatcher>());
+      2, 128, 44100.0f, std::make_shared<test::MockEventDispatcher>());
 }
 
 } // namespace
@@ -44,4 +44,4 @@ TEST(RecorderAdapterNodeTest, ItsConsumerOutlivesTheNodesContext) {
   (void)consumer->close();
 }
 
-} // namespace audioapi::test
+} // namespace audioapi

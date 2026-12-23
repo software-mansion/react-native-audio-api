@@ -1,9 +1,9 @@
 #pragma once
 
+#include <audioapi/core/inputs/AudioFileWriter.h>
 #include <audioapi/core/inputs/AudioRecorder.h>
 #include <audioapi/core/inputs/IRecorderInput.h>
 #include <audioapi/core/inputs/RecorderInputGate.h>
-#include <audioapi/core/utils/AudioFileWriter.h>
 
 #include <atomic>
 #include <functional>
@@ -15,7 +15,7 @@
 
 // NOLINTBEGIN
 
-namespace audioapi::test_support {
+namespace audioapi::test {
 
 /// Scripted stand-in for the platform capture stream. The test sets its fields between recorder
 /// calls and plays the audio thread through deliverFrames().
@@ -148,6 +148,6 @@ class FakeRecorderInput final : public IRecorderInput {
   RouteLease route_;
 };
 
-} // namespace audioapi::test_support
+} // namespace audioapi::test
 
 // NOLINTEND

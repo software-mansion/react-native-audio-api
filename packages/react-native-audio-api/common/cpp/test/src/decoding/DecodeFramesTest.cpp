@@ -7,7 +7,7 @@
 #include <limits>
 #include <memory>
 
-using namespace audioapi;
+namespace audioapi::decoding {
 
 // NOLINTBEGIN
 
@@ -18,7 +18,7 @@ constexpr size_t unbounded = std::numeric_limits<size_t>::max();
 /// A mono source of @p totalFrames frames whose samples count the frames, so a decoded buffer
 /// shows which frames it holds. It can announce a length that is not its real one, and return
 /// fewer frames per read than asked, as a real decoder may.
-class CountingDecoder : public decoding::AudioDecoderBackend {
+class CountingDecoder : public AudioDecoderBackend {
  public:
   CountingDecoder(size_t totalFrames, size_t announcedFrames, size_t maxFramesPerRead = unbounded)
       : totalFrames_(totalFrames), maxFramesPerRead_(maxFramesPerRead) {
@@ -37,7 +37,7 @@ class CountingDecoder : public decoding::AudioDecoderBackend {
     return frames;
   }
 
-  decoding::DecoderResult seekToTime(double /*seconds*/) override {
+  DecoderResult seekToTime(double /*seconds*/) override {
     return Ok(None);
   }
   void close() override {}
@@ -70,67 +70,69 @@ void expectFrames(const std::shared_ptr<AudioBuffer> &buffer, size_t firstFrame,
 TEST(DecodeFramesTest, DecodesEverythingWhenTheLengthIsAnnounced) {
   CountingDecoder decoder(100000, 100000);
 
-  expectFrames(audiodecoding::decodeFrames(decoder, unbounded), 0, 100000);
+  expectFrames(decodeFrames(decoder, unbounded), 0, 100000);
 }
 
 TEST(DecodeFramesTest, GrowsWhenTheLengthIsUnknown) {
   CountingDecoder decoder(200000, 0);
 
-  expectFrames(audiodecoding::decodeFrames(decoder, unbounded), 0, 200000);
+  expectFrames(decodeFrames(decoder, unbounded), 0, 200000);
 }
 
 TEST(DecodeFramesTest, GrowsWhenTheSourceIsLongerThanAnnounced) {
   CountingDecoder decoder(50000, 1000);
 
-  expectFrames(audiodecoding::decodeFrames(decoder, unbounded), 0, 50000);
+  expectFrames(decodeFrames(decoder, unbounded), 0, 50000);
 }
 
 TEST(DecodeFramesTest, ReturnsAShortSourceForALargeRequest) {
   CountingDecoder decoder(3000, 3000);
 
-  expectFrames(audiodecoding::decodeFrames(decoder, 5000000), 0, 3000);
+  expectFrames(decodeFrames(decoder, 5000000), 0, 3000);
 }
 
 TEST(DecodeFramesTest, ReturnsAShortSourceThatAnnouncesTooMuch) {
   CountingDecoder decoder(3000, 10000000);
 
-  expectFrames(audiodecoding::decodeFrames(decoder, 5000000), 0, 3000);
+  expectFrames(decodeFrames(decoder, 5000000), 0, 3000);
 }
 
 TEST(DecodeFramesTest, GrowsUpToALargeRequestWhenTheLengthIsUnknown) {
   CountingDecoder decoder(1000000, 0);
 
-  expectFrames(audiodecoding::decodeFrames(decoder, 300000), 0, 300000);
+  expectFrames(decodeFrames(decoder, 300000), 0, 300000);
 }
 
 TEST(DecodeFramesTest, StopsAtTheRequestAndContinuesFromThere) {
   CountingDecoder decoder(10000, 10000);
 
-  expectFrames(audiodecoding::decodeFrames(decoder, 5000), 0, 5000);
-  expectFrames(audiodecoding::decodeFrames(decoder, 3000), 5000, 3000);
-  expectFrames(audiodecoding::decodeFrames(decoder, 5000), 8000, 2000);
-  EXPECT_EQ(audiodecoding::decodeFrames(decoder, 5000), nullptr);
+  expectFrames(decodeFrames(decoder, 5000), 0, 5000);
+  expectFrames(decodeFrames(decoder, 3000), 5000, 3000);
+  expectFrames(decodeFrames(decoder, 5000), 8000, 2000);
+  EXPECT_EQ(decodeFrames(decoder, 5000), nullptr);
 }
 
 TEST(DecodeFramesTest, NeverAsksTheDecoderForMoreThanTheRequest) {
   CountingDecoder decoder(10000, 10000);
 
-  expectFrames(audiodecoding::decodeFrames(decoder, 10), 0, 10);
+  expectFrames(decodeFrames(decoder, 10), 0, 10);
   EXPECT_LE(decoder.largestRequest(), 10U);
 }
 
 TEST(DecodeFramesTest, KeepsReadingADecoderThatReturnsShortReads) {
   CountingDecoder decoder(10000, 10000, 100);
 
-  expectFrames(audiodecoding::decodeFrames(decoder, 1000), 0, 1000);
-  expectFrames(audiodecoding::decodeFrames(decoder, unbounded), 1000, 9000);
+  expectFrames(decodeFrames(decoder, 1000), 0, 1000);
+  expectFrames(decodeFrames(decoder, unbounded), 1000, 9000);
 }
 
 TEST(DecodeFramesTest, ReturnsNoBufferForAnEmptySource) {
   CountingDecoder decoder(0, 0);
 
-  EXPECT_EQ(audiodecoding::decodeFrames(decoder, 4096), nullptr);
-  EXPECT_EQ(audiodecoding::decodeFrames(decoder, unbounded), nullptr);
+  EXPECT_EQ(decodeFrames(decoder, 4096), nullptr);
+  EXPECT_EQ(decodeFrames(decoder, unbounded), nullptr);
 }
 
 // NOLINTEND
+
+} // namespace audioapi::decoding

@@ -1,11 +1,9 @@
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
 #include <audioapi/core/sources/MediaElementAudioSourceNode.h>
 #include <audioapi/core/sources/StreamSourceNode.h>
-#include <audioapi/core/utils/Constants.h>
-#include <audioapi/core/utils/graph/Graph.h>
-#include <audioapi/types/NodeOptions.h>
-#include <audioapi/utils/AudioBuffer.hpp>
+#include <audioapi/utils/Constants.h>
 #include <gtest/gtest.h>
 #include <test/src/MockEventDispatcher.h>
 
@@ -17,7 +15,7 @@
 #include <thread>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 
@@ -72,48 +70,48 @@ decoding::EncodedBytes makeTestWavPcm16Mono(size_t frameCount) {
   return wav;
 }
 
-/// Returns the concrete node behind a HostVertex created via Graph::addNode
+/// Returns the concrete node behind a ControlVertex created via Graph::addNode
 /// (the unique_ptr payload lives inside the NodeHandle).
 template <typename NodeT>
-NodeT *nodeOf(utils::graph::HostGraph::HostVertex *hostNode) {
-  return static_cast<NodeT *>(hostNode->handle->audioNode->asAudioNode());
+NodeT *nodeOf(graph::ControlGraph::ControlVertex *controlNode) {
+  return static_cast<NodeT *>(controlNode->handle->audioNode->asAudioNode());
 }
 } // namespace
 
 class MediaElementAudioSourceNodeTest : public ::testing::Test {
  protected:
-  using HostVertex = utils::graph::HostGraph::HostVertex;
+  using ControlVertex = graph::ControlGraph::ControlVertex;
 
   static constexpr int SAMPLE_RATE = 44100;
   static constexpr size_t SHORT_FILE_FRAMES = 4;
   static constexpr size_t HALF_SECOND_FILE_FRAMES = SAMPLE_RATE / 2;
 
-  std::shared_ptr<MockEventDispatcher> eventDispatcher;
+  std::shared_ptr<test::MockEventDispatcher> eventDispatcher;
   std::shared_ptr<OfflineAudioContext> context;
-  utils::graph::Graph *graph = nullptr;
-  HostVertex *destinationHostNode = nullptr;
+  graph::Graph *graph = nullptr;
+  ControlVertex *destinationControlNode = nullptr;
 
   void SetUp() override {
-    eventDispatcher = std::make_shared<MockEventDispatcher>();
+    eventDispatcher = std::make_shared<test::MockEventDispatcher>();
     context =
         std::make_shared<OfflineAudioContext>(2, 5 * SAMPLE_RATE, SAMPLE_RATE, eventDispatcher);
     auto destination = std::make_unique<AudioDestinationNode>(context->getSampleRate());
     graph = context->getGraph().get();
-    destinationHostNode = graph->addNode(std::move(destination));
+    destinationControlNode = graph->addNode(std::move(destination));
   }
 
-  HostVertex *addStreamSource(size_t frameCount) {
+  ControlVertex *addStreamSource(size_t frameCount) {
     StreamSourceOptions options;
     options.source = decoding::EncodedMemorySource{.data = makeTestWavPcm16Mono(frameCount)};
     return graph->addNode(std::make_unique<StreamSourceNode>(context, options));
   }
 
   /// A media element node wired to the destination, as an application would do.
-  HostVertex *addMediaElementSourceConnectedToDestination() {
-    auto *mediaHostNode =
+  ControlVertex *addMediaElementSourceConnectedToDestination() {
+    auto *mediaControlNode =
         graph->addNode(std::make_unique<MediaElementAudioSourceNode>(context->getSampleRate()));
-    EXPECT_TRUE(graph->addEdge(mediaHostNode, destinationHostNode).is_ok());
-    return mediaHostNode;
+    EXPECT_TRUE(graph->addEdge(mediaControlNode, destinationControlNode).is_ok());
+    return mediaControlNode;
   }
 
   /// Renders one quantum through the real graph and returns the loudest
@@ -150,15 +148,15 @@ class MediaElementAudioSourceNodeTest : public ::testing::Test {
   }
 
   /// What the graph sees when JS drops a node: its edges go, then the node.
-  void releaseFromJs(HostVertex *hostNode) {
-    ASSERT_TRUE(graph->removeAllEdges(hostNode).is_ok());
-    ASSERT_TRUE(graph->removeNode(hostNode).is_ok());
+  void releaseFromJs(ControlVertex *controlNode) {
+    ASSERT_TRUE(graph->removeAllEdges(controlNode).is_ok());
+    ASSERT_TRUE(graph->removeNode(controlNode).is_ok());
   }
 
   /// Whether the graph lets go of the node behind `handle`. Compaction runs on
   /// the render path and the handles captured by graph events are released by
   /// the disposer thread, so this takes an unknown number of quanta.
-  bool isFreedAfterRendering(const std::weak_ptr<utils::graph::NodeHandle> &handle) {
+  bool isFreedAfterRendering(const std::weak_ptr<graph::NodeHandle> &handle) {
     return renderUntil([&](float) {
       graph->collectDisposedNodes();
       return handle.expired();
@@ -167,11 +165,11 @@ class MediaElementAudioSourceNodeTest : public ::testing::Test {
 };
 
 TEST_F(MediaElementAudioSourceNodeTest, ForwardsItsStreamSourceToTheDestination) {
-  auto *streamSourceHostNode = addStreamSource(HALF_SECOND_FILE_FRAMES);
-  auto *mediaHostNode = addMediaElementSourceConnectedToDestination();
-  ASSERT_TRUE(graph->addEdge(streamSourceHostNode, mediaHostNode).is_ok());
+  auto *streamSourceControlNode = addStreamSource(HALF_SECOND_FILE_FRAMES);
+  auto *mediaControlNode = addMediaElementSourceConnectedToDestination();
+  ASSERT_TRUE(graph->addEdge(streamSourceControlNode, mediaControlNode).is_ok());
 
-  nodeOf<StreamSourceNode>(streamSourceHostNode)->start(0);
+  nodeOf<StreamSourceNode>(streamSourceControlNode)->start(0);
 
   EXPECT_TRUE(renderUntil(isAudible));
 }
@@ -179,38 +177,38 @@ TEST_F(MediaElementAudioSourceNodeTest, ForwardsItsStreamSourceToTheDestination)
 /// <Audio> replaces its stream source after every playthrough. The application's
 /// media element node has to survive that and carry the replacement.
 TEST_F(MediaElementAudioSourceNodeTest, OutlivesItsStreamSourceAndForwardsTheReplacement) {
-  auto *mediaHostNode = addMediaElementSourceConnectedToDestination();
+  auto *mediaControlNode = addMediaElementSourceConnectedToDestination();
 
-  auto *finishedHostNode = addStreamSource(SHORT_FILE_FRAMES);
-  ASSERT_TRUE(graph->addEdge(finishedHostNode, mediaHostNode).is_ok());
-  auto *finishedStreamSource = nodeOf<StreamSourceNode>(finishedHostNode);
-  std::weak_ptr<utils::graph::NodeHandle> finishedHandle = finishedHostNode->handle;
+  auto *finishedControlNode = addStreamSource(SHORT_FILE_FRAMES);
+  ASSERT_TRUE(graph->addEdge(finishedControlNode, mediaControlNode).is_ok());
+  auto *finishedStreamSource = nodeOf<StreamSourceNode>(finishedControlNode);
+  std::weak_ptr<graph::NodeHandle> finishedHandle = finishedControlNode->handle;
   finishedStreamSource->start(0);
   ASSERT_TRUE(renderUntil([&](float) { return finishedStreamSource->isFinished(); }));
 
-  releaseFromJs(finishedHostNode);
+  releaseFromJs(finishedControlNode);
   ASSERT_TRUE(isFreedAfterRendering(finishedHandle));
   EXPECT_FALSE(isAudible(renderQuantumPeak()));
 
-  auto *replacementHostNode = addStreamSource(HALF_SECOND_FILE_FRAMES);
-  ASSERT_TRUE(graph->addEdge(replacementHostNode, mediaHostNode).is_ok());
-  nodeOf<StreamSourceNode>(replacementHostNode)->start(context->getCurrentTime());
+  auto *replacementControlNode = addStreamSource(HALF_SECOND_FILE_FRAMES);
+  ASSERT_TRUE(graph->addEdge(replacementControlNode, mediaControlNode).is_ok());
+  nodeOf<StreamSourceNode>(replacementControlNode)->start(context->getCurrentTime());
 
   EXPECT_TRUE(renderUntil(isAudible));
 }
 
 TEST_F(MediaElementAudioSourceNodeTest, IsFreedOnceReleasedAfterItsStreamSourceFinished) {
-  auto *mediaHostNode = addMediaElementSourceConnectedToDestination();
-  auto *streamSourceHostNode = addStreamSource(SHORT_FILE_FRAMES);
-  ASSERT_TRUE(graph->addEdge(streamSourceHostNode, mediaHostNode).is_ok());
-  auto *streamSource = nodeOf<StreamSourceNode>(streamSourceHostNode);
-  std::weak_ptr<utils::graph::NodeHandle> mediaHandle = mediaHostNode->handle;
-  std::weak_ptr<utils::graph::NodeHandle> streamSourceHandle = streamSourceHostNode->handle;
+  auto *mediaControlNode = addMediaElementSourceConnectedToDestination();
+  auto *streamSourceControlNode = addStreamSource(SHORT_FILE_FRAMES);
+  ASSERT_TRUE(graph->addEdge(streamSourceControlNode, mediaControlNode).is_ok());
+  auto *streamSource = nodeOf<StreamSourceNode>(streamSourceControlNode);
+  std::weak_ptr<graph::NodeHandle> mediaHandle = mediaControlNode->handle;
+  std::weak_ptr<graph::NodeHandle> streamSourceHandle = streamSourceControlNode->handle;
   streamSource->start(0);
   ASSERT_TRUE(renderUntil([&](float) { return streamSource->isFinished(); }));
 
-  releaseFromJs(streamSourceHostNode);
-  releaseFromJs(mediaHostNode);
+  releaseFromJs(streamSourceControlNode);
+  releaseFromJs(mediaControlNode);
 
   EXPECT_TRUE(isFreedAfterRendering(streamSourceHandle));
   EXPECT_TRUE(isFreedAfterRendering(mediaHandle));
@@ -219,14 +217,14 @@ TEST_F(MediaElementAudioSourceNodeTest, IsFreedOnceReleasedAfterItsStreamSourceF
 /// A playing <Audio> keeps sounding through a media element node the
 /// application no longer references, like any playing source keeps its chain.
 TEST_F(MediaElementAudioSourceNodeTest, StaysWhileItsStreamSourceIsPlaying) {
-  auto *mediaHostNode = addMediaElementSourceConnectedToDestination();
-  auto *streamSourceHostNode = addStreamSource(HALF_SECOND_FILE_FRAMES);
-  ASSERT_TRUE(graph->addEdge(streamSourceHostNode, mediaHostNode).is_ok());
-  std::weak_ptr<utils::graph::NodeHandle> mediaHandle = mediaHostNode->handle;
-  nodeOf<StreamSourceNode>(streamSourceHostNode)->start(0);
+  auto *mediaControlNode = addMediaElementSourceConnectedToDestination();
+  auto *streamSourceControlNode = addStreamSource(HALF_SECOND_FILE_FRAMES);
+  ASSERT_TRUE(graph->addEdge(streamSourceControlNode, mediaControlNode).is_ok());
+  std::weak_ptr<graph::NodeHandle> mediaHandle = mediaControlNode->handle;
+  nodeOf<StreamSourceNode>(streamSourceControlNode)->start(0);
   ASSERT_TRUE(renderUntil(isAudible));
 
-  ASSERT_TRUE(graph->removeNode(mediaHostNode).is_ok());
+  ASSERT_TRUE(graph->removeNode(mediaControlNode).is_ok());
   for (int quantum = 0; quantum < 8; ++quantum) {
     EXPECT_TRUE(isAudible(renderQuantumPeak()));
     graph->collectDisposedNodes();
@@ -238,10 +236,10 @@ TEST_F(MediaElementAudioSourceNodeTest, StaysWhileItsStreamSourceIsPlaying) {
 /// A stop time that comes while the source is paused ends it then; the pause
 /// must not hide the stop from the render path.
 TEST_F(MediaElementAudioSourceNodeTest, PausedStreamSourceFinishesAtItsStopTime) {
-  auto *mediaHostNode = addMediaElementSourceConnectedToDestination();
-  auto *streamSourceHostNode = addStreamSource(SHORT_FILE_FRAMES);
-  ASSERT_TRUE(graph->addEdge(streamSourceHostNode, mediaHostNode).is_ok());
-  auto *streamSource = nodeOf<StreamSourceNode>(streamSourceHostNode);
+  auto *mediaControlNode = addMediaElementSourceConnectedToDestination();
+  auto *streamSourceControlNode = addStreamSource(SHORT_FILE_FRAMES);
+  ASSERT_TRUE(graph->addEdge(streamSourceControlNode, mediaControlNode).is_ok());
+  auto *streamSource = nodeOf<StreamSourceNode>(streamSourceControlNode);
 
   streamSource->start(0);
   streamSource->pause();
@@ -258,3 +256,5 @@ TEST_F(MediaElementAudioSourceNodeTest, PausedStreamSourceFinishesAtItsStopTime)
 }
 
 // NOLINTEND
+
+} // namespace audioapi

@@ -5,7 +5,7 @@
 #include <optional>
 #include <utility>
 
-using namespace audioapi;
+namespace audioapi::decoding {
 
 // NOLINTBEGIN
 
@@ -23,7 +23,7 @@ class DecodedFrameReaderTest : public ::testing::Test {
       : channelCount(static_cast<size_t>(channelCount)),
         destination(bufferFrames, channelCount, sampleRate) {
     auto [sender, receiver] =
-        channels::spsc::channel<DecodedChunk, FRAME_OVERFLOW_STRATEGY, FRAME_WAIT_STRATEGY>(
+        spsc::channel<DecodedChunk, FRAME_OVERFLOW_STRATEGY, FRAME_WAIT_STRATEGY>(
             FRAME_CHANNEL_CAPACITY);
     frameSender = std::make_unique<FrameSender>(std::move(sender));
     reader = std::make_unique<DecodedFrameReader>(std::move(receiver));
@@ -45,7 +45,7 @@ class DecodedFrameReaderTest : public ::testing::Test {
         chunk.interleavedBuffer[frame * channelCount + 1] = -value;
       }
     }
-    ASSERT_EQ(frameSender->try_send(chunk), channels::spsc::ResponseStatus::SUCCESS);
+    ASSERT_EQ(frameSender->try_send(chunk), spsc::ResponseStatus::SUCCESS);
   }
 
   void sendEndOfStream() {
@@ -245,3 +245,5 @@ TEST_F(StereoDecodedFrameReaderTest, DeinterleavesAcrossChunkBoundaries) {
 } // namespace
 
 // NOLINTEND
+
+} // namespace audioapi::decoding

@@ -1,11 +1,11 @@
 #pragma once
 
-#include <audioapi/utils/AudioBuffer.hpp>
+#include <audioapi/audiodata/AudioBuffer.hpp>
 
 #include <cstddef>
 #include <memory>
 
-namespace audioapi {
+namespace audioapi::encoding {
 
 /// Brings encoder input to the file's channel count with the Web Audio mixing rules
 class ChannelRemixer {
@@ -34,4 +34,4 @@ class ChannelRemixer {
   std::unique_ptr<AudioBuffer> remixed_;
 };
 
-} // namespace audioapi
+} // namespace audioapi::encoding

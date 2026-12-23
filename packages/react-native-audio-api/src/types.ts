@@ -1,4 +1,4 @@
-import type PeriodicWave from './core/PeriodicWave';
+import type PeriodicWave from './core/effects/PeriodicWave';
 
 export interface AudioBufferLike {
   readonly length: number;

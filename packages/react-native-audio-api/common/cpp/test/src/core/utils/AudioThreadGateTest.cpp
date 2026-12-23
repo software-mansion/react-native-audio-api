@@ -3,7 +3,7 @@
 #include <atomic>
 #include <thread>
 
-using namespace audioapi;
+namespace audioapi {
 
 // NOLINTBEGIN
 
@@ -58,3 +58,5 @@ TEST(AudioThreadGateTest, DisarmedGateAdmitsNoPass) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi

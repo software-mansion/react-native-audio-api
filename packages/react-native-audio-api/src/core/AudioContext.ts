@@ -6,7 +6,7 @@ import { IAudioContext } from '../jsi-interfaces';
 import AudioManager from '../system';
 import { AudioContextOptions, AudioTimestamp, ContextState } from '../types';
 import BaseAudioContext from './BaseAudioContext';
-import MediaElementAudioSourceNode from './MediaElementAudioSourceNode';
+import MediaElementAudioSourceNode from './sources/MediaElementAudioSourceNode';
 
 export default class AudioContext extends BaseAudioContext {
   public onerror: (() => void) | null = null;

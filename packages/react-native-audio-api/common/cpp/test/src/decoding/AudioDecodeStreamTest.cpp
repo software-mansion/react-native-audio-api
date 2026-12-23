@@ -1,7 +1,7 @@
 #include <audioapi/decoding/AudioDecodeStream.h>
 #include <audioapi/decoding/AudioDecoding.h>
 #include <gtest/gtest.h>
-#include <test/src/utils/TestWavFile.h>
+#include <test/src/TestWavFile.h>
 
 #include <unistd.h>
 #include <algorithm>
@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi::decoding {
 
 // NOLINTBEGIN
 
@@ -40,17 +40,16 @@ std::string writeRampWavFile(const std::string &name) {
   return path;
 }
 
-decoding::EncodedBytes readFileBytes(const std::string &path) {
+EncodedBytes readFileBytes(const std::string &path) {
   std::ifstream input(path, std::ios::binary);
   EXPECT_TRUE(input.is_open());
-  return decoding::EncodedBytes(
-      std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+  return EncodedBytes(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
 }
 
-std::unique_ptr<audiodecoding::AudioDecodeStream> openStream(
+std::unique_ptr<AudioDecodeStream> openStream(
     const std::string &path,
     float outputSampleRate = 0.0F) {
-  auto result = audiodecoding::AudioDecodeStream::openWithFilePath(path, outputSampleRate);
+  auto result = AudioDecodeStream::openWithFilePath(path, outputSampleRate);
   EXPECT_TRUE(result.is_ok());
   return result.is_ok() ? std::move(result).unwrap() : nullptr;
 }
@@ -64,9 +63,7 @@ void appendChannels(std::vector<std::vector<float>> &channels, const AudioBuffer
 }
 
 /// Reads @p stream to its end in chunks of @p chunkFrames, concatenating the channels.
-std::vector<std::vector<float>> readToEnd(
-    audiodecoding::AudioDecodeStream &stream,
-    size_t chunkFrames) {
+std::vector<std::vector<float>> readToEnd(AudioDecodeStream &stream, size_t chunkFrames) {
   std::vector<std::vector<float>> channels;
   while (true) {
     auto result = stream.read(chunkFrames);
@@ -80,7 +77,7 @@ std::vector<std::vector<float>> readToEnd(
 }
 
 std::vector<std::vector<float>> decodeWhole(const std::string &path, float outputSampleRate) {
-  auto result = audiodecoding::decodeWithFilePath(path, outputSampleRate);
+  auto result = decodeWithFilePath(path, outputSampleRate);
   EXPECT_TRUE(result.is_ok());
   std::vector<std::vector<float>> channels;
   if (result.is_ok()) {
@@ -145,9 +142,9 @@ INSTANTIATE_TEST_SUITE_P(
     ::testing::Values(
         1,
         1000,
-        decoding::AudioDecoderBackend::CHUNK_SIZE,
+        AudioDecoderBackend::CHUNK_SIZE,
         // not a multiple of the decoder's own chunk
-        decoding::AudioDecoderBackend::CHUNK_SIZE + 904,
+        AudioDecoderBackend::CHUNK_SIZE + 904,
         // longer than the source: one short chunk
         frameCount + 10));
 
@@ -273,7 +270,7 @@ TEST(AudioDecodeStreamTest, ReadsFromAMemoryBlock) {
   const std::string path = writeRampWavFile("decode-stream-memory.wav");
   const auto bytes = readFileBytes(path);
 
-  auto result = audiodecoding::AudioDecodeStream::openWithMemoryBlock(bytes, 0);
+  auto result = AudioDecodeStream::openWithMemoryBlock(bytes, 0);
   ASSERT_TRUE(result.is_ok()) << result.unwrap_err();
   auto stream = std::move(result).unwrap();
 
@@ -292,19 +289,21 @@ TEST(AudioDecodeStreamTest, RejectsASampleRateNoDecoderCanTake) {
         std::numeric_limits<float>::infinity(),
         -1.0F,
         1.0e12F}) {
-    EXPECT_TRUE(audiodecoding::AudioDecodeStream::openWithFilePath(path, rate).is_err());
-    EXPECT_TRUE(audiodecoding::AudioDecodeStream::openWithMemoryBlock(bytes, rate).is_err());
+    EXPECT_TRUE(AudioDecodeStream::openWithFilePath(path, rate).is_err());
+    EXPECT_TRUE(AudioDecodeStream::openWithMemoryBlock(bytes, rate).is_err());
   }
 
   std::remove(path.c_str());
 }
 
 TEST(AudioDecodeStreamTest, RejectsASourceThatCannotBeDecoded) {
-  const decoding::EncodedBytes invalid = {0x00, 0x01, 0x02};
+  const EncodedBytes invalid = {0x00, 0x01, 0x02};
 
-  EXPECT_TRUE(audiodecoding::AudioDecodeStream::openWithFilePath("", 0).is_err());
-  EXPECT_TRUE(audiodecoding::AudioDecodeStream::openWithMemoryBlock({}, 0).is_err());
-  EXPECT_TRUE(audiodecoding::AudioDecodeStream::openWithMemoryBlock(invalid, 0).is_err());
+  EXPECT_TRUE(AudioDecodeStream::openWithFilePath("", 0).is_err());
+  EXPECT_TRUE(AudioDecodeStream::openWithMemoryBlock({}, 0).is_err());
+  EXPECT_TRUE(AudioDecodeStream::openWithMemoryBlock(invalid, 0).is_err());
 }
 
 // NOLINTEND
+
+} // namespace audioapi::decoding

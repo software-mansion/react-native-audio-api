@@ -1,3 +1,5 @@
+#include <audioapi/audiodata/AudioArray.hpp>
+#include <audioapi/audiodata/CircularArray.hpp>
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
 #include <audioapi/core/types/EnumParser.h>
@@ -5,15 +7,23 @@
 #include <audioapi/decoding/AudioDecoding.h>
 #include <audioapi/events/AudioEventProducer.h>
 #include <audioapi/events/EventDispatcher.h>
-#include <audioapi/utils/AudioArray.hpp>
-#include <audioapi/utils/CircularArray.hpp>
 #ifdef DEBUG
-#include <audioapi/utils/AudioThreadGuard.h>
+#include <audioapi/utils/AudioThreadAllocationGuard.h>
 #endif
 #include <memory>
 #include <vector>
 
 namespace audioapi {
+
+namespace {
+
+// One partitioned-convolution job per IR channel (at most 4) runs in parallel.
+constexpr size_t CONVOLVER_THREAD_POOL_WORKER_COUNT = 4;
+// Every convolver queues one tail per quantum; a refused tail is computed on the audio thread.
+constexpr size_t CONVOLVER_THREAD_POOL_LOAD_BALANCER_QUEUE_SIZE = 128;
+constexpr size_t CONVOLVER_THREAD_POOL_WORKER_QUEUE_SIZE = 128;
+
+} // namespace
 
 BaseAudioContext::BaseAudioContext(
     float sampleRate,
@@ -24,7 +34,7 @@ BaseAudioContext::BaseAudioContext(
       audioEventProducer_(eventDispatcher->createAudioEventProducer()),
       stateChangeEvent_(eventDispatcher),
       audioEventScheduler_(AUDIO_SCHEDULER_CAPACITY),
-      graph_(std::make_unique<utils::graph::Graph>(AUDIO_SCHEDULER_CAPACITY)) {}
+      graph_(std::make_unique<graph::Graph>(AUDIO_SCHEDULER_CAPACITY)) {}
 
 BaseAudioContext::~BaseAudioContext() {
   audioEventProducer_->release();
@@ -100,7 +110,7 @@ std::shared_ptr<PeriodicWave> BaseAudioContext::getBasicWaveForm(OscillatorType 
   }
 }
 
-std::shared_ptr<utils::graph::Graph> BaseAudioContext::getGraph() const {
+std::shared_ptr<graph::Graph> BaseAudioContext::getGraph() const {
   return {shared_from_this(), graph_.get()};
 }
 
@@ -108,7 +118,7 @@ std::shared_ptr<EventDispatcher> BaseAudioContext::getEventDispatcher() const {
   return eventDispatcher_;
 }
 
-utils::DisposerImpl<DISPOSER_PAYLOAD_SIZE> *BaseAudioContext::getDisposer() const {
+DisposerImpl<DISPOSER_PAYLOAD_SIZE> *BaseAudioContext::getDisposer() const {
   return graph_->getDisposer();
 }
 
@@ -124,7 +134,7 @@ std::shared_ptr<ConvolverThreadPool> BaseAudioContext::getConvolverThreadPool() 
 
 void BaseAudioContext::processGraph(DSPAudioBuffer *buffer, int numFrames) {
 #ifdef DEBUG
-  test::AudioThreadGuard::Scope guard;
+  AudioThreadAllocationGuard::Scope guard;
 #endif
   // ongoing modifications of node's properties in graph (f.e. setting param's automation event)
   processAudioEvents();

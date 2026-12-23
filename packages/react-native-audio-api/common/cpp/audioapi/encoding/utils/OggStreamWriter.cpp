@@ -1,5 +1,5 @@
 #include <audioapi/encoding/utils/OggStreamWriter.h>
-#include <audioapi/utils/FileSystem.hpp>
+#include <audioapi/utils/files/FileSystem.hpp>
 
 #if !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED
 
@@ -7,7 +7,7 @@
 #include <random>
 #include <string>
 
-namespace audioapi::ogg_opus {
+namespace audioapi::encoding::ogg_opus {
 
 OggStreamWriter::~OggStreamWriter() {
   close();
@@ -107,6 +107,6 @@ Result<NoneType, std::string> OggStreamWriter::writeBytes(const unsigned char *d
   return Ok(None);
 }
 
-} // namespace audioapi::ogg_opus
+} // namespace audioapi::encoding::ogg_opus
 
 #endif // !RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED

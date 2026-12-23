@@ -1,41 +1,41 @@
 import './registerModule';
 
-export { default as AnalyserNode } from './core/AnalyserNode';
-export { default as AudioBuffer } from './core/AudioBuffer';
+export { default as AnalyserNode } from './core/analysis/AnalyserNode';
+export { default as AudioBuffer } from './audiodata/AudioBuffer';
 export { default as AudioConsumer } from './core/inputs/AudioConsumer';
-export { default as AudioBufferQueueSourceNode } from './core/AudioBufferQueueSourceNode';
-export { default as AudioBufferSourceNode } from './core/AudioBufferSourceNode';
+export { default as AudioBufferQueueSourceNode } from './core/sources/AudioBufferQueueSourceNode';
+export { default as AudioBufferSourceNode } from './core/sources/AudioBufferSourceNode';
 export { default as AudioContext } from './core/AudioContext';
 export {
   decodeAudioData,
   decodePCMInBase64,
   openAudioDecodeStream,
-} from './core/AudioDecoder';
-export { default as AudioDecodeStream } from './core/AudioDecodeStream';
-export { encodeAudioData } from './core/AudioEncoder';
-export { concatAudioFiles, getAudioDuration } from './core/AudioFileUtils';
-export { default as AudioDestinationNode } from './core/AudioDestinationNode';
+} from './decoding/AudioDecoder';
+export { default as AudioDecodeStream } from './decoding/AudioDecodeStream';
+export { encodeAudioData } from './encoding/AudioEncoder';
+export { concatAudioFiles, getAudioDuration } from './encoding/AudioFileUtils';
+export { default as AudioDestinationNode } from './core/destinations/AudioDestinationNode';
 export { default as AudioListener } from './core/AudioListener';
 export { default as AudioNode } from './core/AudioNode';
-export { default as AudioParam } from './core/AudioParam';
+export { default as AudioParam } from './core/param/AudioParam';
 export { default as AudioRecorder } from './core/inputs/AudioRecorder';
-export { default as AudioScheduledSourceNode } from './core/AudioScheduledSourceNode';
+export { default as AudioScheduledSourceNode } from './core/sources/AudioScheduledSourceNode';
 export { default as BaseAudioContext } from './core/BaseAudioContext';
-export { default as BiquadFilterNode } from './core/BiquadFilterNode';
-export { default as ChannelMergerNode } from './core/ChannelMergerNode';
-export { default as ChannelSplitterNode } from './core/ChannelSplitterNode';
-export { default as ConstantSourceNode } from './core/ConstantSourceNode';
-export { default as ConvolverNode } from './core/ConvolverNode';
-export { default as DelayNode } from './core/DelayNode';
-export { default as GainNode } from './core/GainNode';
-export { default as IIRFilterNode } from './core/IIRFilterNode';
-export { default as MediaElementAudioSourceNode } from './core/MediaElementAudioSourceNode';
+export { default as BiquadFilterNode } from './core/effects/BiquadFilterNode';
+export { default as ChannelMergerNode } from './core/effects/channel_merger/ChannelMergerNode';
+export { default as ChannelSplitterNode } from './core/effects/channel_splitter/ChannelSplitterNode';
+export { default as ConstantSourceNode } from './core/sources/ConstantSourceNode';
+export { default as ConvolverNode } from './core/effects/ConvolverNode';
+export { default as DelayNode } from './core/effects/DelayNode';
+export { default as GainNode } from './core/effects/GainNode';
+export { default as IIRFilterNode } from './core/effects/IIRFilterNode';
+export { default as MediaElementAudioSourceNode } from './core/sources/MediaElementAudioSourceNode';
 export { default as OfflineAudioContext } from './core/OfflineAudioContext';
-export { default as OscillatorNode } from './core/OscillatorNode';
-export { default as PeriodicWave } from './core/PeriodicWave';
-export { default as StereoPannerNode } from './core/StereoPannerNode';
-export { default as PannerNode } from './core/PannerNode';
-export { default as WaveShaperNode } from './core/WaveShaperNode';
+export { default as OscillatorNode } from './core/sources/OscillatorNode';
+export { default as PeriodicWave } from './core/effects/PeriodicWave';
+export { default as StereoPannerNode } from './core/effects/StereoPannerNode';
+export { default as PannerNode } from './core/effects/PannerNode';
+export { default as WaveShaperNode } from './core/effects/WaveShaperNode';
 
 export {
   AudioApiError,
@@ -52,7 +52,7 @@ export * from './types';
 export * from './Audio';
 export { default as Audio } from './Audio';
 export { default as AudioControls } from './Audio/controls/AudioControls';
-export type { MediaElementAudioSourceOptions } from './core/MediaElementAudioSourceNode';
+export type { MediaElementAudioSourceOptions } from './core/sources/MediaElementAudioSourceNode';
 export type { default as AudioEventSubscription } from './events/AudioEventSubscription';
 export { default as FilePreset } from './utils/filePresets';
 

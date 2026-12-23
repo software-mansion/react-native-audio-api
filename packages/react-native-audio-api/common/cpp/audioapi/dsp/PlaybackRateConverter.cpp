@@ -1,10 +1,10 @@
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/dsp/PlaybackRateConverter.h>
+#include <audioapi/utils/Constants.h>
 
 #include <algorithm>
 #include <cmath>
 
-namespace audioapi {
+namespace audioapi::dsp {
 
 void PlaybackRateConverter::configure(size_t channels, float sampleRate) {
   wsolaStretcher_.configure(channels, sampleRate);
@@ -98,4 +98,4 @@ double PlaybackRateConverter::wsolaFramesDue(size_t outputFrames, float playback
   return static_cast<double>(playbackRate) * static_cast<double>(outputFrames) - wsolaFramesAhead_;
 }
 
-} // namespace audioapi
+} // namespace audioapi::dsp

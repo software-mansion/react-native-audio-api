@@ -1,8 +1,8 @@
+#include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/decoding/DecoderSource.h>
 #include <audioapi/decoding/DecodingDaemon.h>
-#include <audioapi/utils/AudioBuffer.hpp>
 #include <gtest/gtest.h>
-#include <test/src/utils/TestWavFile.h>
+#include <test/src/TestWavFile.h>
 
 #include <algorithm>
 #include <atomic>
@@ -13,7 +13,8 @@
 #include <thread>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi::decoding {
+
 using namespace std::chrono_literals;
 
 // NOLINTBEGIN
@@ -48,7 +49,7 @@ struct DaemonHarness {
   DaemonHarness() {
     test::writeFloatWavFile(path, std::vector<float>(sampleRate * 2, 0.25F), sampleRate, 1);
     daemon = std::make_unique<DecodingDaemon>(DecodingDaemonOptions{
-        .source = decoding::LocalFileSource{.path = path, .sampleRate = 0},
+        .source = LocalFileSource{.path = path, .sampleRate = 0},
         .contextSampleRate = static_cast<float>(sampleRate),
         .loop = false});
   }
@@ -217,7 +218,7 @@ TEST(DecodingDaemonTest, RejectsASourceWithMoreChannelsThanAChunkHolds) {
 
   DecodingDaemon daemon(
       DecodingDaemonOptions{
-          .source = decoding::LocalFileSource{.path = path, .sampleRate = 0},
+          .source = LocalFileSource{.path = path, .sampleRate = 0},
           .contextSampleRate = static_cast<float>(sampleRate),
           .loop = false});
   std::remove(path.c_str());
@@ -245,3 +246,5 @@ TEST(DecodingDaemonTest, DestroyingAWaitingDaemonDoesNotHang) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi::decoding

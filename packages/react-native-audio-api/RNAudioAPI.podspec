@@ -22,8 +22,8 @@ ffmpeg_ldflags = $RN_AUDIO_API_FFMPEG_ENABLED ? ffmpeg_libs.map { |lib| "-framew
 static_external_libs_flag = $RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED ? '-DRN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED=1 -DMA_NO_LIBOPUS=1 -DMA_NO_LIBVORBIS=1' : ''
 
 audio_recorder_disabled_flag = $RN_AUDIO_API_AUDIO_RECORDER_DISABLED ? '-DRN_AUDIO_API_AUDIO_RECORDER_DISABLED=1' : ''
-audio_recorder_common_sources = $RN_AUDIO_API_AUDIO_RECORDER_DISABLED ? ["common/cpp/audioapi/jsi/HostObjects/inputs/AudioRecorderHostObject.cpp"] : []
-audio_recorder_ios_sources = $RN_AUDIO_API_AUDIO_RECORDER_DISABLED ? ["ios/audioapi/ios/core/IOSRecorderInput.mm"] : []
+audio_recorder_common_sources = $RN_AUDIO_API_AUDIO_RECORDER_DISABLED ? ["common/cpp/audioapi/jsi/core/inputs/AudioRecorderHostObject.cpp"] : []
+audio_recorder_ios_sources = $RN_AUDIO_API_AUDIO_RECORDER_DISABLED ? ["ios/audioapi/ios/core/inputs/IOSRecorderInput.mm"] : []
 
 skip_ffmpeg_argument = $RN_AUDIO_API_FFMPEG_ENABLED ? '' : 'skipffmpeg'
 download_script_env_prefix = $RN_AUDIO_API_STATIC_EXTERNAL_LIBS_DISABLED ? 'DISABLE_AUDIOAPI_STATIC_EXTERNAL_LIBS=1 ' : ''
@@ -62,7 +62,7 @@ Pod::Spec.new do |s|
 
     # compile miniaudio implementation file as objective-c++
     ss.subspec "miniaudio_impl" do |sss|
-      sss.source_files = "common/cpp/audioapi/utils/MiniaudioImplementation.cpp"
+      sss.source_files = "common/cpp/audioapi/libs/miniaudio/MiniaudioImplementation.cpp"
       sss.header_dir = "audioapi/libs"
       sss.header_mappings_dir = "common/cpp/audioapi/libs"
       sss.compiler_flags = "-x objective-c++"
@@ -142,7 +142,7 @@ Pod::Spec.new do |s|
     "CLANG_CXX_LANGUAGE_STANDARD" => "c++20",
     "GCC_PREPROCESSOR_DEFINITIONS" => '$(inherited) HAVE_ACCELERATE=1',
     "GCC_PREPROCESSOR_DEFINITIONS[config=Debug]" => '$(inherited) HAVE_ACCELERATE=1 DEBUG=1',
-    "EXCLUDED_SOURCE_FILE_NAMES[config=Release]" => 'AudioThreadGuard.cpp',
+    "EXCLUDED_SOURCE_FILE_NAMES[config=Release]" => 'AudioThreadAllocationGuard.cpp',
     'OTHER_CFLAGS' => "$(inherited) #{fabric_flags} #{version_flag} #{ffmpeg_flag} #{static_external_libs_flag} #{audio_recorder_disabled_flag}",
     # CocoaPods links a pod's own vendored dynamic frameworks into the targets that depend on it,
     # not into the pod's own target. A dynamic RNAudioAPI framework

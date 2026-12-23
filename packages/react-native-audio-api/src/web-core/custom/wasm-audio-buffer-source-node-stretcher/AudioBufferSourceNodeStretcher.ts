@@ -1,7 +1,7 @@
 import { InvalidStateError, RangeError } from '../../../errors';
 
-import AudioParam from '../../AudioParam.web';
-import AudioBuffer from '../../AudioBuffer.web';
+import AudioParam from '../../param/AudioParam.web';
+import AudioBuffer from '../../audiodata/AudioBuffer.web';
 import type BaseAudioContext from '../../BaseAudioContext.web';
 import AudioNode from '../../AudioNode.web';
 

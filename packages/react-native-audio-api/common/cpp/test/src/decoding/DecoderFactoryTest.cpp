@@ -2,14 +2,14 @@
 #include <audioapi/decoding/DecoderSource.h>
 #include <audioapi/libs/miniaudio/miniaudio.h>
 #include <gtest/gtest.h>
-#include <test/src/utils/TestWavFile.h>
+#include <test/src/TestWavFile.h>
 
 #include <cstdio>
 #include <fstream>
 #include <string>
 #include <vector>
 
-using namespace audioapi;
+namespace audioapi::decoding {
 
 // NOLINTBEGIN
 
@@ -30,11 +30,10 @@ void writeWavFile(const std::string &path, const std::vector<float> &frames) {
   test::writeFloatWavFile(path, frames, sampleRate, channelCount);
 }
 
-decoding::EncodedBytes readFileBytes(const std::string &path) {
+EncodedBytes readFileBytes(const std::string &path) {
   std::ifstream input(path, std::ios::binary);
   EXPECT_TRUE(input.is_open());
-  return decoding::EncodedBytes(
-      std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+  return EncodedBytes(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
 }
 
 } // namespace
@@ -44,7 +43,7 @@ TEST(DecoderFactoryTest, OpensLocalWavFile) {
   removeFile(path);
   writeWavFile(path, std::vector<float>(sampleRate / 2, 0.25F));
 
-  auto result = decoding::createDecoder(decoding::LocalFileSource{.path = path, .sampleRate = 0});
+  auto result = createDecoder(LocalFileSource{.path = path, .sampleRate = 0});
   ASSERT_TRUE(result.is_ok()) << result.unwrap_err();
 
   auto decoder = std::move(result).unwrap();
@@ -63,8 +62,7 @@ TEST(DecoderFactoryTest, OpensEncodedMemoryWav) {
   writeWavFile(path, std::vector<float>(sampleRate / 4, 0.5F));
   const auto bytes = readFileBytes(path);
 
-  auto result =
-      decoding::createDecoder(decoding::EncodedMemorySource{.data = bytes, .sampleRate = 0});
+  auto result = createDecoder(EncodedMemorySource{.data = bytes, .sampleRate = 0});
   ASSERT_TRUE(result.is_ok()) << result.unwrap_err();
 
   auto decoder = std::move(result).unwrap();
@@ -76,25 +74,24 @@ TEST(DecoderFactoryTest, OpensEncodedMemoryWav) {
 }
 
 TEST(DecoderFactoryTest, RejectsEmptyLocalFilePath) {
-  auto result = decoding::createDecoder(decoding::LocalFileSource{});
+  auto result = createDecoder(LocalFileSource{});
   EXPECT_TRUE(result.is_err());
 }
 
 TEST(DecoderFactoryTest, RejectsEmptyEncodedMemory) {
-  auto result = decoding::createDecoder(decoding::EncodedMemorySource{});
+  auto result = createDecoder(EncodedMemorySource{});
   EXPECT_TRUE(result.is_err());
 }
 
 TEST(DecoderFactoryTest, RejectsRemoteUrlWhenFfmpegDisabled) {
-  auto result = decoding::createDecoder(
-      decoding::RemoteUrlSource{.url = "https://example.com/audio.mp3", .sampleRate = 0});
+  auto result =
+      createDecoder(RemoteUrlSource{.url = "https://example.com/audio.mp3", .sampleRate = 0});
   EXPECT_TRUE(result.is_err());
   EXPECT_EQ(result.unwrap_err(), "FFmpeg is disabled, cannot decode remote URL");
 }
 
 TEST(DecoderFactoryTest, RejectsUnsupportedLocalFile) {
-  auto result = decoding::createDecoder(
-      decoding::LocalFileSource{.path = "/tmp/playlist.m3u8", .sampleRate = 0});
+  auto result = createDecoder(LocalFileSource{.path = "/tmp/playlist.m3u8", .sampleRate = 0});
   EXPECT_TRUE(result.is_err());
   EXPECT_EQ(result.unwrap_err(), "Cannot open local file: unsupported or invalid audio format");
 }
@@ -106,19 +103,19 @@ TEST(DecoderFactoryTest, RejectsExistingNonAudioLocalFile) {
     output << std::string(4096, 'x');
   }
 
-  auto result = decoding::createDecoder(decoding::LocalFileSource{.path = path, .sampleRate = 0});
+  auto result = createDecoder(LocalFileSource{.path = path, .sampleRate = 0});
   EXPECT_TRUE(result.is_err());
 
   removeFile(path);
 }
 
 TEST(DecoderFactoryTest, OpensRawPcmSource) {
-  decoding::EncodedBytes pcmBytes(2);
+  EncodedBytes pcmBytes(2);
   pcmBytes[0] = 0x00;
   pcmBytes[1] = 0x00;
 
-  auto result = decoding::createDecoder(
-      decoding::RawPcmSource{
+  auto result = createDecoder(
+      RawPcmSource{
           .data = std::move(pcmBytes),
           .channelCount = 1,
           .interleaved = true,
@@ -136,3 +133,5 @@ TEST(DecoderFactoryTest, OpensRawPcmSource) {
 }
 
 // NOLINTEND
+
+} // namespace audioapi::decoding

@@ -1,39 +1,39 @@
 import './registerModule';
 import { notSupportedOnWeb } from './web-core/NotSupportedOnWeb.web';
 
-export { default as AudioBuffer } from './web-core/AudioBuffer.web';
-export { default as AudioBufferSourceNode } from './web-core/AudioBufferSourceNode.web';
+export { default as AudioBuffer } from './web-core/audiodata/AudioBuffer.web';
+export { default as AudioBufferSourceNode } from './web-core/sources/AudioBufferSourceNode.web';
 export { default as AudioContext } from './web-core/AudioContext.web';
 export { default as OfflineAudioContext } from './web-core/OfflineAudioContext.web';
-export { default as AudioDestinationNode } from './web-core/AudioDestinationNode.web';
+export { default as AudioDestinationNode } from './web-core/destinations/AudioDestinationNode.web';
 export { default as AudioListener } from './web-core/AudioListener.web';
 export { default as AudioNode } from './web-core/AudioNode.web';
-export { default as AnalyserNode } from './web-core/AnalyserNode.web';
-export { default as AudioParam } from './web-core/AudioParam.web';
-export { default as AudioScheduledSourceNode } from './web-core/AudioScheduledSourceNode.web';
+export { default as AnalyserNode } from './web-core/analysis/AnalyserNode.web';
+export { default as AudioParam } from './web-core/param/AudioParam.web';
+export { default as AudioScheduledSourceNode } from './web-core/sources/AudioScheduledSourceNode.web';
 export { default as BaseAudioContext } from './web-core/BaseAudioContext.web';
-export { default as BiquadFilterNode } from './web-core/BiquadFilterNode.web';
-export { default as ChannelMergerNode } from './web-core/ChannelMergerNode.web';
-export { default as ChannelSplitterNode } from './web-core/ChannelSplitterNode.web';
-export { default as DelayNode } from './web-core/DelayNode.web';
-export { default as GainNode } from './web-core/GainNode.web';
-export { default as MediaElementAudioSourceNode } from './web-core/MediaElementAudioSourceNode.web';
-export type { MediaElementAudioSourceOptions } from './web-core/MediaElementAudioSourceNode.web';
-export { default as OscillatorNode } from './web-core/OscillatorNode.web';
-export { default as StereoPannerNode } from './web-core/StereoPannerNode.web';
-export { default as PannerNode } from './web-core/PannerNode.web';
-export { default as ConstantSourceNode } from './web-core/ConstantSourceNode.web';
-export { default as ConvolverNode } from './web-core/ConvolverNode.web';
-export { default as PeriodicWave } from './web-core/PeriodicWave.web';
-export { default as WaveShaperNode } from './web-core/WaveShaperNode.web';
-export { default as IIRFilterNode } from './web-core/IIRFilterNode.web';
+export { default as BiquadFilterNode } from './web-core/effects/BiquadFilterNode.web';
+export { default as ChannelMergerNode } from './web-core/effects/channel_merger/ChannelMergerNode.web';
+export { default as ChannelSplitterNode } from './web-core/effects/channel_splitter/ChannelSplitterNode.web';
+export { default as DelayNode } from './web-core/effects/DelayNode.web';
+export { default as GainNode } from './web-core/effects/GainNode.web';
+export { default as MediaElementAudioSourceNode } from './web-core/sources/MediaElementAudioSourceNode.web';
+export type { MediaElementAudioSourceOptions } from './web-core/sources/MediaElementAudioSourceNode.web';
+export { default as OscillatorNode } from './web-core/sources/OscillatorNode.web';
+export { default as StereoPannerNode } from './web-core/effects/StereoPannerNode.web';
+export { default as PannerNode } from './web-core/effects/PannerNode.web';
+export { default as ConstantSourceNode } from './web-core/sources/ConstantSourceNode.web';
+export { default as ConvolverNode } from './web-core/effects/ConvolverNode.web';
+export { default as PeriodicWave } from './web-core/effects/PeriodicWave.web';
+export { default as WaveShaperNode } from './web-core/effects/WaveShaperNode.web';
+export { default as IIRFilterNode } from './web-core/effects/IIRFilterNode.web';
 export {
   decodeAudioData,
   decodePCMInBase64,
   getAudioDuration,
   openAudioDecodeStream,
-} from './web-core/AudioDecoder.web';
-export { default as AudioDecodeStream } from './web-core/AudioDecodeStream.web';
+} from './web-core/decoding/AudioDecoder.web';
+export { default as AudioDecodeStream } from './web-core/decoding/AudioDecodeStream.web';
 
 export { LoadCustomWasm } from './web-core/custom';
 

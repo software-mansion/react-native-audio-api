@@ -1,6 +1,6 @@
-#include <audioapi/core/utils/Constants.h>
 #include <audioapi/decoding/AudioDecodeStream.h>
 #include <audioapi/decoding/DecoderSource.h>
+#include <audioapi/utils/Constants.h>
 
 #include <algorithm>
 #include <cmath>
@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-namespace audioapi::audiodecoding {
+namespace audioapi::decoding {
 
 namespace {
 
@@ -31,13 +31,13 @@ AudioDecodeStream::OpenResult AudioDecodeStream::openWithFilePath(
     return Err(INVALID_SAMPLE_RATE_MESSAGE);
   }
   return open(
-      decoding::LocalFileSource{.path = path, .sampleRate = static_cast<int>(sampleRate)},
+      LocalFileSource{.path = path, .sampleRate = static_cast<int>(sampleRate)},
       0,
       "Cannot decode file: unsupported or invalid audio format");
 }
 
 AudioDecodeStream::OpenResult AudioDecodeStream::openWithMemoryBlock(
-    decoding::EncodedBytes encodedBytes,
+    EncodedBytes encodedBytes,
     float sampleRate) {
   constexpr auto errorMessage = "Cannot decode audio data: unsupported or invalid audio format";
   if (!isOutputSampleRate(sampleRate)) {
@@ -48,17 +48,17 @@ AudioDecodeStream::OpenResult AudioDecodeStream::openWithMemoryBlock(
   }
   const size_t size = encodedBytes.size();
   return open(
-      decoding::EncodedMemorySource{
+      EncodedMemorySource{
           .data = std::move(encodedBytes), .sampleRate = static_cast<int>(sampleRate)},
       size,
       errorMessage);
 }
 
 AudioDecodeStream::OpenResult AudioDecodeStream::open(
-    const decoding::DecoderSource &source,
+    const DecoderSource &source,
     size_t encodedSizeInBytes,
     const char *errorMessage) {
-  auto decoderResult = decoding::createDecoder(source);
+  auto decoderResult = createDecoder(source);
   if (decoderResult.is_err()) {
     return Err(errorMessage);
   }
@@ -67,7 +67,7 @@ AudioDecodeStream::OpenResult AudioDecodeStream::open(
           new AudioDecodeStream(std::move(decoderResult).unwrap(), encodedSizeInBytes)));
 }
 
-AudioDecodeStream::AudioDecodeStream(decoding::DecoderPtr decoder, size_t encodedSizeInBytes)
+AudioDecodeStream::AudioDecodeStream(DecoderPtr decoder, size_t encodedSizeInBytes)
     : decoder_(std::move(decoder)),
       numberOfChannels_(std::max(1, decoder_->outputChannels())),
       sampleRate_(static_cast<float>(decoder_->outputSampleRate())),
@@ -110,4 +110,4 @@ void AudioDecodeStream::close() {
   decoder_.reset();
 }
 
-} // namespace audioapi::audiodecoding
+} // namespace audioapi::decoding
