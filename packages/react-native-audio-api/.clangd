@@ -1,13 +1,4 @@
-Documentation:
-  CommentFormat: Doxygen
-
-CompileFlags:
-  Add:
-    - -Wall
-
 Diagnostics:
-  ClangTidy:
-    FastCheckFilter: Loose
   UnusedIncludes: Strict
 
 ---

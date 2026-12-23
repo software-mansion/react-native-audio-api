@@ -1,4 +1,5 @@
 #!/bin/bash
+# Packs the package in the current directory, as a nightly when given `generate_nightly_version`.
 set -euo pipefail
 
 pnpm install --frozen-lockfile

@@ -157,7 +157,7 @@ interface PlaybackNotificationInfo {
   artist?: string;
   album?: string;
 
-  // Can be a URL or a local file path relative to drawable resources (Android) or bundle resources (iOS)
+  // A URL, a file path or a native resource name
   artwork?: string | { uri: string };
   // ANDROID: small icon shown in the status bar
   androidSmallIcon?: string | { uri: string };
@@ -176,6 +176,13 @@ interface PlaybackNotificationInfo {
 ```
 
 </details>
+
+#### `artwork`
+
+- A URL (`https://…`) or a path to a local file.
+- A bundled image, resolved first: `artwork: Image.resolveAssetSource(require('./cover.png'))`.
+- The name of a native resource: a drawable on Android (`'cover'`), or a file in the app bundle on iOS, with its extension (`'cover.png'`).
+- On Android, if your release build shrinks resources (`shrinkResources`), list the drawables you name only in JavaScript in a [keep file](https://developer.android.com/build/shrink-code#keep-resources) in `res/raw`. Don't call it `keep.xml`: React Native generates one with that name for bundled images, which need no entry of yours.
 
 #### `skipInterval`
 

@@ -1,5 +1,6 @@
 packages:
   - packages/react-native-audio-api
+  - packages/nitro-audio-api
   - packages/react-native-audio-worklets
   - packages/custom-node-generator
   - packages/audiodocs
@@ -8,15 +9,12 @@ packages:
   - packages/test-app-screen
   - apps/common-app
   - apps/fabric-example
+  - apps/nitro-example
 
 workspaceConcurrency: 16
 
 # 1 Week gate
 minimumReleaseAge: 10080
-# React Native core ships as one set; drop entries once the pinned release is a week old.
-minimumReleaseAgeExclude:
-  - react-native@0.89.1
-  - '@react-native/*'
 
 # Command shims don't add pnpm's hidden hoisting folder to NODE_PATH, so pnpm-run tools
 # resolve like Xcode and Gradle do: a package must declare everything it requires.

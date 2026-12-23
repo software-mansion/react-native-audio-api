@@ -1,0 +1,19 @@
+// Applied by NitroUI to its runtime library, which this package's Kotlin and C++ compile into.
+
+def sharedDir = new File(buildscript.sourceFile.parentFile.parentFile, "shared")
+
+ext.audioApiPackageName = "nitro-audio-api"
+apply from: new File(sharedDir, "android/audioapi.gradle")
+
+android {
+  sourceSets.main {
+    java.srcDir new File(sharedDir, "android/src/main/java")
+    res.srcDir new File(sharedDir, "android/src/main/res")
+    if (audioApiFFmpegEnabled) {
+      jniLibs.srcDir new File(sharedDir, "android/src/main/jniLibs")
+    }
+  }
+  defaultConfig {
+    consumerProguardFiles new File(sharedDir, "android/proguard-rules.pro")
+  }
+}

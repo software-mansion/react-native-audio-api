@@ -370,11 +370,10 @@ class PlaybackNotification(
   private fun hasControl(control: Long): Boolean = (controls and control) == control
 
   private fun resolveArtworkUri(info: Map<String, Any?>): Uri? {
-    val artwork = info["artwork"]
-    val source = imageSource(artwork)
+    val source = imageSource(info["artwork"])
     if (source.isNullOrEmpty()) return null
 
-    if (artwork is Map<*, *> && !source.startsWith("http")) {
+    if ("://" !in source) {
       context.drawableResourceId(source)?.let { drawableId ->
         return Uri
           .Builder()
