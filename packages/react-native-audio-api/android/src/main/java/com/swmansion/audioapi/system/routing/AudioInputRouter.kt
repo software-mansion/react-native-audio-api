@@ -1,6 +1,7 @@
 package com.swmansion.audioapi.system.routing
 
 import android.media.AudioDeviceInfo
+import com.swmansion.audioapi.system.AudioAPIError
 import com.swmansion.audioapi.system.NativeInputRouting
 import com.swmansion.audioapi.system.RouteChangeReason
 
@@ -81,11 +82,18 @@ class AudioInputRouter(
    *
    * @param device null hands the choice back to the system.
    * @return false when a recording was running and could not continue on the new input,
-   *   in which case the previous selection stays in place.
+   *   in which case the previous selection stays in place if it is still connected.
+   * @throws AudioAPIError when [device] is no longer connected.
    */
   fun setPreferredInputDevice(device: AudioDeviceInfo?): Boolean {
     val previousInputDeviceId =
       synchronized(inputSelectionLock) {
+        // Looked up under the lock: the callback of a later removal waits for it, then clears the
+        // selection. Looked up before it, the callback could run first and leave a dead id selected.
+        if (device != null && inputDevices.find(device.id) == null) {
+          throw AudioAPIError.inputDeviceNotFound(device.id.toString())
+        }
+
         if (device?.id == preferredInputDeviceId) {
           return true
         }
@@ -101,10 +109,11 @@ class AudioInputRouter(
     }
 
     // The recording stopped instead of moving, so a selection that never took effect is not
-    // kept for the next one. A newer selection made meanwhile wins.
+    // kept for the next one. A newer selection made meanwhile wins. The previous device may have
+    // been removed during the reroute, when its removal callback had no selection to clear.
     synchronized(inputSelectionLock) {
       if (preferredInputDeviceId == device?.id) {
-        preferredInputDeviceId = previousInputDeviceId
+        preferredInputDeviceId = previousInputDeviceId?.takeIf { inputDevices.find(it) != null }
       }
     }
 
