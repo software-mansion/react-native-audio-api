@@ -2,6 +2,7 @@
 
 #include <audioapi/core/inputs/AudioRecorder.h>
 
+#include <cstdint>
 #include <memory>
 #include <string>
 

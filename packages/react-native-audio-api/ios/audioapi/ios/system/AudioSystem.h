@@ -45,6 +45,8 @@ typedef void (^AudioSystemCompletion)(NSError *_Nullable error);
 
 + (void)disableSessionManagement;
 + (void)observeAudioInterruptions:(BOOL)enabled;
++ (void)observeRecordingInterruptions:(BOOL)enabled;
++ (BOOL)isRecordingInterrupted;
 + (void)activelyReclaimSession:(BOOL)enabled;
 + (void)observeVolumeChanges:(BOOL)enabled;
 

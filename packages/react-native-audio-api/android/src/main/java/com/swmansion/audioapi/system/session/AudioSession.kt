@@ -16,8 +16,8 @@ import com.swmansion.audioapi.system.SystemSubscription
 import java.lang.ref.WeakReference
 
 /**
- * The app's audio session on Android: audio focus and interruptions, the voice-communication
- * session, and the system volume. Focus and the communication session are confined to the main
+ * The app's audio session on Android: audio focus and interruptions, recording interruptions, the
+ * voice-communication session, and the system volume. Focus and the communication session are confined to the main
  * thread; every method here may be called from any thread.
  */
 class AudioSession(
@@ -49,6 +49,13 @@ class AudioSession(
       exported = false,
     )
 
+  /** Registered for the session's lifetime; see [observeRecordingInterruptions]. */
+  private val recordingSilence = RecordingSilenceListener(audioManager, eventDispatcher, mainHandler)
+
+  init {
+    recordingSilence.register()
+  }
+
   fun setSystemOptions(
     mode: AndroidAudioMode?,
     communicationDevice: Result<CommunicationDevice>?,
@@ -73,6 +80,11 @@ class AudioSession(
       enabled -> focusListener.requestAudioFocus(focus.focusGain)
       else -> focusListener.abandonAudioFocus()
     }
+  }
+
+  /** Only whether JS gets the `interruption` events: silenced capture is dropped either way. */
+  fun observeRecordingInterruptions(enabled: Boolean) {
+    recordingSilence.setEmitting(enabled)
   }
 
   fun setCommunicationDevice(
@@ -101,13 +113,14 @@ class AudioSession(
 
   fun preferredSampleRate(): Double = audioManager.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE).toDouble()
 
-  /** Ends the communication session, gives up focus and stops observing volume. */
+  /** Ends the communication session, gives up focus and stops observing volume and recording interruptions. */
   fun release() {
     runOnMain {
       communicationSession.deactivate()
       focusListener.abandonAudioFocus()
     }
     volumeChanges.unregister()
+    recordingSilence.unregister()
   }
 
   private fun runOnMain(action: () -> Unit) {

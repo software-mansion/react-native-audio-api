@@ -29,7 +29,9 @@ jsi::Object toJsiObject(jsi::Runtime &runtime, const BoolValuePayload &payload) 
 jsi::Object toJsiObject(jsi::Runtime &runtime, const InterruptionPayload &payload) {
   return makeObject(
       runtime,
-      {{"type", toJsiValue(runtime, payload.type)}, {"shouldResume", payload.shouldResume}});
+      {{"type", toJsiValue(runtime, payload.type)},
+       {"shouldResume", payload.shouldResume},
+       {"source", toJsiValue(runtime, payload.source)}});
 }
 
 jsi::Object toJsiObject(jsi::Runtime &runtime, const StringPayload &payload) {

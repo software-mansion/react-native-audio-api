@@ -118,6 +118,16 @@ void HybridAudioSystem::observeAudioInterruptions(const std::string & /*focusTyp
   [AudioSystem observeAudioInterruptions:enabled];
 }
 
+void HybridAudioSystem::observeRecordingInterruptions(bool enabled)
+{
+  [AudioSystem observeRecordingInterruptions:enabled];
+}
+
+bool HybridAudioSystem::isRecordingInterrupted()
+{
+  return [AudioSystem isRecordingInterrupted];
+}
+
 void HybridAudioSystem::activelyReclaimSession(bool enabled)
 {
   [AudioSystem activelyReclaimSession:enabled];

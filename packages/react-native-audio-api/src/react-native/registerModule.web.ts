@@ -26,6 +26,8 @@ registerAudioAPIModule({
     setSystemOptions: noop,
     disableSessionManagement: noop,
     observeAudioInterruptions: noop,
+    observeRecordingInterruptions: noop,
+    isRecordingInterrupted: () => false,
     activelyReclaimSession: noop,
     observeVolumeChanges: noop,
     // No browser API exposes the system volume; any number would be made up.

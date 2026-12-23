@@ -43,6 +43,7 @@ class FakeRecorderInput final : public IRecorderInput {
   std::atomic<int> routesAcquired{0};
   std::atomic<int> routesReleased{0};
   std::atomic<int> closeCount{0};
+  std::atomic<int> pauseCount{0};
   std::vector<InputOpenPurpose> openPurposes;
   /// The device of the route each open() received.
   std::vector<std::optional<int32_t>> openedDeviceIds;
@@ -90,6 +91,7 @@ class FakeRecorderInput final : public IRecorderInput {
   }
 
   void pause() override {
+    pauseCount.fetch_add(1);
     running.store(false);
   }
 

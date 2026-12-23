@@ -52,6 +52,8 @@ export declare class AudioSystem extends HybridObject {
   disableSessionManagement(): void;
 
   observeAudioInterruptions(focusType: string, enabled: boolean): void;
+  observeRecordingInterruptions(enabled: boolean): void;
+  isRecordingInterrupted(): boolean;
   activelyReclaimSession(enabled: boolean): void;
   observeVolumeChanges(enabled: boolean): void;
   getSystemVolume(): number;

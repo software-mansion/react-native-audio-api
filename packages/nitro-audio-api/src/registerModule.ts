@@ -53,6 +53,9 @@ registerAudioAPIModule({
 
     observeAudioInterruptions: (focusType, enabled) =>
       system.observeAudioInterruptions(focusType, enabled),
+    observeRecordingInterruptions: (enabled) =>
+      system.observeRecordingInterruptions(enabled),
+    isRecordingInterrupted: () => system.isRecordingInterrupted(),
     activelyReclaimSession: (enabled) => system.activelyReclaimSession(enabled),
     observeVolumeChanges: (enabled) => system.observeVolumeChanges(enabled),
     getSystemVolume: () => system.getSystemVolume(),

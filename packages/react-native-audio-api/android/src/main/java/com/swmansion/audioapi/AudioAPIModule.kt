@@ -137,6 +137,10 @@ class AudioAPIModule(
     enabled: Boolean,
   ) = AudioSystem.observeAudioInterruptions(focusType, enabled)
 
+  override fun observeRecordingInterruptions(enabled: Boolean) = AudioSystem.observeRecordingInterruptions(enabled)
+
+  override fun isRecordingInterrupted(): Boolean = AudioSystem.isRecordingInterrupted()
+
   /** iOS only: Android gives focus back to the app by itself. */
   override fun activelyReclaimSession(enabled: Boolean) = Unit
 

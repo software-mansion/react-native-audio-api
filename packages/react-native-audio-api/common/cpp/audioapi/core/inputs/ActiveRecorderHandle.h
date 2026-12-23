@@ -5,6 +5,7 @@
 #include <audioapi/core/inputs/RecordingSessionManager.h>
 #include <audioapi/utils/Result.hpp>
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <utility>

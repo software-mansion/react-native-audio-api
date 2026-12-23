@@ -20,6 +20,8 @@ class HybridAudioSystem final : public HybridAudioSystemSpec {
   void disableSessionManagement() override;
 
   void observeAudioInterruptions(const std::string &focusType, bool enabled) override;
+  void observeRecordingInterruptions(bool enabled) override;
+  bool isRecordingInterrupted() override;
   void activelyReclaimSession(bool enabled) override;
   void observeVolumeChanges(bool enabled) override;
   double getSystemVolume() override;
