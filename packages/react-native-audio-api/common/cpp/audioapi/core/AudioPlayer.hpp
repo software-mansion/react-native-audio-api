@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -106,7 +107,7 @@ class AudioPlayer {
   /// @param write copies a run of frames to the device, called as
   /// `write(const DSPAudioBuffer &source, int sourceStart, int outputStart, int frames)`.
   /// @note Audio Thread only, within an admitted pass of `renderGate_`.
-  template <typename WriteFrames>
+  template <std::invocable<const DSPAudioBuffer &, int, int, int> WriteFrames>
   void
   renderOutput(int numFrames, const std::optional<OutputTime> &time, const WriteFrames &write) {
     if (time) {
