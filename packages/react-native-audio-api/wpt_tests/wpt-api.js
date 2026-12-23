@@ -20,7 +20,7 @@ function loadDefault(relativePath) {
 // registers the host module. Versions without this file need no registration.
 const registerModulePath = path.join(
   packageRoot,
-  'lib/commonjs/react/registerModule.js'
+  'lib/commonjs/react-native/registerModule.js'
 );
 if (fs.existsSync(registerModulePath)) {
   require(registerModulePath);

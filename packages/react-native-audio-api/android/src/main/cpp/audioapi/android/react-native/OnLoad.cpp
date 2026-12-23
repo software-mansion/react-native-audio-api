@@ -1,4 +1,4 @@
-#include <audioapi/android/react/AudioAPIModule.h>
+#include <audioapi/android/react-native/AudioAPIModule.h>
 #include <audioapi/android/system/SystemNativeMethods.h>
 
 #include <fbjni/fbjni.h>

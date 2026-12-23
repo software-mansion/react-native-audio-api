@@ -8,7 +8,7 @@
   "sideEffects": [
     "./src/index.ts",
     "./lib/*/index.js",
-    "**/react/registerModule*"
+    "**/react-native/registerModule*"
   ],
   "exports": {
     ".": {
@@ -254,7 +254,7 @@
   "codegenConfig": {
     "name": "rnaudioapi",
     "type": "modules",
-    "jsSrcsDir": "src/react/specs",
+    "jsSrcsDir": "src/react-native/specs",
     "android": {
       "javaPackageName": "com.swmansion.audioapi"
     }

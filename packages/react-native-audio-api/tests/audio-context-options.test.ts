@@ -34,7 +34,7 @@ describe('AudioContext options', () => {
     (profile) => {
       const nativeContext = {} as IAudioContext;
       globalThis.__createAudioContext = jest.fn(() => nativeContext);
-      require('../src/react/registerModule');
+      require('../src/react-native/registerModule');
       const AudioContext = require('../src/core/AudioContext')
         .default as typeof import('../src/core/AudioContext').default;
 
@@ -59,7 +59,7 @@ describe('AudioContext options', () => {
       getOutputTimestamp: jest.fn(() => timestamp),
     } as unknown as IAudioContext;
     globalThis.__createAudioContext = jest.fn(() => nativeContext);
-    require('../src/react/registerModule');
+    require('../src/react-native/registerModule');
     const AudioContext = require('../src/core/AudioContext')
       .default as typeof import('../src/core/AudioContext').default;
 
