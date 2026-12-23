@@ -732,14 +732,13 @@ importers:
         version: 5.101.3(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.32))(csso@5.0.5)(esbuild@0.20.2)(html-minifier-terser@7.2.0)(postcss@8.5.32)(webpack-cli@5.1.4)
 
   packages/nitro-audio-api:
-    dependencies:
-      nitro-core:
-        specifier: 1.0.0-alpha.nightly.137.gd4793c40b8b8
-        version: 1.0.0-alpha.nightly.137.gd4793c40b8b8
     devDependencies:
       '@types/react':
         specifier: 'catalog:'
         version: 19.2.14
+      nitro-core:
+        specifier: 1.0.0-alpha.nightly.137.gd4793c40b8b8
+        version: 1.0.0-alpha.nightly.137.gd4793c40b8b8
       nitrogen:
         specifier: 1.0.0-alpha.nightly.137.gd4793c40b8b8
         version: 1.0.0-alpha.nightly.137.gd4793c40b8b8

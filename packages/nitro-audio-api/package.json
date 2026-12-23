@@ -50,14 +50,13 @@
       "activityInitializer": "com.margelo.nitro.nitroaudioapi.NitroAudioAPIHost"
     }
   },
-  "dependencies": {
-    "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8"
-  },
   "peerDependencies": {
+    "nitro-core": "^1.0.0-alpha",
     "react": "*"
   },
   "devDependencies": {
     "@types/react": "catalog:",
+    "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
     "nitrogen": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
     "react": "catalog:",
     "typescript": "catalog:"
