@@ -160,6 +160,27 @@ describe('native AudioTagController', () => {
     expect(controller.getState().ready).toBe(true);
   });
 
+  it('stays playable when the metadata probe fails', async () => {
+    mockFfmpegEnabled = true;
+    const { context } = createContext({});
+    const events = createEvents();
+    const controller = new AudioTagController(options(events));
+
+    controller.update(
+      options({
+        ...events,
+        context,
+        source: 'https://example.com/a.mp3',
+        preload: 'metadata',
+      })
+    );
+    mockProbe.reject(new Error('no duration'));
+    await flush();
+
+    expect(events.onError).not.toHaveBeenCalled();
+    expect(controller.getState().ready).toBe(true);
+  });
+
   it('rejects a pending play() when the source changes', async () => {
     const { context, nodes } = createContext({ 'a.mp3': 10, 'b.mp3': 20 });
     const controller = new AudioTagController(options({}));

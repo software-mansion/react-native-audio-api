@@ -375,18 +375,15 @@ export default class AudioTagController extends AudioTagControllerBase {
         this.props.context?.sampleRate,
         this.headers
       );
-      if (signal.aborted) {
-        return;
-      }
-      if (duration) {
+      if (duration && !signal.aborted) {
         this.setState({ duration });
       }
+    } catch {
+      // The source can still play without a known duration: not an error for
+      // the caller.
+    }
+    if (!signal.aborted) {
       this.reportLoad(true);
-    } catch (error) {
-      if (!signal.aborted) {
-        this.props.onError?.(error as Error);
-        this.reportLoad(false);
-      }
     }
   }
 

@@ -1,8 +1,5 @@
-import {
-  AudioManager,
-  AudioRecorder,
-  type FileInfo,
-} from 'react-native-audio-api';
+import { AudioManager, AudioRecorder } from 'react-native-audio-api';
+import type { FileInfo } from 'react-native-audio-api';
 
 import { activateRecordingSession } from './audioSessions';
 import {
@@ -15,45 +12,14 @@ import {
   TORTURE_TOGGLE_COUNT,
 } from './constants';
 import { sleep } from '../sleep';
-import { waitForCondition } from './helpers';
-import type StressResourceOwner from './StressResourceOwner';
-
-/**
- * What the torture steps need from the stress screen, bound to the scenario's
- * step list.
- */
-export interface RecorderTortureEnv {
-  resources: StressResourceOwner;
-  steps: {
-    run: (message: string, action: () => Promise<unknown>) => Promise<void>;
-    info: (message: string, details?: string) => void;
-  };
-}
+import { check, rejectionOf, waitForCondition } from './helpers';
+import type { ScenarioEnv } from './types';
 
 /**
  * How far the duration may move while paused: one callback that was already on
  * its way.
  */
 const PAUSED_DURATION_TOLERANCE_SECONDS = 0.1;
-
-function check(condition: boolean, message: string): asserts condition {
-  if (!condition) {
-    throw new Error(message);
-  }
-}
-
-/** Resolves with the rejection message; throws when @p promise resolves instead. */
-async function rejectionOf(
-  promise: Promise<unknown>,
-  call: string
-): Promise<string> {
-  try {
-    await promise;
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error);
-  }
-  throw new Error(`${call} resolved, but it should have been refused`);
-}
 
 /**
  * Drives one recorder through misuse, unawaited bursts, races and mid-session
@@ -62,9 +28,9 @@ async function rejectionOf(
  * leaves it that way.
  */
 export async function runRecorderTorture({
-  resources,
+  harness: { resources },
   steps: { run, info },
-}: RecorderTortureEnv): Promise<void> {
+}: ScenarioEnv): Promise<void> {
   const recorder = () => resources.getReadyResources().recorder;
 
   const waitForMoreCallbacks = async (count: number) => {

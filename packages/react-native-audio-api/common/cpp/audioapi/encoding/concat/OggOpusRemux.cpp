@@ -250,13 +250,10 @@ Result<std::string, std::string> concatOggOpusFiles(
     inputs.push_back(std::move(parsed).unwrap());
   }
 
-  auto written = writeJoinedStream(inputs, outputPath);
-  if (written.is_err()) {
-    // A truncated file at the requested path would pass for a finished one.
-    file_system::removeFile(outputPath);
-    return Err(std::move(written).unwrap_err());
-  }
-  return Ok(outputPath);
+  return writeJoinedStream(inputs, outputPath)
+      // A truncated file at the requested path would pass for a finished one.
+      .inspect_err([&] { file_system::removeFile(outputPath); })
+      .map([&] { return outputPath; });
 }
 
 } // namespace audioapi::ogg_opus

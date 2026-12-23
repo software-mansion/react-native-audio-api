@@ -48,13 +48,9 @@ ResolveFilePathResult resolveFilePath(
     directoryPath = std::format("{}/{}", directoryPath, properties->path.subDirectory);
   }
 
-  auto result = createDirectoryIfNotExists(directoryPath);
-
-  if (!result.is_ok()) {
-    return Err(result.unwrap_err());
-  }
-
-  return Ok(std::format("{}/{}", directoryPath, fileName));
+  return createDirectoryIfNotExists(directoryPath).map([&] {
+    return std::format("{}/{}", directoryPath, fileName);
+  });
 }
 
 } // namespace audioapi::android::file_path

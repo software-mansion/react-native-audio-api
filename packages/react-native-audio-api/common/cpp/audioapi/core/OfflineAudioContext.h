@@ -1,7 +1,7 @@
 #pragma once
 
 #include <audioapi/core/BaseAudioContext.h>
-#include <audioapi/jsi/ContextPromiseResolver.hpp>
+#include <audioapi/core/ContextPromiseResolver.hpp>
 #include <audioapi/utils/AudioBuffer.hpp>
 #include <audioapi/utils/Macros.h>
 
@@ -22,16 +22,16 @@ class OfflineAudioContext : public BaseAudioContext {
   ~OfflineAudioContext() override;
   DELETE_COPY_AND_MOVE(OfflineAudioContext);
 
-  void resume(std::unique_ptr<ContextStateResolver> promise);
-  bool suspend(double when, std::unique_ptr<ContextStateResolver> promise);
-  void startRendering(std::unique_ptr<ContextRenderResolver> promise);
+  void resume(std::unique_ptr<ContextStateResolver> resolver);
+  bool suspend(double when, std::unique_ptr<ContextStateResolver> resolver);
+  void startRendering(std::unique_ptr<ContextRenderResolver> resolver);
 
   /// @brief Always null, so convolver tails are computed inline on the render thread.
   std::shared_ptr<ConvolverThreadPool> getConvolverThreadPool() override;
 
  private:
   std::unordered_map<size_t, std::unique_ptr<ContextStateResolver>> scheduledSuspends_;
-  std::unique_ptr<ContextRenderResolver> resultPromise_;
+  std::unique_ptr<ContextRenderResolver> renderResolver_;
   bool renderingStarted_{false};
 
   const size_t length_;

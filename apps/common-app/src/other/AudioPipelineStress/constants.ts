@@ -8,6 +8,17 @@ export const SHORT_RECORDING_MS = 900;
 export const SHORT_PLAYBACK_MS = 1100;
 export const BUFFER_LENGTH = 4096;
 export const MIN_DECODED_DURATION_SECONDS = 0.2;
+export const CLOCK_HOLD_TOLERANCE_SECONDS = 0.05;
+export const PROGRESS_STEP_SECONDS = 0.3;
+export const LONG_PLAYBACK_SECONDS = 30;
+export const TONE_SECONDS = 0.2;
+export const CONTEXT_CHURN_COUNT = 8;
+export const PARALLEL_CONTEXT_COUNT = 3;
+export const SUSPEND_TOGGLE_COUNT = 10;
+export const SOURCE_CHURN_COUNT = 60;
+export const ROTATION_INTERVAL_BYTES = 32 * 1024;
+/** The writer checks the file size every 10th write, about once a second on iOS. */
+export const ROTATION_RECORDING_MS = 3500;
 export const TORTURE_TOGGLE_COUNT = 10;
 export const TORTURE_CHURN_COUNT = 10;
 export const TORTURE_STOP_RACE_COUNT = 5;

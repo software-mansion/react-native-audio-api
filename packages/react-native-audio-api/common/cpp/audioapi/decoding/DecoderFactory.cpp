@@ -43,11 +43,9 @@ concept OsFallbackOpenableSource =
 template <typename Decoder, typename Source>
 CreateDecoderResult createAndOpen(const Source &source) {
   auto decoder = std::make_unique<Decoder>();
-  if (auto opened = decoder->open(source); opened.is_err()) {
-    decoder->close();
-    return Err(opened.unwrap_err());
-  }
-  return Ok(DecoderPtr(std::move(decoder)));
+  return decoder->open(source).inspect_err([&] { decoder->close(); }).map([&] {
+    return DecoderPtr(std::move(decoder));
+  });
 }
 
 template <OsFallbackOpenableSource Source>

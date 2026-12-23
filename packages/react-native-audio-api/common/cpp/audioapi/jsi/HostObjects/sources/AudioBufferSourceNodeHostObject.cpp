@@ -195,7 +195,7 @@ void AudioBufferSourceNodeHostObject::setBuffer(const std::shared_ptr<SharedAudi
       : buffer->getSamples()->getNumberOfChannels();
   if (newOutputChannelNumber != audioBufferSourceNode_->getOutputChannelNumber()) {
     audioBufferSourceNode_->setOutputChannelNumber(newOutputChannelNumber);
-    renegotiate();
+    (void)renegotiate();
   }
 
   // Per Web Audio, assigning a buffer to an already-started source acquires its

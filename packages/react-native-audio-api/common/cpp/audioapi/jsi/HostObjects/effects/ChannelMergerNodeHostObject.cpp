@@ -34,7 +34,7 @@ ChannelMergerNodeHostObject::ChannelMergerNodeHostObject(
 
     // Edge input → output, so the inputs are always processed before the
     // output node that reads the assembled bus.
-    inputHostNode->connect(*this);
+    (void)inputHostNode->connect(*this);
 
     inputHostNodes_.push_back(std::move(inputHostNode));
   }
