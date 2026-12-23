@@ -77,7 +77,7 @@ List only the `foregroundServiceType` values the app uses (`mediaPlayback`, `mic
 
 ## Development
 
-This package is only NitroUI's side of the library: `src/registerModule.ts`, `cpp/`, `apple/` and `android/`. Everything else is react-native-audio-api's own source, reached through links in the gitignored `shared/`, so editing a file there edits the original. `pnpm install` creates the links, Nitrogen's bindings and the type declarations in `lib/`. Run `pnpm run prepare` again after adding a file next to a `react/` folder, changing a spec in `src/specs/` or changing the public types.
+This package is only NitroUI's side of the library: `src/registerModule.ts`, `cpp/`, `apple/` and `android/`. Everything else is react-native-audio-api's own source, reached through links in the gitignored `shared/`, so editing a file there edits the original. `pnpm install` creates the links, Nitrogen's bindings and the type declarations in `lib/`. Run `pnpm run prepare` again after adding a file next to a `react-native/` folder, changing a spec in `src/specs/` or changing the public types.
 
 To release the package, run the `npm-audio-package-build.yml` workflow and pick `nitro-audio-api`. Keep its major and minor version the same as react-native-audio-api's. `pnpm create:package` writes the tarball that gets published, with real files in place of the links.
 

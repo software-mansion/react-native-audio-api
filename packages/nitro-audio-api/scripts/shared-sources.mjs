@@ -27,8 +27,8 @@ const entries = [
   'src',
 ];
 
-// Every `react` folder, and the entries of the React Native and web builds.
-const hostOnly = /(^|\/)react(\/|$)|^src\/(index\.ts|api\.web\.ts|web-core|plugin|mock|development)(\/|$)/;
+// Every `react-native` folder, and the entries of the React Native and web builds.
+const hostOnly = /(^|\/)react-native(\/|$)|^src\/(index\.ts|api\.web\.ts|web-core|plugin|mock|development)(\/|$)/;
 
 const targetOf = (entry) => {
   const target = path.join(sharedDir, entry);
