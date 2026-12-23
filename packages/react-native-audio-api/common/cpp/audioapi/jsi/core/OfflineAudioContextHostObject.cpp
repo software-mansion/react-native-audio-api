@@ -2,11 +2,25 @@
 
 #include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/OfflineAudioContext.h>
-#include <audioapi/core/types/ContextState.h>
+#include <audioapi/jsi/utils/JsiPromise.h>
+#include <audioapi/jsi/utils/JsiUtils.h>
+#include <audioapi/utils/Result.hpp>
 #include <memory>
+#include <string>
 #include <utility>
 
 namespace audioapi {
+
+namespace {
+
+/// An accepted call settles its promise later, from the callback the context was given.
+void rejectOnError(const JsPromiseSettler &settler, const Result<NoneType, std::string> &result) {
+  if (result.is_err()) {
+    settler.reject(result.unwrap_err());
+  }
+}
+
+} // namespace
 
 OfflineAudioContextHostObject::OfflineAudioContextHostObject(
     int numberOfChannels,
@@ -26,28 +40,34 @@ OfflineAudioContextHostObject::OfflineAudioContextHostObject(
 }
 
 JSI_HOST_FUNCTION_IMPL(OfflineAudioContextHostObject, resume) {
-  return runAsyncStateChange(
-      ContextState::RUNNING, [](BaseAudioContext &context, LifecycleResolver resolver) {
-        dynamic_cast<OfflineAudioContext &>(context).resume(std::move(resolver));
-      });
+  return runAsyncStateChange([](BaseAudioContext &context, const JsPromiseSettler &settler) {
+    settle(settler, dynamic_cast<OfflineAudioContext &>(context).resume());
+  });
 }
 
 JSI_HOST_FUNCTION_IMPL(OfflineAudioContextHostObject, suspend) {
   double when = args[0].getNumber();
 
-  return runAsyncStateChange(
-      ContextState::SUSPENDED, [when](BaseAudioContext &context, LifecycleResolver resolver) {
-        dynamic_cast<OfflineAudioContext &>(context).suspend(when, std::move(resolver));
-      });
+  return runAsyncStateChange([when](BaseAudioContext &context, const JsPromiseSettler &settler) {
+    auto &offlineContext = dynamic_cast<OfflineAudioContext &>(context);
+    auto onSuspended = [settler] {
+      settler.resolve([](jsi::Runtime &) { return jsi::Value::undefined(); });
+    };
+    rejectOnError(settler, offlineContext.suspend(when, std::move(onSuspended)));
+  });
 }
 
 JSI_HOST_FUNCTION_IMPL(OfflineAudioContextHostObject, startRendering) {
-  context_->setPublishedState(ContextState::RUNNING);
-
-  return runAsyncStateChange<std::shared_ptr<AudioBuffer>>(
-      ContextState::CLOSED, [](BaseAudioContext &context, RenderResolver resolver) {
-        dynamic_cast<OfflineAudioContext &>(context).startRendering(std::move(resolver));
-      });
+  return runAsyncStateChange([](BaseAudioContext &context, const JsPromiseSettler &settler) {
+    auto &offlineContext = dynamic_cast<OfflineAudioContext &>(context);
+    // Owns the context, so that the rendering finishes even when JS has dropped the context.
+    auto onRendered =
+        [settler, owner = context.shared_from_this()](const std::shared_ptr<AudioBuffer> &buffer) {
+          settler.resolve(
+              [buffer](jsi::Runtime &runtime) { return jsiutils::toJsiValue(runtime, buffer); });
+        };
+    rejectOnError(settler, offlineContext.startRendering(std::move(onRendered)));
+  });
 }
 
 } // namespace audioapi

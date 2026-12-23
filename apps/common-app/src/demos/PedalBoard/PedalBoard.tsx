@@ -60,6 +60,7 @@ export default function PedalBoard() {
         source.onended = null;
         source.stop();
         source.disconnect();
+        sourceRef.current = null;
       }
       if (recorder.isRecording()) {
         recorder.stop().catch((error) => console.warn(error));
@@ -102,6 +103,14 @@ export default function PedalBoard() {
     source.start();
     sourceRef.current = source;
     setIsPlaying(true);
+    // Another screen may have suspended the shared context.
+    audioContext.resume().catch((error) => {
+      // Skip if already stopped or unmounted.
+      if (sourceRef.current === source) {
+        source.stop();
+        Alert.alert('Could not start playback', String(error));
+      }
+    });
   };
 
   const togglePlayback = () =>
@@ -128,15 +137,15 @@ export default function PedalBoard() {
     }
 
     recorder.connect(audioContext, slots[0].input);
-    if (audioContext.state === 'suspended') {
-      audioContext.resume();
-    }
     try {
+      if (audioContext.state === 'suspended') {
+        await audioContext.resume();
+      }
       await recorder.start();
       setIsRecording(true);
     } catch (error) {
       recorder.disconnect();
-      Alert.alert('Could not start the microphone', String(error));
+      Alert.alert('Could not start recording', String(error));
     }
   };
 

@@ -4,9 +4,7 @@
 #include <audioapi/core/graph/Graph.h>
 #include <audioapi/core/types/ContextState.h>
 #include <audioapi/core/types/OscillatorType.h>
-#include <audioapi/events/AudioEvent.h>
-#include <audioapi/events/EventCaller.hpp>
-#include <audioapi/utils/Result.hpp>
+#include <audioapi/core/utils/StateChangeDispatcher.h>
 #include <audioapi/utils/concurrency/CrossThreadEventScheduler.hpp>
 #include <audioapi/utils/concurrency/Disposer.hpp>
 #include <audioapi/utils/concurrency/ThreadPool.hpp>
@@ -30,30 +28,6 @@ class PeriodicWave;
 class AudioDestinationNode;
 class BaseAudioContext;
 
-template <typename ResolvedValue>
-class ContextPromiseResolver;
-
-/// Resolves with nothing (`undefined` in JS): resume / suspend / close.
-using ContextStateResolver = ContextPromiseResolver<NoneType>;
-/// Resolves with the rendered buffer: offline `startRendering`.
-using ContextRenderResolver = ContextPromiseResolver<std::shared_ptr<AudioBuffer>>;
-
-/// Settles a state-only lifecycle promise (resume / suspend / close).
-using LifecycleResolver = std::unique_ptr<ContextStateResolver>;
-/// Settles the offline `startRendering` promise with the rendered buffer.
-using RenderResolver = std::unique_ptr<ContextRenderResolver>;
-
-/// A `unique_ptr` to one of the two context resolvers.
-template <typename T>
-concept ContextPromiseResolverPtr =
-    std::same_as<T, LifecycleResolver> || std::same_as<T, RenderResolver>;
-
-/// A lifecycle body: receives the context and takes over the resolver the core method settles
-/// or keeps for later. The resolver type says what the promise resolves with, so a body cannot
-/// be handed the wrong one.
-template <typename F, typename Resolver = LifecycleResolver>
-concept LifecycleOperation = std::invocable<F, BaseAudioContext &, Resolver>;
-
 class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
  public:
   explicit BaseAudioContext(
@@ -62,9 +36,13 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   virtual ~BaseAudioContext();
   DELETE_COPY_AND_MOVE(BaseAudioContext);
 
-  ContextState getState() const;
   [[nodiscard]] bool isClosed() const {
     return state_.load(std::memory_order_acquire) == ContextState::CLOSED;
+  }
+  /// Whether the render thread owns the graph and the event queue. Stays true while the output
+  /// stream is dead or interrupted: it can come back at any moment, on another thread.
+  [[nodiscard]] bool isRendering() const {
+    return state_.load(std::memory_order_acquire) == ContextState::RUNNING;
   }
   [[nodiscard]] float getSampleRate() const {
     return sampleRate_;
@@ -72,24 +50,14 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   [[nodiscard]] double getCurrentTime() const;
   [[nodiscard]] std::size_t getCurrentSampleFrame() const;
 
-  void setState(ContextState state);
-
-  /// The value behind the JS `state` attribute. Read from the JSI getter on
-  /// the JS thread.
-  [[nodiscard]] ContextState getPublishedState() const {
-    return publishedState_.load(std::memory_order_acquire);
-  }
-
-  /// Publishes an acknowledged transition to the JS-visible state.
-  void setPublishedState(ContextState state) {
-    publishedState_.store(state, std::memory_order_release);
+  /// The engine's own state. JS may not have been told about it yet: the TS context keeps the value
+  /// of the `state` attribute.
+  [[nodiscard]] ContextState getState() const {
+    return state_.load(std::memory_order_acquire);
   }
 
   /// JS thread. Wires the `statechange` listener registered by the TS context.
   void assignOnStateChangeCallbackId(uint64_t callbackId);
-
-  /// Fires `statechange` for an acknowledged transition to @p state.
-  void dispatchStateChange(ContextState state);
 
   [[nodiscard]] std::shared_ptr<PeriodicWave> createPeriodicWave(
       const std::vector<std::complex<float>> &complexData,
@@ -130,30 +98,29 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   template <typename F>
   bool scheduleAudioEvent(F &&event) noexcept { // NOLINT(cppcoreguidelines-missing-std-forward)
     std::scoped_lock lock(driverMutex_);
-    if (isDriverRunning()) {
+    if (isRendering()) {
       return audioEventScheduler_.scheduleEvent(std::forward<F>(event));
     }
 
-    // Sole consumer while the driver is stopped: drain any control messages that
-    // were queued before the driver stopped (or before this sync call), then
+    // Sole consumer while nothing renders: drain any control messages that
+    // were queued before rendering stopped (or before this sync call), then
     // run the new event. Keeps FIFO with the SPSC even on the sync path.
     audioEventScheduler_.processAllEvents(*this);
     event(*this);
     return true;
   }
 
-  /// @brief Schedule an audio event produced on the JS runtime's finalizer
-  /// (GC) thread. Uses a dedicated SPSC channel so the main
-  /// `audioEventScheduler_` stays single-producer (JS thread).
-  ///
   /// @brief Runs a lifecycle control operation (resume / suspend / close / offline start)
-  /// under `driverMutex_`, handing it this context and @p resolver. The context HostObject
-  /// queues these on its serial promise lane, so operations on one context run FIFO and never
-  /// on the JS thread.
-  template <ContextPromiseResolverPtr Resolver, LifecycleOperation<Resolver> F>
-  void runLifecycleOperation(F &&operation, Resolver resolver) {
+  /// under `driverMutex_`, then fires `statechange` if it changed the state. The context HostObject
+  /// queues these on its serial promise lane, so operations on one context run FIFO and never on
+  /// the JS thread.
+  /// @note @p operation settles the JS promise itself, so that JS learns the new state from the
+  /// promise before the event.
+  template <std::invocable F>
+  void runLifecycleOperation(F &&operation) {
     std::scoped_lock lock(driverMutex_);
-    std::forward<F>(operation)(*this, std::move(resolver));
+    std::forward<F>(operation)();
+    dispatchStateChange(getState());
   }
 
   void processGraph(DSPAudioBuffer *buffer, int numFrames);
@@ -165,6 +132,12 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   /// the HostObject's promise lane, and the offline render thread.
   mutable std::mutex driverMutex_;
   std::atomic<ContextState> state_;
+
+  void setState(ContextState state);
+
+  /// Fires `statechange`, unless JS already knows @p state. Call it after settling the promise of
+  /// the transition, if there is one: JS updates the `state` attribute on that.
+  void dispatchStateChange(ContextState state);
 
   /// Debug-only: `driverMutex_` must already be held by the calling thread.
   void assertDriverMutexHeld() const {
@@ -181,12 +154,7 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
   std::shared_ptr<EventDispatcher> eventDispatcher_;
   /// context's own lane into the event loop's dispatch queue, shared with every node it owns.
   std::shared_ptr<AudioEventProducer> audioEventProducer_;
-
-  EventCaller<AudioEvent::STATE_CHANGE> stateChangeEvent_;
-  /// Ledger backing dispatchStateChange()'s dedupe; contexts start suspended.
-  std::atomic<ContextState> lastDispatchedState_{ContextState::SUSPENDED};
-  /// Backs the JS `state` attribute; written only via setPublishedState().
-  std::atomic<ContextState> publishedState_{ContextState::SUSPENDED};
+  StateChangeDispatcher stateChange_;
 
   std::shared_ptr<PeriodicWave> cachedSineWave_ = nullptr;
   std::shared_ptr<PeriodicWave> cachedSquareWave_ = nullptr;
@@ -199,9 +167,6 @@ class BaseAudioContext : public std::enable_shared_from_this<BaseAudioContext> {
 
  protected:
   const std::unique_ptr<graph::Graph> graph_;
-
- private:
-  [[nodiscard]] virtual bool isDriverRunning() const = 0;
 };
 
 } // namespace audioapi

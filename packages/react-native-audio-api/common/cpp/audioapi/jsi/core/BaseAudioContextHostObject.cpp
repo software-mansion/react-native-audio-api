@@ -80,6 +80,16 @@ BaseAudioContextHostObject::BaseAudioContextHostObject(
       JSI_EXPORT_FUNCTION(BaseAudioContextHostObject, createChannelSplitter));
 }
 
+void BaseAudioContextHostObject::settle(
+    const JsPromiseSettler &settler,
+    const Result<NoneType, std::string> &result) {
+  if (result.is_ok()) {
+    settler.resolve([](jsi::Runtime &) { return jsi::Value::undefined(); });
+  } else {
+    settler.reject(result.unwrap_err());
+  }
+}
+
 // Explicitly define destructors here, as they to exist in order to act as a
 // "key function" for the audio classes - this allow for RTTI to work
 // properly across dynamic library boundaries (i.e. dynamic_cast that is used by
@@ -91,8 +101,7 @@ BaseAudioContextHostObject::~BaseAudioContextHostObject() {
 }
 
 JSI_PROPERTY_GETTER_IMPL(BaseAudioContextHostObject, state) {
-  return jsiutils::toJsiValue(
-      runtime, enum_parser::contextStateToString(context_->getPublishedState()));
+  return jsiutils::toJsiValue(runtime, enum_parser::contextStateToString(context_->getState()));
 }
 
 JSI_PROPERTY_SETTER_IMPL(BaseAudioContextHostObject, onstatechange) {

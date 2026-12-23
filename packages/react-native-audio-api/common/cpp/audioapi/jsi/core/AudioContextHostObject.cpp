@@ -1,11 +1,10 @@
 #include <audioapi/jsi/core/AudioContextHostObject.h>
 
 #include <audioapi/core/AudioContext.h>
-#include <audioapi/core/types/ContextState.h>
 #include <audioapi/jsi/core/sources/MediaElementAudioSourceNodeHostObject.h>
+#include <audioapi/jsi/utils/JsiPromise.h>
 #include <audioapi/jsi/utils/JsiUtils.h>
 #include <memory>
-#include <utility>
 
 namespace audioapi {
 
@@ -35,24 +34,21 @@ AudioContextHostObject::~AudioContextHostObject() {
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioContextHostObject, close) {
-  return runAsyncStateChange(
-      ContextState::CLOSED, [](BaseAudioContext &context, LifecycleResolver resolver) {
-        dynamic_cast<AudioContext &>(context).close(std::move(resolver));
-      });
+  return runAsyncStateChange([](BaseAudioContext &context, const JsPromiseSettler &settler) {
+    settle(settler, dynamic_cast<AudioContext &>(context).close());
+  });
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioContextHostObject, resume) {
-  return runAsyncStateChange(
-      ContextState::RUNNING, [](BaseAudioContext &context, LifecycleResolver resolver) {
-        dynamic_cast<AudioContext &>(context).resume(std::move(resolver));
-      });
+  return runAsyncStateChange([](BaseAudioContext &context, const JsPromiseSettler &settler) {
+    settle(settler, dynamic_cast<AudioContext &>(context).resume());
+  });
 }
 
 JSI_HOST_FUNCTION_IMPL(AudioContextHostObject, suspend) {
-  return runAsyncStateChange(
-      ContextState::SUSPENDED, [](BaseAudioContext &context, LifecycleResolver resolver) {
-        dynamic_cast<AudioContext &>(context).suspend(std::move(resolver));
-      });
+  return runAsyncStateChange([](BaseAudioContext &context, const JsPromiseSettler &settler) {
+    settle(settler, dynamic_cast<AudioContext &>(context).suspend());
+  });
 }
 
 JSI_PROPERTY_GETTER_IMPL(AudioContextHostObject, outputLatency) {
