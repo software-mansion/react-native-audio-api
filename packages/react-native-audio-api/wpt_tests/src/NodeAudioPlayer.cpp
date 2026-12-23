@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -15,7 +16,7 @@ NodeAudioPlayer::~NodeAudioPlayer() {
   cleanup();
 }
 
-bool NodeAudioPlayer::start() {
+bool NodeAudioPlayer::start(std::function<void()> /*onStreamFailure*/) {
   beginOutputGeneration();
   if (!worker_.joinable()) {
     shouldStop_.store(false, std::memory_order_release);
@@ -102,11 +103,10 @@ std::shared_ptr<AudioPlayer> createPlatformAudioPlayer(
     const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
     float sampleRate,
     const std::shared_ptr<AudioThreadGate> &renderGate,
-    const std::shared_ptr<StreamFailureReporter> &streamFailures,
     AudioContextLatencyHint latencyHint,
     AndroidOutputProfile /*outputProfile*/) {
   return std::make_shared<NodeAudioPlayer>(
-      renderAudio, sampleRate, renderGate, streamFailures, latencyHint);
+      renderAudio, sampleRate, renderGate, latencyHint);
 }
 
 } // namespace audioapi

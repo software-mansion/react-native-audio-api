@@ -19,13 +19,12 @@ class IOSAudioPlayer : public AudioPlayer {
       const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
       float sampleRate,
       const std::shared_ptr<AudioThreadGate> &renderGate,
-      const std::shared_ptr<StreamFailureReporter> &streamFailures,
       AudioContextLatencyHint latencyHint);
   ~IOSAudioPlayer() override;
 
   DELETE_COPY_AND_MOVE(IOSAudioPlayer);
 
-  bool start() override;
+  bool start(std::function<void()> onStreamFailure) override;
   void stop() override;
   void cleanup() override;
 

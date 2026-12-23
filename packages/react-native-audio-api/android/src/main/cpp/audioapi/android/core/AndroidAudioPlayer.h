@@ -4,6 +4,7 @@
 #include <oboe/Oboe.h>
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 
@@ -23,15 +24,17 @@ class AndroidAudioPlayer : public AudioPlayer,
       const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
       float sampleRate,
       const std::shared_ptr<AudioThreadGate> &renderGate,
-      const std::shared_ptr<StreamFailureReporter> &streamFailures,
       AudioContextLatencyHint latencyHint,
       AndroidOutputProfile outputProfile);
   DELETE_COPY_AND_MOVE(AndroidAudioPlayer);
   ~AndroidAudioPlayer() override = default;
 
-  bool start() override;
+  bool start(std::function<void()> onStreamFailure) override;
   void stop() override;
   void cleanup() override;
+
+  /// Replaces the current stream if it has died because the device went away.
+  bool tryRecoverStream() override;
 
   [[nodiscard]] bool isRunning() const override;
 
@@ -53,6 +56,9 @@ class AndroidAudioPlayer : public AudioPlayer,
   /// `Locked` methods require it to be held by the caller and must not call the public locking methods.
   /// The context calls in with its driver mutex held, so that one always comes first.
   mutable std::mutex streamMutex_;
+  /// Set by the first `start()`, before any stream exists, and never changed again. So Oboe's error
+  /// thread reads it without `streamMutex_`, which must not be held during the call.
+  std::function<void()> onStreamFailure_;
   /// Updated on the audio thread from each Oboe callback `numFrames`.
   std::atomic<int32_t> lastCallbackFrameCount_{0};
   AndroidOutputProfile outputProfile_;
@@ -70,8 +76,6 @@ class AndroidAudioPlayer : public AudioPlayer,
 
   bool openAudioStreamLocked();
   bool rebuildStreamLocked();
-  /// Tries to replace the current stream if it has died. Returns whether it could not.
-  bool recoverFromError();
   bool startStreamLocked();
   void cleanupLocked();
   [[nodiscard]] bool isRunningLocked() const;

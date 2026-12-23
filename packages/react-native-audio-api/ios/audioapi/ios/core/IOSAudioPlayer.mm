@@ -61,9 +61,8 @@ IOSAudioPlayer::IOSAudioPlayer(
     const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
     float sampleRate,
     const std::shared_ptr<AudioThreadGate> &renderGate,
-    const std::shared_ptr<StreamFailureReporter> &streamFailures,
     AudioContextLatencyHint latencyHint)
-    : AudioPlayer(renderAudio, sampleRate, renderGate, streamFailures, latencyHint),
+    : AudioPlayer(renderAudio, sampleRate, renderGate, latencyHint),
       preferredIOBufferFrames_(preferredIOBufferFramesFor(latencyHint))
 {
   IOSAudioPlayer *player = this;
@@ -119,7 +118,7 @@ void IOSAudioPlayer::deliverOutputBuffers(
       });
 }
 
-bool IOSAudioPlayer::start()
+bool IOSAudioPlayer::start(std::function<void()> onStreamFailure)
 {
   // The engine is shared, so it may be running for another player while this one is detached.
   if (sourceNodeId_ != nil && isRunning()) {
@@ -154,10 +153,7 @@ bool IOSAudioPlayer::start()
   // you will need to start and stop player very frequently
   [audioEngine stopIfNecessary];
   if (sourceNodeId_ == nil) {
-    std::shared_ptr<StreamFailureReporter> streamFailures = streamFailures_;
-    IOSAudioPlayer *player = this;
-    OnOutputRecoveryFailedBlock onStreamFail =
-        ^{ streamFailures->report([player] { return !player->isRunning(); }); };
+    OnOutputRecoveryFailedBlock onStreamFail = ^{ onStreamFailure(); };
     sourceNodeId_ = [audioEngine attachSourceNodeWithRenderBlock:renderBlock_
                                                       sampleRate:sampleRate_
                                                     channelCount:DEFAULT_CHANNEL_COUNT
@@ -244,12 +240,10 @@ std::shared_ptr<AudioPlayer> createPlatformAudioPlayer(
     const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
     float sampleRate,
     const std::shared_ptr<AudioThreadGate> &renderGate,
-    const std::shared_ptr<StreamFailureReporter> &streamFailures,
     AudioContextLatencyHint latencyHint,
     AndroidOutputProfile /*outputProfile*/)
 {
-  return std::make_shared<IOSAudioPlayer>(
-      renderAudio, sampleRate, renderGate, streamFailures, latencyHint);
+  return std::make_shared<IOSAudioPlayer>(renderAudio, sampleRate, renderGate, latencyHint);
 }
 
 } // namespace audioapi

@@ -50,10 +50,9 @@ AndroidAudioPlayer::AndroidAudioPlayer(
     const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
     float sampleRate,
     const std::shared_ptr<AudioThreadGate> &renderGate,
-    const std::shared_ptr<StreamFailureReporter> &streamFailures,
     AudioContextLatencyHint latencyHint,
     AndroidOutputProfile outputProfile)
-    : AudioPlayer(renderAudio, sampleRate, renderGate, streamFailures, latencyHint),
+    : AudioPlayer(renderAudio, sampleRate, renderGate, latencyHint),
       outputProfile_(outputProfile) {}
 
 bool AndroidAudioPlayer::openAudioStreamLocked() {
@@ -106,8 +105,11 @@ bool AndroidAudioPlayer::startStreamLocked() {
   return mStream_ != nullptr && mStream_->requestStart() == oboe::Result::OK;
 }
 
-bool AndroidAudioPlayer::start() {
+bool AndroidAudioPlayer::start(std::function<void()> onStreamFailure) {
   std::scoped_lock lock(streamMutex_);
+  if (!onStreamFailure_) {
+    onStreamFailure_ = std::move(onStreamFailure);
+  }
   if (isRunningLocked() || startStreamLocked()) {
     return true;
   }
@@ -211,13 +213,13 @@ void AndroidAudioPlayer::keepAudioThreadOnOneCore() {
 }
 
 void AndroidAudioPlayer::onErrorAfterClose(oboe::AudioStream * /*stream*/, oboe::Result /*error*/) {
-  // report() would deadlock on its own mutex if it was called again inside a running report. Oboe
-  // 1.9.3 cannot cause that: it calls this once per stream, on a new thread, even when the stream
-  // that recovery has just rebuilt fails too.
-  streamFailures_->report([this] { return recoverFromError(); });
+  // Takes the context's driver mutex, so it would deadlock if it was called inside a running
+  // recovery. Oboe 1.9.3 cannot cause that: it calls this once per stream, on a new thread, even
+  // when the stream that recovery has just rebuilt fails too.
+  onStreamFailure_();
 }
 
-bool AndroidAudioPlayer::recoverFromError() {
+bool AndroidAudioPlayer::tryRecoverStream() {
   std::scoped_lock lock(streamMutex_);
 
   // The error thread is detached and can arrive late: if a restart or a concurrent
@@ -225,7 +227,7 @@ bool AndroidAudioPlayer::recoverFromError() {
   // Comparing addresses would not tell: Oboe keeps only the inner stream of a converting one alive
   // here, so the new stream may reuse the address. A failed stream is always closed by now.
   if (mStream_ == nullptr || mStream_->getState() != oboe::StreamState::Closed) {
-    return false;
+    return true;
   }
 
   // Check if the stream was expected to be running when the error occurred
@@ -236,12 +238,12 @@ bool AndroidAudioPlayer::recoverFromError() {
 
   // Best effort rebuild; a suspended context keeps the rebuilt stream paused until resume().
   if (deviceLost && rebuildStreamLocked() && (!wasRunning || startStreamLocked())) {
-    return false;
+    return true;
   }
 
   // A dead stream cannot be restarted: drop it, so the next start() or resume() opens a new one.
   cleanupLocked();
-  return true;
+  return false;
 }
 
 double AndroidAudioPlayer::getBaseLatency() const {
@@ -310,11 +312,10 @@ std::shared_ptr<AudioPlayer> createPlatformAudioPlayer(
     const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
     float sampleRate,
     const std::shared_ptr<AudioThreadGate> &renderGate,
-    const std::shared_ptr<StreamFailureReporter> &streamFailures,
     AudioContextLatencyHint latencyHint,
     AndroidOutputProfile outputProfile) {
   return std::make_shared<AndroidAudioPlayer>(
-      renderAudio, sampleRate, renderGate, streamFailures, latencyHint, outputProfile);
+      renderAudio, sampleRate, renderGate, latencyHint, outputProfile);
 }
 
 } // namespace audioapi

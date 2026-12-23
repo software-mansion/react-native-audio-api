@@ -14,25 +14,23 @@ flowchart LR
   C -->|owns| P[AudioPlayer]
   C --- G[AudioThreadGate]
   P --- G
-  C --- R[StreamFailureReporter]
-  P --- R
-  E[Error callback] -.->|reports to| R
+  E[Error callback] -.->|locks a weak_ptr to| C
   A[Render callback] -.->|enters| G
 ```
 
 Two kinds of platform thread call in: the one that renders, and the one that reports a dead stream. Either can arrive after the context is gone. Oboe runs its error callback on a detached thread, and `AudioEngine` calls its recovery block later, on the main queue.
 
-So these threads never own the context and never hold a pointer to it that could dangle. Each reaches it through a small object shared by the context and the player, which the context shuts before it dies:
+So neither thread holds a pointer to the context that could dangle, but each solves it in its own way:
 
 | | Render callback | Failure report |
 | --- | --- | --- |
-| Shared object | `AudioThreadGate` | `StreamFailureReporter` |
-| Shut by | `disarm()`, then `waitForQuiescence()` | `disconnect()` |
-| May lock | No | Yes |
+| Reaches the context through | `AudioThreadGate`, shared by the context and the player | a `weak_ptr`, inside the callback passed to `AudioPlayer::start()` |
+| Context already gone | the gate is disarmed for good | `lock()` fails |
+| Context dropped during the call | `~AudioContext` waits for the call to return | the call owns the context until it returns |
 
-Both wait for a call in progress, and turn every later call into a no-op. That is why raw `this` pointers are safe inside them.
+The render callback must never own the context: as its last owner it would run `~AudioContext` on the audio thread, which would free memory there and then wait for itself. The gate lets it use a raw `this` instead.
 
-A `weak_ptr` to the context would not be enough. Locking it makes the platform thread a temporary owner, possibly the last one, and then `~AudioContext` runs on that thread.
+A failure report may own it. If it turns out to be the last owner, `~AudioContext` runs on Oboe's error thread or on the main queue, just as it can already run on the thread of a queued promise. The recorder reports a lost input the same way, through `RecorderInputEvents`. The callback comes with `start()` and not with the player's constructor, because the context creates the player in its own constructor, where `weak_from_this()` is still empty.
 
 ## The gate belongs to the context
 
@@ -57,14 +55,14 @@ Arming first also means that the audio thread can send an event before the `resu
 
 ## When a stream dies
 
-1. The platform thread calls `StreamFailureReporter::report()` with a function that answers "is it still failed?".
+1. The platform thread calls the callback that the context passed to `start()`.
 2. The context takes its driver mutex. If it was closed in the meantime, it stops here.
-3. It calls the function. Android tries to rebuild the stream at this point, and answers `false` when that works or when the stream was already replaced. Oboe closes the stream for every error, so every error is reported, but only `ErrorDisconnected` and `ErrorTimeout` mean the device went away and are worth a rebuild. The recorder makes the same split: it reopens its input after those two and reports a failure after any other.
-4. If it is, a context that was rendering stops, becomes `suspended`, and fires `error` followed by `statechange`, in [the order the spec sets](https://webaudio.github.io/web-audio-api/#error-handling-on-a-running-audio-context). A suspended context only fires `error`. The next `resume()` starts from scratch, and so does a source's `start()` unless the app suspended the context.
+3. It calls the player's `tryRecoverStream()`. This has to wait for the driver mutex: an answer from before it could be out of date, and the context would stop a stream that a `resume()` has just restarted. Android tries to rebuild the stream at this point, and returns `true` when that works or when the stream was already replaced. Oboe closes the stream for every error, so every error is reported, but only `ErrorDisconnected` and `ErrorTimeout` mean the device went away and are worth a rebuild. The recorder makes the same split: it reopens its input after those two and reports a failure after any other. Other players only check whether they are running again.
+4. If it returns `false`, a context that was rendering stops, becomes `suspended`, and fires `error` followed by `statechange`, in [the order the spec sets](https://webaudio.github.io/web-audio-api/#error-handling-on-a-running-audio-context). A suspended context only fires `error`. The next `resume()` starts from scratch, and so does a source's `start()` unless the app suspended the context.
 
 Until then the context stays `RUNNING`, and so it does during an iOS interruption, because the stream can come back at any moment. A `suspend()` that gets in before the report disarms the gate, so step 3 may replace the stream but does not start it. [AudioContext state](./context-state.mdx#transitions) lists what every call does in that situation.
 
-Locks are always taken in this order: the reporter's, the context's driver mutex, then the platform's own (`streamMutex_`, `_engineLock`). `~AudioContext` has to disconnect the reporter before it takes the driver mutex, or it would deadlock with a report in progress.
+Locks are always taken in this order: the context's driver mutex, then the platform's own (`streamMutex_`, `_engineLock`). So a player calls the failure callback with none of its own locks held.
 
 ## Device buffers and render quantum
 

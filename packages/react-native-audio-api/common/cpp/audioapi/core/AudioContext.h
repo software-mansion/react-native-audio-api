@@ -6,7 +6,6 @@
 #include <audioapi/core/types/AudioContextOptions.h>
 #include <audioapi/core/types/AudioTimestamp.h>
 #include <audioapi/core/utils/AudioThreadGate.h>
-#include <audioapi/core/utils/StreamFailureReporter.h>
 #include <audioapi/events/AudioEvent.h>
 #include <audioapi/events/EventCaller.hpp>
 #include <audioapi/utils/Macros.h>
@@ -56,7 +55,6 @@ class AudioContext : public BaseAudioContext {
   /// Armed while the player may render the graph. Shared with the player, whose platform callbacks
   /// can outlive both.
   const std::shared_ptr<AudioThreadGate> renderGate_ = std::make_shared<AudioThreadGate>();
-  const std::shared_ptr<StreamFailureReporter> streamFailures_;
   std::shared_ptr<AudioPlayer> audioPlayer_;
 
   EventCaller<AudioEvent::CONTEXT_ERROR> onErrorEvent_;
@@ -74,7 +72,7 @@ class AudioContext : public BaseAudioContext {
   void takeGraphBack();
 
   /// Runs on the platform thread that saw the stream die.
-  void onStreamFailure(const StreamFailureReporter::IsStillFailed &isStillFailed);
+  void onStreamFailure();
 };
 
 } // namespace audioapi

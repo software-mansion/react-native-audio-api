@@ -15,6 +15,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <future>
 #include <memory>
 #include <mutex>
@@ -23,6 +24,7 @@
 #include <optional>
 #include <random>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace audioapi {
@@ -35,7 +37,8 @@ class FakeAudioPlayer : public AudioPlayer {
  public:
   using AudioPlayer::AudioPlayer;
 
-  bool start() override {
+  bool start(std::function<void()> onStreamFailure) override {
+    onStreamFailure_ = std::move(onStreamFailure);
     beginOutputGeneration();
     wasArmedAtStart = renderGate_->isArmed();
     isStreaming_ = startSucceeds;
@@ -49,6 +52,9 @@ class FakeAudioPlayer : public AudioPlayer {
   }
   void cleanup() override {
     ++cleanupCount;
+  }
+  bool tryRecoverStream() override {
+    return recover();
   }
   [[nodiscard]] double getBaseLatency() const override {
     return 0.0;
@@ -68,8 +74,9 @@ class FakeAudioPlayer : public AudioPlayer {
     isStreaming_ = false;
   }
 
-  [[nodiscard]] std::shared_ptr<StreamFailureReporter> streamFailures() const {
-    return streamFailures_;
+  /// The platform reports that the stream died.
+  void reportFailure() {
+    onStreamFailure_();
   }
 
   /// One device buffer the way a platform stream callback renders it: through the render gate.
@@ -96,6 +103,9 @@ class FakeAudioPlayer : public AudioPlayer {
     return anchor ? anchor->contextFrame : -1;
   }
 
+  std::function<bool()> recover = [] {
+    return false;
+  };
   bool startSucceeds = true;
   bool wasArmedAtStart = false;
   bool wasArmedAtStop = true;
@@ -105,6 +115,7 @@ class FakeAudioPlayer : public AudioPlayer {
 
  private:
   std::atomic<bool> isStreaming_{false};
+  std::function<void()> onStreamFailure_;
 };
 
 bool failPlayerCreation = false;
@@ -177,14 +188,12 @@ std::shared_ptr<AudioPlayer> audioapi::createPlatformAudioPlayer(
     const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
     float sampleRate,
     const std::shared_ptr<AudioThreadGate> &renderGate,
-    const std::shared_ptr<StreamFailureReporter> &streamFailures,
     AudioContextLatencyHint latencyHint,
     AndroidOutputProfile) {
   if (failPlayerCreation) {
     throw std::bad_alloc();
   }
-  lastPlayer = std::make_shared<FakeAudioPlayer>(
-      renderAudio, sampleRate, renderGate, streamFailures, latencyHint);
+  lastPlayer = std::make_shared<FakeAudioPlayer>(renderAudio, sampleRate, renderGate, latencyHint);
   return lastPlayer;
 }
 
@@ -385,7 +394,7 @@ TEST_F(AudioContextTest, StreamFailureAfterCloseDoesNothing) {
   ASSERT_TRUE(context->lockedClose());
   EXPECT_CALL(*registry, dispatchEvent).Times(0);
 
-  lastPlayer->streamFailures()->report([] { return true; });
+  lastPlayer->reportFailure();
 
   EXPECT_TRUE(context->isClosed());
   EXPECT_EQ(lastPlayer->stopCount, 1);
@@ -426,7 +435,7 @@ TEST_F(AudioContextTest, StreamFailureStopsTheContextAndAllowsARestart) {
   auto context = std::make_shared<TestAudioContext>();
   ASSERT_TRUE(context->lockedResume());
 
-  lastPlayer->streamFailures()->report([] { return true; });
+  lastPlayer->reportFailure();
 
   EXPECT_EQ(lastPlayer->stopCount, 1);
   EXPECT_EQ(context->getState(), ContextState::SUSPENDED);
@@ -445,11 +454,11 @@ TEST_F(AudioContextTest, StreamFailureFiresErrorThenStateChange) {
   ::testing::InSequence inOrder;
   EXPECT_CALL(*registry, dispatchEvent(AudioEvent::CONTEXT_ERROR, 1, ::testing::_));
   EXPECT_CALL(*registry, dispatchEvent(AudioEvent::STATE_CHANGE, 2, ::testing::_));
-  lastPlayer->streamFailures()->report([] { return true; });
+  lastPlayer->reportFailure();
 }
 
 TEST_F(AudioContextTest, StreamFailureWhileSuspendedFiresOnlyError) {
-  auto registry = std::make_shared<MockEventDispatcher>();
+  auto registry = std::make_shared<test::MockEventDispatcher>();
   auto context = std::make_shared<TestAudioContext>(registry);
   context->assignOnErrorCallbackId(1);
   context->assignOnStateChangeCallbackId(2);
@@ -458,7 +467,7 @@ TEST_F(AudioContextTest, StreamFailureWhileSuspendedFiresOnlyError) {
 
   EXPECT_CALL(*registry, dispatchEvent(AudioEvent::CONTEXT_ERROR, 1, ::testing::_));
   EXPECT_CALL(*registry, dispatchEvent(AudioEvent::STATE_CHANGE, 2, ::testing::_)).Times(0);
-  lastPlayer->streamFailures()->report([] { return true; });
+  lastPlayer->reportFailure();
 
   EXPECT_EQ(context->getState(), ContextState::SUSPENDED);
   EXPECT_EQ(lastPlayer->stopCount, 1);
@@ -468,7 +477,10 @@ TEST_F(AudioContextTest, RecoveredStreamKeepsTheContextRunning) {
   auto context = std::make_shared<TestAudioContext>();
   ASSERT_TRUE(context->lockedResume());
 
-  lastPlayer->streamFailures()->report([] { return false; });
+  lastPlayer->recover = [] {
+    return true;
+  };
+  lastPlayer->reportFailure();
 
   EXPECT_EQ(lastPlayer->stopCount, 0);
   EXPECT_TRUE(lastPlayer->isRunning());
@@ -490,46 +502,44 @@ TEST_F(AudioContextTest, EventsWaitForTheAudioThreadWhileTheStreamIsLost) {
 }
 
 TEST_F(AudioContextTest, StreamFailureAfterTheContextIsGoneDoesNothing) {
-  std::make_shared<TestAudioContext>().reset();
+  auto context = std::make_shared<TestAudioContext>();
+  ASSERT_TRUE(context->lockedResume());
+  context.reset();
   bool asked = false;
-
-  lastPlayer->streamFailures()->report([&asked] {
+  lastPlayer->recover = [&asked] {
     asked = true;
-    return true;
-  });
+    return false;
+  };
+
+  lastPlayer->reportFailure();
 
   EXPECT_FALSE(asked);
 }
 
-TEST_F(AudioContextTest, DroppingTheLastOwnerWaitsForAFailureReport) {
+TEST_F(AudioContextTest, FailureReportKeepsTheContextAliveUntilItReturns) {
   auto context = std::make_shared<TestAudioContext>();
   ASSERT_TRUE(context->lockedResume());
+  const std::weak_ptr<TestAudioContext> weakContext = context;
   std::promise<void> entered;
   std::promise<void> release;
-  std::atomic<bool> destroyed{false};
-  bool destroyedDuringReport = true;
+  bool aliveDuringReport = false;
 
-  std::thread errorThread([&, failures = lastPlayer->streamFailures()] {
-    failures->report([&] {
-      entered.set_value();
-      release.get_future().wait();
-      destroyedDuringReport = destroyed.load();
-      return true;
-    });
-  });
+  lastPlayer->recover = [&] {
+    entered.set_value();
+    release.get_future().wait();
+    aliveDuringReport = !weakContext.expired();
+    return false;
+  };
+
+  std::thread errorThread([player = lastPlayer] { player->reportFailure(); });
   entered.get_future().wait();
-
-  std::thread dropLastOwner([&destroyed, owner = std::move(context)]() mutable {
-    owner.reset();
-    destroyed.store(true);
-  });
-  // Gives the destructor time to start waiting; the test holds either way.
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  context.reset();
   release.set_value();
-
   errorThread.join();
-  dropLastOwner.join();
-  EXPECT_FALSE(destroyedDuringReport);
+
+  EXPECT_TRUE(aliveDuringReport);
+  EXPECT_TRUE(weakContext.expired());
+  EXPECT_EQ(lastPlayer->cleanupCount, 1);
 }
 
 // Device buffers that are not whole quanta must still play every rendered frame once, in order.
@@ -548,10 +558,9 @@ TEST(AudioPlayerTest, CarriesTheRestOfAQuantumOverToTheNextDeviceBuffer) {
       },
       44100,
       gate,
-      std::make_shared<StreamFailureReporter>(nullptr),
       AudioContextLatencyHint::INTERACTIVE);
   gate->arm();
-  player.start();
+  player.start(nullptr);
 
   int played = 0;
   for (const int bufferSize : {300, 50, 10, 300}) {
@@ -567,7 +576,7 @@ TEST(AudioPlayerTest, CarriesTheRestOfAQuantumOverToTheNextDeviceBuffer) {
   gate->disarm();
   player.stop();
   gate->arm();
-  player.start();
+  player.start(nullptr);
   EXPECT_EQ(player.render(1).front(), sampleAt(played));
   EXPECT_EQ(player.lastOutputFrame(), played);
 }

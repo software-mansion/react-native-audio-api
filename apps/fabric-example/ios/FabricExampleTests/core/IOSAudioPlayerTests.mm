@@ -35,11 +35,10 @@ class IOSAudioPlayer : public AudioPlayer {
       const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
       float sampleRate,
       const std::shared_ptr<AudioThreadGate> &renderGate,
-      const std::shared_ptr<StreamFailureReporter> &streamFailures,
       AudioContextLatencyHint latencyHint);
   ~IOSAudioPlayer() override;
 
-  bool start() override;
+  bool start(std::function<void()> onStreamFailure) override;
   void stop() override;
   void cleanup() override;
 
@@ -223,7 +222,6 @@ class TestableIOSAudioPlayer : public IOSAudioPlayer {
             renderAudio,
             sampleRate,
             std::make_shared<AudioThreadGate>(),
-            std::make_shared<StreamFailureReporter>(nullptr),
             AudioContextLatencyHint::INTERACTIVE)
   {
   }
@@ -350,7 +348,7 @@ static std::unique_ptr<TestableIOSAudioPlayer> makePlayer()
   auto player = makePlayer();
   player->setRunning(true);
 
-  XCTAssertTrue(player->start());
+  XCTAssertTrue(player->start(nullptr));
   XCTAssertEqual(self.sessionManager.ensureActiveCallCount, 1);
   XCTAssertFalse(self.sessionManager.lastEnsureActiveForce);
   XCTAssertEqual(self.audioEngine.stopIfNecessaryCallCount, 1);
@@ -374,7 +372,7 @@ static std::unique_ptr<TestableIOSAudioPlayer> makePlayer()
                                                                 code:1
                                                             userInfo:nil];
 
-  XCTAssertFalse(player->start());
+  XCTAssertFalse(player->start(nullptr));
   XCTAssertEqual(self.sessionManager.ensureActiveCallCount, 1);
   XCTAssertEqual(self.audioEngine.stopIfNecessaryCallCount, 0);
   XCTAssertEqual(self.audioEngine.attachSourceNodeCallCount, 0);
@@ -387,7 +385,7 @@ static std::unique_ptr<TestableIOSAudioPlayer> makePlayer()
   auto player = makePlayer();
   self.audioEngine.startIfNecessaryResult = NO;
 
-  XCTAssertFalse(player->start());
+  XCTAssertFalse(player->start(nullptr));
   XCTAssertEqual(self.audioEngine.stopIfNecessaryCallCount, 1);
   XCTAssertEqual(self.audioEngine.attachSourceNodeCallCount, 1);
   XCTAssertEqual(self.audioEngine.startIfNecessaryCallCount, 1);
@@ -405,7 +403,7 @@ static std::unique_ptr<TestableIOSAudioPlayer> makePlayer()
   auto player = makePlayer();
   self.audioEngine.startIfNecessaryResult = NO;
 
-  XCTAssertFalse(player->start());
+  XCTAssertFalse(player->start(nullptr));
   XCTAssertEqual(self.audioEngine.attachedSourceNodeIds.count, 0UL);
   XCTAssertNil(player->sourceNodeId());
 
@@ -426,8 +424,8 @@ static std::unique_ptr<TestableIOSAudioPlayer> makePlayer()
   auto player = makePlayer();
 
   // The engine is not reported running, so the second start goes past the running check.
-  XCTAssertTrue(player->start());
-  XCTAssertTrue(player->start());
+  XCTAssertTrue(player->start(nullptr));
+  XCTAssertTrue(player->start(nullptr));
 
   XCTAssertEqual(self.audioEngine.attachSourceNodeCallCount, 1);
   XCTAssertEqual(self.audioEngine.startIfNecessaryCallCount, 2);
@@ -438,12 +436,12 @@ static std::unique_ptr<TestableIOSAudioPlayer> makePlayer()
 {
   auto player = makePlayer();
   player->setRunning(true);
-  XCTAssertTrue(player->start());
+  XCTAssertTrue(player->start(nullptr));
   self.audioEngine.fakeEngineRunning = YES;
   self.audioEngine.state = AudioEngineStateRunning;
   [self resetEngineCallCounts];
 
-  XCTAssertTrue(player->start());
+  XCTAssertTrue(player->start(nullptr));
   XCTAssertEqual(self.sessionManager.ensureActiveCallCount, 0);
   XCTAssertEqual(self.audioEngine.attachSourceNodeCallCount, 0);
 }
@@ -455,7 +453,7 @@ static std::unique_ptr<TestableIOSAudioPlayer> makePlayer()
   self.audioEngine.fakeEngineRunning = YES;
   self.audioEngine.state = AudioEngineStateRunning;
 
-  XCTAssertTrue(player->start());
+  XCTAssertTrue(player->start(nullptr));
   XCTAssertEqual(self.audioEngine.attachSourceNodeCallCount, 1);
   XCTAssertNotNil(player->sourceNodeId());
 }
@@ -463,7 +461,7 @@ static std::unique_ptr<TestableIOSAudioPlayer> makePlayer()
 - (void)testStopDetachesSource
 {
   auto player = makePlayer();
-  XCTAssertTrue(player->start());
+  XCTAssertTrue(player->start(nullptr));
   self.audioEngine.fakeEngineRunning = YES;
   self.audioEngine.state = AudioEngineStateRunning;
 
@@ -490,7 +488,7 @@ static std::unique_ptr<TestableIOSAudioPlayer> makePlayer()
 - (void)testCleanupDetachesSource
 {
   auto player = makePlayer();
-  XCTAssertTrue(player->start());
+  XCTAssertTrue(player->start(nullptr));
 
   player->cleanup();
 

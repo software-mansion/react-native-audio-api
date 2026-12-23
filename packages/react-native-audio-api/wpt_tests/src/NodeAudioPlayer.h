@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <thread>
@@ -16,14 +17,13 @@ class NodeAudioPlayer final : public AudioPlayer {
       const std::function<void(DSPAudioBuffer *, int)> &renderAudio,
       float sampleRate,
       const std::shared_ptr<AudioThreadGate> &renderGate,
-      const std::shared_ptr<StreamFailureReporter> &streamFailures,
       AudioContextLatencyHint latencyHint)
-      : AudioPlayer(renderAudio, sampleRate, renderGate, streamFailures, latencyHint) {}
+      : AudioPlayer(renderAudio, sampleRate, renderGate, latencyHint) {}
   ~NodeAudioPlayer() override;
 
   DELETE_COPY_AND_MOVE(NodeAudioPlayer);
 
-  bool start() override;
+  bool start(std::function<void()> onStreamFailure) override;
   /// Nothing to do: the worker idles while the render gate is disarmed.
   void stop() override {}
   void cleanup() override;

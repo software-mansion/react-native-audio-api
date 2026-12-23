@@ -6,6 +6,7 @@
 
 #include <memory>
 #include <string>
+#include <utility>
 
 namespace audioapi {
 
@@ -17,11 +18,6 @@ AudioContext::AudioContext(
     : BaseAudioContext(sampleRate, eventDispatcher),
       latencyHint_(latencyHint),
       androidOutputProfile_(androidOutputProfile),
-      streamFailures_(
-          std::make_shared<StreamFailureReporter>(
-              [this](const StreamFailureReporter::IsStillFailed &isStillFailed) {
-                onStreamFailure(isStillFailed);
-              })),
       onErrorEvent_(eventDispatcher) {
   // The render callback can hold a raw `this`: it runs only on the stream's I/O thread, and
   // `~AudioContext` stops the stream and waits in `takeGraphBack()` for every render to
@@ -30,15 +26,11 @@ AudioContext::AudioContext(
       [this](DSPAudioBuffer *buf, int n) { processGraph(buf, n); },
       getSampleRate(),
       renderGate_,
-      streamFailures_,
       latencyHint_,
       androidOutputProfile_);
 }
 
 AudioContext::~AudioContext() {
-  // Before `driverMutex_`, which a report in progress takes.
-  streamFailures_->disconnect();
-
   if (!isClosed()) {
     std::scoped_lock lock(driverMutex_);
     stopRendering();
@@ -119,7 +111,14 @@ bool AudioContext::startRendering() {
     graph_->disableProducerSelfDrain();
   }
   renderGate_->arm();
-  if (!audioPlayer_->start()) {
+
+  auto onFailure = [weakContext = weak_from_this()] {
+    if (const auto context = weakContext.lock()) {
+      std::static_pointer_cast<AudioContext>(context)->onStreamFailure();
+    }
+  };
+
+  if (!audioPlayer_->start(std::move(onFailure))) {
     renderGate_->disarm();
     setState(ContextState::SUSPENDED);
     takeGraphBack();
@@ -146,11 +145,12 @@ void AudioContext::takeGraphBack() {
   processAudioEvents();
 }
 
-void AudioContext::onStreamFailure(const StreamFailureReporter::IsStillFailed &isStillFailed) {
+void AudioContext::onStreamFailure() {
   std::scoped_lock lock(driverMutex_);
 
-  // The report may have waited behind a close() or a restart.
-  if (isClosed() || !isStillFailed()) {
+  // The report may have waited behind a close() or a restart, so only now can the player tell
+  // whether the stream is still dead.
+  if (isClosed() || audioPlayer_->tryRecoverStream()) {
     return;
   }
 
