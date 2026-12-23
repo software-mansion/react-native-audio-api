@@ -113,6 +113,7 @@ describe('native AudioTagController', () => {
     const controller = new AudioTagController(options({}));
 
     controller.update(options({ context, source: 'a.mp3', preload: 'auto' }));
+    controller.preload();
     await flush();
     expect(controller.getState().duration).toBe(10);
 
@@ -151,6 +152,7 @@ describe('native AudioTagController', () => {
     controller.update(
       options({ ...events, context, source, preload: 'metadata' })
     );
+    controller.preload();
     expect(controller.getState().ready).toBe(false);
 
     controller.update(options({ ...events, context, source, preload: 'none' }));
@@ -175,6 +177,7 @@ describe('native AudioTagController', () => {
         preload: 'metadata',
       })
     );
+    controller.preload();
     mockProbe.reject(new Error('no duration'));
     await flush();
 
@@ -232,9 +235,112 @@ describe('native AudioTagController', () => {
     // A child's layout effect runs before the one that updates the controller.
     const playing = controller.play();
     controller.update(options({ context }));
+    controller.preload();
 
     await expect(playing).resolves.toBeUndefined();
     expect(nodes[0].start).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads in preload(), not in update(), and only once', () => {
+    const { context } = createContext({ 'a.mp3': 10 });
+    const events = createEvents();
+    const controller = new AudioTagController(options(events));
+
+    controller.update(options({ ...events, context, preload: 'auto' }));
+    expect(events.onLoadStart).not.toHaveBeenCalled();
+    expect(events.onLoad).not.toHaveBeenCalled();
+
+    controller.preload();
+    controller.preload();
+    expect(events.onLoad).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a playback rate set before the first update', async () => {
+    const { context } = createContext({ 'a.mp3': 10 });
+    const controller = new AudioTagController(options({}));
+
+    controller.setPlaybackRate(2);
+    controller.update(options({ context }));
+    await controller.play();
+
+    expect(context.context.createStreamSource).toHaveBeenCalledWith(
+      expect.objectContaining({ playbackRate: 2 })
+    );
+  });
+
+  it('rejects play() when starting the source throws', async () => {
+    const { context, nodes } = createContext({ 'a.mp3': 10 });
+    const events = createEvents();
+    const controller = new AudioTagController(options(events));
+    controller.update(options({ ...events, context }));
+    const error = new Error('cannot start');
+    context.markRunningOnSourceStart.mockImplementation(() => {
+      throw error;
+    });
+
+    // The first call waits for the load, the second finds the source loaded.
+    await expect(controller.play()).rejects.toBe(error);
+    expect(nodes).toHaveLength(1);
+    await expect(controller.play()).rejects.toBe(error);
+    expect(events.onPlay).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed autoPlay to onError', async () => {
+    const { context } = createContext({ 'a.mp3': 10 });
+    const events = createEvents();
+    const error = new Error('cannot start');
+    context.markRunningOnSourceStart.mockImplementation(() => {
+      throw error;
+    });
+    const controller = new AudioTagController(options(events));
+
+    controller.update(
+      options({ ...events, context, preload: 'auto', autoPlay: true })
+    );
+    controller.preload();
+    await flush();
+
+    expect(events.onError).toHaveBeenCalledWith(error);
+  });
+
+  it('corrects the position of a seek past the end once the source loads', async () => {
+    const { context, nodes } = createContext({ 'a.mp3': 10 });
+    const events = createEvents();
+    const controller = new AudioTagController(options(events));
+    controller.update(options({ ...events, context, preload: 'auto' }));
+
+    controller.seekToTime(30);
+    controller.preload();
+
+    expect(nodes[0].seekToTime).toHaveBeenCalledWith(10);
+    expect(controller.getProgress().currentTime).toBe(10);
+    expect(events.onPositionChange).toHaveBeenLastCalledWith(10);
+  });
+
+  it('rejects a seek to a non-finite time, as the web element does', () => {
+    const controller = new AudioTagController(options({}));
+
+    expect(() => controller.seekToTime(NaN)).toThrow(TypeError);
+    expect(() => controller.seekToTime(Infinity)).toThrow(TypeError);
+    expect(controller.getProgress().currentTime).toBe(0);
+  });
+
+  it('replays from onEnded with the replacement node', async () => {
+    const { context, nodes } = createContext({ 'a.mp3': 10 });
+    const events = createEvents();
+    const controller = new AudioTagController(options(events));
+    controller.update(options({ ...events, context }));
+    await controller.play();
+    events.onEnded.mockImplementation(() => {
+      controller.seekToTime(5);
+      controller.play();
+    });
+
+    eventListeners.get(nodes[0].onended)!({});
+
+    expect(nodes[0].start).toHaveBeenCalledTimes(1);
+    expect(nodes[1].seekToTime).toHaveBeenCalledWith(5);
+    expect(nodes[1].start).toHaveBeenCalledTimes(1);
   });
 
   it('rejects a pending play() with the load error', async () => {
@@ -272,6 +378,7 @@ describe('native AudioTagController', () => {
       controller.update(
         options({ ...events, context, source: remote, preload: 'auto' })
       );
+      controller.preload();
       expect(fetchMock).toHaveBeenCalledTimes(1);
 
       controller.update(options({ ...events, context, source: 'b.mp3' }));
@@ -306,7 +413,7 @@ describe('native AudioTagController', () => {
     const events = createEvents();
     const controller = new AudioTagController(options(events));
     controller.update(options({ ...events, context, preload: 'auto' }));
-    await flush();
+    controller.preload();
     await controller.play();
 
     const endedId = nodes[0].onended;

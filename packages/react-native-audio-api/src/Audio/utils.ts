@@ -1,6 +1,6 @@
 import { Image } from 'react-native';
 import AudioContext from '../core/AudioContext';
-import { IndexSizeError, RangeError } from '../errors';
+import { IndexSizeError } from '../errors';
 import { AudioSource, AudioTagPlaybackState } from './types';
 
 export function isPlaybackActive(state: AudioTagPlaybackState): boolean {
@@ -30,16 +30,13 @@ export function assertValidVolume(volume: number): void {
  *
  * @param duration - Track length in seconds; zero or less when unknown, which
  *   leaves the target without an upper bound.
- * @throws RangeError when `seconds` is not finite.
+ * @throws TypeError when `seconds` is not finite.
  */
 export function clampToTrack(seconds: number, duration: number): number {
   if (!Number.isFinite(seconds)) {
-    throw new RangeError('seekToTime must be a finite number.');
+    throw new TypeError('seekToTime must be a finite number.');
   }
-  const startBoundedSeconds = Math.max(0, seconds);
-  return duration > 0
-    ? Math.min(startBoundedSeconds, duration)
-    : startBoundedSeconds;
+  return Math.min(Math.max(0, seconds), duration > 0 ? duration : Infinity);
 }
 
 /** The context of the tags given none, and how many tags hold it. */
@@ -67,8 +64,7 @@ export function resolveSourcePath(source: AudioSource): string {
   }
 
   if (typeof source === 'number') {
-    const uri = Image.resolveAssetSource(source)?.uri;
-    return uri ?? '';
+    return Image.resolveAssetSource(source)?.uri ?? '';
   }
 
   return source.uri ?? '';
@@ -77,9 +73,5 @@ export function resolveSourcePath(source: AudioSource): string {
 export function getSourceHeaders(
   source: AudioSource
 ): Record<string, string> | undefined {
-  if (typeof source === 'object' && source && 'headers' in source) {
-    return source.headers;
-  }
-
-  return undefined;
+  return typeof source === 'object' ? source.headers : undefined;
 }

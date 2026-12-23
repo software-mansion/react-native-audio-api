@@ -1,19 +1,17 @@
 import { createContext, useContext } from 'react';
-import type { AudioTagProgress, AudioTagState, PreloadType } from './types';
+import type {
+  AudioTagHandle,
+  AudioTagProgress,
+  AudioTagState,
+  PreloadType,
+} from './types';
 
-export type AudioComponentContextType = AudioTagState & {
-  play: () => Promise<void>;
-  pause: () => void;
-  seekToTime: (seconds: number) => void;
-  setVolume: (volume: number) => void;
-  setMuted: (muted: boolean) => void;
-  setPlaybackRate: (playbackRate: number) => void;
-  setPreservesPitch: (preservesPitch: boolean) => void;
-
-  autoPlay: boolean;
-  loop: boolean;
-  preload: PreloadType;
-};
+export type AudioComponentContextType = AudioTagState &
+  AudioTagHandle & {
+    autoPlay: boolean;
+    loop: boolean;
+    preload: PreloadType;
+  };
 
 export const AudioComponentContext = createContext<
   AudioComponentContextType | undefined

@@ -65,13 +65,20 @@ const Audio = React.memo(
 
     const [controller] = useState(() => new AudioTagController(props));
 
-    useImperativeHandle(ref, () => controller.handle, [controller]);
-
     // After every commit, because a handler prop can change on its own; the
     // controller finds out what changed. A layout effect, so that a play()
-    // from a parent's layout effect already sees the new source.
+    // from a parent's layout effect, or from a callback ref attached below,
+    // already sees the new source.
     useLayoutEffect(() => {
       controller.update(props);
+    });
+
+    useImperativeHandle(ref, () => controller.handle, [controller]);
+
+    // Passive, so that the ref is attached before a local source, which loads
+    // synchronously, calls `onLoad`.
+    useEffect(() => {
+      controller.preload();
     });
 
     // Passive, unlike the update: a Suspense boundary that hides the tag runs

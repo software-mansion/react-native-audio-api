@@ -41,6 +41,8 @@ export default abstract class AudioTagControllerBase {
 
   /** Follows the props. Called in a layout effect after every commit. */
   abstract update(props: AudioProps): void;
+  /** Starts the preload the last `update` asked for. Called after every commit. */
+  abstract preload(): void;
   /** Releases what the tag holds. A later `update` starts over. */
   abstract unmount(): void;
 

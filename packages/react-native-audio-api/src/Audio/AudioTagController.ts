@@ -1,5 +1,6 @@
 import type AudioContext from '../core/AudioContext';
 import type AudioNode from '../core/AudioNode';
+import type BaseAudioContext from '../core/BaseAudioContext';
 import { probeDuration } from '../core/AudioFileUtils';
 import { AbortError, NotSupportedError } from '../errors';
 import { audioAPIModule } from '../module';
@@ -31,11 +32,18 @@ function preloadMode(props: AudioProps): PreloadType {
  * replaces that node after `ended`, so the tag can play again.
  */
 export default class AudioTagController extends AudioTagControllerBase {
-  /** False until `update` applies a source, and again after `unmount`. */
-  private isSourceApplied = false;
+  /**
+   * What `update` last applied, `null` before the first one and after
+   * `unmount`. A string, so that an inline `source={{ uri, headers }}` is not
+   * taken for a new source on every render of the parent.
+   */
+  private sourceKey: string | null = null;
+  /** Set by `update`, so that a failed preload is not retried on each render. */
+  private isPreloadDue = false;
   private path = '';
   private headers: Record<string, string> | undefined;
-  private headersKey = '';
+  /** Set by the first `update`; nothing loads before it. */
+  private context!: BaseAudioContext;
   /** Held while the tag is given no context of its own. */
   private sharedContext: AudioContext | null = null;
 
@@ -43,15 +51,13 @@ export default class AudioTagController extends AudioTagControllerBase {
   /** The source whose position and buffering events are subscribed to. */
   private trackedSource: StreamSourceNode | null = null;
   private mediaElementSource: AudioNode | null = null;
-  /** The fetched source, kept to create a new node after `ended`. */
-  private loadedData: ArrayBuffer | string | null = null;
   /**
    * Aborts the playback load in flight when its source is gone. Native reads
    * cannot be cancelled, so a load also checks it after each `await`.
    */
   private loadAbort: AbortController | null = null;
   /** Shared by preloading and repeated `play()` calls: one download. */
-  private pendingLoad: Promise<boolean> | null = null;
+  private pendingLoad: Promise<void> | null = null;
   /** The metadata probe whose result may still be applied. */
   private probeAbort: AbortController | null = null;
   /** What the last load reported, `null` until one did. */
@@ -65,7 +71,7 @@ export default class AudioTagController extends AudioTagControllerBase {
     resolve: () => void;
     reject: (error: Error) => void;
   }[] = [];
-  /** Requested before a source was loaded, applied when playback starts. */
+  /** Requested before a source was loaded, applied once it is. */
   private seekAwaitingSource: number | null = null;
 
   readonly handle: InternalAudioTagHandle = {
@@ -90,35 +96,29 @@ export default class AudioTagController extends AudioTagControllerBase {
     // Mode remount and when one tag replaces another, so neither sees it closed.
     const context =
       props.context ?? (this.sharedContext ??= acquireSharedContext());
-    // First, so that events fired below reach the new handlers.
-    this.props = { ...props, context };
     const path = resolveSourcePath(props.source);
     const headers = getSourceHeaders(props.source);
-    // Compared by content, so an inline `source={{ uri, headers }}` is not
-    // taken for a new source on every render of the parent.
-    const headersKey = JSON.stringify(headers) ?? '';
+    const sourceKey = JSON.stringify([path, headers, !!props.forceDownload]);
     const isNewSource =
-      !this.isSourceApplied ||
-      path !== this.path ||
-      headersKey !== this.headersKey ||
-      !!props.forceDownload !== !!prev.forceDownload ||
-      context !== prev.context;
+      sourceKey !== this.sourceKey || context !== this.context;
+    // First, so that events fired below reach the new handlers.
+    this.props = props;
 
     if (isNewSource) {
-      // Nothing to release the first time, and a play() from a child's layout
-      // effect, which runs before this update, has to stay pending.
-      if (this.isSourceApplied) {
+      // Skipped the first time: a child's layout effect runs before this update,
+      // and what it asked for (play, playback rate) has to last.
+      if (this.sourceKey !== null) {
         this.releaseSource();
+        // As the load algorithm of the web element does; volume, muted and
+        // pitch preservation carry over.
+        this.setState({ playbackRate: 1 });
       }
-      this.isSourceApplied = true;
+      this.sourceKey = sourceKey;
       this.path = path;
       this.headers = headers;
-      this.headersKey = headersKey;
+      this.context = context;
       this.setPlayback('idle');
       this.setCurrentTime(0);
-      // As the load algorithm of the web element does; volume, muted and
-      // pitch preservation carry over.
-      this.setState({ playbackRate: 1 });
     } else if (!!props.loop !== !!prev.loop) {
       this.streamSource?.setLoop(!!props.loop);
     }
@@ -131,17 +131,34 @@ export default class AudioTagController extends AudioTagControllerBase {
         this.dropProbe();
       }
       this.refreshReady();
-      this.preload();
+      this.isPreloadDue = true;
     }
-    if (isNewSource && this.pendingPlays.length > 0) {
+  }
+
+  preload(): void {
+    if (!this.isPreloadDue) {
+      return;
+    }
+    this.isPreloadDue = false;
+
+    if (this.pendingPlays.length > 0) {
       this.startPendingPlays();
+      return;
+    }
+    if (this.streamSource || this.pendingLoad || this.preloadsNothing()) {
+      return;
+    }
+    if (preloadMode(this.props) === 'metadata') {
+      this.probeMetadata();
+    } else {
+      this.load();
     }
   }
 
   unmount(): void {
     this.releaseSource();
     this.releaseSharedContext();
-    this.isSourceApplied = false;
+    this.sourceKey = null;
   }
 
   private releaseSharedContext(): void {
@@ -151,55 +168,46 @@ export default class AudioTagController extends AudioTagControllerBase {
     }
   }
 
-  play(): Promise<void> {
-    if (this.playback !== 'playing' && this.streamSource) {
-      this.startPlayback(this.streamSource);
-    }
+  // Async, so that a source that fails to start rejects instead of throwing.
+  async play(): Promise<void> {
     if (this.playback === 'playing') {
-      return Promise.resolve();
+      return;
+    }
+    if (this.streamSource) {
+      this.startPlayback(this.streamSource);
+      return;
     }
 
     const played = new Promise<void>((resolve, reject) => {
       this.pendingPlays.push({ resolve, reject });
     });
-    // Without a source yet, the first update() starts it.
-    if (this.isSourceApplied) {
+    // Without a source yet, preload() starts it after the first update().
+    if (this.sourceKey !== null) {
       this.startPendingPlays();
     }
     return played;
   }
 
   /** Loads the source and starts it for the `play()` calls waiting now. */
-  private startPendingPlays(): void {
+  private async startPendingPlays(): Promise<void> {
     const plays = this.pendingPlays;
-    this.loadForPlay().then((loaded) => {
-      // Settling replaces the array: these calls were paused, belong to a
-      // replaced source, or playback has already started for them.
-      if (plays !== this.pendingPlays) {
-        return;
+    await this.load();
+    // Settling replaces the array: these calls were paused, belong to a
+    // replaced source, failed to load, or playback has already started for them.
+    if (plays !== this.pendingPlays) {
+      return;
+    }
+    try {
+      if (!this.streamSource) {
+        throw new NotSupportedError('The tag has no source to play.');
       }
-      if (loaded && this.streamSource) {
-        this.startPlayback(this.streamSource);
-      } else {
-        // Load errors rejected them already; what is left had nothing to load.
-        this.settlePendingPlays(
-          new NotSupportedError('The source could not be loaded.')
-        );
-      }
-    });
+      this.startPlayback(this.streamSource);
+    } catch (error) {
+      this.settlePendingPlays(error as Error);
+    }
   }
 
   private startPlayback(source: StreamSourceNode): void {
-    if (this.seekAwaitingSource != null) {
-      // Bounded only now: the source it was asked for may have replaced
-      // another of a different length in the meantime.
-      const seconds = clampToTrack(
-        this.seekAwaitingSource,
-        source.getDuration()
-      );
-      this.seekAwaitingSource = null;
-      source.seekToTime(seconds);
-    }
     source.play();
     this.setPlayback('playing');
     this.props.onPlay?.();
@@ -329,12 +337,9 @@ export default class AudioTagController extends AudioTagControllerBase {
         'The play() request was interrupted by a new load request.'
       )
     );
-    this.loadedData =
-      this.loadReady =
-      this.loadAbort =
-      this.pendingLoad =
-      this.seekAwaitingSource =
-        null;
+    this.loadReady = null;
+    this.pendingLoad = null;
+    this.seekAwaitingSource = null;
     this.setState({ duration: 0 });
   }
 
@@ -366,18 +371,6 @@ export default class AudioTagController extends AudioTagControllerBase {
     this.refreshReady();
   }
 
-  private preload(): void {
-    const isLoadStarted = this.loadedData != null || this.pendingLoad != null;
-    if (!this.path || this.preloadsNothing() || isLoadStarted) {
-      return;
-    }
-    if (preloadMode(this.props) === 'metadata') {
-      this.probeMetadata();
-    } else {
-      this.loadOnce();
-    }
-  }
-
   private dropProbe(): void {
     this.probeAbort?.abort();
     this.probeAbort = null;
@@ -393,7 +386,7 @@ export default class AudioTagController extends AudioTagControllerBase {
     try {
       const duration = await probeDuration(
         this.path,
-        this.props.context?.sampleRate,
+        this.context.sampleRate,
         this.headers
       );
       if (duration && !signal.aborted) {
@@ -409,147 +402,109 @@ export default class AudioTagController extends AudioTagControllerBase {
   }
 
   /** Loads the source, joining the load already in flight when there is one. */
-  private loadOnce(): Promise<boolean> {
-    if (this.loadedData != null) {
-      return Promise.resolve(this.streamSource != null);
+  private load(): Promise<void> {
+    if (this.streamSource) {
+      return Promise.resolve();
     }
-    if (this.pendingLoad) {
-      return this.pendingLoad;
+    if (!this.pendingLoad) {
+      const load = this.fetchAndSpawn().finally(() => {
+        if (this.pendingLoad === load) {
+          this.pendingLoad = null;
+        }
+      });
+      this.pendingLoad = load;
     }
-
-    const pendingLoad = this.fetchAndActivate().finally(() => {
-      if (this.pendingLoad === pendingLoad) {
-        this.pendingLoad = null;
-      }
-    });
-    this.pendingLoad = pendingLoad;
-    return pendingLoad;
+    return this.pendingLoad;
   }
 
-  /** Like `loadOnce`, showing the source as loading until it is. */
-  private loadForPlay(): Promise<boolean> {
-    if (this.loadedData != null && !this.streamSource) {
-      // The data loaded but its node was not created, e.g. the playback rate
-      // was rejected: retry with the props as they are now.
-      try {
-        return Promise.resolve(this.activateLoadedSource());
-      } catch (error) {
-        this.failLoad(error as Error);
-        return Promise.resolve(false);
-      }
-    }
-    if (this.loadedData == null && !this.pendingLoad) {
-      this.reportLoad(false);
-    }
-    return this.loadOnce();
-  }
-
-  private async fetchAndActivate(): Promise<boolean> {
-    const { path, headers } = this;
+  private async fetchAndSpawn(): Promise<void> {
+    const { path } = this;
     if (!path) {
-      return false;
+      return;
     }
 
-    this.loadAbort?.abort();
     const { signal } = (this.loadAbort = new AbortController());
     this.dropProbe();
+    this.reportLoad(false);
     this.props.onLoadStart?.();
 
     try {
-      let loadedData: ArrayBuffer | string;
+      let data: ArrayBuffer | string = path;
       if (isRemoteHttpUrl(path)) {
-        loadedData = await loadRemoteHttpSource(
+        data = await loadRemoteHttpSource(
           path,
-          headers,
-          this.props.forceDownload ?? false,
+          this.headers,
+          this.props.forceDownload,
           signal
         );
       } else if (audioAPIModule().isAndroidReleaseAssetName(path)) {
-        const base64Payload =
+        data = base64ToArrayBuffer(
           await audioAPIModule().native.readAndroidReleaseAssetBytesAsBase64(
             path
-          );
-        loadedData = base64ToArrayBuffer(base64Payload);
-      } else {
-        loadedData = path;
+          )
+        );
       }
-
       if (signal.aborted) {
-        return false;
+        return;
       }
 
-      this.loadedData = loadedData;
-      if (!this.activateLoadedSource()) {
-        return false;
+      const streamSource = this.spawnStreamSource(data);
+      this.props.onLoad?.();
+      this.reportLoad(true);
+      // onLoad may have started it already.
+      if (this.props.autoPlay && this.playback !== 'playing') {
+        this.startPlayback(streamSource);
       }
-      if (this.props.autoPlay) {
-        // Left unhandled: with the source there, it resolves at once.
-        this.play();
-      }
-      return true;
     } catch (error) {
       if (!signal.aborted) {
         this.failLoad(error as Error);
       }
-      return false;
     }
   }
 
-  private activateLoadedSource(): boolean {
-    if (!this.spawnStreamSource()) {
-      return false;
-    }
-    this.props.onLoad?.();
-    this.reportLoad(true);
-    return true;
-  }
-
-  private spawnStreamSource(): boolean {
-    const { context } = this.props;
-    const { loadedData } = this;
-    if (!context || loadedData == null) {
-      return false;
-    }
+  /** Creates the node that plays `data`, in place of the one there is. */
+  private spawnStreamSource(data: ArrayBuffer | string): StreamSourceNode {
+    const { context } = this;
+    const { volume, muted, playbackRate, preservesPitch } = this.getState();
+    const loop = !!this.props.loop;
 
     this.streamSource?.dispose();
-    const { volume, muted, playbackRate, preservesPitch } = this.getState();
-    const loop = this.props.loop ?? false;
-    const effectiveVolume = muted ? 0 : volume;
-
     const node = context.context.createStreamSource({
-      source: loadedData,
+      source: data,
       headers: this.headers,
       loop,
-      volume: effectiveVolume,
+      volume: muted ? 0 : volume,
       playbackRate,
       preservesPitch,
     });
     if (!node) {
-      const error = new NotSupportedError(
-        'This file format requires FFmpeg build'
-      );
-      this.props.onError?.(error);
-      this.settlePendingPlays(error);
-      return false;
+      throw new NotSupportedError('This file format requires FFmpeg build');
     }
 
     const streamSource = new StreamSourceNode(context, node);
-    const { duration } = streamSource.attach({
-      loop,
-      onEnded: () => {
-        this.setPlayback('idle');
-        this.setCurrentTime(duration);
-        // As on the web, where an element that reaches the end fires `pause`
-        // before `ended`.
-        this.props.onPause?.();
-        this.props.onEnded?.();
-        this.spawnStreamSource();
-      },
+    const duration = streamSource.getDuration();
+    streamSource.attach(() => {
+      this.setPlayback('idle');
+      this.setCurrentTime(duration);
+      // Before the handlers, which may play or seek the tag again.
+      try {
+        this.spawnStreamSource(data);
+      } catch (error) {
+        this.failLoad(error as Error);
+      }
+      // As on the web, where an element that reaches the end fires `pause`
+      // before `ended`.
+      this.props.onPause?.();
+      this.props.onEnded?.();
     });
 
     streamSource.setOutput(this.mediaElementSource ?? context.destination);
     this.setStreamSource(streamSource);
     this.setState({ duration });
-    return true;
+    if (this.seekAwaitingSource != null) {
+      // Again, now that the duration that bounds it is known.
+      this.seekToTime(this.seekAwaitingSource);
+    }
+    return streamSource;
   }
 }

@@ -36,20 +36,11 @@ async function detectHttpByteRanges(
       headers: { ...headers, Range: 'bytes=0-0' },
       signal,
     });
-
-    if (rangeResponse.status === 206) {
-      return true;
-    }
-
-    // Server ignored Range and returned the full resource.
-    if (rangeResponse.status === 200) {
-      return false;
-    }
+    // Any other status, e.g. 200 with the full resource, ignored the Range.
+    return rangeResponse.status === 206;
   } catch {
     return false;
   }
-
-  return false;
 }
 
 async function downloadRemoteHttpSource(
@@ -84,14 +75,9 @@ export async function loadRemoteHttpSource(
     return url;
   }
 
-  if (!isFfmpegEnabled() || forceDownload) {
-    return downloadRemoteHttpSource(url, headers, signal);
-  }
-
-  const hasByteRanges = await detectHttpByteRanges(url, headers, signal);
-  if (hasByteRanges) {
-    return url;
-  }
-
-  return downloadRemoteHttpSource(url, headers, signal);
+  const canStream =
+    isFfmpegEnabled() &&
+    !forceDownload &&
+    (await detectHttpByteRanges(url, headers, signal));
+  return canStream ? url : downloadRemoteHttpSource(url, headers, signal);
 }

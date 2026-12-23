@@ -125,6 +125,9 @@ export default class AudioTagController extends AudioTagControllerBase {
     this.applyOptions();
   }
 
+  /** The `<audio>` element preloads by itself. */
+  preload(): void {}
+
   unmount(): void {}
 
   private applyOptions(): void {
