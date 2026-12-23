@@ -543,8 +543,9 @@ class FakeStoppingInput final : public audioapi::IRecorderInput {
   };
 
   [AudioSystem showNotificationWithType:@"playback" key:@"key" options:@{} completion:recordCode];
-  [AudioSystem hideNotificationWithKey:@"key" completion:recordCode];
+  XCTAssertEqualObjects(codes, (@[ @"E_NOT_INITIALIZED" ]));
 
+  [AudioSystem hideNotificationWithKey:@"key" completion:recordCode];
   XCTAssertEqualObjects(codes, (@[ @"E_NOT_INITIALIZED", @"E_NOT_INITIALIZED" ]));
 }
 
