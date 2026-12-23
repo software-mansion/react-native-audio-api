@@ -87,7 +87,6 @@ describe('commands while the source downloads', () => {
   });
 
   // Situation: on a slow network the user taps play, then pause.
-  // Current: the finished download starts playback anyway.
   // Expected: nothing plays.
   it('stays silent when pause() follows play()', async () => {
     const { tag, nodes, events } = createTag({ source: SONG_A });
@@ -123,7 +122,6 @@ describe('commands while the source downloads', () => {
   });
 
   // Situation: an impatient user taps play twice.
-  // Current: each call fires onPlay, so an app counts two listens.
   // Expected: one start and one onPlay.
   it('starts once for several play() calls', async () => {
     const { tag, nodes, events } = createTag({ source: SONG_A });
@@ -138,7 +136,6 @@ describe('commands while the source downloads', () => {
   });
 
   // Situation: the user skips to the next song while this one still loads.
-  // Current: the cancelled download rejects the new song's play() too.
   // Expected: only the play() of the skipped song is rejected.
   it('does not fail the play() of a new source when the old one is cancelled', async () => {
     const { tag, events, props } = createTag({ source: SONG_A });
@@ -310,7 +307,6 @@ describe('sources that fail or change', () => {
   });
 
   // Situation: a timer calls play() after the user left the screen.
-  // Current: the source loads and plays, with no controls left to stop it.
   // Expected: nothing plays.
   it('stays silent when play() is called after unmount', async () => {
     const { tag, nodes } = createTag();
