@@ -961,6 +961,34 @@ TEST_F(AudioRecorderTest, ALostInputIsReopened) {
   EXPECT_TRUE(recorder_->isRecording());
 }
 
+TEST_F(AudioRecorderTest, AnInputErrorIsReportedOnlyWhileItsOpeningLasts) {
+  constexpr uint64_t errorCallbackId = 98;
+  recorder_->setOnErrorCallback(errorCallbackId);
+  EXPECT_CALL(*registry_, dispatchEvent(AudioEvent::RECORDER_ERROR, errorCallbackId, testing::_))
+      .Times(1);
+  ASSERT_TRUE(recorder_->start().is_ok());
+
+  const auto firstOpening = *input_->events;
+  firstOpening.error("use the other capture's preset");
+  firstOpening.lost();
+  firstOpening.error("from an opening the reroute closed");
+
+  EXPECT_TRUE(recorder_->isRecording());
+}
+
+// Android reports a capture outranking its preset once per session, keyed by this id.
+TEST_F(AudioRecorderTest, TheInputSessionIdIsKeptAcrossReroutesAndChangesWithTheSession) {
+  ASSERT_TRUE(recorder_->start().is_ok());
+  const auto firstSession = input_->events->sessionId();
+
+  ASSERT_TRUE(recorder_->rerouteInput().is_ok());
+  EXPECT_EQ(input_->events->sessionId(), firstSession);
+
+  ASSERT_TRUE(recorder_->stop().is_ok());
+  ASSERT_TRUE(recorder_->start().is_ok());
+  EXPECT_NE(input_->events->sessionId(), firstSession);
+}
+
 TEST_F(AudioRecorderTest, ALostInputThatCannotBeReopenedEndsTheSession) {
   enableFileOutput();
   ASSERT_TRUE(recorder_->start().is_ok());

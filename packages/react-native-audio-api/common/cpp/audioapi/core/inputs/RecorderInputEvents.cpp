@@ -19,9 +19,9 @@ void RecorderInputEvents::lost() const {
   }
 }
 
-void RecorderInputEvents::failed(const std::string &reason) const {
+void RecorderInputEvents::error(const std::string &message) const {
   if (auto recorder = recorder_.lock()) {
-    recorder->onInputFailed(openedGeneration_, reason);
+    recorder->onInputError(openedGeneration_, message);
   }
 }
 

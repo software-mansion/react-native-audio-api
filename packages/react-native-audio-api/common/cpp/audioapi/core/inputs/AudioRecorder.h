@@ -66,9 +66,9 @@ class AudioRecorder final : public std::enable_shared_from_this<AudioRecorder> {
   /// that consumer off and is reported; the session goes on. Ignored once that opening has ended.
   void onInputFormatChanged(uint64_t openedGeneration);
 
-  /// The platform gave up recovering the input it opened at @p openedGeneration: reported, the
-  /// session goes on as it is. Ignored once that opening has ended.
-  void onInputFailed(uint64_t openedGeneration, const std::string &reason);
+  /// The platform has @p message for the app about the input it opened at @p openedGeneration:
+  /// reported as it is, the session goes on. Ignored once that opening has ended.
+  void onInputError(uint64_t openedGeneration, const std::string &message);
 
   /// Takes effect at the next start(): a recording session keeps the file output it started with,
   /// so calling this while not idle fails and changes nothing.
