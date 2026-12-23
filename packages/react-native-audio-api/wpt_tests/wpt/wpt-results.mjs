@@ -283,7 +283,9 @@ export class WptResultsCollector {
     const category = this.#ensureCategory(file.category);
     if (status !== 'ok') {
       category.filesFailed += 1;
-      category.filesCrashed += 1;
+      if (status !== 'no results') {
+        category.filesCrashed += 1;
+      }
     } else if (file.fail === 0 && file.pass > 0) {
       category.filesPassed += 1;
     } else if (file.fail > 0) {
