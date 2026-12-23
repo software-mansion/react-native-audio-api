@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSafeAreaInsets, View } from 'nitro-ui-renderer';
 
+import { CloseButton } from '../ui/CloseButton';
 import { useTap } from '../ui/gestures';
 import { Label } from '../ui/Label';
 import { Fly } from '../ui/motion';
@@ -39,7 +40,6 @@ export default function Globe({ onQuit }: { onQuit: () => void }) {
     globe?.stir(tapStrength);
     box.current?.wind(tapStrength);
   });
-  const quitGestures = useTap(onQuit);
 
   return (
     <View layout={{ flex: 1 }}>
@@ -73,14 +73,7 @@ export default function Globe({ onQuit }: { onQuit: () => void }) {
         </Label>
       </View>
 
-      <View
-        gestureRecognizers={quitGestures}
-        layout={{ position: 'absolute', left: 8, top: insets.top, padding: 12 }}
-      >
-        <Label fontSize={20} color="rgba(255,255,255,0.4)">
-          ✕
-        </Label>
-      </View>
+      <CloseButton onPress={onQuit} />
     </View>
   );
 }

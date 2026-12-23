@@ -9,7 +9,8 @@ import {
 import { AnimationCurve, useSafeAreaInsets, View } from 'nitro-ui-renderer';
 
 import { backdrop } from '../backdrop';
-import { useLatest, usePress, useTap } from '../ui/gestures';
+import { CloseButton } from '../ui/CloseButton';
+import { useLatest, usePress } from '../ui/gestures';
 import { Label } from '../ui/Label';
 import { Fly, fly } from '../ui/motion';
 import type { ViewHandle } from '../ui/motion';
@@ -286,7 +287,6 @@ export default function Game({
     };
   }, [actions, band, fallSeconds, isAutoplay, match, song, stepSeconds]);
 
-  const quitGestures = useTap(onQuit);
   const last = bursts.at(-1);
   const shout = last && shouts[match.combo];
 
@@ -366,14 +366,7 @@ export default function Game({
       </View>
       {shout && <Shout key={shout} text={shout} color={last.color} />}
 
-      <View
-        gestureRecognizers={quitGestures}
-        layout={{ position: 'absolute', left: 8, top: insets.top, padding: 12 }}
-      >
-        <Label fontSize={20} color="rgba(255,255,255,0.6)">
-          ✕
-        </Label>
-      </View>
+      <CloseButton onPress={onQuit} />
     </View>
   );
 }

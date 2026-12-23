@@ -8,10 +8,12 @@ import type { Match } from './game/Match';
 import type { Song } from './game/songs';
 import Globe from './globe/Globe';
 import { globe } from './globe/renderer';
+import Home from './Home';
 import Menu from './Menu';
 import Results from './Results';
 
 type Screens = {
+  Home: undefined;
   Menu: undefined;
   Game: { song: Song; isAutoplay: boolean };
   Globe: undefined;
@@ -64,13 +66,13 @@ function showBehind(screen: keyof Screens) {
   }
   globe?.detach();
   backdrop.attach();
-  if (screen === 'Menu') setMenuMood();
+  if (screen !== 'Game') setMenuMood();
 }
 
 export function App() {
   const [band] = useState(() => new Band());
 
-  // Before the first frame is shown, so the menu never appears without it.
+  // Before the first frame is shown, so the home screen never appears without it.
   useLayoutEffect(() => {
     backdrop.attach();
     setMenuMood();
@@ -88,13 +90,21 @@ export function App() {
           focus: () => showBehind(route.name),
         })}
       >
+        <Stack.Screen name="Home">
+          {({ navigation }) => (
+            <Home
+              onOpenElise={() => navigation.navigate('Menu')}
+              onOpenGlobe={globe ? () => navigation.navigate('Globe') : null}
+            />
+          )}
+        </Stack.Screen>
         <Stack.Screen name="Menu">
           {({ navigation }) => (
             <Menu
               onPlay={(song, isAutoplay) =>
                 navigation.navigate('Game', { song, isAutoplay })
               }
-              onOpenGlobe={globe ? () => navigation.navigate('Globe') : null}
+              onQuit={navigation.goBack}
             />
           )}
         </Stack.Screen>
