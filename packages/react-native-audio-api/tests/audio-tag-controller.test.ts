@@ -210,6 +210,24 @@ describe('native AudioTagController', () => {
     expect(events.onPlay).toHaveBeenCalledTimes(1);
   });
 
+  it('joins the load being started when onLoadStart calls play()', async () => {
+    const { context, nodes } = createContext({ 'a.mp3': 10 });
+    const events = createEvents();
+    const controller = new AudioTagController(options(events));
+    controller.update(options({ ...events, context, preload: 'auto' }));
+    let playing: Promise<void> | undefined;
+    events.onLoadStart.mockImplementation(() => {
+      playing = controller.play();
+    });
+
+    controller.preload();
+
+    await expect(playing).resolves.toBeUndefined();
+    expect(events.onLoadStart).toHaveBeenCalledTimes(1);
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0].start).toHaveBeenCalledTimes(1);
+  });
+
   it('does not reject play() when the load of a replaced source ends', async () => {
     mockFfmpegEnabled = true;
     // HLS urls load asynchronously without a request.

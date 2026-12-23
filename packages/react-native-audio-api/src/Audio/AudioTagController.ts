@@ -407,12 +407,20 @@ export default class AudioTagController extends AudioTagControllerBase {
       return Promise.resolve();
     }
     if (!this.pendingLoad) {
-      const load = this.fetchAndSpawn().finally(() => {
-        if (this.pendingLoad === load) {
-          this.pendingLoad = null;
-        }
+      // Set before the load starts: a play() from onLoadStart has to join it.
+      let settle!: (loaded: Promise<void>) => void;
+      const load = new Promise<void>((resolve) => {
+        settle = resolve;
       });
       this.pendingLoad = load;
+      settle(
+        this.fetchAndSpawn().finally(() => {
+          if (this.pendingLoad === load) {
+            this.pendingLoad = null;
+          }
+        })
+      );
+      return load;
     }
     return this.pendingLoad;
   }
