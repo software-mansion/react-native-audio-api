@@ -3,18 +3,24 @@ package com.margelo.nitro.nitroaudioapi
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.util.LruCache
+import android.util.TypedValue
+import androidx.core.graphics.drawable.toBitmap
 import com.swmansion.audioapi.system.notification.ArtworkLoader
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.URL
 import java.util.concurrent.CancellationException
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
 
 /** Loads artwork with the platform's own decoder: NitroUI has no image pipeline for modules to share. */
 class BitmapArtworkLoader(
@@ -64,7 +70,7 @@ class BitmapArtworkLoader(
     mainHandler.postDelayed(onTimeout, TIMEOUT_MS.toLong())
     executor.execute {
       val bitmap =
-        runCatching { cache[uri] ?: decode(open(uri).use { it.readUntil(isDone) }, targetSizePx).also { cache.put(uri, it) } }
+        runCatching { cache[uri] ?: read(uri, targetSizePx, isDone).also { cache.put(uri, it) } }
           .onFailure { if (!isDone.get()) Log.w(TAG, "Failed to load artwork from $uri", it) }
           .getOrNull()
       mainHandler.post {
@@ -73,6 +79,35 @@ class BitmapArtworkLoader(
       }
     }
     return ArtworkLoader.Handle { isDone.set(true) }
+  }
+
+  private fun read(
+    uri: Uri,
+    targetSizePx: Int,
+    isDone: AtomicBoolean,
+  ): Bitmap {
+    if (uri.scheme == "res" && isXml(uri.drawableId)) return draw(uri.drawableId, targetSizePx)
+    return decode(open(uri).use { it.readUntil(isDone) }, targetSizePx)
+  }
+
+  private val Uri.drawableId get() = checkNotNull(lastPathSegment).toInt()
+
+  /** Whether the drawable is a vector or a shape, which has no encoded image to decode. */
+  private fun isXml(drawableId: Int): Boolean {
+    val value = TypedValue()
+    context.resources.getValue(drawableId, value, true)
+    return value.string.endsWith(".xml")
+  }
+
+  private fun draw(
+    drawableId: Int,
+    targetSizePx: Int,
+  ): Bitmap {
+    val drawable = checkNotNull(context.getDrawable(drawableId))
+    val shortSide = minOf(drawable.intrinsicWidth, drawable.intrinsicHeight)
+    check(shortSide > 0) { "The drawable has no size of its own" }
+    val scale = targetSizePx.toFloat() / shortSide
+    return drawable.toBitmap((drawable.intrinsicWidth * scale).roundToInt(), (drawable.intrinsicHeight * scale).roundToInt())
   }
 
   /** Stops early once [isDone], as a read that keeps getting data never times out. */
@@ -96,8 +131,24 @@ class BitmapArtworkLoader(
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     options.inJustDecodeBounds = false
     options.inSampleSize = (minOf(options.outWidth, options.outHeight) / targetSizePx).coerceAtLeast(1).takeHighestOneBit()
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: error("Not an image Android can decode")
+    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: error("Not an image Android can decode")
+    return if (options.outMimeType == "image/jpeg") bitmap.rotatedBy(exifRotation(bytes)) else bitmap
   }
+
+  /** The clockwise turn that puts a photo upright. [BitmapFactory] applies it to HEIF, but not to JPEG. */
+  private fun exifRotation(bytes: ByteArray): Float {
+    val orientation =
+      runCatching { ExifInterface(ByteArrayInputStream(bytes)).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0) }.getOrDefault(0)
+    return when (orientation) {
+      ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+      ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+      ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+      else -> 0f
+    }
+  }
+
+  private fun Bitmap.rotatedBy(degrees: Float): Bitmap =
+    if (degrees == 0f) this else Bitmap.createBitmap(this, 0, 0, width, height, Matrix().apply { setRotate(degrees) }, true)
 
   private fun open(uri: Uri): InputStream =
     when (uri.scheme) {
@@ -108,6 +159,7 @@ class BitmapArtworkLoader(
             connectTimeout = TIMEOUT_MS
             readTimeout = TIMEOUT_MS
           }.getInputStream()
+      "res" -> context.resources.openRawResource(uri.drawableId)
       else -> context.contentResolver.openInputStream(uri) ?: error("Nothing to read at $uri")
     }
 }

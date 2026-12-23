@@ -72,7 +72,8 @@ List only the `foregroundServiceType` values the app uses (`mediaPlayback`, `mic
 ## Differences from React Native
 
 - Audio files cannot be imported as assets: NitroUI's bundler loads images and fonts only. Decode from a URL or a file path.
-- Notification artwork accepts a URL or a file path, not an image asset.
+- NitroUI has no `Image.resolveAssetSource`. To use an imported image as notification artwork, save it once with `(await image.loadImage()).saveToTemporaryFileAsync('png')` and pass the path.
+- NitroUI's app template shrinks resources in Android release builds. List drawables that only JavaScript names, such as a notification's artwork or icons, in a `tools:keep` file in `res/raw`.
 
 ## Development
 
