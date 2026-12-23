@@ -105,11 +105,15 @@ export default class AudioTagController extends AudioTagControllerBase {
       context !== prev.context;
 
     if (isNewSource) {
+      // Nothing to release the first time, and a play() from a child's layout
+      // effect, which runs before this update, has to stay pending.
+      if (this.isSourceApplied) {
+        this.releaseSource();
+      }
       this.isSourceApplied = true;
       this.path = path;
       this.headers = headers;
       this.headersKey = headersKey;
-      this.releaseSource();
       this.setPlayback('idle');
       this.setCurrentTime(0);
       // As the load algorithm of the web element does; volume, muted and
@@ -128,6 +132,9 @@ export default class AudioTagController extends AudioTagControllerBase {
       }
       this.refreshReady();
       this.preload();
+    }
+    if (isNewSource && this.pendingPlays.length > 0) {
+      this.startPendingPlays();
     }
   }
 
@@ -155,7 +162,22 @@ export default class AudioTagController extends AudioTagControllerBase {
     const played = new Promise<void>((resolve, reject) => {
       this.pendingPlays.push({ resolve, reject });
     });
+    // Without a source yet, the first update() starts it.
+    if (this.isSourceApplied) {
+      this.startPendingPlays();
+    }
+    return played;
+  }
+
+  /** Loads the source and starts it for the `play()` calls waiting now. */
+  private startPendingPlays(): void {
+    const plays = this.pendingPlays;
     this.loadForPlay().then((loaded) => {
+      // Settling replaces the array: these calls were paused, belong to a
+      // replaced source, or playback has already started for them.
+      if (plays !== this.pendingPlays) {
+        return;
+      }
       if (loaded && this.streamSource) {
         this.startPlayback(this.streamSource);
       } else {
@@ -165,7 +187,6 @@ export default class AudioTagController extends AudioTagControllerBase {
         );
       }
     });
-    return played;
   }
 
   private startPlayback(source: StreamSourceNode): void {

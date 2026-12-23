@@ -65,6 +65,8 @@ const Audio = React.memo(
 
     const [controller] = useState(() => new AudioTagController(props));
 
+    useImperativeHandle(ref, () => controller.handle, [controller]);
+
     // After every commit, because a handler prop can change on its own; the
     // controller finds out what changed. A layout effect, so that a play()
     // from a parent's layout effect already sees the new source.
@@ -80,8 +82,6 @@ const Audio = React.memo(
       controller.subscribe,
       controller.getState
     );
-
-    useImperativeHandle(ref, () => controller.handle, [controller]);
 
     const ctxValue = useMemo(
       () => ({

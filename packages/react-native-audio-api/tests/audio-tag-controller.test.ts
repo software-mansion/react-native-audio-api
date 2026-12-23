@@ -133,6 +133,7 @@ describe('native AudioTagController', () => {
     const playing = controller.play();
     controller.pause();
     await expect(playing).rejects.toMatchObject({ name: 'AbortError' });
+    await flush();
 
     expect(nodes[0].start).not.toHaveBeenCalled();
     expect(events.onPlay).not.toHaveBeenCalled();
@@ -191,6 +192,49 @@ describe('native AudioTagController', () => {
 
     await expect(playing).rejects.toMatchObject({ name: 'AbortError' });
     expect(nodes.every((node) => !node.start.mock.calls.length)).toBe(true);
+  });
+
+  it('starts once for several play() calls waiting for the same load', async () => {
+    const { context, nodes } = createContext({ 'a.mp3': 10 });
+    const events = createEvents();
+    const controller = new AudioTagController(options(events));
+    controller.update(options({ ...events, context }));
+
+    await Promise.all([controller.play(), controller.play()]);
+    await flush();
+
+    expect(nodes[0].start).toHaveBeenCalledTimes(1);
+    expect(events.onPlay).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not reject play() when the load of a replaced source ends', async () => {
+    mockFfmpegEnabled = true;
+    // HLS urls load asynchronously without a request.
+    const first = 'https://example.com/a.m3u8';
+    const second = 'https://example.com/b.m3u8';
+    const { context } = createContext({ [first]: 10, [second]: 20 });
+    const controller = new AudioTagController(options({}));
+    controller.update(options({ context, source: first }));
+
+    const replaced = controller.play();
+    controller.update(options({ context, source: second }));
+    const playing = controller.play();
+
+    await expect(replaced).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(playing).resolves.toBeUndefined();
+    expect(controller.getState().playbackState).toBe('playing');
+  });
+
+  it('starts a play() made before the first update', async () => {
+    const { context, nodes } = createContext({ 'a.mp3': 10 });
+    const controller = new AudioTagController(options({ context }));
+
+    // A child's layout effect runs before the one that updates the controller.
+    const playing = controller.play();
+    controller.update(options({ context }));
+
+    await expect(playing).resolves.toBeUndefined();
+    expect(nodes[0].start).toHaveBeenCalledTimes(1);
   });
 
   it('rejects a pending play() with the load error', async () => {
