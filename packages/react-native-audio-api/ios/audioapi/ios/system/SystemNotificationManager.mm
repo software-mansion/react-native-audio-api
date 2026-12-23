@@ -63,7 +63,14 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
 
 - (void)observeRecordingInterruptions:(BOOL)enabled
 {
-  self.recordingInterruptionsObserved = enabled;
+  // On the main queue, where interruptions are handled, so one starting meanwhile is reported once.
+  [self runOnMainQueue:^{
+    bool turnedOn = enabled && !self.recordingInterruptionsObserved;
+    self.recordingInterruptionsObserved = enabled;
+    if (turnedOn && [[AudioEngine sharedInstance] isInputInterrupted]) {
+      [self emitInterruption:"began" shouldResume:false source:"recording"];
+    }
+  }];
 }
 
 - (bool)isRecordingInterruptionObserved

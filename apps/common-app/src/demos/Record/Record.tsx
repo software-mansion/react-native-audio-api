@@ -286,26 +286,11 @@ const Record: FC = () => {
   }, []);
 
   useEffect(() => {
-    AudioManager.observeRecordingInterruptions(true);
+    AudioRecorder.observeRecordingInterruptions((event) => {
+      setIsInterrupted(event.type === 'began');
+    });
 
-    const interruptionSubscription = AudioManager.addSystemEventListener(
-      'interruption',
-      (event) => {
-        if (event.type === 'began') {
-          setIsInterrupted(true);
-          return;
-        }
-
-        if (event.type === 'ended') {
-          setIsInterrupted(false);
-        }
-      }
-    );
-
-    return () => {
-      interruptionSubscription.remove();
-      AudioManager.observeRecordingInterruptions(false);
-    };
+    return () => AudioRecorder.observeRecordingInterruptions(null);
   }, []);
 
   useEffect(() => {

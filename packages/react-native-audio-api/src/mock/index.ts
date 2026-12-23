@@ -52,7 +52,11 @@ import type {
   PermissionStatus,
   SystemOptions,
 } from '../system/types';
-import type { SystemEventCallback, SystemEventName } from '../events/types';
+import type {
+  OnInterruptionEventType,
+  SystemEventCallback,
+  SystemEventName,
+} from '../events/types';
 import type {
   NotificationCallback,
   NotificationEventName,
@@ -1129,6 +1133,10 @@ class AudioRecorderMock {
     return false;
   }
 
+  static observeRecordingInterruptions(
+    _callback: ((event: OnInterruptionEventType) => void) | null
+  ): void {}
+
   static consumeLastRecordingResult(): FileInfo | null {
     return null;
   }
@@ -1468,7 +1476,6 @@ class AudioManagerMock {
   setSystemOptions(_options: SystemOptions): void {}
   disableSessionManagement(): void {}
   observeAudioInterruptions(_param: unknown): void {}
-  observeRecordingInterruptions(_enabled: boolean): void {}
   activelyReclaimSession(_enabled: boolean): void {}
   observeVolumeChanges(_enabled: boolean): void {}
 

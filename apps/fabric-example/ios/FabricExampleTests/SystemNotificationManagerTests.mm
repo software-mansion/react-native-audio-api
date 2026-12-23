@@ -174,6 +174,11 @@
   return self.fakeIsInputActive;
 }
 
+- (bool)isInputInterrupted
+{
+  return self.fakeIsInputActive && self.state == AudioEngineStateInterrupted;
+}
+
 /// The engine is created lazily, so a fresh fake reads as not in use and the manager would
 /// ignore every notification meant for it.
 - (bool)isInUse
@@ -534,7 +539,7 @@ static void ClearFakeSharedAudioSession(void)
                                                          option:0]];
   [self flushMainQueue];
 
-  XCTAssertEqual(self.module.eventInvocationCount, 0);
+  XCTAssertEqual(self.capturedEvent.eventInvocationCount, 0);
 }
 
 - (void)interruptRecordingThenEndWithOutcome:(AudioEngineInterruptionEndOutcome)outcome
@@ -554,6 +559,25 @@ static void ClearFakeSharedAudioSession(void)
   [self flushMainQueue];
 }
 
+- (void)testObservingDuringRecordingInterruptionReportsItOnce
+{
+  self.fakeAudioEngine.fakeIsInputActive = YES;
+  [self.manager
+      handleInterruption:[self interruptionNotificationWithType:AVAudioSessionInterruptionTypeBegan
+                                                         option:0]];
+  [self flushMainQueue];
+  XCTAssertEqual(self.capturedEvent.interruptionBodies.count, 0);
+
+  [self.manager observeRecordingInterruptions:YES];
+  [self.manager observeRecordingInterruptions:YES];
+  [self flushMainQueue];
+
+  NSArray *expected = @[
+    @{@"type" : @"began", @"shouldResume" : @NO, @"source" : @"recording"},
+  ];
+  XCTAssertEqualObjects(self.capturedEvent.interruptionBodies, expected);
+}
+
 - (void)testRecordingObserverReportsResumeRegardlessOfAppleHint
 {
   [self.manager observeRecordingInterruptions:YES];
@@ -565,7 +589,7 @@ static void ClearFakeSharedAudioSession(void)
     @{@"type" : @"began", @"shouldResume" : @NO, @"source" : @"recording"},
     @{@"type" : @"ended", @"shouldResume" : @YES, @"source" : @"recording"},
   ];
-  XCTAssertEqualObjects(self.module.interruptionBodies, expected);
+  XCTAssertEqualObjects(self.capturedEvent.interruptionBodies, expected);
 }
 
 - (void)testRecorderPausedDuringInterruptionDoesNotHearItEnd
@@ -578,7 +602,7 @@ static void ClearFakeSharedAudioSession(void)
   NSArray *expected = @[
     @{@"type" : @"began", @"shouldResume" : @NO, @"source" : @"recording"},
   ];
-  XCTAssertEqualObjects(self.module.interruptionBodies, expected);
+  XCTAssertEqualObjects(self.capturedEvent.interruptionBodies, expected);
 }
 
 - (void)testBothObserversReportEachInterruptionWithTheirSource
@@ -603,7 +627,7 @@ static void ClearFakeSharedAudioSession(void)
     // The engine stayed paused with the input still active, so the recording did not come back.
     @{@"type" : @"ended", @"shouldResume" : @NO, @"source" : @"recording"},
   ];
-  XCTAssertEqualObjects(self.module.interruptionBodies, expected);
+  XCTAssertEqualObjects(self.capturedEvent.interruptionBodies, expected);
 }
 
 - (void)testHandleInterruptionBeganDoesNotEmitWhenBeginIsRejected

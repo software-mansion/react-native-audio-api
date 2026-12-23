@@ -41,9 +41,23 @@ class RecordingSilenceListener(
   @Volatile
   private var isRegistered = false
 
-  /** Whether `began` and `ended` reach JS; set by `AudioManager.observeRecordingInterruptions`. Any thread. */
-  @Volatile
-  var isEmitting = false
+  /** Main thread. Whether `began` and `ended` reach JS; see [setEmitting]. */
+  private var isEmitting = false
+
+  /**
+   * Set by `AudioRecorder.observeRecordingInterruptions`. Emits `began` when turned on during an
+   * interruption. Any thread; applied on the main one, so it cannot interleave with a system callback
+   * and send `began` twice or not at all.
+   */
+  fun setEmitting(enabled: Boolean) {
+    mainHandler.post {
+      val isTurnedOn = enabled && !isEmitting
+      isEmitting = enabled
+      if (isTurnedOn && isRegistered && NativeRecorderControl.isRecordingInterrupted()) {
+        emit("began", shouldResume = false)
+      }
+    }
+  }
 
   override fun register() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || isRegistered) {

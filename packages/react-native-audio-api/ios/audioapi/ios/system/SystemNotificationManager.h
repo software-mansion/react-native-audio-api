@@ -19,6 +19,7 @@ class EventDispatcher;
 @property (nonatomic, assign) bool audioInterruptionsObserved;
 /// `observeRecordingInterruptions`: the same session interruptions, emitted only while a recorder
 /// captures. `ended` carries `shouldResume` unless the engine, shared with playback, stayed paused.
+/// Main queue.
 @property (nonatomic, assign) bool recordingInterruptionsObserved;
 /// Main queue. Set when AVAudioSession posts InterruptionEnded (or the secondary-audio
 /// equivalent), cleared by the next begin. A foreground retry runs only while it is set.
@@ -38,6 +39,7 @@ class EventDispatcher;
 - (void)cleanup;
 
 - (void)observeAudioInterruptions:(BOOL)enabled;
+/// Emits `began` when turned on while the recording is already interrupted.
 - (void)observeRecordingInterruptions:(BOOL)enabled;
 - (void)activelyReclaimSession:(BOOL)enabled;
 - (void)observeVolumeChanges:(BOOL)enabled;

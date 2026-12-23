@@ -17,7 +17,7 @@ export type InterruptionType = 'began' | 'ended';
 /**
  * Which observer reported the interruption: `audio` for
  * `AudioManager.observeAudioInterruptions`, `recording` for
- * `AudioManager.observeRecordingInterruptions`.
+ * `AudioRecorder.observeRecordingInterruptions`.
  */
 export type InterruptionSource = 'audio' | 'recording';
 

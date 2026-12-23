@@ -92,7 +92,7 @@ class AudioSession(
 
   /** Only whether JS gets the `interruption` events: silenced capture is dropped either way. */
   fun observeRecordingInterruptions(enabled: Boolean) {
-    recordingSilence.isEmitting = enabled
+    recordingSilence.setEmitting(enabled)
   }
 
   fun setCommunicationDevice(

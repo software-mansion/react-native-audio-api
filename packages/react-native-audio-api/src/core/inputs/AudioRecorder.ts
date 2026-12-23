@@ -2,10 +2,12 @@ import { AudioEventEmitter, AudioEventSubscription } from '../../events';
 import { InvalidStateError, NotSupportedError } from '../../errors';
 import {
   OnAudioReadyEventType,
+  OnInterruptionEventType,
   OnRecorderErrorEventType,
 } from '../../events/types';
 import { IAudioRecorder, IRecorderAdapterNode } from '../../jsi-interfaces';
 import { audioAPIModule } from '../../module';
+import systemEvents from '../../system/systemEvents';
 import {
   AudioRecorderCallbackOptions,
   AudioRecorderFileOptions,
@@ -33,6 +35,8 @@ function withDefaultFileOptions(
 }
 
 export default class AudioRecorder {
+  private static interruptionSubscription: AudioEventSubscription | null = null;
+
   protected onErrorSubscription: AudioEventSubscription | null = null;
   protected readonly recorder: IAudioRecorder;
   protected options_: AudioRecorderFileOptions | null = null;
@@ -76,6 +80,36 @@ export default class AudioRecorder {
    */
   static isRecordingInterrupted(): boolean {
     return audioAPIModule().native.isRecordingInterrupted();
+  }
+
+  /**
+   * Calls `callback` when the system takes the microphone from the active
+   * recording (`began`) and when it gives it back (`ended`). Set while the
+   * recording is already interrupted, it gets `began` right away. There is one
+   * callback: a new one replaces it, `null` clears it. Requests no audio focus,
+   * so other apps' playback is left alone.
+   */
+  static observeRecordingInterruptions(
+    callback: ((event: OnInterruptionEventType) => void) | null
+  ): void {
+    const { native } = audioAPIModule();
+
+    if (AudioRecorder.interruptionSubscription) {
+      AudioRecorder.interruptionSubscription.remove();
+      AudioRecorder.interruptionSubscription = null;
+      // Also when replacing: native reports an ongoing interruption only when turned on.
+      native.observeRecordingInterruptions(false);
+    }
+
+    if (callback) {
+      AudioRecorder.interruptionSubscription =
+        systemEvents.addAudioEventListener('interruption', (event) => {
+          if (event.source === 'recording') {
+            callback(event);
+          }
+        });
+      native.observeRecordingInterruptions(true);
+    }
   }
 
   static consumeLastRecordingResult(): FileInfo | null {

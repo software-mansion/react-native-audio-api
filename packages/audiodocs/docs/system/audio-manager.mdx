@@ -138,18 +138,6 @@ On iOS, passing `true` or `false` only enables or disables interruption event em
 
 #### Returns `undefined`.
 
-### `observeRecordingInterruptions` {#observerecordinginterruptions}
-
-| Parameter |   Type    | Description                                                                                                |
-| :-------: | :-------: | :--------------------------------------------------------------------------------------------------------- |
-| `enabled` | `boolean` | Enables or disables observing interruptions of the active [`AudioRecorder`](../inputs/audio-recorder.mdx). |
-
-Sends [`interruption`](#oninterruptioneventtype) events with `source: 'recording'`: `began` when the system takes the microphone from a running recorder (for example a phone call or another app recording), and `ended` when it gives it back. While the recording is interrupted, the recorder keeps running but writes nothing.
-
-To read the current state, call [`AudioRecorder.isRecordingInterrupted()`](../inputs/audio-recorder.mdx#isrecordinginterrupted).
-
-#### Returns `undefined`.
-
 ### `activelyReclaimSession` <IOS /> <Experimental />
 
 | Parameter |   Type    | Description                                    |
@@ -376,7 +364,7 @@ Payload of the `interruption` event.
 | :------------: | :-----------------------: | :------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 |     `type`     |   `'began' \| 'ended'`    | Whether the interruption started or ended.                                                                                                                     |
 | `shouldResume` |         `boolean`         | Whether the interruption was temporary and playback or recording can resume.                                                                                   |
-|    `source`    | `'audio' \| 'recording'` | The observer that reported it: [`observeAudioInterruptions`](#observeaudiointerruptions) or [`observeRecordingInterruptions`](#observerecordinginterruptions). |
+|    `source`    | `'audio' \| 'recording'` | The observer that reported it: [`observeAudioInterruptions`](#observeaudiointerruptions) or [`AudioRecorder.observeRecordingInterruptions`](../inputs/audio-recorder.mdx#observerecordinginterruptions). |
 
 ### `SystemEventName`
 

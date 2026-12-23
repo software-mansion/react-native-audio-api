@@ -612,12 +612,41 @@ export default MyRecorder;
       </div></td>
       <td>
         <div class="text-content">
-          Returns `true` while the system has taken the microphone from the active recording (a phone or VoIP call, the assistant, another app recording, the microphone privacy toggle). The recording keeps running but writes nothing meanwhile, so the file skips the interruption. Pair it with [`AudioManager.observeRecordingInterruptions`](../system/audio-manager.mdx#observerecordinginterruptions), whose events report only changes: read it after [start](#start) to catch a recording that started already interrupted (Android only: on iOS, [start](#start) rejects during another app's call).
+          Returns `true` while the system has taken the microphone from the active recording (a phone or VoIP call, the assistant, another app recording, the microphone privacy toggle). The recording keeps running but writes nothing meanwhile, so the file skips the interruption. To follow changes, use [observeRecordingInterruptions](#observerecordinginterruptions): on Android the system reports an interruption shortly after [start](#start) resolves, so a read right after it can still return `false`.
         </div>
 
         ```tsx
-          await recorder.start();
-          setInterrupted(AudioRecorder.isRecordingInterrupted());
+          if (AudioRecorder.isRecordingInterrupted()) {
+            // the recording is running, but nothing is being written
+          }
+        ```
+      </td>
+    </tr>
+
+<!-- -->
+
+    <tr>
+      <td><div class="text-content">
+        ##### observeRecordingInterruptions
+        <br />
+        (static)
+      </div></td>
+      <td>
+        <div class="text-content">
+          Sets the callback for interruptions of the active recording. It receives an [`OnInterruptionEventType`](../system/audio-manager.mdx#oninterruptioneventtype): `began` when the system takes the microphone from the recording, and `ended` when it gives it back. If the recording is already interrupted when you set the callback, it receives `began` right away.
+
+          There is one callback at a time: a new one replaces the previous one, and `null` stops observing.
+
+          A recording started during another app's call starts interrupted on Android and sends `began`; on iOS, [start](#start) rejects instead.
+        </div>
+
+        ```tsx
+          AudioRecorder.observeRecordingInterruptions((event) => {
+            setInterrupted(event.type === 'began');
+          });
+
+          // stop observing
+          AudioRecorder.observeRecordingInterruptions(null);
         ```
       </td>
     </tr>

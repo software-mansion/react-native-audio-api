@@ -382,11 +382,11 @@ describe('React Native Audio API Mocks', () => {
 
       it('should support recording interruption observation', () => {
         expect(() =>
-          MockAPI.AudioManager.observeRecordingInterruptions(true)
+          MockAPI.AudioRecorder.observeRecordingInterruptions(() => {})
         ).not.toThrow();
         expect(MockAPI.AudioRecorder.isRecordingInterrupted()).toBe(false);
         expect(() =>
-          MockAPI.AudioManager.observeRecordingInterruptions(false)
+          MockAPI.AudioRecorder.observeRecordingInterruptions(null)
         ).not.toThrow();
       });
 
