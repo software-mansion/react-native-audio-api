@@ -3141,7 +3141,7 @@ SPEC CHECKSUMS:
   ReactNativeBottomSheet: 69fb74440caaed3b7c427fcd615d232aab2ad28c
   ReactNativeDependencies: 890532ff89b1599792ad71429ec6a2b4f47a5907
   ReactNavigation: d15d8f713836b001dedaefc666eb5f9580632c08
-  RNAudioAPI: 7680e0727a618b368bef56175ff96b1f35fb2619
+  RNAudioAPI: 1c4672ff1db6e3064ca80b810110b8873887ba28
   RNAudioWorklets: ea0a0f009ac41a8bdaccc212c4c87e1ef1f62e79
   RNGestureHandler: aabc5140ff1f537adc2baa042c484e74ae794293
   RNReanimated: e7d83ce77a060e9a884046cb978da881c327110c
