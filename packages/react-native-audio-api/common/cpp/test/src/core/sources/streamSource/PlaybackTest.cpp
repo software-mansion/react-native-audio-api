@@ -183,6 +183,24 @@ TEST_F(StreamSourceNodeTest, StopTimeEndsPlayback) {
   EXPECT_NEAR(heard.size(), PLAYED_FRAMES, RENDER_QUANTUM_SIZE);
 }
 
+/// Situation: playback is given a stop time inside a quantum.
+/// Current: it stops up to 3 ms late, at the end of the quantum. Not heard: JS only stops at once.
+/// Expected: the last frame is heard right before exactly that moment.
+TEST_F(StreamSourceNodeTest, StopTimeInsideAQuantumIsExact) {
+  constexpr size_t PLAYED_FRAMES = RENDER_QUANTUM_SIZE + 64;
+  auto *streamSource = addNumberedStreamSource(1000, {});
+  waitForDecoder(*streamSource);
+  streamSource->start(0);
+  streamSource->stop(static_cast<double>(PLAYED_FRAMES) / SAMPLE_RATE);
+
+  const auto samples = renderQuanta(3);
+
+  for (size_t frame = 0; frame < samples.size(); ++frame) {
+    const long expected = frame < PLAYED_FRAMES ? static_cast<long>(frame + 1) : 0;
+    ASSERT_EQ(std::lround(samples[frame] * FRAME_NUMBER_SCALE), expected) << "at frame " << frame;
+  }
+}
+
 /// Situation: the user leaves the screen while a seek waits for a slow network.
 /// Current: it stops only after the seek. Covered in JS, which pauses and disconnects instead.
 /// Expected: the source stops at once instead of waiting for the seek.
