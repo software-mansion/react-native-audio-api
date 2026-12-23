@@ -42,7 +42,7 @@ describe('decodeAudioData in an Android release build', () => {
       openStreamWithFilePath: jest.fn(),
     };
     globalThis.__createAudioDecoder = jest.fn(() => decoder);
-    require('../src/registerModule');
+    require('../src/react-native/registerModule');
     ({ decodeAudioData } =
       require('../src/decoding/AudioDecoder') as AudioDecoderExports);
   });

@@ -1,9 +1,5 @@
-import type {
-  AudioProps,
-  AudioTagHandle,
-  AudioTagProgress,
-  AudioTagState,
-} from './types';
+import type { AudioTagHandle } from '../core/AudioTagHandle';
+import type { AudioProps, AudioTagProgress, AudioTagState } from './types';
 
 export type Playback = 'idle' | 'playing' | 'paused';
 type Listener = () => void;

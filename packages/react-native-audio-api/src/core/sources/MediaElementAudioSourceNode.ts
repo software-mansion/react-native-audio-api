@@ -1,7 +1,7 @@
 import AudioNode from '../AudioNode';
 import type AudioContext from '../AudioContext';
+import type { AudioTagHandle, InternalAudioTagHandle } from '../AudioTagHandle';
 import { IAudioContext } from '../../jsi-interfaces';
-import type { AudioTagHandle, InternalAudioTagHandle } from '../../Audio/types';
 import { InvalidStateError } from '../../errors';
 
 export interface MediaElementAudioSourceOptions {

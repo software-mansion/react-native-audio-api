@@ -1,7 +1,7 @@
 import { Image, Platform } from 'react-native';
 
-import { AudioApiError } from './errors';
-import { registerAudioAPIModule } from './module';
+import { AudioApiError } from '../errors';
+import { registerAudioAPIModule } from '../module';
 import { NativeAudioAPIModule } from './specs';
 
 if (!NativeAudioAPIModule) {

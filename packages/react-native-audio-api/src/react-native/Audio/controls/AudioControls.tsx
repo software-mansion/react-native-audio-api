@@ -9,8 +9,11 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useAudioTagContext, useAudioTagProgress } from '../AudioTagContext';
-import { isPlaybackActive } from '../utils';
+import {
+  useAudioTagContext,
+  useAudioTagProgress,
+} from '../../../Audio/AudioTagContext';
+import { isPlaybackActive } from '../../../Audio/utils';
 import {
   formatTime,
   createTrackScrubber,

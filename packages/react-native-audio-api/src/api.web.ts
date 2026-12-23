@@ -1,4 +1,3 @@
-import './registerModule';
 import { notSupportedOnWeb } from './web-core/NotSupportedOnWeb.web';
 
 export { default as AudioBuffer } from './web-core/audiodata/AudioBuffer.web';
@@ -36,11 +35,6 @@ export {
 export { default as AudioDecodeStream } from './web-core/decoding/AudioDecodeStream.web';
 
 export { LoadCustomWasm } from './web-core/custom';
-
-// React components (Audio tag)
-export * from './Audio';
-export { default as Audio } from './Audio';
-export { default as AudioControls } from './Audio/controls/AudioControls';
 
 export function concatAudioFiles(
   _inputPaths: string[],

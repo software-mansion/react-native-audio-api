@@ -1,5 +1,5 @@
-import { registerAudioAPIModule } from './module';
-import { notSupportedOnWeb } from './web-core/NotSupportedOnWeb.web';
+import { registerAudioAPIModule } from '../module';
+import { notSupportedOnWeb } from '../web-core/NotSupportedOnWeb.web';
 
 const noop = () => {};
 const rejectNotSupported = (name: string) => () =>

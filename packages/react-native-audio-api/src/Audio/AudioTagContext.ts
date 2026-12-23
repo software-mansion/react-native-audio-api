@@ -1,10 +1,6 @@
 import { createContext, useContext } from 'react';
-import type {
-  AudioTagHandle,
-  AudioTagProgress,
-  AudioTagState,
-  PreloadType,
-} from './types';
+import type { AudioTagHandle } from '../core/AudioTagHandle';
+import type { AudioTagProgress, AudioTagState, PreloadType } from './types';
 
 export type AudioComponentContextType = AudioTagState &
   AudioTagHandle & {

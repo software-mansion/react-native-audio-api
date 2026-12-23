@@ -1,6 +1,6 @@
-#include <audioapi/android/AudioAPIModule.h>
+#include <audioapi/android/react-native/AudioAPIModule.h>
 #include <audioapi/android/system/NativeFileInfo.hpp>
-#include <audioapi/jsi/react/RNInvoker.h>
+#include <audioapi/jsi/react-native/RNInvoker.h>
 #include <memory>
 
 namespace audioapi {

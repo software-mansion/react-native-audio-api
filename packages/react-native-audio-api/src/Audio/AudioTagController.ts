@@ -1,5 +1,6 @@
 import type AudioContext from '../core/AudioContext';
 import type AudioNode from '../core/AudioNode';
+import type { InternalAudioTagHandle } from '../core/AudioTagHandle';
 import type BaseAudioContext from '../core/BaseAudioContext';
 import { probeDuration } from '../encoding/AudioFileUtils';
 import { AbortError, NotSupportedError } from '../errors';
@@ -13,7 +14,7 @@ import {
 import AudioTagControllerBase from './AudioTagControllerBase';
 import type { Playback } from './AudioTagControllerBase';
 import { StreamSourceNode, assertValidPlaybackRate } from './StreamSourceNode';
-import type { AudioProps, InternalAudioTagHandle, PreloadType } from './types';
+import type { AudioProps, PreloadType } from './types';
 import {
   acquireSharedContext,
   assertValidVolume,

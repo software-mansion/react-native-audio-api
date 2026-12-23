@@ -1,5 +1,6 @@
 package com.swmansion.audioapi
 
+import android.media.AudioDeviceInfo
 import android.os.Build
 import android.util.Base64
 import androidx.annotation.RequiresApi
@@ -9,6 +10,8 @@ import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.bridge.WritableArray
+import com.facebook.react.bridge.WritableMap
 import com.facebook.react.common.annotations.FrameworkAPI
 import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.turbomodule.core.CallInvokerHolderImpl
@@ -17,6 +20,7 @@ import com.swmansion.audioapi.system.AudioEventDispatcher
 import com.swmansion.audioapi.system.AudioPermissions
 import com.swmansion.audioapi.system.AudioSystem
 import com.swmansion.audioapi.system.PermissionStatus
+import com.swmansion.audioapi.system.routing.AudioDeviceDescription
 import java.lang.ref.WeakReference
 import kotlin.concurrent.thread
 
@@ -154,17 +158,31 @@ class AudioAPIModule(
   override fun getDevicesInfo(promise: Promise) =
     promise.settle(runCatching { AudioSystem.devicesInfo() }) { devices ->
       Arguments.createMap().apply {
-        putArray("currentInputs", AudioDeviceDescriptions.describeAll(devices.currentInputs))
+        putArray("currentInputs", devices.currentInputs.toWritableArray())
         putArray("currentOutputs", Arguments.createArray())
-        putArray("availableInputs", AudioDeviceDescriptions.describeAll(devices.availableInputs))
-        putArray("availableOutputs", AudioDeviceDescriptions.describeAll(devices.availableOutputs))
+        putArray("availableInputs", devices.availableInputs.toWritableArray())
+        putArray("availableOutputs", devices.availableOutputs.toWritableArray())
       }
     }
+
+  @RequiresApi(Build.VERSION_CODES.O)
+  private fun List<AudioDeviceInfo>.toWritableArray(): WritableArray =
+    Arguments.createArray().also { array -> forEach { array.pushMap(it.toWritableMap()) } }
+
+  @RequiresApi(Build.VERSION_CODES.O)
+  private fun AudioDeviceInfo.toWritableMap(): WritableMap {
+    val description = AudioDeviceDescription(this)
+    return Arguments.createMap().apply {
+      putString("id", description.id)
+      putString("name", description.name)
+      putString("category", description.category)
+    }
+  }
 
   override fun setInputDevice(
     deviceId: String?,
     promise: Promise?,
-  ) = promise.settle(runCatching { AudioSystem.setInputDevice(deviceId) })
+  ) = AudioSystem.setInputDevice(deviceId) { promise.settle(it) }
 
   override fun setCommunicationDevice(
     device: String?,
@@ -174,7 +192,7 @@ class AudioAPIModule(
   @RequiresApi(Build.VERSION_CODES.O)
   override fun getCommunicationDevice(promise: Promise?) =
     AudioSystem.getCommunicationDevice { result ->
-      promise.settle(result) { device -> device?.let(AudioDeviceDescriptions::describe) }
+      promise.settle(result) { device -> device?.toWritableMap() }
     }
 
   @RequiresPermission(android.Manifest.permission.POST_NOTIFICATIONS)

@@ -5,7 +5,7 @@
 #import <audioapi/core/inputs/AudioRecorder.h>
 #import <audioapi/core/inputs/IRecorderInput.h>
 #import <audioapi/core/inputs/RecordingSessionManager.h>
-#import <audioapi/ios/AudioAPIModule.h>
+#import <audioapi/ios/react-native/AudioAPIModule.h>
 #import <audioapi/ios/system/AudioAPIError.h>
 #import <audioapi/ios/system/AudioEngine+Testing.h>
 #import <audioapi/ios/system/AudioSessionManager+Testing.h>

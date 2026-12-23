@@ -1,26 +1,17 @@
-package com.swmansion.audioapi
+package com.swmansion.audioapi.system.routing
 
 import android.media.AudioDeviceInfo
 import android.os.Build
 import androidx.annotation.RequiresApi
-import com.facebook.react.bridge.Arguments
-import com.facebook.react.bridge.WritableArray
-import com.facebook.react.bridge.WritableMap
 
-/** The `AudioDeviceInfo` shape JS receives: `id`, `name` and `category`. */
+/** What JS's `AudioDeviceInfo` tells about [device]. */
 @RequiresApi(Build.VERSION_CODES.O)
-object AudioDeviceDescriptions {
-  fun describe(device: AudioDeviceInfo): WritableMap =
-    Arguments.createMap().apply {
-      putString("id", device.id.toString())
-      putString("name", name(device))
-      putString("category", category(device))
-    }
+class AudioDeviceDescription(
+  device: AudioDeviceInfo,
+) {
+  val id: String = device.id.toString()
 
-  fun describeAll(devices: Iterable<AudioDeviceInfo>): WritableArray =
-    Arguments.createArray().also { array -> devices.forEach { array.pushMap(describe(it)) } }
-
-  private fun name(device: AudioDeviceInfo): String =
+  val name: String =
     // Built-in mics share one product name and differ only by address (bottom, back, top), which
     // Android reports from 9 (API 28).
     if (device.type == AudioDeviceInfo.TYPE_BUILTIN_MIC &&
@@ -32,7 +23,7 @@ object AudioDeviceDescriptions {
       device.productName.toString()
     }
 
-  private fun category(device: AudioDeviceInfo): String =
+  val category: String =
     when (device.type) {
       AudioDeviceInfo.TYPE_BUILTIN_MIC -> "Built-in Mic"
       AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "Built-in Earpiece"
