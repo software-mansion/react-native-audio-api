@@ -7,10 +7,17 @@ import { AudioNodeOptions } from '../types';
 import { AudioEventSubscription } from '../events';
 
 export default class AudioBufferBaseSourceNode extends AudioScheduledSourceNode {
-  readonly playbackRate: AudioParam;
-  readonly detune: AudioParam;
+  get playbackRate(): AudioParam {
+    return this._playbackRate;
+  }
+  get detune(): AudioParam {
+    return this._detune;
+  }
   private onpositionchangedCallback?: (event: EventTypeWithValue) => void;
   private onPositionChangedSubscription: AudioEventSubscription | null = null;
+
+  private readonly _playbackRate: AudioParam;
+  private readonly _detune: AudioParam;
 
   constructor(
     context: BaseAudioContext,
@@ -19,8 +26,8 @@ export default class AudioBufferBaseSourceNode extends AudioScheduledSourceNode 
   ) {
     super(context, node, options);
 
-    this.detune = new AudioParam(node.detune, context);
-    this.playbackRate = new AudioParam(node.playbackRate, context);
+    this._detune = new AudioParam(node.detune, context);
+    this._playbackRate = new AudioParam(node.playbackRate, context);
   }
 
   public get onpositionchanged():

@@ -8,8 +8,15 @@ import { OscillatorOptions } from '../types';
 import { OscillatorOptionsValidator } from '../utils/validation';
 
 export default class OscillatorNode extends AudioScheduledSourceNode {
-  readonly frequency: AudioParam;
-  readonly detune: AudioParam;
+  get frequency(): AudioParam {
+    return this._frequency;
+  }
+  get detune(): AudioParam {
+    return this._detune;
+  }
+
+  private readonly _frequency: AudioParam;
+  private readonly _detune: AudioParam;
 
   constructor(context: BaseAudioContext, options?: OscillatorOptions) {
     if (options?.periodicWave) {
@@ -25,8 +32,8 @@ export default class OscillatorNode extends AudioScheduledSourceNode {
       : options || {};
     const node = context.context.createOscillator(nativeOptions);
     super(context, node, options);
-    this.frequency = new AudioParam(node.frequency, context);
-    this.detune = new AudioParam(node.detune, context);
+    this._frequency = new AudioParam(node.frequency, context);
+    this._detune = new AudioParam(node.detune, context);
   }
 
   public get type(): OscillatorType {

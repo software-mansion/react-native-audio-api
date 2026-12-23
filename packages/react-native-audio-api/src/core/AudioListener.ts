@@ -9,6 +9,16 @@ import type BaseAudioContext from './BaseAudioContext';
  * to the BaseAudioContext's listener.
  */
 export default class AudioListener {
+  private readonly _positionX: AudioParam;
+  private readonly _positionY: AudioParam;
+  private readonly _positionZ: AudioParam;
+  private readonly _forwardX: AudioParam;
+  private readonly _forwardY: AudioParam;
+  private readonly _forwardZ: AudioParam;
+  private readonly _upX: AudioParam;
+  private readonly _upY: AudioParam;
+  private readonly _upZ: AudioParam;
+
   /** @internal */
   public readonly context: BaseAudioContext;
 
@@ -16,47 +26,65 @@ export default class AudioListener {
    * Sets the x coordinate position of the audio listener in a 3D Cartesian
    * coordinate space. Defaults to 0.
    */
-  public readonly positionX: AudioParam;
+  get positionX(): AudioParam {
+    return this._positionX;
+  }
   /**
    * Sets the y coordinate position of the audio listener in a 3D Cartesian
    * coordinate space. Defaults to 0.
    */
-  public readonly positionY: AudioParam;
+  get positionY(): AudioParam {
+    return this._positionY;
+  }
   /**
    * Sets the z coordinate position of the audio listener in a 3D Cartesian
    * coordinate space. Defaults to 0.
    */
-  public readonly positionZ: AudioParam;
+  get positionZ(): AudioParam {
+    return this._positionZ;
+  }
   /**
    * Sets the x coordinate component of the forward direction the listener is
    * pointing in 3D Cartesian coordinate space. Defaults to 0.
    */
-  public readonly forwardX: AudioParam;
+  get forwardX(): AudioParam {
+    return this._forwardX;
+  }
   /**
    * Sets the y coordinate component of the forward direction the listener is
    * pointing in 3D Cartesian coordinate space. Defaults to 0.
    */
-  public readonly forwardY: AudioParam;
+  get forwardY(): AudioParam {
+    return this._forwardY;
+  }
   /**
    * Sets the z coordinate component of the forward direction the listener is
    * pointing in 3D Cartesian coordinate space. Defaults to -1.
    */
-  public readonly forwardZ: AudioParam;
+  get forwardZ(): AudioParam {
+    return this._forwardZ;
+  }
   /**
    * Sets the x coordinate component of the up direction the listener is
    * pointing in 3D Cartesian coordinate space. Defaults to 0.
    */
-  public readonly upX: AudioParam;
+  get upX(): AudioParam {
+    return this._upX;
+  }
   /**
    * Sets the y coordinate component of the up direction the listener is
    * pointing in 3D Cartesian coordinate space. Defaults to 1.
    */
-  public readonly upY: AudioParam;
+  get upY(): AudioParam {
+    return this._upY;
+  }
   /**
    * Sets the z coordinate component of the up direction the listener is
    * pointing in 3D Cartesian coordinate space. Defaults to 0.
    */
-  public readonly upZ: AudioParam;
+  get upZ(): AudioParam {
+    return this._upZ;
+  }
 
   /**
    * @internal Each context creates its only listener; read it from
@@ -65,15 +93,15 @@ export default class AudioListener {
   public constructor(context: BaseAudioContext, listener: IAudioListener) {
     this.context = context;
 
-    this.positionX = new AudioParam(listener.positionX, context);
-    this.positionY = new AudioParam(listener.positionY, context);
-    this.positionZ = new AudioParam(listener.positionZ, context);
-    this.forwardX = new AudioParam(listener.forwardX, context);
-    this.forwardY = new AudioParam(listener.forwardY, context);
-    this.forwardZ = new AudioParam(listener.forwardZ, context);
-    this.upX = new AudioParam(listener.upX, context);
-    this.upY = new AudioParam(listener.upY, context);
-    this.upZ = new AudioParam(listener.upZ, context);
+    this._positionX = new AudioParam(listener.positionX, context);
+    this._positionY = new AudioParam(listener.positionY, context);
+    this._positionZ = new AudioParam(listener.positionZ, context);
+    this._forwardX = new AudioParam(listener.forwardX, context);
+    this._forwardY = new AudioParam(listener.forwardY, context);
+    this._forwardZ = new AudioParam(listener.forwardZ, context);
+    this._upX = new AudioParam(listener.upX, context);
+    this._upY = new AudioParam(listener.upY, context);
+    this._upZ = new AudioParam(listener.upZ, context);
   }
 
   /**

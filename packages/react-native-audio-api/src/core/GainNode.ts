@@ -5,11 +5,15 @@ import AudioParam from './AudioParam';
 import type BaseAudioContext from './BaseAudioContext';
 
 export default class GainNode extends AudioNode {
-  readonly gain: AudioParam;
+  get gain(): AudioParam {
+    return this._gain;
+  }
+
+  private readonly _gain: AudioParam;
 
   constructor(context: BaseAudioContext, options?: GainOptions) {
     const gainNode: IGainNode = context.context.createGain(options || {});
     super(context, gainNode, options);
-    this.gain = new AudioParam(gainNode.gain, context);
+    this._gain = new AudioParam(gainNode.gain, context);
   }
 }
