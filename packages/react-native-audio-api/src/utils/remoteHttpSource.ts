@@ -12,10 +12,11 @@ function isHlsPlaylistUrl(path: string): boolean {
 /** Detect whether the server supports HTTP byte ranges (HEAD, then Range probe). */
 async function detectHttpByteRanges(
   url: string,
-  headers?: Record<string, string>
+  headers?: Record<string, string>,
+  signal?: AbortSignal
 ): Promise<boolean> {
   try {
-    const headResponse = await fetch(url, { method: 'HEAD', headers });
+    const headResponse = await fetch(url, { method: 'HEAD', headers, signal });
     const acceptRanges = headResponse.headers
       .get('Accept-Ranges')
       ?.toLowerCase();
@@ -33,28 +34,21 @@ async function detectHttpByteRanges(
   try {
     const rangeResponse = await fetch(url, {
       headers: { ...headers, Range: 'bytes=0-0' },
+      signal,
     });
-
-    if (rangeResponse.status === 206) {
-      return true;
-    }
-
-    // Server ignored Range and returned the full resource.
-    if (rangeResponse.status === 200) {
-      return false;
-    }
+    // Any other status, e.g. 200 with the full resource, ignored the Range.
+    return rangeResponse.status === 206;
   } catch {
     return false;
   }
-
-  return false;
 }
 
 async function downloadRemoteHttpSource(
   url: string,
-  headers?: Record<string, string>
+  headers?: Record<string, string>,
+  signal?: AbortSignal
 ): Promise<ArrayBuffer> {
-  const response = await fetch(url, { headers });
+  const response = await fetch(url, { headers, signal });
   if (!response.ok) {
     throw new Error(`Failed to download remote audio (${response.status}).`);
   }
@@ -69,7 +63,8 @@ async function downloadRemoteHttpSource(
 export async function loadRemoteHttpSource(
   url: string,
   headers?: Record<string, string>,
-  forceDownload = false
+  forceDownload = false,
+  signal?: AbortSignal
 ): Promise<ArrayBuffer | string> {
   if (isHlsPlaylistUrl(url)) {
     if (!isFfmpegEnabled()) {
@@ -80,14 +75,9 @@ export async function loadRemoteHttpSource(
     return url;
   }
 
-  if (!isFfmpegEnabled() || forceDownload) {
-    return downloadRemoteHttpSource(url, headers);
-  }
-
-  const hasByteRanges = await detectHttpByteRanges(url, headers);
-  if (hasByteRanges) {
-    return url;
-  }
-
-  return downloadRemoteHttpSource(url, headers);
+  const canStream =
+    isFfmpegEnabled() &&
+    !forceDownload &&
+    (await detectHttpByteRanges(url, headers, signal));
+  return canStream ? url : downloadRemoteHttpSource(url, headers, signal);
 }

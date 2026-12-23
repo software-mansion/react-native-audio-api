@@ -1,4 +1,4 @@
-import React, { useCallback, useLayoutEffect, useState } from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -9,7 +9,6 @@ import {
   Text,
   View,
 } from 'react-native';
-import type { LayoutChangeEvent } from 'react-native';
 import { useAudioTagContext, useAudioTagProgress } from '../AudioTagContext';
 import { isPlaybackActive } from '../utils';
 import {
@@ -60,6 +59,7 @@ const AudioControls: React.FC = () => {
   const [scrubTime, setScrubTime] = useState<number | null>(null);
   const [trackWidth, setTrackWidth] = useState(0);
   const isBuffering = playbackState === 'buffering';
+  const isActive = isPlaybackActive(playbackState);
   const bufferingSweepStyle = useBufferingSweep(
     isBuffering,
     trackWidth,
@@ -81,18 +81,14 @@ const AudioControls: React.FC = () => {
     scrubber.setTarget({ duration, trackWidth, seekToTime });
   }, [scrubber, duration, trackWidth, seekToTime]);
 
-  const onPlayPausePress = useCallback(() => {
-    if (isPlaybackActive(playbackState)) {
+  const onPlayPausePress = () => {
+    if (isActive) {
       pause();
     } else {
-      play();
+      // Failures reach onError; an AbortError is the user pausing.
+      play().catch(() => {});
     }
-  }, [playbackState, pause, play]);
-
-  const onProgressTrackLayout = useCallback((event: LayoutChangeEvent) => {
-    const { width } = event.nativeEvent.layout;
-    setTrackWidth(width);
-  }, []);
+  };
 
   if (!ready) {
     return (
@@ -109,11 +105,7 @@ const AudioControls: React.FC = () => {
     <View style={styles.container}>
       <View style={styles.topRow}>
         <Pressable style={styles.playPause} onPress={onPlayPausePress}>
-          <ToggleIcon
-            isOn={isPlaybackActive(playbackState)}
-            onIcon={PauseIcon}
-            offIcon={PlayIcon}
-          />
+          <ToggleIcon isOn={isActive} onIcon={PauseIcon} offIcon={PlayIcon} />
         </Pressable>
 
         <Text style={styles.timeText}>
@@ -122,7 +114,7 @@ const AudioControls: React.FC = () => {
 
         {/* prettier-ignore */}
         <View
-          onLayout={onProgressTrackLayout}
+          onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
           style={styles.progressTrack}
           {...scrubber.panHandlers}>
           <Animated.View
@@ -193,6 +185,9 @@ const styles = StyleSheet.create({
   timeText: {
     color: '#000',
     fontSize: 12,
+    // Fixed-width digits: otherwise each new second changes the label's width
+    // and resizes the track next to it.
+    fontVariant: ['tabular-nums'],
     marginRight: 10,
     minWidth: 48,
   },
@@ -225,14 +220,6 @@ const styles = StyleSheet.create({
   volumeIcon: {
     padding: 4,
     marginRight: 12,
-  },
-  loadingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  loadingText: {
-    color: '#333',
-    fontSize: 14,
   },
 });
 

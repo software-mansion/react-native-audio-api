@@ -15,7 +15,8 @@ export function useAudioContext(options?: AudioContextOptions): AudioContext {
 
   useEffect(
     () => () => {
-      context.close();
+      // Fast Refresh runs this cleanup again for a context it already closed.
+      context.close().catch(() => {});
     },
     [context]
   );
