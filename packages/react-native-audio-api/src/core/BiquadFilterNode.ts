@@ -6,20 +6,33 @@ import type BaseAudioContext from './BaseAudioContext';
 import { BiquadFilterOptions } from '../types';
 
 export default class BiquadFilterNode extends AudioNode {
-  readonly frequency: AudioParam;
-  readonly detune: AudioParam;
-  readonly Q: AudioParam;
-  readonly gain: AudioParam;
+  get frequency(): AudioParam {
+    return this._frequency;
+  }
+  get detune(): AudioParam {
+    return this._detune;
+  }
+  get Q(): AudioParam {
+    return this._Q;
+  }
+  get gain(): AudioParam {
+    return this._gain;
+  }
+
+  private readonly _frequency: AudioParam;
+  private readonly _detune: AudioParam;
+  private readonly _Q: AudioParam;
+  private readonly _gain: AudioParam;
 
   constructor(context: BaseAudioContext, options?: BiquadFilterOptions) {
     const biquadFilter: IBiquadFilterNode = context.context.createBiquadFilter(
       options || {}
     );
     super(context, biquadFilter, options);
-    this.frequency = new AudioParam(biquadFilter.frequency, context);
-    this.detune = new AudioParam(biquadFilter.detune, context);
-    this.Q = new AudioParam(biquadFilter.Q, context);
-    this.gain = new AudioParam(biquadFilter.gain, context);
+    this._frequency = new AudioParam(biquadFilter.frequency, context);
+    this._detune = new AudioParam(biquadFilter.detune, context);
+    this._Q = new AudioParam(biquadFilter.Q, context);
+    this._gain = new AudioParam(biquadFilter.gain, context);
   }
 
   public get type(): BiquadFilterType {
