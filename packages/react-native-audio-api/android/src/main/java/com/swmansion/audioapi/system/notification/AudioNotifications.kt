@@ -9,7 +9,7 @@ import android.util.Log
 import androidx.annotation.RequiresPermission
 import androidx.core.app.NotificationManagerCompat
 import com.swmansion.audioapi.LogTag
-import com.swmansion.audioapi.system.AudioEventEmitter
+import com.swmansion.audioapi.system.AudioEventDispatcher
 import com.swmansion.audioapi.system.BroadcastSubscription
 import com.swmansion.audioapi.system.ForegroundServiceManager
 import com.swmansion.audioapi.system.SystemSubscription
@@ -26,7 +26,7 @@ fun interface NotificationRedisplay {
 /** The playback and recording notifications and the foreground service they keep up. */
 class AudioNotifications(
   private val context: Context,
-  private val emitter: AudioEventEmitter,
+  private val eventDispatcher: AudioEventDispatcher,
   private val artworkLoader: ArtworkLoader,
 ) {
   companion object {
@@ -60,10 +60,10 @@ class AudioNotifications(
         addAction(RecordingNotificationReceiver.ACTION_STOP)
         addAction(RecordingNotificationReceiver.ACTION_DISMISSED)
       }
-    val recordingReceiver = RecordingNotificationReceiver(emitter, ::recordingNativePauseControl)
+    val recordingReceiver = RecordingNotificationReceiver(eventDispatcher, ::recordingNativePauseControl)
     subscriptions =
       listOf(
-        BroadcastSubscription(context, PlaybackNotificationReceiver(emitter), playbackFilter, exported = false),
+        BroadcastSubscription(context, PlaybackNotificationReceiver(eventDispatcher), playbackFilter, exported = false),
         BroadcastSubscription(context, recordingReceiver, recordingFilter, exported = false),
       )
   }
@@ -150,7 +150,7 @@ class AudioNotifications(
     when (type) {
       "playback" -> {
         lateinit var playback: PlaybackNotification
-        playback = PlaybackNotification(context, emitter, artworkLoader) { redisplayIfShown(key, playback, it) }
+        playback = PlaybackNotification(context, eventDispatcher, artworkLoader) { redisplayIfShown(key, playback, it) }
         playback
       }
       "recording" -> RecordingNotification(context)

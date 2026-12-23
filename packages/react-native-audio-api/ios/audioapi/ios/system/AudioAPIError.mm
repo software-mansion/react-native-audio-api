@@ -99,6 +99,8 @@ static NSString *nameOfSessionErrorCode(NSInteger code)
     case AudioAPIErrorCodeNotificationShowFailed:
     case AudioAPIErrorCodeNotificationHideFailed:
       return @"E_NOTIFICATION";
+    case AudioAPIErrorCodeNotInitialized:
+      return @"E_NOT_INITIALIZED";
     default:
       return @"E_AUDIO_API";
   }
@@ -168,6 +170,8 @@ static NSString *nameOfSessionErrorCode(NSInteger code)
       return @"Failed to show notification";
     case AudioAPIErrorCodeNotificationHideFailed:
       return @"Failed to hide notification";
+    case AudioAPIErrorCodeNotInitialized:
+      return @"The audio system is not initialized: the module is not installed or was invalidated.";
   }
 }
 

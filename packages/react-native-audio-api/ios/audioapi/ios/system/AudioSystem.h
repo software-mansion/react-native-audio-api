@@ -65,7 +65,8 @@ typedef void (^AudioSystemCompletion)(NSError *_Nullable error);
 
 #pragma mark - Notifications
 
-/// While no install is live, showing fails and hiding succeeds, as there is nothing to hide.
+/// Both call @p completion on the main queue, or in place with `AudioAPIErrorCodeNotInitialized`
+/// while no install is live.
 + (void)showNotificationWithType:(NSString *)type
                              key:(NSString *)key
                          options:(NSDictionary *)options

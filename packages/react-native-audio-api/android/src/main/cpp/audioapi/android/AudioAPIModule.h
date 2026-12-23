@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ReactCommon/CallInvokerHolder.h>
+#include <audioapi/android/system/JniAudioEventDispatcher.h>
 #include <audioapi/jsi/AudioAPIModuleInstaller.h>
 #include <audioapi/jsi/events/JsEventLoop.h>
 #include <fbjni/fbjni.h>
@@ -22,19 +23,15 @@ class AudioAPIModule : public jni::HybridClass<AudioAPIModule> {
   static void registerNatives();
 
   void injectJSIBindings();
-  void invokeHandlerWithEventNameAndEventBody(
-      jint eventOrdinal,
-      jni::alias_ref<jni::JMap<jstring, jobject>> eventBody);
+  jni::local_ref<JniAudioEventDispatcher::jhybridobject> createEventDispatcher();
 
  private:
   friend HybridBase;
 
-  jni::global_ref<AudioAPIModule::javaobject> javaPart_;
   jsi::Runtime *jsiRuntime_;
   std::shared_ptr<JsEventLoop> eventLoop_;
 
-  explicit AudioAPIModule(
-      jni::alias_ref<AudioAPIModule::jhybridobject> &jThis,
+  AudioAPIModule(
       jsi::Runtime *jsiRuntime,
       const std::shared_ptr<facebook::react::CallInvoker> &jsCallInvoker);
 };
