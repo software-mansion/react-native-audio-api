@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "shaderbackdrop"
+  ],
+  "apple": {
+    "moduleName": "ShaderBackdrop"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "shaderbackdrop"
+    ],
+    "cxxLibName": "ShaderBackdrop"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}

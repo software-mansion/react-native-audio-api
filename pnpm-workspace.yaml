@@ -10,6 +10,7 @@ packages:
   - apps/common-app
   - apps/fabric-example
   - apps/nitro-example
+  - apps/nitro-example/Modules/*
 
 workspaceConcurrency: 16
 

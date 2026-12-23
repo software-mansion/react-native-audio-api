@@ -7,7 +7,7 @@ inputs:
   tools:
     description: >
       JSON array of tools to install, e.g. '["cmake", "clang-format"]'.
-      Known: cmake, ktlint, clang-format, clang-tidy, llvm (clang + llvm-cov), diff-cover.
+      Known: cmake, ktlint, clang-format, clang-tidy, llvm (clang + llvm-cov), diff-cover, bun.
       With cmake, CMake builds use Clang (CC=clang, CXX=clang++).
     required: false
     default: '[]'
@@ -34,7 +34,7 @@ runs:
       env:
         TOOLS: ${{ inputs.tools }}
       run: |
-        unknown=$(jq -r '.[] | select(IN("cmake", "ktlint", "clang-format", "clang-tidy", "llvm", "diff-cover") | not)' <<<"$TOOLS")
+        unknown=$(jq -r '.[] | select(IN("cmake", "ktlint", "clang-format", "clang-tidy", "llvm", "diff-cover", "bun") | not)' <<<"$TOOLS")
         if [ -n "$unknown" ]; then
           echo "::error::setup-env: unknown tools: $unknown"
           exit 1
@@ -115,3 +115,8 @@ runs:
       run: |
         sudo apt-get update
         sudo apt-get install -y clang llvm
+
+    - name: Install Bun
+      if: contains(fromJSON(inputs.tools), 'bun')
+      shell: bash
+      run: npm install -g bun@1.4.5
