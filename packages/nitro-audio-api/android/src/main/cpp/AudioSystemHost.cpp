@@ -1,7 +1,7 @@
 #include <HybridAudioAPIInstaller.hpp>
 
 #include <audioapi/android/system/NativeFileInfo.hpp>
-#include <audioapi/android/system/SystemNatives.h>
+#include <audioapi/android/system/SystemNativeMethods.h>
 
 #include <fbjni/fbjni.h>
 
@@ -30,7 +30,7 @@ void initializeAudioSystem(const std::shared_ptr<::audioapi::EventDispatcher> &d
   // NitroUI owns the library's JNI_OnLoad. Its JS thread is the main thread, which finds the app's
   // classes just as well.
   static std::once_flag registered;
-  std::call_once(registered, ::audioapi::registerSystemNatives);
+  std::call_once(registered, ::audioapi::registerSystemNativeMethods);
 
   JNitroAudioAPIHost::initialize(::audioapi::JniAudioEventDispatcher::newObjectCxxArgs(dispatcher));
   ::audioapi::NativeFileInfo::warmCache();
