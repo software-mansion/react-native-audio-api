@@ -34,6 +34,7 @@ jobs:
       ios: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.native == 'true' || steps.filter.outputs.ios == 'true' }}
       nitro-android: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.nitro-native == 'true' || steps.filter.outputs.nitro-android == 'true' }}
       nitro-ios: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.nitro-native == 'true' || steps.filter.outputs.nitro-ios == 'true' }}
+      benchmarks: ${{ github.event_name == 'pull_request' && steps.filter.outputs.benchmarks == 'true' }}
       wpt: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && steps.filter.outputs.wpt == 'true') }}
     steps:
       - name: Checkout
@@ -120,6 +121,11 @@ jobs:
               - 'packages/react-native-audio-api/android/**'
             nitro-ios:
               - 'packages/react-native-audio-api/ios/**'
+            benchmarks:
+              - 'packages/react-native-audio-api/common/cpp/audioapi/**'
+              - 'packages/react-native-audio-api/benchmarks/**'
+              - 'packages/react-native-audio-api/wpt_tests/CMakeLists.txt'
+              - '.github/workflows/benchmarks.yml'
             wpt:
               - *toolchain
               - 'package.json'
@@ -201,6 +207,13 @@ jobs:
     needs: changes
     if: needs.changes.outputs.wpt == 'true'
     uses: ./.github/workflows/wpt-tests.yml
+
+  # Not in the gate: timings only inform the review, so this job must not block a merge.
+  benchmarks:
+    name: Benchmarks
+    needs: changes
+    if: needs.changes.outputs.benchmarks == 'true'
+    uses: ./.github/workflows/benchmarks.yml
 
   # Coverage only reports to pull requests.
   cpp-coverage:

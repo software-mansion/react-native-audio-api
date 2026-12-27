@@ -135,6 +135,8 @@
     "build": "./scripts/build.sh",
     "prepare": "./scripts/build.sh",
     "node:build": "cmake-js compile -d wpt_tests",
+    "bench": "pnpm wpt:build && pnpm bench:only",
+    "bench:only": "node ./benchmarks/run.mjs",
     "wpt:build": "pnpm build && pnpm node:build",
     "wpt:only": "node ./wpt_tests/wpt/wpt-harness.mjs",
     "wpt": "pnpm wpt:build && pnpm wpt:only",

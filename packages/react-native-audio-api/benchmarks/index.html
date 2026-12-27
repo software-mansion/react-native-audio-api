@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Web Audio benchmarks</title>
+<button id="run">Run</button>
+<table id="results"></table>
+<script src="./benchmarks.js"></script>
+<script>
+  const button = document.getElementById('run');
+  // `run.mjs --chromium` opens the page with these set, and waits for the results.
+  const params = new URLSearchParams(location.search);
+  const filter = params.get('filter') ?? '';
+  const runs = Number(params.get('runs') ?? 15);
+  button.onclick = async () => {
+    button.disabled = true;
+    const table = document.getElementById('results');
+    table.replaceChildren();
+    const results = {};
+    for (const name of Object.keys(benchmarks)) {
+      if (!name.toLowerCase().includes(filter.toLowerCase())) {
+        continue;
+      }
+      const row = table.insertRow();
+      row.insertCell().textContent = name;
+      const { times, loudness } = await measure(
+        OfflineAudioContext,
+        name,
+        runs
+      );
+      results[name] = { time: median(times), loudness };
+      row.insertCell().textContent = `${results[name].time.toFixed(1)} ms`;
+      row.insertCell().textContent = loudness.toFixed(3);
+    }
+    button.disabled = false;
+    return results;
+  };
+  if (params.has('report')) {
+    button
+      .onclick()
+      .then((results) =>
+        fetch('/results', { method: 'POST', body: JSON.stringify(results) })
+      );
+  }
+</script>

@@ -1,0 +1,62 @@
+name: Benchmarks
+
+# Times the audio engine of a pull request against its base branch and reports the difference.
+
+on:
+  workflow_call:
+
+jobs:
+  compare:
+    name: ${{ matrix.platform }}
+    # Stand-ins for phones: ARM, with the vector code each platform ships (Accelerate on iOS, NEON
+    # on Android). The base runs in the same job, since timings from two runners can't be compared.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: iOS
+            runner: macos-26
+            # Once is enough: loudness doesn't depend on the runner.
+            args: --chromium
+          - platform: Android
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Checkout base
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+
+      - name: Setup
+        uses: ./.github/actions/setup-env
+        with:
+          tools: '["cmake"]'
+
+      - name: Build
+        working-directory: packages/react-native-audio-api
+        run: pnpm wpt:build
+
+      - name: Build base
+        working-directory: base/packages/react-native-audio-api
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm wpt:build
+
+      - name: Run benchmarks
+        working-directory: packages/react-native-audio-api
+        run: >
+          pnpm bench:only
+          --baseline ../../base/packages/react-native-audio-api
+          ${{ matrix.args }}
+          --title "Benchmarks: ${{ matrix.platform }} code on ${{ matrix.runner }}"
+          --markdown-out ../../pr-report/benchmarks-${{ matrix.platform }}/report.md
+
+      - name: Upload the report
+        uses: ./.github/actions/upload-pr-report
+        with:
+          name: benchmarks-${{ matrix.platform }}
+          path: pr-report

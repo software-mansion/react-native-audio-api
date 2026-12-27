@@ -125,6 +125,14 @@ target_link_libraries(${PROJECT_NAME}
   ${CMAKE_JS_LIB}
 )
 
+# The vector code that iOS and Android arm64 ship, so that the benchmarks measure it.
+if(APPLE)
+  target_compile_definitions(${PROJECT_NAME} PRIVATE HAVE_ACCELERATE=1)
+  target_link_libraries(${PROJECT_NAME} "-framework Accelerate")
+elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
+  target_compile_definitions(${PROJECT_NAME} PRIVATE HAVE_ARM_NEON_INTRINSICS=1)
+endif()
+
 if(MSVC)
   target_compile_options(${PROJECT_NAME} PRIVATE /w)
 else()
