@@ -247,6 +247,21 @@ TEST(PeriodicWaveBandLimiting, SineWaveAtHighFrequencyProducesAudio) {
   EXPECT_GT(std::abs(sample), 0.1f);
 }
 
+// The oscillator wraps its phase only once per quantum, so lookups see phases outside the table.
+TEST(PeriodicWaveLookup, PhasesOutsideTheTableWrap) {
+  PeriodicWave wave(44100.0f, OscillatorType::SAWTOOTH, false);
+  const double size = wave.getPeriodicWaveSize();
+  const auto tables = wave.getWaveDataForFundamentalFrequency(1.0f);
+  // One increment for each interpolation order.
+  for (const float increment : {0.1f, 0.2f, 1.0f}) {
+    for (const double phase : {0.25, 0.75, 100.5, size - 0.25}) {
+      const float expected = wave.getSample(tables, phase, increment);
+      EXPECT_FLOAT_EQ(wave.getSample(tables, phase - size, increment), expected) << phase;
+      EXPECT_FLOAT_EQ(wave.getSample(tables, phase + 3 * size, increment), expected) << phase;
+    }
+  }
+}
+
 // Negative frequencies must:
 // 1) select interpolation via |phaseIncrement| (not the signed value)
 // 2) accumulate phase in double with floor-wrap (Chromium) so +/- stay

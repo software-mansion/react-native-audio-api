@@ -30,8 +30,13 @@
 
 #include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/types/OscillatorType.h>
+#include <audioapi/core/utils/Constants.h>
+#include <audioapi/dsp/AudioUtils.h>
 #include <audioapi/dsp/FFT.h>
 
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <complex>
 #include <memory>
 #include <vector>
@@ -66,6 +71,11 @@ class PeriodicWave {
       const;
 
  private:
+  static constexpr unsigned NumberOfOctaveBands = 3;
+  static constexpr float CentsPerRange = static_cast<float>(OCTAVE_RANGE) / NumberOfOctaveBands;
+  static constexpr float interpolate2Point = 0.3f;
+  static constexpr float interpolate3Point = 0.16f;
+
   explicit PeriodicWave(float sampleRate, bool disableNormalization);
 
   // Partial is any frequency component of a sound.
@@ -119,4 +129,127 @@ class PeriodicWave {
   // if true, the waveTable is not normalized.
   bool disableNormalization_;
 };
+
+// The lookup is defined here so that it inlines into the oscillator's loop, which calls it for
+// every sample.
+// NOLINTBEGIN(readability-magic-numbers, cppcoreguidelines-avoid-magic-numbers)
+
+inline int PeriodicWave::getPeriodicWaveSize() const {
+  if (sampleRate_ <= 24000) {
+    return 2048;
+  }
+
+  if (sampleRate_ <= 88200) {
+    return 4096;
+  }
+
+  return 16384;
+}
+
+inline WaveTableSource PeriodicWave::getWaveDataForFundamentalFrequency(
+    float fundamentalFrequency) const {
+  // negative frequencies are allowed and will be treated as positive.
+  fundamentalFrequency = std::fabs(fundamentalFrequency);
+
+  // calculating lower and higher range index for the given fundamental
+  // frequency.
+  float ratio =
+      fundamentalFrequency > 0 ? fundamentalFrequency / lowestFundamentalFrequency_ : 0.5f;
+  float centsAboveLowestFrequency = log2f(ratio) * 1200;
+
+  float pitchRange = 1 + centsAboveLowestFrequency / CentsPerRange;
+
+  pitchRange = std::clamp(pitchRange, 0.0f, static_cast<float>(numberOfRanges_ - 1));
+
+  int lowerRangeIndex = static_cast<int>(pitchRange);
+  int higherRangeIndex =
+      lowerRangeIndex < numberOfRanges_ - 1 ? lowerRangeIndex + 1 : lowerRangeIndex;
+
+  // get the wave data for the lower and higher range index.
+  // calculate the interpolation factor between the lower and higher range data.
+  return {
+      .lower = bandLimitedTables_->getChannel(lowerRangeIndex),
+      .higher = bandLimitedTables_->getChannel(higherRangeIndex),
+      .interpolationFactor = pitchRange - static_cast<float>(lowerRangeIndex),
+  };
+}
+
+inline float
+PeriodicWave::getSample(const WaveTableSource &source, double phase, float phaseIncrement) const {
+  return doInterpolation(
+      phase, phaseIncrement, source.interpolationFactor, *source.lower, *source.higher);
+}
+
+inline float PeriodicWave::doInterpolation(
+    double phase,
+    float phaseIncrement,
+    float waveTableInterpolationFactor,
+    const DSPAudioArray &lowerWaveData,
+    const DSPAudioArray &higherWaveData) const {
+  float lowerWaveDataSample = 0;
+  float higherWaveDataSample = 0;
+
+  // We use linear, 3-point Lagrange, or 5-point Lagrange interpolation based on
+  // the value of phase increment. https://dlmf.nist.gov/3.3#ii
+
+  const auto index = static_cast<int>(std::floor(phase));
+  const auto factor = static_cast<float>(phase - static_cast<double>(index));
+
+  // Use |phaseIncrement| so negative frequencies select the same
+  // interpolation method as their positive counterparts.
+  const float absPhaseIncrement = std::fabs(phaseIncrement);
+
+  if (absPhaseIncrement >= interpolate2Point) { // linear interpolation
+    auto indices = std::array<unsigned, 2>{};
+    indices[0] = (index + 0) & static_cast<unsigned>(getPeriodicWaveSize() - 1);
+    indices[1] = (index + 1) & static_cast<unsigned>(getPeriodicWaveSize() - 1);
+
+    lowerWaveDataSample =
+        dsp::linearInterpolate(lowerWaveData[indices[0]], lowerWaveData[indices[1]], factor);
+    higherWaveDataSample =
+        dsp::linearInterpolate(higherWaveData[indices[0]], higherWaveData[indices[1]], factor);
+  } else if (absPhaseIncrement >= interpolate3Point) { // 3-point Lagrange
+                                                       // interpolation
+    auto indices = std::array<unsigned, 3>{};
+
+    for (int i = 0; i < 3; i++) {
+      indices[i] = (index + i - 1) & (getPeriodicWaveSize() - 1);
+    }
+
+    auto A = std::array<float, 3>{};
+
+    A[0] = factor * (factor - 1) / 2;
+    A[1] = 1 - factor * factor;
+    A[2] = factor * (factor + 1) / 2;
+
+    for (int i = 0; i < 3; i++) {
+      lowerWaveDataSample += lowerWaveData[indices[i]] * A[i];
+      higherWaveDataSample += higherWaveData[indices[i]] * A[i];
+    }
+  } else { // 5-point Lagrange interpolation
+    auto indices = std::array<int, 5>{};
+
+    for (int i = 0; i < 5; i++) {
+      indices[i] = (index + i - 2) & (getPeriodicWaveSize() - 1);
+    }
+
+    auto A = std::array<float, 5>{};
+
+    A[0] = factor * (factor * factor - 1) * (factor - 2) / 24;
+    A[1] = -factor * (factor - 1) * (factor * factor - 4) / 6;
+    A[2] = (factor * factor - 1) * (factor * factor - 4) / 4;
+    A[3] = -factor * (factor + 1) * (factor * factor - 4) / 6;
+    A[4] = factor * (factor * factor - 1) * (factor + 2) / 24;
+
+    for (int i = 0; i < 5; i++) {
+      lowerWaveDataSample += lowerWaveData[indices[i]] * A[i];
+      higherWaveDataSample += higherWaveData[indices[i]] * A[i];
+    }
+  }
+
+  return dsp::linearInterpolate(
+      lowerWaveDataSample, higherWaveDataSample, waveTableInterpolationFactor);
+}
+
+// NOLINTEND(readability-magic-numbers, cppcoreguidelines-avoid-magic-numbers)
 } // namespace audioapi
