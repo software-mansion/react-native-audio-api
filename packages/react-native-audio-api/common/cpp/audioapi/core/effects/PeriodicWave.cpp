@@ -91,9 +91,8 @@ float PeriodicWave::getScale() const {
   return scale_;
 }
 
-float PeriodicWave::getSample(float fundamentalFrequency, double phase, float phaseIncrement) {
-  WaveTableSource source = getWaveDataForFundamentalFrequency(fundamentalFrequency);
-
+float PeriodicWave::getSample(const WaveTableSource &source, double phase, float phaseIncrement)
+    const {
   return doInterpolation(
       phase, phaseIncrement, source.interpolationFactor, *source.lower, *source.higher);
 }
@@ -324,7 +323,8 @@ float PeriodicWave::doInterpolation(
     }
   }
 
-  return std::lerp(higherWaveDataSample, lowerWaveDataSample, waveTableInterpolationFactor);
+  return lowerWaveDataSample +
+      waveTableInterpolationFactor * (higherWaveDataSample - lowerWaveDataSample);
 }
 } // namespace audioapi
 

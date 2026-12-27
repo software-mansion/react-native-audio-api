@@ -57,7 +57,13 @@ class PeriodicWave {
   [[nodiscard]] int getPeriodicWaveSize() const;
   [[nodiscard]] float getScale() const;
 
-  float getSample(float fundamentalFrequency, double phase, float phaseIncrement);
+  /// Picks the band-limited tables for a frequency. Costs a log2f, so callers keep the result
+  /// while the frequency stays the same.
+  [[nodiscard]] WaveTableSource getWaveDataForFundamentalFrequency(
+      float fundamentalFrequency) const;
+
+  [[nodiscard]] float getSample(const WaveTableSource &source, double phase, float phaseIncrement)
+      const;
 
  private:
   explicit PeriodicWave(float sampleRate, bool disableNormalization);
@@ -85,12 +91,6 @@ class PeriodicWave {
   void createBandLimitedTables(
       const std::vector<std::complex<float>> &complexData,
       int size); // NOLINT(readability-avoid-const-params-in-decls)
-
-  // This function returns the interpolation factor between the lower and higher
-  // range data and sets the lower and higher wave data for the given
-  // fundamental frequency.
-  [[nodiscard]] WaveTableSource getWaveDataForFundamentalFrequency(
-      float fundamentalFrequency) const;
 
   // This function performs interpolation between the lower and higher range
   // data based on the interpolation factor and current buffer index. Type of

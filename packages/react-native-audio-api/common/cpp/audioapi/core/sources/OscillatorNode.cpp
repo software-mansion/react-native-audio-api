@@ -7,6 +7,7 @@
 #include <audioapi/utils/concurrency/Disposer.hpp>
 
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <utility>
 
@@ -83,19 +84,32 @@ void OscillatorNode::processNode(const RenderQuantum &quantum) {
 
   auto channelSpan = audioBuffer_->getChannel(0)->span();
   double currentPhase = phase_;
+  float tableFrequency = std::numeric_limits<float>::quiet_NaN();
+  WaveTableSource tables{};
 
   for (size_t i = startOffset; i < startOffset + offsetLength; ++i) {
     auto detunedFrequency = computedFreqSpan[i];
     auto phaseIncrement = detunedFrequency * tableScale;
 
-    channelSpan[i] = periodicWave_->getSample(detunedFrequency, currentPhase, phaseIncrement);
+    if (detunedFrequency != tableFrequency) {
+      tableFrequency = detunedFrequency;
+      tables = periodicWave_->getWaveDataForFundamentalFrequency(tableFrequency);
+    }
+
+    channelSpan[i] = periodicWave_->getSample(tables, currentPhase, phaseIncrement);
 
     currentPhase += static_cast<double>(phaseIncrement);
-    // Chromium-style wrap: works for negative increments in one step.
-    currentPhase -= std::floor(currentPhase * invTableSize) * tableSize;
+    // Enough for a step of up to one table, which is every step of a wave made at this rate.
+    if (currentPhase >= tableSize) {
+      currentPhase -= tableSize;
+    } else if (currentPhase < 0.0) {
+      currentPhase += tableSize;
+    }
   }
 
-  phase_ = currentPhase;
+  // A wave from a lower-rate context can step over several tables at once. The lookup masks its
+  // index, so catching up once per quantum is enough to keep the phase from growing without bound.
+  phase_ = currentPhase - std::floor(currentPhase * invTableSize) * tableSize;
 
   for (size_t ch = 1; ch < numChannels; ++ch) {
     audioBuffer_->getChannel(ch)->copy(*audioBuffer_->getChannel(0));
