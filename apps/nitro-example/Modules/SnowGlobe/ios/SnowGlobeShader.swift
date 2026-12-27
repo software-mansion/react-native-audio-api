@@ -23,6 +23,18 @@ let snowGlobeShaderSource = villageShaderSource + roomShaderSource + """
   constant float bookId = 23.0;
   constant float bellId = 24.0;
 
+  struct Firework {
+    float3 place;
+    float3 color;
+    /// How far its stars fly.
+    float reach;
+    /// Seconds since it burst: before that it still climbs.
+    float age;
+    float seed;
+    /// Golden, with long tails that sink slowly.
+    float isWillow;
+  };
+
   struct Uniforms {
     float2 size;
     float time;
@@ -61,6 +73,10 @@ let snowGlobeShaderSource = villageShaderSource + roomShaderSource + """
     /// The pieces it breaks into: when each lets go and how fast it gets, on the left side of the
     /// roof and on the right. Three rows from the eaves up, of five from the back to the front.
     float4 pieces[15];
+    /// The light of the fireworks on everything, and where it comes from.
+    float4 flash;
+    float4 flashFrom;
+    Firework fireworks[12];
   };
 
   struct Village {
@@ -322,6 +338,9 @@ let snowGlobeShaderSource = villageShaderSource + roomShaderSource + """
       sum += warmLight * houses[i] * levels[i] * (0.6 + 0.4 * dot(n, toHouse)) * 0.022;
     }
     sum += float3(1.0, 0.66, 0.34) * ambient.x * 0.10 * noteWave(saturate((p.y - groundY) / treeHeight), u) * exp(-length(p.xz) * 3.0);
+    float3 flashFrom = u.flashFrom.xyz;
+    flashFrom.xz = rotate(flashFrom.xz, turned(u.turn));
+    sum += u.flash.rgb * ambient.x * (0.30 + 0.70 * saturate(dot(n, flashFrom)));
     return sum * contact;
   }
 
@@ -432,7 +451,7 @@ let snowGlobeShaderSource = villageShaderSource + roomShaderSource + """
         float flakes = smoothstep(0.80, 0.90, noise(float3(far.x * 420.0, far.y * 420.0 + u.time * 5.0, 1.0)));
         float frost = smoothstep(0.55, 1.2, length(pane / float2(0.023, 0.032))) * (0.4 + 0.6 * noise(p * 700.0));
         float3 night = mix(float3(0.020, 0.035, 0.085), float3(0.050, 0.075, 0.150), smoothstep(0.03, -0.03, far.y)) + 0.16 * flakes;
-        emitted = mix(night, float3(0.12, 0.17, 0.27), frost) * glass;
+        emitted = (mix(night, float3(0.12, 0.17, 0.27), frost) + u.flash.rgb * 0.30) * glass;
         albedo *= 1.0 - glass;
         // Curtains.
         float drape = abs(abs(pane.x) - 0.026) - 0.0055 - 0.0018 * sin(p.y * 90.0);
@@ -908,6 +927,79 @@ let snowGlobeShaderSource = villageShaderSource + roomShaderSource + """
     return color;
   }
 
+  // MARK: Fireworks
+
+  /// The fireworks along a ray that hits nothing. A burst is a ball of stars that slows down as it
+  /// grows and sinks. Its stars are found on the ball itself, where the ray goes in and out, and
+  /// again on smaller balls of a moment ago, which make the trails.
+  static float3 fireworks(float3 origin, float3 ray, float pixelSlope, constant Uniforms &u) {
+    float3 sum = 0.0;
+    for (int i = 0; i < 12; i++) {
+      Firework one = u.fireworks[i];
+      bool isWillow = one.isWillow > 0.5;
+      float life = isWillow ? 3.6 : 2.4;
+      if (one.age > life || one.age < -1.3) continue;
+      float3 to = one.place - origin;
+      float along = dot(to, ray);
+      if (along <= 0.0) continue;
+      float pixel = pixelSlope * along;
+
+      if (one.age < 0.0) {
+        // The rocket: a spark with a tail, slowing down towards the top, not quite straight.
+        for (int k = 0; k < 7; k++) {
+          float left = -(one.age - 0.035 * float(k)) / 1.2;
+          if (left > 1.0) break;
+          float3 p = to - float3(one.reach * 0.35 * (one.seed - 0.5) * left + one.reach * 0.02 * sin(left * 22.0), one.reach * 2.2 * left * left + one.reach * 0.35 * left, 0.0);
+          float d = length(p - ray * dot(p, ray));
+          float size = max(pixel * 1.6, one.reach * 0.020) * (1.0 - 0.08 * float(k));
+          sum += float3(1.0, 0.72, 0.38) * exp(-d * d / (size * size)) * (k == 0 ? 3.0 : 1.3 / float(k));
+        }
+        continue;
+      }
+
+      float away = length(to - ray * along) / one.reach;
+      sum += mix(float3(1.0), one.color, 0.4) * exp(-one.age * 11.0) * exp(-away * 5.0) * 3.2;
+      sum += one.color * exp(-one.age * 1.7) * exp(-away * 2.4) * 0.09;
+      if (away > 1.35) continue;
+
+      float fade = exp(-one.age * (isWillow ? 0.55 : 0.75)) * smoothstep(life, life * 0.55, one.age);
+      float3 gold = float3(1.0, 0.62, 0.24);
+      float3 color = mix(float3(1.0, 0.94, 0.84), isWillow ? gold : one.color, smoothstep(0.03, 0.40, one.age));
+      for (int k = 0; k < 7; k++) {
+        float age = one.age - float(k) * (isWillow ? 0.070 : 0.036) * (1.0 + one.age * 0.6);
+        if (age < 0.02) break;
+        float radius = one.reach * (1.0 - exp(-age * 2.7));
+        float3 center = to - float3(0, one.reach * (isWillow ? 0.13 : 0.085) * age * age, 0);
+        float middle = dot(center, ray);
+        float inner = radius * radius - dot(center, center) + middle * middle;
+        // Just past the ball's edge there can still be half a star.
+        if (inner < -radius * radius * 0.10) continue;
+        float chord = sqrt(max(inner, 0.0));
+        for (int side = -1; side <= 1; side += 2) {
+          float3 q = (ray * (middle + float(side) * chord) - center) / radius;
+          float rows = 10.0;
+          float row = clamp(floor(acos(clamp(q.y, -1.0, 1.0)) / 3.14159 * rows), 0.0, rows - 1.0);
+          float count = max(3.0, floor(sin((row + 0.5) / rows * 3.14159) * rows * 1.9));
+          float column = floor((atan2(q.z, q.x) / 6.28318 + 0.5) * count);
+          column = column >= count ? 0.0 : column;
+          float seed = hash(float2(row * 17.0 + column, one.seed * 90.0));
+          float other = hash(float2(seed * 71.0, row + 2.0));
+          float polar = (row + 0.5 + 0.55 * (seed - 0.5)) / rows * 3.14159;
+          float around = ((column + 0.5 + 0.55 * (other - 0.5)) / count - 0.5) * 6.28318;
+          float3 star = center + radius * (0.90 + 0.14 * other) * float3(sin(polar) * cos(around), cos(polar), sin(polar) * sin(around));
+          float d = length(star - ray * dot(star, ray));
+          float size = max(pixel * 1.1, one.reach * 0.016) * (k == 0 ? 1.0 : 0.75);
+          // At the end they flicker out, each at its own time.
+          float alive = smoothstep(0.0, 0.25, life * (0.62 + 0.38 * seed) - one.age);
+          float flicker = one.age > life * 0.42 ? 0.35 + 0.95 * step(0.45, fract(seed * 13.0 + u.time * (5.0 + 6.0 * other))) : 1.0;
+          float tail = k == 0 ? 1.5 : 0.62 * pow(1.0 - float(k) / 7.0, 1.6);
+          sum += color * exp(-d * d / (size * size)) * fade * alive * flicker * tail * 1.5;
+        }
+      }
+    }
+    return sum;
+  }
+
   // MARK: The room
 
   /// The dark room behind the globe, out of focus.
@@ -1018,7 +1110,7 @@ let snowGlobeShaderSource = villageShaderSource + roomShaderSource + """
     float3 n = musicBoxNormal(p, key);
     float shade = musicBoxShade(p, n, key);
     float underGlass = exp(-max(0.0, baseTop - p.y) * 9.0);
-    float3 glow = warmLight * underGlass * (0.10 + 0.28 * u.glow);
+    float3 glow = warmLight * underGlass * (0.10 + 0.28 * u.glow) + u.flash.rgb * underGlass * 0.6;
     if (material == 1.0) {
       // Brushed around the axis, with fingerprints.
       float brushed = noise(float3(p.y * 420.0, length(p.xz) * 420.0, 1.0)) - 0.5;
@@ -1076,6 +1168,7 @@ let snowGlobeShaderSource = villageShaderSource + roomShaderSource + """
     float3 light = float3(0.60, 0.74, 0.95) * 0.62 * mix(0.12, 1.0, shadow) * exp(-dot(p.xz, p.xz) * 0.05);
     light += float3(1.0, 0.58, 0.28) * 0.20 * exp(-length(p.xz - float2(2.2, 0.8)) * 0.8);
     light += warmLight * exp(-max(0.0, radius - 0.93) * 3.2) * smoothstep(0.93, 1.10, radius) * (0.10 + 0.22 * u.glow);
+    light += u.flash.rgb * exp(-max(0.0, radius - 0.93) * 1.3) * 0.55;
     float2 focus = p.xz - float2(1.02, -0.62);
     light += float3(0.70, 0.86, 1.05) * 0.40 * exp(-dot(focus, focus) * 9.0);
     float3 color = wood * light;
@@ -1153,6 +1246,7 @@ let snowGlobeShaderSource = villageShaderSource + roomShaderSource + """
       float seed = hash(cell.xy + cell.z * 7.3);
       sky += float3(0.8, 0.9, 1.0) * step(0.965, seed) * smoothstep(0.16, 0.0, length(fract(ray * 60.0) - 0.5)) * (0.5 + 0.5 * seed) * smoothstep(0.0, 0.3, ray.y);
       color = mix(behind, sky, u.inside);
+      color += fireworks(origin, ray, pixelSlope, u) + u.flash.rgb * 0.035;
     }
 
     // The water is a little cloudy, and light hangs in it around the star and the windows.
@@ -1174,7 +1268,7 @@ let snowGlobeShaderSource = villageShaderSource + roomShaderSource + """
     color = mix(color, float3(0.30, 0.36, 0.46), haze * saturate(t * 0.9));
     if (u.dust < 11.0) color = avalanche(color, villageOrigin, villageRay, t, u);
     float flakes = min(snowfall(origin, ray, float2(0.0, t), pixelSlope, u), 1.3);
-    color = mix(color, float3(0.66, 0.74, 0.86) * (1.0 + 0.35 * u.glow), flakes * 0.85);
+    color = mix(color, float3(0.66, 0.74, 0.86) * (1.0 + 0.35 * u.glow) + u.flash.rgb * 0.35, flakes * 0.85);
     return color + shine;
   }
 
@@ -1264,7 +1358,7 @@ let snowGlobeShaderSource = villageShaderSource + roomShaderSource + """
       // The far wall reflects the window once more, upside down and faintly.
       float3 back = reflect(normalize(ray + n * 0.9 * facing), -n);
       color += room(float3(-back.x, -back.y, back.z), 0.09) * 0.020 * smoothstep(0.1, 0.5, facing) * shiny;
-      color += float3(0.45, 0.60, 0.85) * pow(1.0 - facing, 9.0) * 0.16 * shiny;
+      color += (float3(0.45, 0.60, 0.85) * 0.16 + u.flash.rgb * 0.30) * pow(1.0 - facing, 6.0) * shiny;
     }
     return finished(color, p, position.xy, u.time);
   }

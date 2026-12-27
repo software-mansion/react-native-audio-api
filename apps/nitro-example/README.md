@@ -3,7 +3,7 @@
 Three demos on [NitroUI](https://www.npmjs.com/package/nitro-ui-cli) and `nitro-audio-api`:
 
 - **Nitro Elise**: a falling-tile rhythm game. "Autoplay" plays every note perfectly, for recording video.
-- **Snow Globe**: a 3D music box you shake and step into. iOS only.
+- **Snow Globe**: a 3D music box you shake and step into. Hold the glass and sing a note to give the carollers your voice, and tap "nitro-audio-api" for live numbers. iOS only.
 - **Bell Storm**: a stress test with up to 2000 looping sources at once.
 
 ## Running

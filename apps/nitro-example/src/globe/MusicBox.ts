@@ -7,15 +7,19 @@ import type {
   GainNode,
 } from 'nitro-audio-api';
 
+import type { Burst } from 'app-snowglobe';
+
 import { Mechanism } from './mechanism';
 import {
   renderBell,
+  renderBoom,
   renderCreak,
   renderFire,
   renderGlass,
   renderHall,
   renderParlour,
   renderPurr,
+  renderRocket,
   renderRush,
   renderSlide,
   renderThud,
@@ -37,6 +41,7 @@ import {
   placeSound,
   singers,
 } from './village';
+import type { Voice } from './voice';
 
 /** Reference pitches of the rendered sounds. */
 const tineMidi = 72;
@@ -105,6 +110,13 @@ const slidePeakSeconds = 0.7;
 /** The church's bell rings on every second bar. */
 const stepsPerToll = 16;
 
+/** How long a rocket climbs, as SnowGlobeShader.swift draws it. */
+const climbSeconds = 1.2;
+/** Light is faster than sound. */
+const boomLag = 0.3;
+const echoLag = 0.31;
+const skyLevel = 0.9;
+
 const pitchRatio = (midi: number, reference: number) =>
   2 ** ((midi - reference) / 12);
 
@@ -124,6 +136,11 @@ export interface MusicBoxEvents {
   onToll: (delay: number) => void;
   /** The speed changed: 0 is stopped, 1 is the tune's tempo. */
   onSpeed: (speed: number) => void;
+  /**
+   * A rocket goes up to where the sky was touched, and bursts `delay` seconds
+   * from now. Answers with the place.
+   */
+  onLaunch: (delay: number) => Burst | undefined;
 }
 
 /**
@@ -147,6 +164,8 @@ export class MusicBox {
   private readonly fire: AudioBuffer;
   private readonly purr: AudioBuffer;
   private readonly slide: AudioBuffer;
+  private readonly rocket: AudioBuffer;
+  private readonly boom: AudioBuffer;
   private readonly master: GainNode;
   /** The globe's glass, between the listener and the music box. */
   private readonly pane: BiquadFilterNode;
@@ -168,11 +187,14 @@ export class MusicBox {
   private isIndoors = false;
   /** From when on the village is heard: never, outside. */
   private villageFrom = Infinity;
+  private readonly sky: GainNode;
+  /** Who the carollers sing like, once somebody has sung to them. */
+  private guest: { sound: AudioBuffer; midi: number } | null = null;
   private readonly melody: GainNode;
   private readonly backing: GainNode;
   private readonly flurry: AudioNode[];
-  /** Sounds that are scheduled or playing. */
-  private readonly voices = new Set<AudioBufferSourceNode>();
+  /** Sounds that are scheduled or playing, and when they start. */
+  private readonly voices = new Map<AudioBufferSourceNode, number>();
   private timer = 0;
   private reportedSpeed = 0;
   private isClosed = false;
@@ -205,6 +227,8 @@ export class MusicBox {
     this.fire = buffer(renderFire(rate, 9));
     this.purr = buffer([renderPurr(rate, purrSeconds)]);
     this.slide = buffer([renderSlide(rate)]);
+    this.rocket = buffer([renderRocket(rate, climbSeconds)]);
+    this.boom = buffer([renderBoom(rate)]);
 
     const bus = (level: number, output: AudioNode) => {
       const gain = context.createGain();
@@ -241,6 +265,7 @@ export class MusicBox {
     this.backing = bus(0.4, this.pane);
 
     this.village = bus(0, this.walls);
+    this.sky = bus(skyLevel, this.village);
     this.breeze = bus(windLevel.outdoors, this.village);
     this.steeple = bus(2.6, placeSound(context, church, this.village));
     this.choir = singers.map((place) =>
@@ -364,13 +389,85 @@ export class MusicBox {
       // Its hiss is at its loudest a while after it starts.
       const start = Math.max(0, time - slidePeakSeconds);
       const pitch = 0.75 + 0.5 * Math.random();
-      this.play(this.slide, piece, currentTime + start, pitch);
+      const slide = this.play(this.slide, piece, currentTime + start, pitch);
+      slide.onended = () => {
+        this.release(slide);
+        piece.disconnect();
+      };
     }
   }
 
   /** Rings the church's bell, whatever the tune does. */
   ring(): void {
     this.toll(this.mechanism.currentStep, this.context.currentTime + 0.22);
+  }
+
+  /** Sends up a rocket to where the sky was touched. */
+  launch(): void {
+    const now = this.context.currentTime;
+    const time = now + climbSeconds;
+    const heardNow = this.context.getOutputTimestamp().contextTime;
+    const burst = this.events.onLaunch(time - heardNow);
+    if (!burst) return;
+    const { x, y, z } = burst;
+    const spot = (level: number, side: 1 | -1) => {
+      const place = { x: x * side, y, z: z * side };
+      const panner = placeSound(this.context, place, this.sky);
+      // The sky is equally loud everywhere: only the direction counts.
+      panner.rolloffFactor = 0;
+      const gain = this.context.createGain();
+      gain.gain.value = level;
+      gain.connect(panner);
+      return { gain, panner };
+    };
+    const vary = (amount: number) => 1 + amount * (Math.random() - 0.5);
+    const boomAt = time + boomLag * vary(0.6);
+    const pitch = vary(0.5);
+    const sky = spot(vary(0.4), 1);
+    // The houses throw it back from the other side.
+    const houses = spot(0.22, -1);
+    this.play(this.rocket, sky.gain, now);
+    this.play(this.boom, sky.gain, boomAt, pitch);
+    const echo = this.play(
+      this.boom,
+      houses.gain,
+      boomAt + echoLag,
+      pitch * 0.92
+    );
+    // It ends last. Nodes left connected would add up, and be heard as dropouts.
+    echo.onended = () => {
+      this.release(echo);
+      for (const { gain, panner } of [sky, houses]) {
+        gain.disconnect();
+        panner.disconnect();
+      }
+    };
+  }
+
+  /** Silence, for the microphone. */
+  hush(isHushed: boolean): void {
+    this.master.gain.setTargetAtTime(
+      isHushed ? 0 : masterLevel,
+      this.context.currentTime,
+      0.04
+    );
+  }
+
+  /** From now on the carollers sing with this voice. */
+  setVoice({ samples, midi }: Voice, sampleRate: number): void {
+    const sound = this.context.createBuffer(1, samples.length, sampleRate);
+    sound.copyToChannel(samples, 0);
+    this.guest = { sound, midi };
+  }
+
+  /** How many sounds play right now. */
+  get voicesPlaying(): number {
+    const { currentTime } = this.context;
+    let count = 0;
+    for (const start of this.voices.values()) {
+      if (start <= currentTime) count += 1;
+    }
+    return count;
   }
 
   /** Fades out and frees the audio context. The box can't be used again. */
@@ -385,7 +482,7 @@ export class MusicBox {
       fadeOutSeconds / 4
     );
     setTimeout(() => {
-      this.voices.forEach((voice) => {
+      [...this.voices.keys()].forEach((voice) => {
         voice.stop();
         this.release(voice);
       });
@@ -445,14 +542,22 @@ export class MusicBox {
   /** The carollers: the first one takes the melody, the others the chord below. */
   private sing(step: number, melody: number, time: number) {
     const chord = chordAt(step);
+    const { guest } = this;
+    // In the octave the guest sang in, so that they still sound like themselves.
+    const octaves = guest ? 12 * Math.round((guest.midi - voiceMidi) / 12) : 0;
     [melody, ...harmonyBelow(melody, chord, singers.length - 1)].forEach(
-      (midi, index) =>
-        this.play(
-          this.voiceSounds[index],
-          this.choir[index],
-          time,
-          pitchRatio(midi, voiceMidi)
-        )
+      (midi, index) => {
+        if (!guest) {
+          const rate = pitchRatio(midi, voiceMidi);
+          this.play(this.voiceSounds[index], this.choir[index], time, rate);
+          return;
+        }
+        // One voice three times would be one loud voice: nobody is exactly in tune or in time.
+        const detune = (index - 1) * 0.07;
+        const rate = pitchRatio(midi + octaves + detune, guest.midi);
+        const late = index * 0.014;
+        this.play(guest.sound, this.choir[index], time + late, rate);
+      }
     );
   }
 
@@ -482,7 +587,7 @@ export class MusicBox {
     source.playbackRate.value = rate;
     source.connect(output);
     source.onended = () => this.release(source);
-    this.voices.add(source);
+    this.voices.set(source, time);
     source.start(time);
     return source;
   }

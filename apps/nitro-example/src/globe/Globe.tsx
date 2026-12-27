@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   GestureRecognizerState,
   PanGestureRecognizer,
@@ -7,12 +7,15 @@ import {
 } from 'nitro-ui-renderer';
 
 import { CloseButton } from '../ui/CloseButton';
-import { useLatest, useTap } from '../ui/gestures';
+import { useHold, useLatest, useTap } from '../ui/gestures';
 import { Label } from '../ui/Label';
 import { Fly } from '../ui/motion';
 import { globe } from './renderer';
+import { Microphone } from './Microphone';
 import { flightSeconds, MusicBox, walkSeconds } from './MusicBox';
+import { Readout } from './Readout';
 import { arrivalAngle } from './village';
+import { tuneVoice } from './voice';
 
 /** How hard a tap shakes the globe, 0–1. */
 const tapStrength = 0.6;
@@ -26,11 +29,45 @@ const walkFollowSeconds = 0.8;
 
 type Place = 'outside' | 'village' | 'house';
 
+/** How far along singing to the globe is. */
+type Singing = 'no' | 'allowed' | 'denied' | 'listening' | 'unheard' | 'learnt';
+
+const singingHints: Record<Singing, string> = {
+  no: 'Shake me, or hold me and sing a note',
+  allowed: 'Now hold me and sing a note',
+  denied: 'Allow the microphone in Settings to sing',
+  listening: 'Sing “aah”…',
+  unheard: 'I didn’t catch a note. Hold me and try again',
+  learnt: 'Step inside: the carollers sing like you',
+};
+
 const wayOut: Record<Place, string> = {
   outside: 'Step inside',
   village: 'Step out',
   house: 'Back to the village',
 };
+
+function Button({ title, onPress }: { title: string; onPress: () => void }) {
+  return (
+    <View
+      gestureRecognizers={useTap(onPress)}
+      layout={{
+        paddingHorizontal: 22,
+        paddingVertical: 12,
+        borderWidth: 1,
+      }}
+      style={{
+        background: 'rgba(12,18,44,0.55)',
+        borderColor: 'rgba(255,255,255,0.35)',
+        cornerRadius: 23,
+      }}
+    >
+      <Label fontSize={16} fontWeight="semibold">
+        {title}
+      </Label>
+    </View>
+  );
+}
 
 export default function Globe({ onQuit }: { onQuit: () => void }) {
   const insets = useSafeAreaInsets();
@@ -39,6 +76,11 @@ export default function Globe({ onQuit }: { onQuit: () => void }) {
   const [place, setPlace] = useState<Place>('outside');
   const [hasLooked, setHasLooked] = useState(false);
   const [hasTouched, setHasTouched] = useState(false);
+  const [isCounting, setIsCounting] = useState(false);
+  const [singing, setSinging] = useState<Singing>('no');
+  const microphone = useRef<Microphone>(null);
+  /** Ends the recording that is under way. */
+  const release = useRef<(() => void) | null>(null);
   /** Where the camera is on its way around the village. */
   const angle = useRef(0);
   const head = useRef(0);
@@ -54,6 +96,7 @@ export default function Globe({ onQuit }: { onQuit: () => void }) {
         globe?.setSpeed(speed);
         setIsPlaying(speed > 0);
       },
+      onLaunch: (delay) => globe?.launch(delay),
     });
     box.current = musicBox;
     globe?.setOnShake((strength) => musicBox.wind(strength));
@@ -62,6 +105,9 @@ export default function Globe({ onQuit }: { onQuit: () => void }) {
       globe?.setOnShake(undefined);
       musicBox.close();
       box.current = null;
+      microphone.current?.close();
+      microphone.current = null;
+      release.current?.();
       // The native globe outlives this screen: its key must not still turn on the next visit.
       globe?.setSpeed(0);
       globe?.setIndoors(false);
@@ -124,6 +170,10 @@ export default function Globe({ onQuit }: { onQuit: () => void }) {
     if (Date.now() < arrivesAt.current) return;
     const part = globe?.touchedPart() ?? 'snow';
     if (part !== 'snow') setHasTouched(true);
+    if (part === 'sky') {
+      box.current?.launch();
+      return;
+    }
     if (part === 'door') {
       setIndoors(true);
     } else if (part === 'church') {
@@ -134,15 +184,63 @@ export default function Globe({ onQuit }: { onQuit: () => void }) {
     }
   };
 
+  /**
+   * Hears a note for as long as the glass is held, and teaches it to the
+   * carollers.
+   */
+  const listen = async () => {
+    if (place !== 'outside' || release.current) return;
+    const released = new Promise<void>((resolve) => {
+      release.current = resolve;
+    });
+    const mic = (microphone.current ??= new Microphone());
+    try {
+      const { isAllowed, hasAsked } = await mic.isAllowed();
+      if (!isAllowed || hasAsked) {
+        // The question took the finger off the glass.
+        setSinging(isAllowed ? 'allowed' : 'denied');
+        return;
+      }
+      box.current?.hush(true);
+      await mic.start((level) => globe?.stir(level * 0.5));
+      setSinging('listening');
+      await released;
+      // The screen has closed, and the microphone with it.
+      if (microphone.current !== mic) return;
+      const { samples, sampleRate } = await mic.stop();
+      const voice = tuneVoice(samples, sampleRate);
+      setSinging(voice ? 'learnt' : 'unheard');
+      if (!voice) return;
+      box.current?.setVoice(voice, sampleRate);
+      box.current?.wind(1);
+    } catch (error) {
+      console.error(error);
+      setSinging('unheard');
+    } finally {
+      release.current = null;
+      box.current?.hush(false);
+    }
+  };
+
+  const holdGestures = useHold(
+    () => {
+      listen().catch(console.error);
+    },
+    () => release.current?.()
+  );
+
   const touchGestures = useTap(() => {
     if (place === 'outside') shake();
     else if (place === 'village') touchVillage();
   });
 
-  const wayGestures = useTap(() => {
+  const goOn = () => {
     if (place === 'house') setIndoors(false);
     else setInside(place === 'outside');
-  });
+  };
+
+  const countGestures = useTap(() => setIsCounting(!isCounting));
+  const countVoices = useCallback(() => box.current?.voicesPlaying ?? 0, []);
 
   const latestDrag = useLatest(
     (recognizer: PanGestureRecognizer, x: number) => {
@@ -167,21 +265,23 @@ export default function Globe({ onQuit }: { onQuit: () => void }) {
     [dragGestures]
   );
   const surfaceGestures = useMemo(
-    () => [...touchGestures, ...dragGestures],
-    [touchGestures, dragGestures]
+    () => [...touchGestures, ...holdGestures, ...dragGestures],
+    [touchGestures, holdGestures, dragGestures]
   );
 
   const villageHint = !hasLooked
     ? 'Drag to look around'
     : !hasTouched
-      ? 'Tap the church or the red door'
+      ? 'Tap the sky, the church or the red door'
       : '';
-  const hint =
-    place === 'village'
-      ? villageHint
-      : place === 'house' || isPlaying
-        ? ''
-        : 'Shake me';
+  const isSinging = singing !== 'no';
+  const outsideHint = isPlaying && !isSinging ? '' : singingHints[singing];
+  const hints: Record<Place, string> = {
+    outside: outsideHint,
+    village: villageHint,
+    house: '',
+  };
+  const hint = hints[place];
 
   return (
     <View layout={{ flex: 1 }}>
@@ -200,30 +300,23 @@ export default function Globe({ onQuit }: { onQuit: () => void }) {
         <Fly key={hint} from={{ opacity: 0 }} duration={0.6}>
           <Label fontSize={18}>{hint || ' '}</Label>
         </Fly>
+        <Button title={wayOut[place]} onPress={goOn} />
         <View
-          gestureRecognizers={wayGestures}
-          layout={{
-            paddingHorizontal: 22,
-            paddingVertical: 12,
-            borderWidth: 1,
-          }}
-          style={{
-            background: 'rgba(12,18,44,0.55)',
-            borderColor: 'rgba(255,255,255,0.35)',
-            cornerRadius: 23,
-          }}
+          gestureRecognizers={countGestures}
+          layout={{ paddingHorizontal: 20, paddingVertical: 6 }}
         >
-          <Label fontSize={16} fontWeight="semibold">
-            {wayOut[place]}
-          </Label>
+          {isCounting ? (
+            <Readout countVoices={countVoices} />
+          ) : (
+            <Label
+              fontSize={13}
+              fontWeight="semibold"
+              color="rgba(255,255,255,0.55)"
+            >
+              nitro-audio-api
+            </Label>
+          )}
         </View>
-        <Label
-          fontSize={13}
-          fontWeight="semibold"
-          color="rgba(255,255,255,0.55)"
-        >
-          nitro-audio-api
-        </Label>
       </View>
 
       <CloseButton onPress={onQuit} />

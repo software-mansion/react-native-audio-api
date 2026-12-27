@@ -28,6 +28,10 @@ class HybridSnowGlobe : HybridSnowGlobeSpec() {
 
   override fun shakeRoof() = doubleArrayOf()
 
+  override fun launch(delay: Double) = Burst(0.0, 1.0, 0.0)
+
+  override fun framesPerSecond() = 0.0
+
   override fun touchedPart() = VillagePart.SNOW
 
   override fun setOnShake(listener: Callback<(strength: Double) -> Unit>?) = Unit

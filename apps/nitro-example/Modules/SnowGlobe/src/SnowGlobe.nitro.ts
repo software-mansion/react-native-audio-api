@@ -4,7 +4,14 @@ import type { HybridObject } from 'nitro-core';
 export * from '#nitro/SnowGlobe';
 
 /** What can be touched in the village. `snow` is everything else. */
-export type VillagePart = 'church' | 'door' | 'snow';
+export type VillagePart = 'church' | 'door' | 'sky' | 'snow';
+
+/** Where in the village a rocket bursts: one unit is the globe's radius. */
+export interface Burst {
+  x: number;
+  y: number;
+  z: number;
+}
 
 /**
  * A full-screen 3D snow globe with a music box in its base, drawn behind the
@@ -68,6 +75,13 @@ export declare class SnowGlobe extends HybridObject {
    * the edge, in seconds from now. Empty when there was not enough to fall.
    */
   shakeRoof(): number[];
+  /**
+   * Sends up a rocket that bursts `delay` seconds from now, after a climb of
+   * 1.2. It bursts where the last touch was.
+   */
+  launch(delay: number): Burst;
+  /** Frames the GPU finished in the last second: at most 60. */
+  framesPerSecond(): number;
   /**
    * What the last touch on the screen was on. The app asks when one of its own
    * views was tapped, because taps don't say where they were.

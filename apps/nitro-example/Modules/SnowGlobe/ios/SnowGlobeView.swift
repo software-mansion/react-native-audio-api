@@ -16,6 +16,8 @@ final class SnowGlobeView: MTKView, MTKViewDelegate {
   private static let shakeReportInterval = 0.1
   /// How far the view follows the phone's tilt, in radians per g.
   private static let tiltAmount = SIMD2<Float>(0.45, 0.22)
+  /// How far the bell swings, in radians: all the room it has in the belfry.
+  private static let bellSwing: Float = 0.36
   /// Seconds until a bare roof is covered again.
   private static let snowfallTime: Float = 45
   private static let windowCount = 8
@@ -54,7 +56,14 @@ final class SnowGlobeView: MTKView, MTKViewDelegate {
   private var isSliding = false
   private var avalanche = Avalanche()
 
+  private var fireworks = Fireworks()
+
   private let touches = TouchObserver()
+
+  /// Frames the GPU finished in the last whole second.
+  private(set) var framesPerSecond = 0
+  private var framesCounted = 0
+  private var countedFrom = CACurrentMediaTime()
 
   /// The way the phone is usually held, which is where the view is level.
   private var restingGravity: SIMD2<Float>?
@@ -153,6 +162,12 @@ final class SnowGlobeView: MTKView, MTKViewDelegate {
     return camera.part(at: point, in: bounds.size)
   }
 
+  /// A rocket that bursts at this time, where the screen was last touched.
+  func launch(at time: Double) -> Fireworks.Firework? {
+    guard let point = touches.location(in: self) else { return nil }
+    return fireworks.launch(at: camera.skyPlace(at: point, in: bounds.size), burstTime: time)
+  }
+
   override func didMoveToWindow() {
     super.didMoveToWindow()
     touches.observe(window)
@@ -207,7 +222,7 @@ final class SnowGlobeView: MTKView, MTKViewDelegate {
       SIMD4(camera.vista, load, isSliding ? 1 : 0, 0),
     ]
 
-    uniforms += avalanche.pieces
+    uniforms += avalanche.pieces + fireworks.uniforms(at: now)
 
     encoder.setRenderPipelineState(renderer.pipeline)
     encoder.setFragmentTextures(renderer.village.textures, range: 0..<renderer.village.textures.count)
@@ -215,6 +230,11 @@ final class SnowGlobeView: MTKView, MTKViewDelegate {
       &uniforms, length: MemoryLayout<SIMD4<Float>>.stride * uniforms.count, index: 0)
     encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
     encoder.endEncoding()
+    // Metal calls this on a thread of its own.
+    buffer.addCompletedHandler { [weak self] buffer in
+      let time = buffer.gpuEndTime
+      DispatchQueue.main.async { self?.countFrame(finishedAt: time) }
+    }
     if presentsWithTransaction {
       buffer.commit()
       buffer.waitUntilScheduled()
@@ -225,13 +245,24 @@ final class SnowGlobeView: MTKView, MTKViewDelegate {
     }
   }
 
+  /// By the GPU's own clock: a busy main thread hears of its frames late, and several at once.
+  private func countFrame(finishedAt time: Double) {
+    framesCounted += 1
+    guard time - countedFrom >= 1 else { return }
+    framesPerSecond = Int((Double(framesCounted) / (time - countedFrom)).rounded())
+    framesCounted = 0
+    countedFrom = time
+  }
+
   /// A pendulum that gets a push early enough to be at its highest when the bell strikes.
   private func swingBell(now: Double, frameTime: Float) {
     let rate: Float = 7
     let quarter = Double(Float.pi / 2 / rate)
     if tolls.contains(where: { $0 - quarter <= now }) {
       tolls.removeAll { $0 - quarter <= now }
-      bell.y += (bell.y < 0 ? -1 : 1) * rate * 0.42
+      // Up to a full swing, whatever it did before: pushes that add up take it through the tower.
+      let left = max(0, Self.bellSwing * Self.bellSwing - bell.x * bell.x)
+      bell.y = (bell.y < 0 ? -1 : 1) * rate * left.squareRoot()
     }
     bell.y -= (rate * rate * bell.x + 0.55 * bell.y) * frameTime
     bell.x += bell.y * frameTime

@@ -24,6 +24,8 @@ struct SnowGlobeCamera {
 
   /// `insideHeight` in the shader.
   private static let height: Float = -0.30
+  /// How steeply up a touch is in the sky: over the roofs.
+  private static let skyline: Float = 0.22
   /// The slope of the lens inside, in the shader too.
   private static let slope: Float = 0.56
   private static let lookUp: Float = 0.20
@@ -138,13 +140,7 @@ struct SnowGlobeCamera {
   /// What is seen at a point of the view.
   func part(at point: CGPoint, in size: CGSize) -> VillagePart {
     guard isInside, inside == 1, walk == 0 else { return .snow }
-    let unit = Float(min(size.width * 0.5, size.height * 0.27))
-    let x = Float(point.x - size.width / 2) / unit
-    let y = -Float(point.y - size.height / 2) / unit
-    let yaw = self.yaw
-    let ray = simd_normalize(
-      SIMD3(cos(yaw), 0, sin(yaw)) * x * Self.slope + SIMD3(0, y * Self.slope + lift, 0)
-        + SIMD3(sin(yaw), 0, -cos(yaw)))
+    let ray = Self.ray(through: Self.viewPoint(point, in: size), yaw: yaw, lift: lift)
     let eye = self.eye
 
     /// How far away a ball is, if the ray meets it.
@@ -163,7 +159,25 @@ struct SnowGlobeCamera {
     }
     add(.church, hit(SIMD3(0.0625, -0.10, 0.6245), 0.10))
     add(.church, hit(SIMD3(0.0625, -0.26, 0.6245), 0.09))
-    return found.min { $0.distance < $1.distance }?.part ?? .snow
+    return found.min { $0.distance < $1.distance }?.part ?? (ray.y > Self.skyline ? .sky : .snow)
+  }
+
+  /// Where in the sky a rocket bursts that is aimed at a point of the view.
+  func skyPlace(at point: CGPoint, in size: CGSize) -> SIMD3<Float> {
+    let ray = Self.ray(through: Self.viewPoint(point, in: size), yaw: yaw, lift: lift)
+    return eye + ray * Float.random(in: 3.0...3.6)
+  }
+
+  /// The view's own coordinates: 0 in the middle, y up.
+  private static func viewPoint(_ point: CGPoint, in size: CGSize) -> SIMD2<Float> {
+    let unit = min(size.width * 0.5, size.height * 0.27)
+    return SIMD2(Float((point.x - size.width / 2) / unit), Float((size.height / 2 - point.y) / unit))
+  }
+
+  private static func ray(through point: SIMD2<Float>, yaw: Float, lift: Float) -> SIMD3<Float> {
+    simd_normalize(
+      SIMD3(cos(yaw), 0, sin(yaw)) * point.x * slope + SIMD3(0, point.y * slope + lift, 0)
+        + SIMD3(sin(yaw), 0, -cos(yaw)))
   }
 
   private static func toHouse(_ p: SIMD3<Float>) -> SIMD3<Float> {

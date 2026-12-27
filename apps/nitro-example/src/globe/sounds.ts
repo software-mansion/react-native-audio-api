@@ -372,3 +372,45 @@ export function renderThud(sampleRate: number) {
     );
   });
 }
+
+/**
+ * A rocket going up: a push, then a hiss that thins out with the distance. As
+ * long as the climb.
+ */
+export function renderRocket(sampleRate: number, seconds: number) {
+  const toDull = follow(420, sampleRate);
+  let [air, dull, duller] = [0, 0, 0];
+  return render(sampleRate, seconds, (time) => {
+    const way = time / seconds;
+    const input = noise();
+    air += (input - air) * follow(2600 + 2600 * way, sampleRate);
+    dull += (input - dull) * toDull;
+    duller += (dull - duller) * toDull;
+    const flutter = 0.8 + 0.2 * Math.sin(2 * Math.PI * (19 + 9 * way) * time);
+    const hiss = Math.min(1, time * 14) * (1 - way) ** 1.4 * flutter;
+    return (air - dull) * hiss * 0.15 + duller * Math.exp(-time * 16) * 1.5;
+  });
+}
+
+/** A burst far up: a crack, a thump that sinks, and thunder rolling away. */
+export function renderBoom(sampleRate: number) {
+  const toCrack = follow(900, sampleRate);
+  const toRoll = follow(190, sampleRate);
+  let [crack, roll, rolling, turns] = [0, 0, 0, 0];
+  return render(sampleRate, 2.2, (time) => {
+    const input = noise();
+    crack += (input - crack) * toCrack;
+    roll += (input - roll) * toRoll;
+    rolling += (roll - rolling) * toRoll;
+    turns += (44 + 95 * Math.exp(-time * 17)) / sampleRate;
+    const thunder =
+      Math.exp(-time * 2.6) * (0.75 + 0.25 * Math.sin(time * 23 + 1));
+    return (
+      Math.tanh(
+        crack * Math.exp(-time * 22) * 1.4 +
+          Math.sin(2 * Math.PI * turns) * Math.exp(-time * 7) * 1.1 +
+          rolling * thunder * 5
+      ) * Math.min(1, time * 250)
+    );
+  });
+}

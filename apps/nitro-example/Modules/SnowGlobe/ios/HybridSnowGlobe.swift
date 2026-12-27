@@ -77,6 +77,23 @@ final class HybridSnowGlobe: HybridSnowGlobeSpec {
     return DispatchQueue.main.sync { self.view?.shakeRoof() ?? [] }
   }
 
+  func launch(delay: Double) throws -> Burst {
+    let time = CACurrentMediaTime() + delay
+    let launch = { () -> Burst in
+      guard let firework = self.view?.launch(at: time) else {
+        return Burst(x: 0, y: 1, z: 0)
+      }
+      let place = firework.place
+      return Burst(x: Double(place.x), y: Double(place.y), z: Double(place.z))
+    }
+    return Thread.isMainThread ? launch() : DispatchQueue.main.sync(execute: launch)
+  }
+
+  func framesPerSecond() throws -> Double {
+    if Thread.isMainThread { return Double(view?.framesPerSecond ?? 0) }
+    return DispatchQueue.main.sync { Double(self.view?.framesPerSecond ?? 0) }
+  }
+
   func touchedPart() throws -> VillagePart {
     if Thread.isMainThread { return view?.touchedPart() ?? .snow }
     return DispatchQueue.main.sync { self.view?.touchedPart() ?? .snow }
