@@ -12,7 +12,7 @@ let snowGlobeShaderSource = villageShaderSource + roomShaderSource + """
   constant float3 belfryPlace = float3(0.0625, groundY + belfryY + 0.005, 0.6247);
   constant float3 warmLight = float3(1.0, 0.56, 0.22);
 
-  /// The carollers: x, z, height. MusicBox.ts places their voices and the church's bell here too.
+  /// The carollers: x, z, height. `singers` in village.ts has the same places, for their voices.
   constant float3 carollers[3] = {
     float3(0.525, 0.235, 0.100), float3(0.575, 0.185, 0.084), float3(0.600, 0.255, 0.092),
   };

@@ -1,6 +1,9 @@
 /** Seconds of playing stored by one full-strength shake. */
 const secondsPerWind = 5;
-/** Seconds of playing a fully wound spring holds: short, so a video clip catches the slowdown. */
+/**
+ * Seconds of playing a fully wound spring holds: short, so a video clip catches
+ * the slowdown.
+ */
 const springCapacity = 14;
 /** The last seconds of the spring, over which the tune slows to a stop. */
 const slowdownSeconds = 6;

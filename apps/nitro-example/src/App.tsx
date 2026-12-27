@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createStackNavigator, NavigationContainer } from 'nitro-ui-navigation';
 
 import { backdrop } from './backdrop';
@@ -54,47 +54,64 @@ function GameScreen({ song, isAutoplay, band, onQuit }: GameScreenProps) {
   );
 }
 
-const setMenuMood = () => backdrop.setMood(0.45, 0.62, 0);
+/**
+ * Longer than the way back to a plain screen, which covers the picture
+ * meanwhile.
+ */
+const removalDelayMs = 600;
+let removal = 0;
+
+function removePictures() {
+  globe?.detach();
+  backdrop.detach();
+}
 
 /**
- * Puts the focused screen's picture behind the app. Both cover the whole window, so the other one
- * is removed first.
+ * Puts the focused screen's picture behind the app: the shader for Nitro Elise,
+ * the globe for its own screen, and nothing for the plain ones. Both cover the
+ * whole window, so the other one is removed first.
  */
 function showBehind(screen: keyof Screens) {
+  clearTimeout(removal);
   if (screen === 'Globe') {
     backdrop.detach();
     globe?.attach();
-    return;
+  } else if (screen === 'Menu' || screen === 'Game') {
+    globe?.detach();
+    backdrop.attach();
+    if (screen === 'Menu') backdrop.setMood(0.45, 0.62, 0);
+  } else {
+    removal = setTimeout(removePictures, removalDelayMs);
   }
-  globe?.detach();
-  backdrop.attach();
-  if (screen === 'Home' || screen === 'Menu') setMenuMood();
 }
 
 export function App() {
   const [band] = useState(() => new Band());
+  const [front, setFront] = useState<keyof Screens>('Home');
 
-  // Before the first frame is shown, so the home screen never appears without it.
-  useLayoutEffect(() => {
-    backdrop.attach();
-    setMenuMood();
-    return () => {
-      globe?.detach();
-      backdrop.detach();
-    };
-  }, []);
+  useEffect(
+    () => () => {
+      clearTimeout(removal);
+      removePictures();
+    },
+    []
+  );
 
   return (
     <NavigationContainer>
       <Stack.Navigator
         screenOptions={{ headerShown: false }}
         screenListeners={({ route }) => ({
-          focus: () => showBehind(route.name),
+          focus: () => {
+            showBehind(route.name);
+            setFront(route.name);
+          },
         })}
       >
         <Stack.Screen name="Home">
           {({ navigation }) => (
             <Home
+              isLeaving={front !== 'Home' && front !== 'Stress'}
               onOpenElise={() => navigation.navigate('Menu')}
               onOpenGlobe={globe ? () => navigation.navigate('Globe') : null}
               onOpenStress={() => navigation.navigate('Stress')}

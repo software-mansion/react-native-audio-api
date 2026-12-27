@@ -23,13 +23,7 @@ import {
   renderVoice,
   renderWind,
 } from './sounds';
-import {
-  chordAt,
-  highestMidi,
-  lowestMidi,
-  notesAt,
-  stepSeconds,
-} from './tune';
+import { chordAt, highestMidi, lowestMidi, notesAt, stepSeconds } from './tune';
 import {
   arrivalAngle,
   cat,
@@ -202,9 +196,7 @@ export class MusicBox {
 
     this.bell = buffer([renderBell(rate, 440 * pitchRatio(bellMidi, 69))]);
     this.voiceSounds = singers.map((_, index) =>
-      buffer([
-        renderVoice(rate, 440 * pitchRatio(voiceMidi, 69), index * 2.1),
-      ])
+      buffer([renderVoice(rate, 440 * pitchRatio(voiceMidi, 69), index * 2.1)])
     );
     this.rush = buffer([renderRush(rate, rushSeconds)]);
     this.gusts = buffer([renderWind(rate, 7), renderWind(rate, 7)]);
@@ -288,10 +280,7 @@ export class MusicBox {
     if (!this.timer) return;
     this.mechanism.wind(strength);
     this.schedule();
-    this.rattle(
-      Math.min(1, Math.max(0, strength)),
-      this.context.currentTime
-    );
+    this.rattle(Math.min(1, Math.max(0, strength)), this.context.currentTime);
   }
 
   /** Opens or closes the glass in time with the camera's flight. */

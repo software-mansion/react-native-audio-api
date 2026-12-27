@@ -62,7 +62,10 @@ export function renderHall(sampleRate: number) {
   });
 }
 
-/** A church bell: the hum, the strike note and the minor third that makes it a bell. */
+/**
+ * A church bell: the hum, the strike note and the minor third that makes it a
+ * bell.
+ */
 export function renderBell(sampleRate: number, frequency: number) {
   return render(sampleRate, 4, (time) => {
     const ring =
@@ -84,7 +87,10 @@ const formants = [
   [2700, 260, 0.2],
 ] as const;
 
-/** One singer's "ah". The phase of the vibrato makes each singer a different one. */
+/**
+ * One singer's "ah". The phase of the vibrato makes each singer a different
+ * one.
+ */
 export function renderVoice(
   sampleRate: number,
   frequency: number,
@@ -101,7 +107,9 @@ export function renderVoice(
   });
   return render(sampleRate, 1.2, (time) => {
     const vibrato =
-      0.004 * Math.min(1, time * 3) * Math.sin(2 * Math.PI * 5.4 * time + phase);
+      0.004 *
+      Math.min(1, time * 3) *
+      Math.sin(2 * Math.PI * 5.4 * time + phase);
     const turns = 2 * Math.PI * frequency * time + (vibrato * frequency) / 5.4;
     const sum = harmonics.reduce(
       (total, level, index) => total + level * Math.sin(turns * (index + 1)),
@@ -139,7 +147,10 @@ const follow = (frequency: number, sampleRate: number) =>
 interface Burst {
   /** Seconds. */
   time: number;
-  /** The middle of its band of noise, and how wide the band is in octaves, about. */
+  /**
+   * The middle of its band of noise, and how wide the band is in octaves,
+   * about.
+   */
   frequency: number;
   width: number;
   seconds: number;
@@ -213,8 +224,7 @@ export function renderFire(sampleRate: number, seconds: number) {
   const channels = [0, 1].map(() =>
     renderFlames(sampleRate, length).map((sample) => sample * 0.42)
   );
-  const wait = (perSecond: number) =>
-    -Math.log(1 - Math.random()) / perSecond;
+  const wait = (perSecond: number) => -Math.log(1 - Math.random()) / perSecond;
 
   // Most crackles are hardly there. Small ones are short and bright, and the
   // few big ones are longer and duller.
@@ -268,7 +278,9 @@ export function renderParlour(sampleRate: number) {
   const soften = follow(2800, sampleRate);
   let smoothed = 0;
   return render(sampleRate, 0.45, (time) => {
-    const isWall = walls.some((wall) => Math.abs(time - wall) < 0.5 / sampleRate);
+    const isWall = walls.some(
+      (wall) => Math.abs(time - wall) < 0.5 / sampleRate
+    );
     const input =
       noise() * Math.exp(-time * 15) * Math.min(1, time * 90) * 0.4 +
       (isWall ? 1 - time * 25 : 0) * 2.5;
@@ -288,8 +300,7 @@ export function renderPurr(sampleRate: number, seconds: number) {
     const breath = (time / seconds) * 2;
     const isIn = breath < 1;
     const swell = Math.sin(Math.PI * (breath % 1)) ** 1.5;
-    const beat =
-      0.5 - 0.5 * Math.cos(2 * Math.PI * (isIn ? 26 : 23) * time);
+    const beat = 0.5 - 0.5 * Math.cos(2 * Math.PI * (isIn ? 26 : 23) * time);
     const input = noise() * beat ** 2 * swell * (isIn ? 6 : 7);
     soft += (input - soft) * soften;
     softer += (soft - softer) * soften;
@@ -298,7 +309,10 @@ export function renderPurr(sampleRate: number, seconds: number) {
   });
 }
 
-/** A piece of snow leaving a roof: a hiss that grows, then soft thumps on the ground. */
+/**
+ * A piece of snow leaving a roof: a hiss that grows, then soft thumps on the
+ * ground.
+ */
 export function renderSlide(sampleRate: number) {
   const thumps = Array.from({ length: 5 }, () => ({
     at: 0.95 + 0.6 * Math.random(),
@@ -314,7 +328,8 @@ export function renderSlide(sampleRate: number) {
     air += (input - air) * toAir;
     dull += (input - dull) * toDull;
     duller += (dull - duller) * toDull;
-    const hiss = Math.min(1, time / 0.65) ** 2 * Math.exp(-Math.max(0, time - 0.7) * 3.5);
+    const hiss =
+      Math.min(1, time / 0.65) ** 2 * Math.exp(-Math.max(0, time - 0.7) * 3.5);
     const landing = thumps.reduce(
       (sum, { at, level }) =>
         time < at ? sum : sum + level * Math.exp(-(time - at) * 26),

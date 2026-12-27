@@ -83,8 +83,8 @@ export default function Globe({ onQuit }: { onQuit: () => void }) {
   };
 
   /**
-   * Starts a move of the camera, unless one is under way: the sound of a move is
-   * scheduled for all of it, so it has to end before the next.
+   * Starts a move of the camera, unless one is under way: the sound of a move
+   * is scheduled for all of it, so it has to end before the next.
    */
   const depart = (to: Place, seconds: number) => {
     if (Date.now() < arrivesAt.current) return false;
@@ -144,16 +144,18 @@ export default function Globe({ onQuit }: { onQuit: () => void }) {
     else setInside(place === 'outside');
   });
 
-  const latestDrag = useLatest((recognizer: PanGestureRecognizer, x: number) => {
-    if (place === 'outside') return;
-    const isIndoors = place === 'house';
-    if (recognizer.state === GestureRecognizerState.Began) {
-      dragStart.current = isIndoors ? head.current : angle.current;
-      setHasLooked(true);
+  const latestDrag = useLatest(
+    (recognizer: PanGestureRecognizer, x: number) => {
+      if (place === 'outside') return;
+      const isIndoors = place === 'house';
+      if (recognizer.state === GestureRecognizerState.Began) {
+        dragStart.current = isIndoors ? head.current : angle.current;
+        setHasLooked(true);
+      }
+      if (isIndoors) turnHead(dragStart.current - x * dragSpeed);
+      else look(dragStart.current + x * dragSpeed);
     }
-    if (isIndoors) turnHead(dragStart.current - x * dragSpeed);
-    else look(dragStart.current + x * dragSpeed);
-  });
+  );
   const dragGestures = useMemo(() => {
     const gesture = new PanGestureRecognizer();
     gesture.onPan = (recognizer, view) =>
@@ -175,7 +177,11 @@ export default function Globe({ onQuit }: { onQuit: () => void }) {
       ? 'Tap the church or the red door'
       : '';
   const hint =
-    place === 'village' ? villageHint : place === 'house' || isPlaying ? '' : 'Shake me';
+    place === 'village'
+      ? villageHint
+      : place === 'house' || isPlaying
+        ? ''
+        : 'Shake me';
 
   return (
     <View layout={{ flex: 1 }}>
@@ -196,7 +202,11 @@ export default function Globe({ onQuit }: { onQuit: () => void }) {
         </Fly>
         <View
           gestureRecognizers={wayGestures}
-          layout={{ paddingHorizontal: 22, paddingVertical: 12, borderWidth: 1 }}
+          layout={{
+            paddingHorizontal: 22,
+            paddingVertical: 12,
+            borderWidth: 1,
+          }}
           style={{
             background: 'rgba(12,18,44,0.55)',
             borderColor: 'rgba(255,255,255,0.35)',

@@ -22,7 +22,8 @@ function renderBell(sampleRate: number) {
     const partial = (ratio: number, decay: number) =>
       Math.sin(2 * Math.PI * bellFrequency * ratio * time) *
       Math.exp(-time * decay);
-    const ring = partial(1, 3.5) + partial(2.76, 7) * 0.4 + partial(5.4, 14) * 0.2;
+    const ring =
+      partial(1, 3.5) + partial(2.76, 7) * 0.4 + partial(5.4, 14) * 0.2;
     return ring * Math.min(1, time * 800) * (1 - time / loopSeconds) * 0.5;
   });
 }

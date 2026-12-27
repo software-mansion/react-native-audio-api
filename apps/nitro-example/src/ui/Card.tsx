@@ -8,24 +8,16 @@ interface CardProps {
   subtitle: string;
   /** The gradient's ends, with the glow's colour between them. */
   colors: readonly [from: string, glow: string, to: string];
-  isLarge?: boolean;
   onPick: () => void;
 }
 
-export function Card({
-  title,
-  subtitle,
-  colors,
-  isLarge = false,
-  onPick,
-}: CardProps) {
+export function Card({ title, subtitle, colors, onPick }: CardProps) {
   const gestures = useTap(onPick);
   return (
     <View
       gestureRecognizers={gestures}
       layout={{
-        paddingHorizontal: isLarge ? 24 : 18,
-        paddingVertical: isLarge ? 26 : 18,
+        padding: 18,
         borderWidth: 2,
         flexDirection: 'row',
         alignItems: 'center',
@@ -46,9 +38,9 @@ export function Card({
       }}
     >
       <View layout={{ flex: 1 }}>
-        <Label fontSize={isLarge ? 32 : 24}>{title}</Label>
+        <Label fontSize={24}>{title}</Label>
         <Label
-          fontSize={isLarge ? 16 : 14}
+          fontSize={14}
           fontWeight="semibold"
           color="rgba(255,255,255,0.85)"
         >

@@ -5,8 +5,9 @@ import type {
 } from 'nitro-audio-api';
 
 /**
- * Where things stand in the village, as VillageShader.swift and SnowGlobeShader.swift draw them: one
- * unit is the globe's radius. Change both together.
+ * Where things stand in the village, as VillageShader.swift and
+ * SnowGlobeShader.swift draw them: one unit is the globe's radius. Change both
+ * together.
  */
 export const church = { x: 0.05, y: -0.1, z: 0.63 };
 export const singers = [
@@ -29,8 +30,8 @@ export interface Ears {
 const cameraHeight = -0.3;
 
 /**
- * How far from the tree the camera is at an angle of its walk: it steps back for
- * the church. `distance(at:)` in SnowGlobeCamera.swift is the same.
+ * How far from the tree the camera is at an angle of its walk: it steps back
+ * for the church. `distance(at:)` in SnowGlobeCamera.swift is the same.
  */
 function ringDistance(angle: number) {
   const turns = Math.round((angle + 0.1) / (2 * Math.PI));
@@ -63,7 +64,10 @@ export function placeSound(
   return panner;
 }
 
-/** Where the camera is at an angle of its walk around the village: it faces the tree. */
+/**
+ * Where the camera is at an angle of its walk around the village: it faces the
+ * tree.
+ */
 export const earsAt = (angle: number): Ears => ({
   x: -ringDistance(angle) * Math.sin(angle),
   y: cameraHeight,
@@ -77,7 +81,10 @@ export const earsInHouse = (head: number): Ears => ({
   yaw: inHouse.yaw + head,
 });
 
-/** Moves the listener's ears, `seconds` being the time constant of the way there. */
+/**
+ * Moves the listener's ears, `seconds` being the time constant of the way
+ * there.
+ */
 export function moveListener(
   listener: AudioListener,
   { x, y, z, yaw }: Ears,
@@ -91,7 +98,10 @@ export function moveListener(
   listener.forwardZ.setTargetAtTime(-Math.cos(yaw), time, seconds);
 }
 
-/** The highest notes of the chord that lie below the melody, one per singer after the first. */
+/**
+ * The highest notes of the chord that lie below the melody, one per singer
+ * after the first.
+ */
 export function harmonyBelow(
   melody: number,
   chord: readonly number[],

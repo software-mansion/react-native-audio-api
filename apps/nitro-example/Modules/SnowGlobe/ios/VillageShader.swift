@@ -10,7 +10,8 @@ let villageShaderSource = """
   constant float groundY = -0.46;
   constant float treeHeight = 0.90;
   constant float3 starPosition = float3(0.0, 0.475, 0.0);
-  /// The village: x, z, half width, wall height. The first one is the church.
+  /// The village: x, z, half width, wall height. The first one is the church, whose bell
+  /// `church` in village.ts places too.
   constant float4 buildings[4] = {
     float4(0.05, 0.50, 0.085, 0.20), float4(0.52, -0.06, 0.13, 0.17),
     float4(-0.04, -0.54, 0.12, 0.20), float4(-0.52, 0.06, 0.12, 0.16),
