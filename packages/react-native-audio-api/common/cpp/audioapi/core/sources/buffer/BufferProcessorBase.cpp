@@ -2,9 +2,12 @@
 #include <audioapi/core/sources/buffer/BufferProcessingDirection.h>
 #include <audioapi/core/sources/buffer/BufferProcessorBase.h>
 #include <audioapi/dsp/AudioUtils.h>
+#include <audioapi/utils/Constants.h>
 #include <audioapi/utils/Macros.h>
 #include <algorithm>
+#include <array>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 
 namespace audioapi {
@@ -44,7 +47,7 @@ void BufferProcessorBase::process(
     const double resampleRatio = currentBuffer->getSampleRate() / outputSampleRate;
 
     if (interpolate || resampleRatio != 1.0 || hasFractionalPosition()) {
-      renderInterpolated(output, writeIndex, framesLeft, rate * resampleRatio);
+      renderInterpolated(output, *currentBuffer, writeIndex, framesLeft, rate * resampleRatio);
     } else {
       renderBlock(output, writeIndex, framesLeft);
     }
@@ -97,11 +100,21 @@ void BufferProcessorBase::renderBlock(
 
 void BufferProcessorBase::renderInterpolated(
     DSPAudioBuffer &output,
+    const AudioBuffer &currentBuffer,
     size_t &writeIndex,
     size_t &framesLeft,
     double rate) {
   const size_t numChannels = output.getNumberOfChannels();
   while (framesLeft > 0) {
+    const size_t blockFrames =
+        framesBeforeBlockEnd(rate, std::min<size_t>(framesLeft, RENDER_QUANTUM_SIZE));
+    if (blockFrames > 0) {
+      interpolateBlock(output, currentBuffer, writeIndex, blockFrames, rate);
+      writeIndex += blockFrames;
+      framesLeft -= blockFrames;
+      continue;
+    }
+
     const CursorState state = advance(rate);
     if (state.atEndOfBuffer) {
       output.zero(writeIndex, framesLeft);
@@ -109,15 +122,13 @@ void BufferProcessorBase::renderInterpolated(
       return;
     }
 
-    const AudioBuffer *currentBuffer = getBuffer().get();
     for (size_t ch = 0; ch < numChannels; ++ch) {
       auto destination = output.getChannel(ch)->span();
-      auto source = currentBuffer->getChannel(ch)->span();
+      auto source = currentBuffer.getChannel(ch)->span();
       if (state.isCrossBuffer) {
         auto nextSource = getNextBuffer()->getChannel(ch)->span();
-        const float currentSample = source[state.index];
-        const float nextSample = nextSource[state.nextIndex];
-        destination[writeIndex] = currentSample + state.factor * (nextSample - currentSample);
+        destination[writeIndex] =
+            dsp::linearInterpolate(source[state.index], nextSource[state.nextIndex], state.factor);
       } else {
         destination[writeIndex] =
             dsp::linearInterpolate(source, state.index, state.nextIndex, state.factor);
@@ -133,6 +144,43 @@ void BufferProcessorBase::renderInterpolated(
         framesLeft = 0;
       }
       return;
+    }
+  }
+}
+
+size_t BufferProcessorBase::framesBeforeBlockEnd(double rate, size_t maxFrames) const {
+  const size_t end = blockEnd();
+  if (!(rate > 0.0) || end == 0) {
+    return 0;
+  }
+  // The cursor is summed frame by frame; without slack, rounding at a tiny rate could carry the
+  // last neighbour read past the end.
+  constexpr double ROUNDING_SLACK = 1e-3;
+  const double frames = (static_cast<double>(end - 1) - ROUNDING_SLACK - position_) / rate;
+  return frames > 0.0 ? static_cast<size_t>(std::min(frames, static_cast<double>(maxFrames))) : 0;
+}
+
+void BufferProcessorBase::interpolateBlock(
+    DSPAudioBuffer &output,
+    const AudioBuffer &source,
+    size_t writeIndex,
+    size_t frames,
+    double rate) {
+  std::array<uint32_t, RENDER_QUANTUM_SIZE> indices;
+  std::array<float, RENDER_QUANTUM_SIZE> factors;
+  double position = position_;
+  for (size_t i = 0; i < frames; ++i) {
+    indices[i] = static_cast<uint32_t>(position);
+    factors[i] = static_cast<float>(position - static_cast<double>(indices[i]));
+    position += rate;
+  }
+  position_ = position;
+
+  for (size_t ch = 0; ch < output.getNumberOfChannels(); ++ch) {
+    const float *in = source.getChannel(ch)->span().data();
+    float *out = output.getChannel(ch)->span().data() + writeIndex;
+    for (size_t i = 0; i < frames; ++i) {
+      out[i] = dsp::linearInterpolate(in[indices[i]], in[indices[i] + 1], factors[i]);
     }
   }
 }

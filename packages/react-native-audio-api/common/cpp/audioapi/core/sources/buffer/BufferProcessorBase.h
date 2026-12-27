@@ -60,6 +60,9 @@ class BufferProcessorBase {
 
   virtual CursorState advance(double rate) = 0;
   virtual void consume(size_t frames) = 0;
+  /// End (exclusive) of the frames that can be interpolated as one block, or 0 when each frame has
+  /// to go through `advance()`.
+  [[nodiscard]] virtual size_t blockEnd() const = 0;
   [[nodiscard]] virtual size_t remainingInContiguousBlock() const = 0;
   [[nodiscard]] virtual size_t currentIndex() const = 0;
   /// True when the read cursor sits between two frames (block copies would truncate it).
@@ -81,8 +84,25 @@ class BufferProcessorBase {
   void renderBlock(DSPAudioBuffer &output, size_t &writeIndex, size_t &framesLeft);
 
   /// @note Audio Thread only
-  void
-  renderInterpolated(DSPAudioBuffer &output, size_t &writeIndex, size_t &framesLeft, double rate);
+  /// @note Returns after the first boundary, the only place the current buffer can change.
+  void renderInterpolated(
+      DSPAudioBuffer &output,
+      const AudioBuffer &currentBuffer,
+      size_t &writeIndex,
+      size_t &framesLeft,
+      double rate);
+
+  /// How many output frames, up to `maxFrames`, `interpolateBlock` can render from the cursor
+  /// without reading at or past `blockEnd()`. Always 0 in reverse.
+  [[nodiscard]] size_t framesBeforeBlockEnd(double rate, size_t maxFrames) const;
+
+  /// @note Audio Thread only
+  void interpolateBlock(
+      DSPAudioBuffer &output,
+      const AudioBuffer &source,
+      size_t writeIndex,
+      size_t frames,
+      double rate);
 
   [[nodiscard]] bool shouldProcessFurther();
 };

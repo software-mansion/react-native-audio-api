@@ -28,6 +28,7 @@
 
 #include <audioapi/core/effects/PeriodicWave.h>
 #include <audioapi/core/utils/Constants.h>
+#include <audioapi/dsp/AudioUtils.h>
 #include <audioapi/dsp/VectorMath.h>
 #include <audioapi/utils/Constants.h>
 #include <algorithm>
@@ -277,13 +278,10 @@ float PeriodicWave::doInterpolation(
     indices[0] = (index + 0) & static_cast<unsigned>(getPeriodicWaveSize() - 1);
     indices[1] = (index + 1) & static_cast<unsigned>(getPeriodicWaveSize() - 1);
 
-    auto lowerWaveDataSample1 = lowerWaveData[indices[0]];
-    auto lowerWaveDataSample2 = lowerWaveData[indices[1]];
-    auto higherWaveDataSample1 = higherWaveData[indices[0]];
-    auto higherWaveDataSample2 = higherWaveData[indices[1]];
-
-    lowerWaveDataSample = (1 - factor) * lowerWaveDataSample1 + factor * lowerWaveDataSample2;
-    higherWaveDataSample = (1 - factor) * higherWaveDataSample1 + factor * higherWaveDataSample2;
+    lowerWaveDataSample =
+        dsp::linearInterpolate(lowerWaveData[indices[0]], lowerWaveData[indices[1]], factor);
+    higherWaveDataSample =
+        dsp::linearInterpolate(higherWaveData[indices[0]], higherWaveData[indices[1]], factor);
   } else if (absPhaseIncrement >= interpolate3Point) { // 3-point Lagrange
                                                        // interpolation
     auto indices = std::array<unsigned, 3>{};
@@ -323,8 +321,8 @@ float PeriodicWave::doInterpolation(
     }
   }
 
-  return lowerWaveDataSample +
-      waveTableInterpolationFactor * (higherWaveDataSample - lowerWaveDataSample);
+  return dsp::linearInterpolate(
+      lowerWaveDataSample, higherWaveDataSample, waveTableInterpolationFactor);
 }
 } // namespace audioapi
 
