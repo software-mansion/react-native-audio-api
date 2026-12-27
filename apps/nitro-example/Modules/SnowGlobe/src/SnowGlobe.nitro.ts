@@ -3,6 +3,9 @@ import type { HybridObject } from 'nitro-core';
 
 export * from '#nitro/SnowGlobe';
 
+/** What can be touched in the village. `snow` is everything else. */
+export type VillagePart = 'church' | 'door' | 'snow';
+
 /**
  * A full-screen 3D snow globe with a music box in its base, drawn behind the
  * app's root view. The snow follows the phone's motion by itself; the app
@@ -33,8 +36,43 @@ export declare class SnowGlobe extends HybridObject {
    * now. Pitch goes from the tune's lowest note (0) to its highest (1).
    */
   chime(pitch: number, delay: number): void;
+  /**
+   * A note of the melody, `delay` seconds from now: a light runs up the trees
+   * and the carollers sing it.
+   */
+  sing(delay: number): void;
+  /** The church's bell strikes, `delay` seconds from now. */
+  toll(delay: number): void;
   /** How fast the winding key turns: 0 is stopped, 1 is the tune's tempo. */
   setSpeed(speed: number): void;
+  /**
+   * Flies the camera through the glass into the village, or back out. The
+   * village stops turning while the camera is inside.
+   */
+  setInside(isInside: boolean): void;
+  /**
+   * Walks the camera around the village to this angle, in radians. It always
+   * faces the tree; 0 is the side of the winding key.
+   */
+  look(angle: number): void;
+  /**
+   * Opens the red house's door and walks in, or back to where the camera stood.
+   * Only from inside the globe.
+   */
+  setIndoors(isIndoors: boolean): void;
+  /** Looks to the side in the house, in radians from the fireplace. */
+  turnHead(angle: number): void;
+  /**
+   * Shakes the snow off the church's roof, where it slowly gathers again. It
+   * comes down in pieces, differently each time: returns when each goes over
+   * the edge, in seconds from now. Empty when there was not enough to fall.
+   */
+  shakeRoof(): number[];
+  /**
+   * What the last touch on the screen was on. The app asks when one of its own
+   * views was tapped, because taps don't say where they were.
+   */
+  touchedPart(): VillagePart;
   /**
    * Hears the phone being shaken, with a strength of 0–1, at most ten times a
    * second. The snow has already moved: don't answer with `stir`.

@@ -53,6 +53,11 @@ export class Mechanism {
     this.energy = Math.min(springCapacity, this.energy + added);
   }
 
+  windFully() {
+    this.wind(1);
+    this.energy = springCapacity;
+  }
+
   /**
    * Turns the cylinder up to `horizon` and returns the steps it reached. Time
    * before `now` that was never asked for is skipped, not caught up with.

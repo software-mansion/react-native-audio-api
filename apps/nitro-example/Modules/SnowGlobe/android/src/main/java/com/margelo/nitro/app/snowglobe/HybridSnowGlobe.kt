@@ -12,7 +12,23 @@ class HybridSnowGlobe : HybridSnowGlobeSpec() {
 
   override fun chime(pitch: Double, delay: Double) = Unit
 
+  override fun sing(delay: Double) = Unit
+
+  override fun toll(delay: Double) = Unit
+
   override fun setSpeed(speed: Double) = Unit
+
+  override fun setInside(isInside: Boolean) = Unit
+
+  override fun look(angle: Double) = Unit
+
+  override fun setIndoors(isIndoors: Boolean) = Unit
+
+  override fun turnHead(angle: Double) = Unit
+
+  override fun shakeRoof() = doubleArrayOf()
+
+  override fun touchedPart() = VillagePart.SNOW
 
   override fun setOnShake(listener: Callback<(strength: Double) -> Unit>?) = Unit
 

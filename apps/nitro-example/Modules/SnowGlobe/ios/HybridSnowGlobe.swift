@@ -7,6 +7,11 @@ final class HybridSnowGlobe: HybridSnowGlobeSpec {
   private var view: SnowGlobeView?
   private var onShake: (any Callback<(Double), Void>)?
 
+  override init() throws {
+    try super.init()
+    DispatchQueue.global(qos: .userInitiated).async { _ = SnowGlobeRenderer.shared }
+  }
+
   func attach() throws {
     onMain {
       guard let window = Self.appWindow else { return }
@@ -37,8 +42,44 @@ final class HybridSnowGlobe: HybridSnowGlobeSpec {
     onMain { self.view?.chime(pitch: Float(pitch), at: time) }
   }
 
+  func sing(delay: Double) throws {
+    let time = CACurrentMediaTime() + delay
+    onMain { self.view?.sing(at: time) }
+  }
+
+  func toll(delay: Double) throws {
+    let time = CACurrentMediaTime() + delay
+    onMain { self.view?.toll(at: time) }
+  }
+
   func setSpeed(speed: Double) throws {
     onMain { self.view?.setSpeed(Float(speed)) }
+  }
+
+  func setInside(isInside: Bool) throws {
+    onMain { self.view?.setInside(isInside) }
+  }
+
+  func look(angle: Double) throws {
+    onMain { self.view?.look(Float(angle)) }
+  }
+
+  func setIndoors(isIndoors: Bool) throws {
+    onMain { self.view?.setIndoors(isIndoors) }
+  }
+
+  func turnHead(angle: Double) throws {
+    onMain { self.view?.turnHead(Float(angle)) }
+  }
+
+  func shakeRoof() throws -> [Double] {
+    if Thread.isMainThread { return view?.shakeRoof() ?? [] }
+    return DispatchQueue.main.sync { self.view?.shakeRoof() ?? [] }
+  }
+
+  func touchedPart() throws -> VillagePart {
+    if Thread.isMainThread { return view?.touchedPart() ?? .snow }
+    return DispatchQueue.main.sync { self.view?.touchedPart() ?? .snow }
   }
 
   func setOnShake(listener: (any Callback<(Double), Void>)?) throws {

@@ -16,14 +16,15 @@ final class SnowGlobeView: MTKView, MTKViewDelegate {
   private static let shakeReportInterval = 0.1
   /// How far the view follows the phone's tilt, in radians per g.
   private static let tiltAmount = SIMD2<Float>(0.45, 0.22)
+  /// Seconds until a bare roof is covered again.
+  private static let snowfallTime: Float = 45
   private static let windowCount = 8
   private static let chimeCount = 16
 
   /// Hears shakes on the main thread, with a strength of 0–1.
   var onShake: ((Float) -> Void)?
 
-  private let commandQueue: MTLCommandQueue
-  private let pipeline: MTLRenderPipelineState
+  private let renderer: SnowGlobeRenderer
   private let motion = CMMotionManager()
   private let startTime = CACurrentMediaTime()
   private var lastFrameTime = CACurrentMediaTime()
@@ -40,6 +41,21 @@ final class SnowGlobeView: MTKView, MTKViewDelegate {
   private var keyAngle: Float = 0
   private var turn: Float = 0.3
 
+  private var camera = SnowGlobeCamera()
+  private var notes = [Double](repeating: -100, count: 8)
+  private var nextNote = 0
+  /// Strikes the bell still has to swing up for.
+  private var tolls: [Double] = []
+  private var bell = SIMD2<Float>()
+
+  private var roofShaken = -100.0
+  /// How much snow lies on the church, 0–1.
+  private var load: Float = 1
+  private var isSliding = false
+  private var avalanche = Avalanche()
+
+  private let touches = TouchObserver()
+
   /// The way the phone is usually held, which is where the view is level.
   private var restingGravity: SIMD2<Float>?
   private var tilt = SIMD2<Float>()
@@ -50,21 +66,10 @@ final class SnowGlobeView: MTKView, MTKViewDelegate {
   private var nextChime = 0
 
   init?(covering frame: CGRect) {
-    guard let device = MTLCreateSystemDefaultDevice(),
-      let queue = device.makeCommandQueue(),
-      let library = try? device.makeLibrary(source: snowGlobeShaderSource, options: nil)
-    else { return nil }
-
-    let descriptor = MTLRenderPipelineDescriptor()
-    descriptor.vertexFunction = library.makeFunction(name: "snowGlobeVertex")
-    descriptor.fragmentFunction = library.makeFunction(name: "snowGlobeFragment")
-    descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
-    guard let pipeline = try? device.makeRenderPipelineState(descriptor: descriptor) else { return nil }
-
-    commandQueue = queue
-    self.pipeline = pipeline
-    super.init(frame: frame, device: device)
-    colorPixelFormat = .bgra8Unorm
+    guard let renderer = SnowGlobeRenderer.shared else { return nil }
+    self.renderer = renderer
+    super.init(frame: frame, device: renderer.queue.device)
+    colorPixelFormat = SnowGlobeRenderer.pixelFormat
     preferredFramesPerSecond = 60
     isUserInteractionEnabled = false
     contentScaleFactor = Self.renderScale
@@ -108,6 +113,51 @@ final class SnowGlobeView: MTKView, MTKViewDelegate {
     targetSpeed = max(0, speed)
   }
 
+  func setInside(_ isInside: Bool) {
+    camera.setInside(isInside)
+  }
+
+  func look(_ angle: Float) {
+    camera.targetOrbit = angle
+  }
+
+  func setIndoors(_ isIndoors: Bool) {
+    camera.setIndoors(isIndoors)
+  }
+
+  func turnHead(_ angle: Float) {
+    camera.targetHead = angle
+  }
+
+  func sing(at time: Double) {
+    notes[nextNote] = time
+    nextNote = (nextNote + 1) % notes.count
+  }
+
+  func toll(at time: Double) {
+    tolls.append(time)
+  }
+
+  /// Brings the snow down, and tells when its pieces reach the edge of the roof, in seconds from now.
+  /// Nothing falls while there is too little, or while it is already coming down.
+  func shakeRoof() -> [Double] {
+    guard !isSliding, load > 0.15 else { return [] }
+    roofShaken = CACurrentMediaTime()
+    isSliding = true
+    avalanche = Avalanche()
+    return avalanche.arrivals.map(Double.init)
+  }
+
+  func touchedPart() -> VillagePart {
+    guard let point = touches.location(in: self) else { return .snow }
+    return camera.part(at: point, in: bounds.size)
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    touches.observe(window)
+  }
+
   func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
   func draw(in view: MTKView) {
@@ -116,32 +166,51 @@ final class SnowGlobeView: MTKView, MTKViewDelegate {
     lastFrameTime = now
     followMotion(now: now, frameTime: frameTime)
 
+    camera.tilt = tilt
+    camera.move(frameTime)
     stirred *= exp(-frameTime / Self.settleTime)
     swirl += (stirred - swirl) * (1 - exp(-frameTime * 9))
     spin += (0.07 + 3.4 * swirl) * frameTime
     // Whirling snow rises, and calm snow falls.
     fall += (0.11 - 0.85 * swirl * swirl) * frameTime
+    swingBell(now: now, frameTime: frameTime)
+    moveRoofSnow(now: now, frameTime: frameTime)
 
     speed += (targetSpeed - speed) * (1 - exp(-frameTime * 4))
     keyAngle = (keyAngle + speed * 1.5 * frameTime).truncatingRemainder(dividingBy: 2 * .pi)
-    turn = (turn + speed * 0.22 * frameTime).truncatingRemainder(dividingBy: 2 * .pi)
+
+    let inside = camera.inside
+    // Inside, the village stands still at 0, where the app's sounds have their places.
+    turn = remainder(turn + speed * 0.22 * (1 - inside) * frameTime, 2 * .pi)
+    if camera.isInside { turn *= exp(-frameTime * 2.5) }
 
     guard let descriptor = currentRenderPassDescriptor,
       let drawable = currentDrawable,
-      let buffer = commandQueue.makeCommandBuffer(),
+      let buffer = renderer.queue.makeCommandBuffer(),
       let encoder = buffer.makeRenderCommandEncoder(descriptor: descriptor)
     else { return }
 
     let windows = windowLevels(at: now)
+    let noteAges = notes.map { Float(now - $0) }.filter { $0 >= 0 }.sorted().prefix(4) + [100, 100, 100, 100]
+    let singing = min(1, noteAges[0] * 12) * exp(-noteAges[0] * 2.6)
+    let yaw = camera.yaw
     var uniforms = [
       SIMD4(Float(drawableSize.width), Float(drawableSize.height), Float(now - startTime), swirl),
       SIMD4(tilt.x, tilt.y, keyAngle, turn),
-      SIMD4(spin, fall, windows.max() ?? 0, 0),
+      SIMD4(spin, fall, windows.max() ?? 0, inside),
       SIMD4(windows[0], windows[1], windows[2], windows[3]),
       SIMD4(windows[4], windows[5], windows[6], windows[7]),
+      SIMD4(camera.orbit, camera.door, bell.x, singing),
+      SIMD4(noteAges[0], noteAges[1], noteAges[2], noteAges[3]),
+      SIMD4(camera.eye, camera.lift),
+      SIMD4(cos(yaw), sin(yaw), Float(min(now - roofShaken, 100)), camera.isInHouse ? 1 : 0),
+      SIMD4(camera.vista, load, isSliding ? 1 : 0, 0),
     ]
 
-    encoder.setRenderPipelineState(pipeline)
+    uniforms += avalanche.pieces
+
+    encoder.setRenderPipelineState(renderer.pipeline)
+    encoder.setFragmentTextures(renderer.village.textures, range: 0..<renderer.village.textures.count)
     encoder.setFragmentBytes(
       &uniforms, length: MemoryLayout<SIMD4<Float>>.stride * uniforms.count, index: 0)
     encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
@@ -153,6 +222,28 @@ final class SnowGlobeView: MTKView, MTKViewDelegate {
     } else {
       buffer.present(drawable)
       buffer.commit()
+    }
+  }
+
+  /// A pendulum that gets a push early enough to be at its highest when the bell strikes.
+  private func swingBell(now: Double, frameTime: Float) {
+    let rate: Float = 7
+    let quarter = Double(Float.pi / 2 / rate)
+    if tolls.contains(where: { $0 - quarter <= now }) {
+      tolls.removeAll { $0 - quarter <= now }
+      bell.y += (bell.y < 0 ? -1 : 1) * rate * 0.42
+    }
+    bell.y -= (rate * rate * bell.x + 0.55 * bell.y) * frameTime
+    bell.x += bell.y * frameTime
+  }
+
+  /// Once the last piece is down, the snow slowly comes back: sooner when more of it is in the air.
+  private func moveRoofSnow(now: Double, frameTime: Float) {
+    if !isSliding {
+      load = min(1, load + frameTime / Self.snowfallTime * (1 + 3 * swirl))
+    } else if Float(now - roofShaken) > avalanche.duration {
+      isSliding = false
+      load = 0
     }
   }
 

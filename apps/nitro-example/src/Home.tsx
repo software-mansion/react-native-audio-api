@@ -7,9 +7,14 @@ interface HomeProps {
   onOpenElise: () => void;
   /** Null where the globe can't be drawn. */
   onOpenGlobe: (() => void) | null;
+  onOpenStress: () => void;
 }
 
-export default function Home({ onOpenElise, onOpenGlobe }: HomeProps) {
+export default function Home({
+  onOpenElise,
+  onOpenGlobe,
+  onOpenStress,
+}: HomeProps) {
   const insets = useSafeAreaInsets();
   return (
     <View
@@ -25,7 +30,7 @@ export default function Home({ onOpenElise, onOpenGlobe }: HomeProps) {
         lines={['NITRO', 'AUDIO']}
         tagline="No audio files. Every sound is synthesized."
       />
-      <View layout={{ gap: 20 }}>
+      <View layout={{ gap: 16 }}>
         <Card
           isLarge
           title="Nitro Elise"
@@ -42,6 +47,13 @@ export default function Home({ onOpenElise, onOpenGlobe }: HomeProps) {
             onPick={onOpenGlobe}
           />
         )}
+        <Card
+          isLarge
+          title="Bell Storm"
+          subtitle="How many can your phone ring?"
+          colors={['#ff8a3d', '#ffd166', '#e0245e']}
+          onPick={onOpenStress}
+        />
       </View>
     </View>
   );

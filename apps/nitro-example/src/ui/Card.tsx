@@ -25,7 +25,7 @@ export function Card({
       gestureRecognizers={gestures}
       layout={{
         paddingHorizontal: isLarge ? 24 : 18,
-        paddingVertical: isLarge ? 36 : 18,
+        paddingVertical: isLarge ? 26 : 18,
         borderWidth: 2,
         flexDirection: 'row',
         alignItems: 'center',

@@ -11,12 +11,14 @@ import { globe } from './globe/renderer';
 import Home from './Home';
 import Menu from './Menu';
 import Results from './Results';
+import Stress from './stress/Stress';
 
 type Screens = {
   Home: undefined;
   Menu: undefined;
   Game: { song: Song; isAutoplay: boolean };
   Globe: undefined;
+  Stress: undefined;
 };
 
 const Stack = createStackNavigator<Screens>();
@@ -66,7 +68,7 @@ function showBehind(screen: keyof Screens) {
   }
   globe?.detach();
   backdrop.attach();
-  if (screen !== 'Game') setMenuMood();
+  if (screen === 'Home' || screen === 'Menu') setMenuMood();
 }
 
 export function App() {
@@ -95,6 +97,7 @@ export function App() {
             <Home
               onOpenElise={() => navigation.navigate('Menu')}
               onOpenGlobe={globe ? () => navigation.navigate('Globe') : null}
+              onOpenStress={() => navigation.navigate('Stress')}
             />
           )}
         </Stack.Screen>
@@ -115,6 +118,9 @@ export function App() {
         </Stack.Screen>
         <Stack.Screen name="Globe">
           {({ navigation }) => <Globe onQuit={navigation.goBack} />}
+        </Stack.Screen>
+        <Stack.Screen name="Stress">
+          {({ navigation }) => <Stress onQuit={navigation.goBack} />}
         </Stack.Screen>
       </Stack.Navigator>
     </NavigationContainer>
