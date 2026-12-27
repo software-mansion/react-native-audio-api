@@ -5,10 +5,12 @@
 #include <audioapi/core/param/AudioParam.h>
 #include <audioapi/core/param/GeneralizedAudioParam.h>
 
+#include <algorithm>
 #include <array>
 #include <concepts>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <span>
 #include <utility>
 
@@ -82,6 +84,20 @@ class CompositeAudioParam : public GeneralizedAudioParam {
 
   std::shared_ptr<DSPAudioBuffer> processARateParam(const RenderQuantum &quantum) final {
     if (aRateCacheHit(quantum)) {
+      return outputBuffer_;
+    }
+
+    const auto settled = [&]<std::size_t... I>(std::index_sequence<I...>) {
+      return std::array<std::optional<float>, kArity>{children_[I]->settledValueAt(quantum)...};
+    }(std::make_index_sequence<kArity>{});
+
+    if (std::ranges::all_of(settled, [](const auto &value) { return value.has_value(); })) {
+      const auto value = [&]<std::size_t... I>(std::index_sequence<I...>) {
+        return clampToNominalRange(CombineFunction(*settled[I]...));
+      }(std::make_index_sequence<kArity>{});
+
+      std::ranges::fill(outputBuffer_->getChannel(0)->span().first(quantum.frames), value);
+      processedARateKey_ = std::pair(quantum.frames, quantum.startFrame);
       return outputBuffer_;
     }
 

@@ -127,6 +127,7 @@ TEST_F(CompositeAudioParamTest, ARateIsIdempotent) {
   auto composite = std::make_shared<CompositeAudioParam<combineProduct>>(
       -1000.0f, 1000.0f, context->getSampleRate(), a, b);
 
+  a->markModulated();
   auto aInput = a->getInputBuffer()->getChannel(0)->span();
   for (int i = 0; i < 4; ++i) {
     aInput[i] = 1.0f;
@@ -141,6 +142,40 @@ TEST_F(CompositeAudioParamTest, ARateIsIdempotent) {
                   ->getChannel(0)
                   ->span();
   EXPECT_FLOAT_EQ(out2[0], 15.0f);
+}
+
+TEST_F(CompositeAudioParamTest, ARateFollowsChildrenInAndOutOfASettledState) {
+  constexpr int frames = 8;
+  const float rate = context->getSampleRate();
+  auto a = makeParam(2.0f);
+  auto b = makeParam(5.0f);
+  auto composite =
+      std::make_shared<CompositeAudioParam<combineProduct>>(-1000.0f, 1000.0f, rate, a, b);
+  auto render = [&](int quantum) {
+    return composite->processARateParam(test::quantumAt(quantum * frames / rate, rate, frames))
+        ->getChannel(0)
+        ->span();
+  };
+
+  EXPECT_FLOAT_EQ(render(0)[frames - 1], 10.0f);
+
+  auto modulation = b->getInputBuffer()->getChannel(0)->span();
+  for (int i = 0; i < frames; ++i) {
+    modulation[i] = static_cast<float>(i);
+  }
+  b->markModulated();
+  auto modulated = render(1);
+  for (int i = 0; i < frames; ++i) {
+    EXPECT_FLOAT_EQ(modulated[i], 2.0f * (5.0f + i)) << "frame " << i;
+  }
+
+  EXPECT_FLOAT_EQ(render(2)[frames - 1], 10.0f) << "modulation must not outlive its quantum";
+
+  a->setValueAtTime(3.0f, (3 * frames + 4) / static_cast<double>(rate));
+  auto stepped = render(3);
+  EXPECT_FLOAT_EQ(stepped[3], 10.0f);
+  EXPECT_FLOAT_EQ(stepped[4], 15.0f);
+  EXPECT_FLOAT_EQ(render(4)[0], 15.0f);
 }
 
 // NOLINTEND
