@@ -63,6 +63,11 @@ void OscillatorNode::replacePeriodicWave(
   disposer.dispose(std::exchange(periodicWave_, std::move(periodicWave)));
 }
 
+bool OscillatorNode::runParamsBeforeStart(const RenderQuantum &quantum) {
+  computedFrequencyParam_->processKRateParam(quantum);
+  return true;
+}
+
 void OscillatorNode::processNode(const RenderQuantum &quantum) {
   size_t startOffset = 0;
   size_t offsetLength = 0;

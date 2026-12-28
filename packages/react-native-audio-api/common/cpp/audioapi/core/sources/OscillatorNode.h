@@ -39,6 +39,7 @@ class OscillatorNode : public AudioScheduledSourceNode {
 
  protected:
   void processNode(const RenderQuantum &quantum) override;
+  bool runParamsBeforeStart(const RenderQuantum &quantum) override;
 
  private:
   std::shared_ptr<AudioParam> frequencyParam_;

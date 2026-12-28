@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <vector>
 
 namespace audioapi {
 
@@ -90,11 +91,26 @@ class AudioScheduledSourceNode : public AudioNode {
 
   [[nodiscard]] std::optional<size_t> getOutputChannelNumber() const override;
 
+  /// @brief Null while the node skips rendering, so that no other node mixes its silence.
+  /// @note Audio Thread only
+  [[nodiscard]] const DSPAudioBuffer *getOutput() const override;
+
  protected:
   std::optional<double> startTime_;
   std::optional<double> stopTime_;
 
   PlaybackState playbackState_;
+
+  /// @brief Runs the node's params in a quantum before its start time, when nothing else needs to.
+  /// @return false if the node has to render that quantum anyway.
+  /// @note Audio Thread only
+  virtual bool runParamsBeforeStart(const RenderQuantum & /*quantum*/) {
+    return false;
+  }
+
+  void processInputs(
+      const RenderQuantum &quantum,
+      const std::vector<const DSPAudioBuffer *> &inputs) override;
 
   /// @note Audio Thread only
   void markEnded();
@@ -113,6 +129,7 @@ class AudioScheduledSourceNode : public AudioNode {
  private:
   EventCaller<AudioEvent::ENDED> onEndedEvent_;
   std::atomic<bool> hasEnded_{false};
+  bool skipsRendering_ = false;
 
   void finishIfStopFrameReached(size_t stopFrame, size_t lastFrame);
 };

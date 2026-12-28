@@ -78,6 +78,12 @@ void AudioBufferBaseSourceNode::advanceWithoutRender(const RenderQuantum &quantu
   }
 }
 
+bool AudioBufferBaseSourceNode::runParamsBeforeStart(const RenderQuantum &quantum) {
+  computedPlaybackRateParam_->processKRateParam(quantum);
+  // An empty node may have to end now, whatever its start time.
+  return !isEmpty();
+}
+
 void AudioBufferBaseSourceNode::processNode(const RenderQuantum &quantum) {
   if (isEmpty()) {
     audioBuffer_->zero();

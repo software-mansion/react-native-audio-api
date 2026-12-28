@@ -391,6 +391,13 @@ TEST_F(StreamSourceNodeTest, GapsInPlaybackDoNotClick) {
   expectNoClick("resume", 8);
   ASSERT_TRUE(streamSource->isPlaying());
 
+  // Unlike other sources, it still has a fade to play while it waits for its start time.
+  streamSource->pause();
+  streamSource->start(
+      context->getCurrentTime() + 4.0 * RENDER_QUANTUM_SIZE / static_cast<double>(SAMPLE_RATE));
+  expectNoClick("waiting to resume", 12);
+  ASSERT_TRUE(streamSource->isPlaying());
+
   // More than the frame channel holds, faster than the decoder refills it.
   expectNoClick("decoder running dry", 3 * static_cast<size_t>(decoding::FRAME_CHANNEL_CAPACITY));
   waitForDecoder(*streamSource);

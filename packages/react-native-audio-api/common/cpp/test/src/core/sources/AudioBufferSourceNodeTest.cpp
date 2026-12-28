@@ -13,6 +13,7 @@
 #include <gtest/gtest.h>
 #include <test/src/AudioParamTestUtils.h>
 #include <test/src/MockEventDispatcher.h>
+#include <algorithm>
 #include <memory>
 #include <numeric>
 
@@ -754,6 +755,59 @@ TEST_F(AudioBufferSourceNodeTest, StartOffsetOnWholeFrameHasNoFractionalPosition
     node->start(0.0, static_cast<double>(frame) / SAMPLE_RATE);
     ASSERT_EQ(node->vReadIndex_, static_cast<double>(frame));
   }
+}
+
+/// A node waiting for its start time skips rendering, so its buffer still holds the audio from
+/// before the pause.
+TEST_F(AudioBufferSourceNodeTest, WaitingToResumeStaysSilentUntilTheResumeFrame) {
+  constexpr int RESUME = 3 * QUANTUM + 50;
+  auto buffer = makeSilentBuffer(8 * QUANTUM);
+  std::ranges::fill(buffer->getChannel(0)->span(), 1.0f);
+  auto *node = addNode(startWithBuffer(makeNodeWithOptions(false), buffer, false));
+  processGraph();
+  node->pause();
+  node->resume(static_cast<double>(RESUME) / SAMPLE_RATE, context->getCurrentTime());
+
+  auto out = makeOutputBuffer();
+  for (int frame = QUANTUM; frame < 5 * QUANTUM; ++frame) {
+    if (frame % QUANTUM == 0) {
+      context->processGraph(out.get(), QUANTUM);
+    }
+    ASSERT_EQ(out->getChannel(0)->span()[frame % QUANTUM], frame < RESUME ? 0.0f : 1.0f)
+        << "frame " << frame;
+  }
+}
+
+/// Params belong to the context's timeline, so they move before the node starts, and modulation
+/// from that time must not pile up for later.
+TEST_F(AudioBufferSourceNodeTest, ParamsRunWhileWaitingForStart) {
+  constexpr float RATE = 0.5f;
+  auto *node = addNode(makeNodeWithoutBuffer());
+  node->setBuffer(makeRampBuffer(8 * QUANTUM), makeOutputBuffer(), *context->getDisposer());
+  node->start(3.0 * QUANTUM / SAMPLE_RATE);
+  node->getPlaybackRateParam()->setValueAtTime(RATE, 1.0 * QUANTUM / SAMPLE_RATE);
+
+  processGraph();
+  EXPECT_EQ(node->getPlaybackRateParam()->getValue(), 1.0f);
+  renderQuantumWithModulation(*node, MODULATION);
+  EXPECT_EQ(node->getPlaybackRateParam()->getValue(), RATE);
+  processGraph();
+  ASSERT_TRUE(node->isScheduled());
+
+  processGraph();
+  EXPECT_EQ(node->vReadIndex_, static_cast<double>(RATE) * QUANTUM);
+}
+
+TEST_F(AudioBufferSourceNodeTest, StopTimeBeforeStartTimeEndsAWaitingNode) {
+  auto *node = addNode(makeNodeWithoutBuffer());
+  node->setBuffer(makeSilentBuffer(QUANTUM), makeOutputBuffer(), *context->getDisposer());
+  node->start(5.0 * QUANTUM / SAMPLE_RATE);
+  node->stop(1.5 * QUANTUM / SAMPLE_RATE);
+
+  processGraph();
+  EXPECT_TRUE(node->isScheduled());
+  processGraph();
+  EXPECT_TRUE(node->isFinished());
 }
 
 // NOLINTEND

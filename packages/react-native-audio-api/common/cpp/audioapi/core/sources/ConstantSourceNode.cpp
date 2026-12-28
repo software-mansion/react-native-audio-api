@@ -23,6 +23,11 @@ std::shared_ptr<AudioParam> ConstantSourceNode::getOffsetParam() const {
   return offsetParam_;
 }
 
+bool ConstantSourceNode::runParamsBeforeStart(const RenderQuantum &quantum) {
+  offsetParam_->processKRateParam(quantum);
+  return true;
+}
+
 void ConstantSourceNode::processNode(const RenderQuantum &quantum) {
   size_t startOffset = 0;
   size_t offsetLength = 0;
