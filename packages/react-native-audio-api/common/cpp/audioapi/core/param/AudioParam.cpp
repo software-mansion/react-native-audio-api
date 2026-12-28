@@ -12,7 +12,7 @@ namespace audioapi {
 
 AudioParam::AudioParam(float defaultValue, float minValue, float maxValue, float sampleRate)
     : GeneralizedAudioParam(minValue, maxValue, sampleRate),
-      value_(defaultValue),
+      value_(clampToNominalRange(defaultValue)),
       defaultValue_(defaultValue),
       sampleRate_(sampleRate),
       eventRenderQueue_(defaultValue, sampleRate),

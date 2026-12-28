@@ -138,6 +138,32 @@ TEST_P(SingleBufferProcessorBudgetTest, PlaysExactlyTheFrameBudgetAcrossLoops) {
   }
 }
 
+/// Counting such a budget down leaves a rounding error, which must not play one more frame.
+TEST_P(SingleBufferProcessorBudgetTest, BudgetOfWholeStepsPlaysNoExtraFrame) {
+  constexpr size_t length = 150;
+  const double rate = GetParam();
+  auto ones = std::make_shared<AudioBuffer>(length, 1, SAMPLE_RATE);
+  std::ranges::fill(ones->getChannel(0)->span(), 1.0f);
+  DSPAudioBuffer output(QUANTUM, 1, SAMPLE_RATE);
+
+  for (size_t framesToPlay = 1; framesToPlay < 4 * QUANTUM; ++framesToPlay) {
+    SingleBufferProcessor processor;
+    processor.setBuffer(ones);
+    processor.setEndFrame(length);
+    processor.setLoop(true);
+    processor.setPosition(rate > 0.0 ? 0.0 : static_cast<double>(length - 1));
+    processor.setFrameBudget(static_cast<double>(framesToPlay) * std::fabs(rate));
+
+    size_t playedFrames = 0;
+    for (size_t frame = 0; frame < framesToPlay + QUANTUM; frame += QUANTUM) {
+      processor.process(output, 0, QUANTUM, rate, true, SAMPLE_RATE);
+      playedFrames += std::ranges::count_if(
+          output.getChannel(0)->span(), [](float sample) { return sample != 0.0f; });
+    }
+    ASSERT_EQ(playedFrames, framesToPlay);
+  }
+}
+
 INSTANTIATE_TEST_SUITE_P(
     Rates,
     SingleBufferProcessorBudgetTest,

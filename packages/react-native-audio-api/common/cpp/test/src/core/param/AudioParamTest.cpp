@@ -63,6 +63,11 @@ TEST_F(AudioParamTest, ValueSetters) {
 
 // No events scheduled — falls back to value_.
 // process() memoizes per time; use a later time after setValue().
+TEST_F(AudioParamTest, InitialValueIsClampedToTheNominalRange) {
+  EXPECT_EQ(AudioParam(-1.0f, 0.0f, 1.0f, context->getSampleRate()).getValue(), 0.0f);
+  EXPECT_EQ(AudioParam(2.0f, 0.0f, 1.0f, context->getSampleRate()).getValue(), 1.0f);
+}
+
 TEST_F(AudioParamTest, NoEventsReturnsCurrentValue) {
   auto param = TestableAudioParam(0.5, 0.0, 1.0, context);
   EXPECT_FLOAT_EQ(param.process(0.0), 0.5f);
