@@ -67,7 +67,9 @@ AudioEventPayload buildPayloadFromJniMap(
   switch (event) {
     case AudioEvent::INTERRUPTION:
       return InterruptionPayload{
-          .type = jniGetString(map, "type"), .shouldResume = jniGetBool(map, "shouldResume")};
+          .type = jniGetString(map, "type"),
+          .shouldResume = jniGetBool(map, "shouldResume"),
+          .source = jniGetString(map, "source")};
 
     case AudioEvent::ROUTE_CHANGE:
       return StringPayload{.name = "reason", .reason = jniGetString(map, "reason")};

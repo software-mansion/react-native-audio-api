@@ -24,6 +24,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
     _eventDispatcher = std::move(eventDispatcher);
     self.notificationCenter = [NSNotificationCenter defaultCenter];
     self.audioInterruptionsObserved = false;
+    self.recordingInterruptionsObserved = false;
 
     [self configureNotifications];
   }
@@ -58,6 +59,28 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
 - (void)observeAudioInterruptions:(BOOL)enabled
 {
   self.audioInterruptionsObserved = enabled;
+}
+
+- (void)observeRecordingInterruptions:(BOOL)enabled
+{
+  // On the main queue, where interruptions are handled, so one starting meanwhile is reported once.
+  [self runOnMainQueue:^{
+    bool turnedOn = enabled && !self.recordingInterruptionsObserved;
+    self.recordingInterruptionsObserved = enabled;
+    if (turnedOn && [[AudioEngine sharedInstance] isInputInterrupted]) {
+      [self emitInterruption:"began" shouldResume:false source:"recording"];
+    }
+  }];
+}
+
+- (bool)isRecordingInterruptionObserved
+{
+  return self.recordingInterruptionsObserved && [[AudioEngine sharedInstance] isInputActive];
+}
+
+- (bool)isInterruptionObserved
+{
+  return self.audioInterruptionsObserved || [self isRecordingInterruptionObserved];
 }
 
 - (void)activelyReclaimSession:(BOOL)enabled
@@ -159,26 +182,39 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
   [self retryInterruptedRecordingIfNeeded];
 }
 
-- (void)emitInterruptionBegan
+- (void)emitInterruption:(std::string)type
+            shouldResume:(bool)shouldResume
+                  source:(std::string)source
 {
-  if (!self.audioInterruptionsObserved) {
-    return;
-  }
-
   _eventDispatcher->broadcastEvent(
       audioapi::AudioEvent::INTERRUPTION,
-      audioapi::InterruptionPayload{.type = "began", .shouldResume = false});
+      audioapi::InterruptionPayload{.type = type, .shouldResume = shouldResume, .source = source});
 }
 
-- (void)emitInterruptionEnded:(bool)shouldResume
+/// Each observer reports the session interruption as its own event, as on Android, where they are
+/// separate system signals.
+- (void)emitInterruptionBegan
 {
-  if (!self.audioInterruptionsObserved) {
-    return;
+  if (self.audioInterruptionsObserved) {
+    [self emitInterruption:"began" shouldResume:false source:"audio"];
   }
+  if ([self isRecordingInterruptionObserved]) {
+    [self emitInterruption:"began" shouldResume:false source:"recording"];
+  }
+}
 
-  _eventDispatcher->broadcastEvent(
-      audioapi::AudioEvent::INTERRUPTION,
-      audioapi::InterruptionPayload{.type = "ended", .shouldResume = shouldResume});
+- (void)emitInterruptionEnded:(bool)shouldResume outcome:(AudioEngineInterruptionEndOutcome)outcome
+{
+  if (self.audioInterruptionsObserved) {
+    [self emitInterruption:"ended" shouldResume:shouldResume source:"audio"];
+  }
+  // Not for a recorder the app paused or stopped meanwhile: it does not get the microphone back.
+  // Apple's hint is about playback, so the recording resumes on its own, unless playback shares
+  // the engine and the hint left it paused.
+  if ([self isRecordingInterruptionObserved]) {
+    const bool recordingResumes = outcome != AudioEngineInterruptionEndOutcomePaused;
+    [self emitInterruption:"ended" shouldResume:recordingResumes source:"recording"];
+  }
 }
 
 - (void)handleInterruptionBegin
@@ -198,7 +234,7 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
     AUDIO_LOG_DEBUG(
         "handleInterruptionBegin transitioned=%{public}s emittedToJs=%{public}s engineState=%{public}s sessionActive=%{public}s",
         logBool(transitioned),
-        logBool(transitioned && self.audioInterruptionsObserved),
+        logBool(transitioned && [self isInterruptionObserved]),
         audioEngineStateName([audioEngine getState]),
         logBool(sessionManager.isActive));
   }];
@@ -215,12 +251,12 @@ static NSString *NotificationManagerContext = @"SystemNotificationManagerContext
     bool emitted = outcome == AudioEngineInterruptionEndOutcomeRunning ||
         outcome == AudioEngineInterruptionEndOutcomePaused;
     if (emitted) {
-      [self emitInterruptionEnded:shouldResume];
+      [self emitInterruptionEnded:shouldResume outcome:outcome];
     }
     AUDIO_LOG_DEBUG(
         "handleInterruptionEnd outcome=%{public}s emittedToJs=%{public}s engineState=%{public}s",
         audioEngineInterruptionEndOutcomeName(outcome),
-        logBool(emitted && self.audioInterruptionsObserved),
+        logBool(emitted && [self isInterruptionObserved]),
         audioEngineStateName([audioEngine getState]));
   }];
 }

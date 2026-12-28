@@ -140,6 +140,13 @@ object AudioSystem {
     components?.session?.observeInterruptions(AudioFocusType.fromJs(focusType), enabled)
   }
 
+  /** See [AudioSession.observeRecordingInterruptions]. */
+  fun observeRecordingInterruptions(enabled: Boolean) {
+    components?.session?.observeRecordingInterruptions(enabled)
+  }
+
+  fun isRecordingInterrupted(): Boolean = NativeRecorderControl.isRecordingInterrupted()
+
   fun observeVolumeChanges(enabled: Boolean) {
     components?.session?.observeVolumeChanges(enabled)
   }

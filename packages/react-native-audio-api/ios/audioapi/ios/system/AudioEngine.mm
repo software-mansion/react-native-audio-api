@@ -790,6 +790,18 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
   return [self hasTrackedGraph] || self.audioEngine != nil;
 }
 
+- (bool)isInputActive
+{
+  std::scoped_lock lock(_engineLock);
+  return [self hasActiveInput];
+}
+
+- (bool)isInputInterrupted
+{
+  std::scoped_lock lock(_engineLock);
+  return self.state == AudioEngineState::AudioEngineStateInterrupted && [self hasActiveInput];
+}
+
 - (bool)isCurrentEngineToken:(AudioEngineToken *)token
 {
   std::scoped_lock lock(_engineLock);
@@ -851,7 +863,9 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
   [self createAudioEngineIfNeeded];
 
   [self materializeTrackedNodesIfNeeded];
-  self.graphNeedsRebuild = false;
+  // An input left unattached because the session would not activate keeps reading 0 Hz on this
+  // engine even once the session is active, so only a later rebuild can attach it.
+  self.graphNeedsRebuild = [self hasActiveInput] && self.inputNode == nil;
 }
 
 - (bool)startEngine:(NSError **)outError
@@ -998,12 +1012,14 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
 - (bool)resumeInput:(NSError **)error
 {
   BOOL wasPlaying = NO;
+  BOOL wasSuspended = NO;
 
   {
     std::scoped_lock lock(_engineLock);
     wasPlaying = self.state == AudioEngineState::AudioEngineStateRunning && [self hasSources];
+    wasSuspended = self.inputRegistration.suspended;
 
-    if (self.inputRegistration.suspended) {
+    if (wasSuspended) {
       self.inputRegistration.suspended = NO;
       const BOOL sinkStillRunning = self.inputNode != nil &&
           self.state == AudioEngineState::AudioEngineStateRunning && [self.audioEngine isRunning];
@@ -1022,8 +1038,11 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
     return true;
   }
 
+  std::scoped_lock lock(_engineLock);
+  // The recorder stays paused after a refused resume, so a later engine restart must not start
+  // capture behind it.
+  self.inputRegistration.suspended = wasSuspended;
   if (wasPlaying) {
-    std::scoped_lock lock(_engineLock);
     [self notifyOutputRecoveryFailed];
   }
 
@@ -1033,7 +1052,14 @@ shouldEngineResumeAfterInterruption(BOOL shouldPlaybackResume, BOOL hasInput, BO
 - (void)stopIfNecessary
 {
   std::scoped_lock lock(_engineLock);
+  const BOOL wasInterrupted = self.state == AudioEngineState::AudioEngineStateInterrupted;
   [self stopEngine];
+
+  // Callers stop in order to start again. If that start is refused, the end of the interruption
+  // must still find an interrupted engine, or it would not resume the playback that was running.
+  if (wasInterrupted) {
+    self.state = AudioEngineState::AudioEngineStateInterrupted;
+  }
 }
 
 - (void)stopIfPossible

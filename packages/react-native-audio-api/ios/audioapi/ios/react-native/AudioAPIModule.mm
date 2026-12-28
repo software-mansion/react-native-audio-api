@@ -153,6 +153,16 @@ RCT_EXPORT_METHOD(observeAudioInterruptions : (NSString *)focusType enabled : (B
   [AudioSystem observeAudioInterruptions:enabled];
 }
 
+RCT_EXPORT_METHOD(observeRecordingInterruptions : (BOOL)enabled)
+{
+  [AudioSystem observeRecordingInterruptions:enabled];
+}
+
+RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(isRecordingInterrupted)
+{
+  return @([AudioSystem isRecordingInterrupted]);
+}
+
 RCT_EXPORT_METHOD(activelyReclaimSession : (BOOL)enabled)
 {
   [AudioSystem activelyReclaimSession:enabled];

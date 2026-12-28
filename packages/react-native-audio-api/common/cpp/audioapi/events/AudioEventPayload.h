@@ -26,6 +26,7 @@ struct BoolValuePayload {
 struct InterruptionPayload {
   std::string type;
   bool shouldResume;
+  std::string source;
 };
 
 /// One string property, named @p name.

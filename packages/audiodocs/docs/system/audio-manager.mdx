@@ -1,6 +1,7 @@
 ---
 sidebar_position: 1
 sidebar_label: AudioManager
+title: AudioManager
 ---
 
 import {
@@ -355,6 +356,16 @@ type CommunicationDevice = 'speaker' | 'earpiece' | 'systemDefault';
 
 </details>
 
+### `OnInterruptionEventType`
+
+Payload of the `interruption` event.
+
+|     Field      |           Type            | Description                                                                                                                                                    |
+| :------------: | :-----------------------: | :------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+|     `type`     |   `'began' \| 'ended'`    | Whether the interruption started or ended.                                                                                                                     |
+| `shouldResume` |         `boolean`         | Whether the interruption was temporary and playback or recording can resume.                                                                                   |
+|    `source`    | `'audio' \| 'recording'` | The observer that reported it: [`observeAudioInterruptions`](#observeaudiointerruptions) or [`AudioRecorder.observeRecordingInterruptions`](../inputs/audio-recorder.mdx#observerecordinginterruptions). |
+
 ### `SystemEventName`
 
 <details>
@@ -365,11 +376,6 @@ interface EventEmptyType {}
 
 interface EventTypeWithValue {
   value: number;
-}
-
-interface OnInterruptionEventType {
-  type: 'ended' | 'began'; // if the interruption event has started or ended
-  shouldResume: boolean; // if the interruption was temporary and we can resume the playback/recording
 }
 
 interface OnRouteChangeEventType {

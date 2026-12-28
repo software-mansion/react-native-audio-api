@@ -56,7 +56,10 @@ class AudioFocusListener(
     type: String,
     shouldResume: Boolean,
   ) {
-    eventDispatcher.broadcastEvent(AudioEvent.INTERRUPTION, mapOf("type" to type, "shouldResume" to shouldResume))
+    eventDispatcher.broadcastEvent(
+      AudioEvent.INTERRUPTION,
+      mapOf("type" to type, "shouldResume" to shouldResume, "source" to "audio"),
+    )
   }
 
   fun requestAudioFocus(focus: Int) {

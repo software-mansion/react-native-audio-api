@@ -380,6 +380,16 @@ describe('React Native Audio API Mocks', () => {
         ).not.toThrow();
       });
 
+      it('should support recording interruption observation', () => {
+        expect(() =>
+          MockAPI.AudioRecorder.observeRecordingInterruptions(() => {})
+        ).not.toThrow();
+        expect(MockAPI.AudioRecorder.isRecordingInterrupted()).toBe(false);
+        expect(() =>
+          MockAPI.AudioRecorder.observeRecordingInterruptions(null)
+        ).not.toThrow();
+      });
+
       it('should support system event listeners', () => {
         const callback = jest.fn();
         const listener = MockAPI.AudioManager.addSystemEventListener(

@@ -176,6 +176,16 @@ static dispatch_queue_t sessionQueue()
   [self.systemNotifications observeAudioInterruptions:enabled];
 }
 
++ (void)observeRecordingInterruptions:(BOOL)enabled
+{
+  [self.systemNotifications observeRecordingInterruptions:enabled];
+}
+
++ (BOOL)isRecordingInterrupted
+{
+  return [[AudioEngine sharedInstance] isInputInterrupted];
+}
+
 + (void)activelyReclaimSession:(BOOL)enabled
 {
   [self.systemNotifications activelyReclaimSession:enabled];

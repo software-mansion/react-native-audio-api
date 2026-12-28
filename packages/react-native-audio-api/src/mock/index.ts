@@ -52,7 +52,11 @@ import type {
   PermissionStatus,
   SystemOptions,
 } from '../system/types';
-import type { SystemEventCallback, SystemEventName } from '../events/types';
+import type {
+  OnInterruptionEventType,
+  SystemEventCallback,
+  SystemEventName,
+} from '../events/types';
 import type {
   NotificationCallback,
   NotificationEventName,
@@ -1121,6 +1125,14 @@ class AudioRecorderMock {
     const recorder = AudioRecorderMock.lastCreated;
     return recorder != null && (recorder._isRecording || recorder._isPaused);
   }
+
+  static isRecordingInterrupted(): boolean {
+    return false;
+  }
+
+  static observeRecordingInterruptions(
+    _callback: ((event: OnInterruptionEventType) => void) | null
+  ): void {}
 
   static consumeLastRecordingResult(): FileInfo | null {
     return null;
