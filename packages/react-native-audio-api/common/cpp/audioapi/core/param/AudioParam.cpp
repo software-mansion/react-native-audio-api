@@ -21,7 +21,7 @@ AudioParam::AudioParam(
       value_(clampToNominalRange(initialValue.value_or(defaultValue))),
       defaultValue_(defaultValue),
       sampleRate_(sampleRate),
-      eventRenderQueue_(initialValue.value_or(defaultValue), sampleRate),
+      eventRenderQueue_(value_, sampleRate),
       inputBuffer_(std::make_shared<DSPAudioBuffer>(RENDER_QUANTUM_SIZE, 1, sampleRate)) {}
 
 float AudioParam::getValueAtTimeUnmodulated(double time) {

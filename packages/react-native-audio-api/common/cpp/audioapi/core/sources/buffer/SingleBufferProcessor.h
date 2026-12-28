@@ -50,8 +50,9 @@ class SingleBufferProcessor : public BufferProcessorBase {
   /// @note A spent budget is a boundary the processor stops at, even when looping.
   void setFrameBudget(double frames) {
     // Slightly less, so that the rounding error left after counting down can't play one more frame.
-    constexpr double ROUNDING_SLACK = 1e-6;
-    frameBudget_ = frames - ROUNDING_SLACK;
+    // Relative, because that error grows with the budget; enough for an hour of audio.
+    constexpr double ROUNDING_SLACK = 1e-10;
+    frameBudget_ = frames * (1.0 - ROUNDING_SLACK);
   }
 
  protected:

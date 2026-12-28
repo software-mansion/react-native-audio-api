@@ -138,30 +138,49 @@ TEST_P(SingleBufferProcessorBudgetTest, PlaysExactlyTheFrameBudgetAcrossLoops) {
   }
 }
 
-/// Counting such a budget down leaves a rounding error, which must not play one more frame.
-TEST_P(SingleBufferProcessorBudgetTest, BudgetOfWholeStepsPlaysNoExtraFrame) {
+/// How many frames a looping buffer plays with `budget`, of the first `framesToRender`.
+size_t countPlayedFrames(double budget, double rate, size_t framesToRender) {
   constexpr size_t length = 150;
-  const double rate = GetParam();
   auto ones = std::make_shared<AudioBuffer>(length, 1, SAMPLE_RATE);
   std::ranges::fill(ones->getChannel(0)->span(), 1.0f);
+  SingleBufferProcessor processor;
+  processor.setBuffer(ones);
+  processor.setEndFrame(length);
+  processor.setLoop(true);
+  processor.setPosition(rate > 0.0 ? 0.0 : static_cast<double>(length - 1));
+  processor.setFrameBudget(budget);
+
   DSPAudioBuffer output(QUANTUM, 1, SAMPLE_RATE);
-
-  for (size_t framesToPlay = 1; framesToPlay < 4 * QUANTUM; ++framesToPlay) {
-    SingleBufferProcessor processor;
-    processor.setBuffer(ones);
-    processor.setEndFrame(length);
-    processor.setLoop(true);
-    processor.setPosition(rate > 0.0 ? 0.0 : static_cast<double>(length - 1));
-    processor.setFrameBudget(static_cast<double>(framesToPlay) * std::fabs(rate));
-
-    size_t playedFrames = 0;
-    for (size_t frame = 0; frame < framesToPlay + QUANTUM; frame += QUANTUM) {
-      processor.process(output, 0, QUANTUM, rate, true, SAMPLE_RATE);
-      playedFrames += std::ranges::count_if(
-          output.getChannel(0)->span(), [](float sample) { return sample != 0.0f; });
-    }
-    ASSERT_EQ(playedFrames, framesToPlay);
+  size_t playedFrames = 0;
+  for (size_t frame = 0; frame < framesToRender; frame += QUANTUM) {
+    processor.process(output, 0, QUANTUM, rate, true, SAMPLE_RATE);
+    playedFrames += std::ranges::count_if(
+        output.getChannel(0)->span(), [](float sample) { return sample != 0.0f; });
   }
+  return playedFrames;
+}
+
+/// Counting such a budget down leaves a rounding error, which must not play one more frame.
+TEST_P(SingleBufferProcessorBudgetTest, BudgetOfWholeStepsPlaysNoExtraFrame) {
+  const double rate = GetParam();
+  for (size_t framesToPlay = 1; framesToPlay < 4 * QUANTUM; ++framesToPlay) {
+    const double budget = static_cast<double>(framesToPlay) * std::fabs(rate);
+    ASSERT_EQ(countPlayedFrames(budget, rate, framesToPlay + QUANTUM), framesToPlay);
+  }
+}
+
+/// The rounding error grows with the budget. This rate and length leave more than 1e-6 frames.
+TEST(SingleBufferProcessorTest, LongBudgetOfWholeStepsPlaysNoExtraFrame) {
+  constexpr size_t framesToPlay = 322453;
+  constexpr double rate = static_cast<double>(7.3f) * static_cast<double>(48000.0f / 44100.0f);
+  EXPECT_EQ(countPlayedFrames(framesToPlay * rate, rate, framesToPlay + 2 * QUANTUM), framesToPlay);
+}
+
+TEST(SingleBufferProcessorTest, TinyBudgetIsPlayedInFull) {
+  constexpr double budget = 1.5e-6;
+  constexpr double rate = 1e-8f;
+  EXPECT_EQ(
+      countPlayedFrames(budget, rate, 4 * QUANTUM), static_cast<size_t>(std::ceil(budget / rate)));
 }
 
 INSTANTIATE_TEST_SUITE_P(

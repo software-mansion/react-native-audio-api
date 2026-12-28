@@ -77,6 +77,14 @@ TEST_F(AudioParamTest, InitialValueIsClampedToTheNominalRange) {
   EXPECT_EQ(AudioParam(2.0f, 0.0f, 1.0f, context->getSampleRate()).getValue(), 1.0f);
 }
 
+/// The value before the first event has to be the clamped one too, or modulation adds to the raw one.
+TEST_F(AudioParamTest, SchedulingAnEventKeepsTheClampedInitialValue) {
+  auto param = TestableAudioParam(2.0f, -1.0f, 1.0f, context);
+  param.setValueAtTime(0.25f, 1.0);
+  test::modulate(param, {-1.0f});
+  EXPECT_EQ(param.process(0.0), 0.0f);
+}
+
 TEST_F(AudioParamTest, DefaultValueDoesNotFollowTheNodeOptions) {
   constexpr float OPTION = 0.25f;
   const float rate = context->getSampleRate();
