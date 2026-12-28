@@ -209,18 +209,14 @@ function describeTime({ ours, base }, name) {
   return `${markTime(time, before)}${formatTime(time)} (${formatTime(before)})`;
 }
 
-// The mark rates our time, not Chromium's, and the platform where we do worst decides: 🟢 means that
-// we are faster on all of them.
+// The marks rate our time, not Chromium's: 🟢 means that we are faster on that platform.
 function describeChromiumTime(resultsWithChromium, name) {
-  const worst = Math.max(
-    ...resultsWithChromium.map(
-      ({ ours, chromium }) => ours[name].time / chromium.results[name].time
-    )
-  );
-  const times = resultsWithChromium.map(({ chromium }) =>
-    formatTime(chromium.results[name].time)
-  );
-  return `${markTime(worst, 1)}${times.join(' / ')}`;
+  return resultsWithChromium
+    .map(({ ours, chromium }) => {
+      const { time } = chromium.results[name];
+      return `${markTime(ours[name].time, time)}${formatTime(time)}`;
+    })
+    .join(' / ');
 }
 
 function describeLoudness(results, chromium, name) {
@@ -278,8 +274,8 @@ function formatReport(results) {
     );
     notes.push(
       `Chromium ${[...versions].join(' and ')} ran on the same ${withChromium.length > 1 ? 'machines' : 'machine'}. ` +
-        `In its column, 🟢 means we are more than ${TIME_TOLERANCE * 100}% faster than it${withChromium.length > 1 ? ' on both' : ''}, ` +
-        `🔴 more than ${TIME_TOLERANCE * 100}% slower${withChromium.length > 1 ? ' on at least one' : ''}. ` +
+        `In its column, 🟢 means we are more than ${TIME_TOLERANCE * 100}% faster than it${withChromium.length > 1 ? ' on that platform' : ''}, ` +
+        `🔴 more than ${TIME_TOLERANCE * 100}% slower. ` +
         `In the last column, 🔴 marks a loudness (RMS) more than ${LOUDNESS_TOLERANCE * 100}% away from its.`
     );
   }
