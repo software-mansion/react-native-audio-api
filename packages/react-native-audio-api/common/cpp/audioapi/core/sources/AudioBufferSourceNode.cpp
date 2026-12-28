@@ -157,13 +157,13 @@ void AudioBufferSourceNode::onBufferProcessed() {
 }
 
 double AudioBufferSourceNode::getVirtualStartFrame(float sampleRate) const {
-  auto loopStartFrame = loopStart_ * sampleRate;
+  auto loopStartFrame = dsp::timeToFractionalFrames(loopStart_, sampleRate);
   return loop_ && loopStartFrame >= 0 && loopStart_ < loopEnd_ ? loopStartFrame : 0.0;
 }
 
 double AudioBufferSourceNode::getVirtualEndFrame(float sampleRate) {
   auto inputBufferLength = static_cast<double>(buffer_->getSize());
-  auto loopEndFrame = loopEnd_ * sampleRate;
+  auto loopEndFrame = dsp::timeToFractionalFrames(loopEnd_, sampleRate);
 
   return loop_ && loopEndFrame > 0 && loopStart_ < loopEnd_
       ? std::min(loopEndFrame, inputBufferLength)

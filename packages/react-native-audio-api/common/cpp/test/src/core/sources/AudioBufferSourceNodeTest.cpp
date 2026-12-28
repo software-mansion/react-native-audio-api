@@ -616,6 +616,28 @@ TEST_F(AudioBufferSourceNodeTest, LoopPointsUseBufferSampleRate) {
       node->getCurrentPosition(), static_cast<double>(EXPECTED_FRAMES) / BUFFER_SAMPLE_RATE);
 }
 
+/// `frame / sampleRate * sampleRate` lands just below both of these frames, which must not cut the
+/// loop short or start it early.
+TEST_F(AudioBufferSourceNodeTest, LoopPointsOnWholeFramesAreNotTruncated) {
+  constexpr int LOOP_START_FRAME = 27;
+  constexpr int LOOP_END_FRAME = 49;
+  auto *node = addNode(makeNodeWithoutBuffer());
+  node->setLoop(true);
+  node->setLoopStart(static_cast<double>(LOOP_START_FRAME) / SAMPLE_RATE);
+  node->setLoopEnd(static_cast<double>(LOOP_END_FRAME) / SAMPLE_RATE);
+  node->setBuffer(makeRampBuffer(QUANTUM), makeOutputBuffer(), *context->getDisposer());
+  node->start(0.0, static_cast<double>(LOOP_START_FRAME) / SAMPLE_RATE);
+
+  auto out = std::make_shared<DSPAudioBuffer>(QUANTUM, 1, static_cast<float>(SAMPLE_RATE));
+  context->processGraph(out.get(), QUANTUM);
+
+  int expected = LOOP_START_FRAME;
+  for (float sample : out->getChannel(0)->span()) {
+    ASSERT_EQ(sample, static_cast<float>(expected));
+    expected = expected + 1 == LOOP_END_FRAME ? LOOP_START_FRAME : expected + 1;
+  }
+}
+
 /// A loop range outside the buffer (loopStart past its end) must not hang the render thread.
 TEST_F(AudioBufferSourceNodeTest, LoopWithLoopStartPastBufferEndRendersWithoutHanging) {
   auto *node = addNode(makeNodeWithoutBuffer());

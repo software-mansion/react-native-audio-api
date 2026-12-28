@@ -193,8 +193,8 @@ struct AudioBufferSourceOptions : BaseAudioBufferSourceOptions {
   /// Spec: with no buffer assigned the node emits one channel of silence.
   static constexpr size_t kDefaultOutputChannelNumber = 1;
 
-  float loopStart = 0.0f;
-  float loopEnd = 0.0f;
+  double loopStart = 0.0;
+  double loopEnd = 0.0;
   bool loop = false;
   bool loopSkip = false;
 
