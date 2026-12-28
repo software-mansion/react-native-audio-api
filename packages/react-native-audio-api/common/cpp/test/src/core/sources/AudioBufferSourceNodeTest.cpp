@@ -648,6 +648,25 @@ TEST_F(AudioBufferSourceNodeTest, StartOffsetAppliesToBufferAssignedAfterStart) 
       node->getCurrentPosition(), static_cast<double>(OFFSET_FRAMES) / BUFFER_SAMPLE_RATE);
 }
 
+/// Spec: without a valid loop range the whole buffer loops, so `loopEnd` must not limit the offset.
+TEST_F(AudioBufferSourceNodeTest, LoopingSourceKeepsStartOffsetWithoutValidLoopRange) {
+  constexpr int OFFSET_FRAMES = 100;
+  struct LoopRange {
+    double start;
+    double end;
+  };
+  for (const auto [loopStart, loopEnd] : {LoopRange{0.0, 0.0}, LoopRange{300.0, 50.0}}) {
+    auto *node = addNode(makeNodeWithoutBuffer());
+    node->setLoop(true);
+    node->setLoopStart(loopStart / SAMPLE_RATE);
+    node->setLoopEnd(loopEnd / SAMPLE_RATE);
+    node->setBuffer(makeRampBuffer(8 * QUANTUM), makeOutputBuffer(), *context->getDisposer());
+    node->start(0.0, static_cast<double>(OFFSET_FRAMES) / SAMPLE_RATE);
+
+    EXPECT_EQ(node->vReadIndex_, OFFSET_FRAMES);
+  }
+}
+
 /// Spec: a `duration` of zero plays no buffer content.
 TEST_F(AudioBufferSourceNodeTest, StartWithZeroDurationPlaysNothing) {
   auto *node = addNode(makeNodeWithoutBuffer());

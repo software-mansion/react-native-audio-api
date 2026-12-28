@@ -97,10 +97,7 @@ void AudioBufferSourceNode::applyStartToBuffer() {
 
   // Past the (effective) loop end, or past the buffer when not looping, playback starts
   // at that boundary instead.
-  double startOffset = std::min(offset, getVirtualEndFrame(sampleRate) / sampleRate);
-  if (loop_) {
-    startOffset = std::min(startOffset, loopEnd_);
-  }
+  const double startOffset = std::min(offset, getVirtualEndFrame(sampleRate) / sampleRate);
   vReadIndex_ = dsp::timeToFractionalFrames(startOffset, sampleRate);
 
   if (duration) {
