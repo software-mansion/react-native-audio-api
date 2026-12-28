@@ -35,6 +35,10 @@ namespace audioapi::dsp {
       static_cast<float>(INT16_MAX);
 }
 
+[[nodiscard]] inline float linearInterpolate(float current, float next, float factor) {
+  return (1.0f - factor) * current + factor * next;
+}
+
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables) -- function, not variable
 [[nodiscard]] inline float linearInterpolate(
     std::span<const float> source,

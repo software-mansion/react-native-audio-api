@@ -4,11 +4,15 @@
 #include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/param/AudioParam.h>
 #include <audioapi/core/param/GeneralizedAudioParam.h>
+#include <audioapi/core/utils/Constants.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <concepts>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <span>
 #include <utility>
 
@@ -85,6 +89,20 @@ class CompositeAudioParam : public GeneralizedAudioParam {
       return outputBuffer_;
     }
 
+    const auto settled = [&]<std::size_t... I>(std::index_sequence<I...>) {
+      return std::array<std::optional<float>, kArity>{children_[I]->settledValueAt(quantum)...};
+    }(std::make_index_sequence<kArity>{});
+
+    if (std::ranges::all_of(settled, [](const auto &value) { return value.has_value(); })) {
+      const auto value = [&]<std::size_t... I>(std::index_sequence<I...>) {
+        return clampToNominalRange(CombineFunction(*settled[I]...));
+      }(std::make_index_sequence<kArity>{});
+
+      std::ranges::fill(outputBuffer_->getChannel(0)->span().first(quantum.frames), value);
+      processedARateKey_ = std::pair(quantum.frames, quantum.startFrame);
+      return outputBuffer_;
+    }
+
     // Each span borrows storage owned by its corresponding child, which outlives this call.
     const std::array<std::span<const float>, kArity> childSpans =
         [&]<std::size_t... I>(std::index_sequence<I...>) {
@@ -107,5 +125,22 @@ class CompositeAudioParam : public GeneralizedAudioParam {
  private:
   std::array<std::shared_ptr<AudioParam>, kArity> children_;
 };
+
+/// Combine function of every value that has a detune in cents: the oscillator's and biquad's
+/// frequency and the buffer sources' playback rate.
+/// @see https://webaudio.github.io/web-audio-api/#computedoscfrequency
+/// @see https://webaudio.github.io/web-audio-api/#computedfrequency
+/// @see https://webaudio.github.io/web-audio-api/#computedplaybackrate
+inline float applyDetune(float value, float detune) {
+  if (detune == 0.0f) [[likely]] {
+    return value;
+  }
+  // A large detune makes the multiplier infinite, and 0 * infinity is NaN. Merged into the check
+  // above, this slows down oscillators without detune by 10%.
+  if (value == 0.0f) [[unlikely]] {
+    return value;
+  }
+  return value * exp2f(detune * CENTS_TO_OCTAVES);
+}
 
 } // namespace audioapi

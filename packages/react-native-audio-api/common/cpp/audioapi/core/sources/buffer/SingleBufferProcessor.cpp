@@ -16,18 +16,9 @@ CursorState SingleBufferProcessor::advance(double rate) {
   const auto index = static_cast<size_t>(currentPosition);
   const auto factor = static_cast<float>(currentPosition - static_cast<double>(index));
 
-  size_t nextIndex;
-  if (direction_ == BufferProcessingDirection::FORWARD) {
-    nextIndex = index + 1;
-    if (nextIndex >= endFrame_) {
-      nextIndex = loop_ ? startFrame_ : index;
-    }
-  } else { // REVERSE — interpolate toward the previous sample.
-    if (index > startFrame_) {
-      nextIndex = index - 1;
-    } else {
-      nextIndex = loop_ ? endFrame_ - 1 : index;
-    }
+  size_t nextIndex = index + 1;
+  if (nextIndex >= endFrame_) {
+    nextIndex = loop_ ? startFrame_ : index;
   }
 
   position_ += rate;
@@ -53,6 +44,11 @@ size_t SingleBufferProcessor::remainingInContiguousBlock() const {
     return framesToEdge;
   }
   return std::min(framesToEdge, static_cast<size_t>(std::ceil(*frameBudget_)));
+}
+
+size_t SingleBufferProcessor::blockEnd() const {
+  // `interpolateBlock` does not count down the `start()` duration, so it would play past it.
+  return frameBudget_ ? 0 : endFrame_;
 }
 
 void SingleBufferProcessor::consume(size_t frames) {

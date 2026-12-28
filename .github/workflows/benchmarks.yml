@@ -16,8 +16,6 @@ jobs:
         include:
           - platform: iOS
             runner: macos-26
-            # Once is enough: loudness doesn't depend on the runner.
-            args: --chromium
           - platform: Android
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
@@ -47,12 +45,20 @@ jobs:
           pnpm install --frozen-lockfile --filter react-native-audio-api...
           pnpm wpt:build
 
+      # The ARM Linux image, unlike the macOS one, comes without Chrome.
+      - name: Install Chrome
+        if: runner.os == 'Linux'
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/chrome.deb" https://dl.google.com/linux/direct/google-chrome-stable_current_arm64.deb
+          sudo apt-get update
+          sudo apt-get install -y "$RUNNER_TEMP/chrome.deb"
+
       - name: Run benchmarks
         working-directory: packages/react-native-audio-api
         run: >
           pnpm bench:only
           --baseline ../../base/packages/react-native-audio-api
-          ${{ matrix.args }}
+          --chromium
           --platform ${{ matrix.platform }}
           --json-out ../../results/${{ matrix.platform }}.json
 

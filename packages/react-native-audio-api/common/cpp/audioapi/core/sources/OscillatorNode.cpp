@@ -7,6 +7,7 @@
 #include <audioapi/utils/concurrency/Disposer.hpp>
 
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <utility>
 
@@ -21,10 +22,10 @@ OscillatorNode::OscillatorNode(
       options.frequency, -nyquistFrequency, nyquistFrequency, context->getSampleRate());
   detuneParam_ = std::make_shared<AudioParam>(
       options.detune,
-      -static_cast<float>(OCTAVE_RANGE) * LOG2_MOST_POSITIVE_SINGLE_FLOAT,
-      static_cast<float>(OCTAVE_RANGE) * LOG2_MOST_POSITIVE_SINGLE_FLOAT,
+      -static_cast<float>(CENTS_PER_OCTAVE) * LOG2_MOST_POSITIVE_SINGLE_FLOAT,
+      static_cast<float>(CENTS_PER_OCTAVE) * LOG2_MOST_POSITIVE_SINGLE_FLOAT,
       context->getSampleRate());
-  computedFrequencyParam_ = std::make_shared<CompositeAudioParam<combineOscFrequency>>(
+  computedFrequencyParam_ = std::make_shared<CompositeAudioParam<applyDetune>>(
       -nyquistFrequency, nyquistFrequency, context->getSampleRate(), frequencyParam_, detuneParam_);
   if (options.periodicWave) {
     periodicWave_ = options.periodicWave;
@@ -83,19 +84,25 @@ void OscillatorNode::processNode(const RenderQuantum &quantum) {
 
   auto channelSpan = audioBuffer_->getChannel(0)->span();
   double currentPhase = phase_;
+  float tableFrequency = std::numeric_limits<float>::quiet_NaN();
+  WaveTableSource tables{};
 
   for (size_t i = startOffset; i < startOffset + offsetLength; ++i) {
     auto detunedFrequency = computedFreqSpan[i];
     auto phaseIncrement = detunedFrequency * tableScale;
 
-    channelSpan[i] = periodicWave_->getSample(detunedFrequency, currentPhase, phaseIncrement);
+    if (detunedFrequency != tableFrequency) {
+      tableFrequency = detunedFrequency;
+      tables = periodicWave_->getWaveDataForFundamentalFrequency(tableFrequency);
+    }
+
+    channelSpan[i] = periodicWave_->getSample(tables, currentPhase, phaseIncrement);
 
     currentPhase += static_cast<double>(phaseIncrement);
-    // Chromium-style wrap: works for negative increments in one step.
-    currentPhase -= std::floor(currentPhase * invTableSize) * tableSize;
   }
 
-  phase_ = currentPhase;
+  // Once per quantum is enough, since the lookup masks its index.
+  phase_ = currentPhase - std::floor(currentPhase * invTableSize) * tableSize;
 
   for (size_t ch = 1; ch < numChannels; ++ch) {
     audioBuffer_->getChannel(ch)->copy(*audioBuffer_->getChannel(0));

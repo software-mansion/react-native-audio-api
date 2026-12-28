@@ -32,7 +32,7 @@ AudioBufferBaseSourceNode::AudioBufferBaseSourceNode(
               MOST_POSITIVE_SINGLE_FLOAT,
               context->getSampleRate())),
       computedPlaybackRateParam_(
-          std::make_shared<CompositeAudioParam<combineComputedPlaybackRate>>(
+          std::make_shared<CompositeAudioParam<applyDetune>>(
               MOST_NEGATIVE_SINGLE_FLOAT,
               MOST_POSITIVE_SINGLE_FLOAT,
               context->getSampleRate(),

@@ -167,20 +167,99 @@ TEST_F(OscillatorTest, FrequencyAutomationIsNotShiftedByStartOffset) {
   }
 }
 
+// Wraps the phase past both ends of the table, over many quanta.
+TEST_F(OscillatorTest, NegativeFrequencyMirrorsPositive) {
+  TestableOscillatorNode forward(context);
+  TestableOscillatorNode backward(context);
+  forward.getFrequencyParam()->setValue(5000.0f);
+  backward.getFrequencyParam()->setValue(-5000.0f);
+  forward.start(0.0);
+  backward.start(0.0);
+
+  DSPAudioBuffer clock(kQuantumFrames, 2, sampleRate);
+  for (int q = 0; q < 50; ++q) {
+    const auto quantum = test::nextQuantumOf(*context, kQuantumFrames);
+    forward.processNode(quantum);
+    backward.processNode(quantum);
+    context->processGraph(&clock, kQuantumFrames);
+
+    auto up = forward.getOutputBuffer()->getChannel(0)->span();
+    auto down = backward.getOutputBuffer()->getChannel(0)->span();
+    for (int frame = 0; frame < kQuantumFrames; ++frame) {
+      const double cycles = 5000.0 * (q * kQuantumFrames + frame) / sampleRate;
+      ASSERT_NEAR(up[frame], std::sin(2.0 * M_PI * cycles), 1e-3) << q << ":" << frame;
+      ASSERT_NEAR(up[frame], -down[frame], 1e-3) << q << ":" << frame;
+    }
+  }
+}
+
+// A wave keeps the rate of the context that made it, so here one sample can step over two tables.
+// Too high for the wave, that part is silent, but it must leave the phase usable for what follows.
+TEST_F(OscillatorTest, StepsLongerThanTheTableKeepThePhaseWrapped) {
+  constexpr float waveSampleRate = 8000.0f;
+  constexpr float audibleFrequency = 440.0f;
+  // Long enough for a phase that is not fully wrapped to leave the int range.
+  constexpr int silentQuanta = 9000;
+  TestableOscillatorNode osc(context);
+  osc.setPeriodicWave(
+      std::make_shared<PeriodicWave>(waveSampleRate, OscillatorType::SINE, false),
+      *context->getDisposer());
+  osc.start(0.0);
+
+  auto render = [&](int q) {
+    osc.processNode(
+        {.startFrame = static_cast<size_t>(q) * kQuantumFrames,
+         .startTime = static_cast<double>(q) * kQuantumFrames / sampleRate,
+         .frames = kQuantumFrames});
+  };
+  osc.getFrequencyParam()->setValue(2.125f * waveSampleRate);
+  for (int q = 0; q < silentQuanta; ++q) {
+    render(q);
+  }
+  osc.getFrequencyParam()->setValue(audibleFrequency);
+  render(silentQuanta);
+
+  auto output = osc.getOutputBuffer()->getChannel(0)->span();
+  EXPECT_GT(*std::ranges::max_element(output), 0.9f);
+  // Holds for a sine of this frequency at any phase.
+  const double step = 2.0 * std::cos(2.0 * M_PI * audibleFrequency / waveSampleRate);
+  for (int frame = 1; frame < kQuantumFrames - 1; ++frame) {
+    ASSERT_NEAR(output[frame - 1] + output[frame + 1], step * output[frame], 1e-3)
+        << "frame " << frame;
+  }
+}
+
 // Regression tests for #1080 off-by-one in createBandLimitedTables silences high frequencies
 
 TEST(PeriodicWaveBandLimiting, SineWaveAtLowFrequencyProducesAudio) {
   PeriodicWave wave(24000.0f, OscillatorType::SINE, false);
   const float phase = static_cast<float>(wave.getPeriodicWaveSize()) / 4.0f;
-  float sample = wave.getSample(440.0f, phase, 440.0f * wave.getScale());
+  float sample = wave.getSample(
+      wave.getWaveDataForFundamentalFrequency(440.0f), phase, 440.0f * wave.getScale());
   EXPECT_GT(std::abs(sample), 0.5f);
 }
 
 TEST(PeriodicWaveBandLimiting, SineWaveAtHighFrequencyProducesAudio) {
   PeriodicWave wave(24000.0f, OscillatorType::SINE, false);
   const float phase = static_cast<float>(wave.getPeriodicWaveSize()) / 4.0f;
-  float sample = wave.getSample(10000.0f, phase, 10000.0f * wave.getScale());
+  float sample = wave.getSample(
+      wave.getWaveDataForFundamentalFrequency(10000.0f), phase, 10000.0f * wave.getScale());
   EXPECT_GT(std::abs(sample), 0.1f);
+}
+
+// The oscillator wraps its phase only once per quantum, so lookups see phases outside the table.
+TEST(PeriodicWaveLookup, PhasesOutsideTheTableWrap) {
+  PeriodicWave wave(44100.0f, OscillatorType::SAWTOOTH, false);
+  const double size = wave.getPeriodicWaveSize();
+  const auto tables = wave.getWaveDataForFundamentalFrequency(1.0f);
+  // One increment for each interpolation order.
+  for (const float increment : {0.1f, 0.2f, 1.0f}) {
+    for (const double phase : {0.25, 0.75, 100.5, size - 0.25}) {
+      const float expected = wave.getSample(tables, phase, increment);
+      EXPECT_FLOAT_EQ(wave.getSample(tables, phase - size, increment), expected) << phase;
+      EXPECT_FLOAT_EQ(wave.getSample(tables, phase + 3 * size, increment), expected) << phase;
+    }
+  }
 }
 
 // Negative frequencies must:
@@ -199,11 +278,12 @@ TEST(PeriodicWaveInterpolation, NegativeFrequencyMatchesMathSine) {
 
   auto maxErrorFor = [&](float freqHz) {
     const float phaseInc = freqHz * tableScale;
+    const auto tables = wave.getWaveDataForFundamentalFrequency(freqHz);
     const double omega = 2.0 * M_PI * static_cast<double>(freqHz) / sampleRate;
     double phase = 0.0;
     float maxAbsError = 0.0f;
     for (int i = 0; i < 256; ++i) {
-      const float actual = wave.getSample(freqHz, phase, phaseInc);
+      const float actual = wave.getSample(tables, phase, phaseInc);
       const float expected = static_cast<float>(std::sin(omega * static_cast<double>(i)));
       maxAbsError = std::max(maxAbsError, std::abs(actual - expected));
       phase += static_cast<double>(phaseInc);

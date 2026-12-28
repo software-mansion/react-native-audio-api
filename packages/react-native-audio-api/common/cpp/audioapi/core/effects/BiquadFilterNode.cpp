@@ -57,8 +57,8 @@ BiquadFilterNode::BiquadFilterNode(float sampleRate, const BiquadFilterOptions &
       detuneParam_(
           std::make_shared<AudioParam>(
               options.detune,
-              -OCTAVE_RANGE * LOG2_MOST_POSITIVE_SINGLE_FLOAT,
-              OCTAVE_RANGE * LOG2_MOST_POSITIVE_SINGLE_FLOAT,
+              -CENTS_PER_OCTAVE * LOG2_MOST_POSITIVE_SINGLE_FLOAT,
+              CENTS_PER_OCTAVE * LOG2_MOST_POSITIVE_SINGLE_FLOAT,
               sampleRate)),
       QParam_(
           std::make_shared<AudioParam>(
@@ -73,7 +73,7 @@ BiquadFilterNode::BiquadFilterNode(float sampleRate, const BiquadFilterOptions &
               BIQUAD_GAIN_DB_FACTOR * LOG10_MOST_POSITIVE_SINGLE_FLOAT,
               sampleRate)),
       computedFrequencyParam_(
-          std::make_shared<CompositeAudioParam<combineBiquadFrequency>>(
+          std::make_shared<CompositeAudioParam<applyDetune>>(
               0.0f,
               nyquistFrequency_,
               sampleRate,
@@ -131,7 +131,7 @@ void BiquadFilterNode::getFrequencyResponse(
   const double gain = gainParam_->getValue();
   const float detune = detuneParam_->getValue();
 
-  const auto coeffs = applyFilter(combineBiquadFrequency(frequency, detune), Q, gain, type);
+  const auto coeffs = applyFilter(applyDetune(frequency, detune), Q, gain, type);
 
   for (size_t i = 0; i < length; i++) {
     // Convert from frequency in Hz to normalized frequency [0, 1]
@@ -370,7 +370,7 @@ BiquadFilterNode::FilterCoefficients BiquadFilterNode::applyFilter(
     double Q,
     double gain,
     BiquadFilterType type) const {
-  // `computedFrequency` already folds in detune (see `combineBiquadFrequency`).
+  // `computedFrequency` already folds in detune (see `applyDetune`).
   // NyquistFrequency is half of the sample rate.
   // Normalized frequency is therefore:
   // frequency / (sampleRate / 2) = (2 * frequency) / sampleRate
