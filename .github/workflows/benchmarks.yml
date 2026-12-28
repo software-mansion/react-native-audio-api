@@ -64,6 +64,8 @@ jobs:
 
   report:
     name: Report
+    # One platform's results are still worth posting when the other's job failed.
+    if: ${{ !cancelled() }}
     needs: measure
     runs-on: ubuntu-24.04
     steps:
@@ -82,10 +84,11 @@ jobs:
           path: results
           merge-multiple: true
 
+      # Reversed, to put iOS first.
       - name: Write the report
         run: >
           node packages/react-native-audio-api/benchmarks/run.mjs
-          results/iOS.json results/Android.json
+          $(ls -r results/*.json)
           --markdown-out pr-report/benchmarks/report.md
 
       - name: Upload the report

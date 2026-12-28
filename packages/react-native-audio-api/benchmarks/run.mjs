@@ -116,8 +116,8 @@ async function measureChromium() {
           { stdio: 'ignore' }
         );
         chrome.on('error', reject);
-        chrome.on('exit', (code) =>
-          reject(new Error(`Chrome exited with ${code}`))
+        chrome.on('exit', (code, signal) =>
+          reject(new Error(`Chrome exited with ${code ?? signal}`))
         );
       });
       timer = setTimeout(
@@ -129,7 +129,8 @@ async function measureChromium() {
     clearTimeout(timer);
     server.close();
     server.closeAllConnections();
-    if (chrome?.pid && chrome.exitCode === null) {
+    // A killed process has a signalCode instead of an exitCode.
+    if (chrome?.pid && chrome.exitCode === null && chrome.signalCode === null) {
       const exited = new Promise((resolve) => chrome.once('exit', resolve));
       chrome.kill();
       await exited;
@@ -207,13 +208,19 @@ function describeTime({ ours, base }, name) {
 
 function describeLoudness(results, chromium, name) {
   const reference = chromium?.results[name].loudness;
-  const wrong = results.find(
+  const wrong = results.filter(
     ({ ours }) =>
       Math.abs(ours[name].loudness / reference - 1) > LOUDNESS_TOLERANCE
   );
-  return wrong
-    ? `🔴 ${wrong.ours[name].loudness.toFixed(3)} (Chromium ${reference.toFixed(3)})`
-    : results[0].ours[name].loudness.toFixed(3);
+  if (wrong.length === 0) {
+    return results[0].ours[name].loudness.toFixed(3);
+  }
+  const values = wrong.map(
+    ({ platform, ours }) =>
+      ours[name].loudness.toFixed(3) +
+      (results.length > 1 ? ` on ${platform}` : '')
+  );
+  return `🔴 ${values.join(', ')} (Chromium ${reference.toFixed(3)})`;
 }
 
 function formatReport(results) {
