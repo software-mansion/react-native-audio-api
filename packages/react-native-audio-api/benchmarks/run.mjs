@@ -209,10 +209,18 @@ function describeTime({ ours, base }, name) {
   return `${markTime(time, before)}${formatTime(time)} (${formatTime(before)})`;
 }
 
-// The mark rates our time, not Chromium's: 🟢 means that we are faster.
-function describeChromiumTime({ ours, chromium }, name) {
-  const { time } = chromium.results[name];
-  return `${markTime(ours[name].time, time)}${formatTime(time)}`;
+// The mark rates our time, not Chromium's, and the platform where we do worst decides: 🟢 means that
+// we are faster on all of them.
+function describeChromiumTime(resultsWithChromium, name) {
+  const worst = Math.max(
+    ...resultsWithChromium.map(
+      ({ ours, chromium }) => ours[name].time / chromium.results[name].time
+    )
+  );
+  const times = resultsWithChromium.map(({ chromium }) =>
+    formatTime(chromium.results[name].time)
+  );
+  return `${markTime(worst, 1)}${times.join(' / ')}`;
 }
 
 function describeLoudness(results, chromium, name) {
@@ -233,19 +241,25 @@ function describeLoudness(results, chromium, name) {
 }
 
 function formatReport(results) {
-  const withChromium = results.find(({ chromium }) => chromium);
-  const chromium = withChromium?.chromium;
+  const withChromium = results.filter(({ chromium }) => chromium);
+  const severalPlatforms = results.length > 1;
+  const chromiumPlatforms = withChromium
+    .map(({ platform }) => platform)
+    .join(' / ');
   const header = [
     'Benchmark',
     ...results.map(({ platform }) => platform),
-    ...(chromium ? ['Chromium'] : []),
+    ...(withChromium.length
+      ? [`Chromium${severalPlatforms ? ` (${chromiumPlatforms})` : ''}`]
+      : []),
     'Loudness',
   ];
   const rows = Object.keys(results[0].ours).map((name) => [
     name,
     ...results.map((result) => describeTime(result, name)),
-    ...(chromium ? [describeChromiumTime(withChromium, name)] : []),
-    describeLoudness(results, chromium, name),
+    ...(withChromium.length ? [describeChromiumTime(withChromium, name)] : []),
+    // Loudness doesn't depend on the machine, so any Chromium will do.
+    describeLoudness(results, withChromium[0]?.chromium, name),
   ]);
 
   const notes = [
@@ -258,17 +272,22 @@ function formatReport(results) {
       `In parentheses: the base branch. 🔴 is more than ${TIME_TOLERANCE * 100}% slower than it, 🟢 more than ${TIME_TOLERANCE * 100}% faster.`
     );
   }
-  if (chromium) {
+  if (withChromium.length) {
+    const versions = new Set(
+      withChromium.map(({ chromium }) => chromium.version)
+    );
     notes.push(
-      `Chromium ${chromium.version} ran on the ${withChromium.cpu}` +
-        `${results.length > 1 ? `, so compare it only with ${withChromium.platform}` : ''}. ` +
-        `In its column, 🟢 means we are more than ${TIME_TOLERANCE * 100}% faster than Chromium, 🔴 more than ${TIME_TOLERANCE * 100}% slower. ` +
+      `Chromium ${[...versions].join(' and ')} ran on the same ${withChromium.length > 1 ? 'machines' : 'machine'}. ` +
+        `In its column, 🟢 means we are more than ${TIME_TOLERANCE * 100}% faster than it${withChromium.length > 1 ? ' on both' : ''}, ` +
+        `🔴 more than ${TIME_TOLERANCE * 100}% slower${withChromium.length > 1 ? ' on at least one' : ''}. ` +
         `In the last column, 🔴 marks a loudness (RMS) more than ${LOUDNESS_TOLERANCE * 100}% away from its.`
     );
   }
-  for (const { chromiumError } of results) {
+  for (const { platform, chromiumError } of results) {
     if (chromiumError) {
-      notes.push(`Chromium didn't run: ${chromiumError}.`);
+      notes.push(
+        `Chromium didn't run${severalPlatforms ? ` on ${platform}` : ''}: ${chromiumError}.`
+      );
     }
   }
 

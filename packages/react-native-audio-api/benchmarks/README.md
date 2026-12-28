@@ -13,8 +13,9 @@ pnpm bench:only --chromium       # also runs them in Chrome, for its times and l
 To compare two branches, run `pnpm bench` on each. CI does the comparison on pull requests that change
 the engine, with `--baseline <package directory>`, and posts one table for both platforms. There,
 🔴 marks a time more than 10% slower than the base branch and 🟢 one more than 10% faster.
-In the Chromium column the marks also rate our time: 🟢 means that we are more than 10% faster than
-Chromium, 🔴 more than 10% slower.
+In the Chromium column, each platform is compared with Chromium on the same runner, and the marks also
+rate our time: 🟢 means that we are more than 10% faster on both, 🔴 more than 10% slower on at least
+one.
 
 `--chromium` runs the same graphs in your installed Chrome (or the one at `CHROME_PATH`). A 🔴 next
 to the loudness means the two engines produced audio of different loudness, so their times may not be
