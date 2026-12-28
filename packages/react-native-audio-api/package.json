@@ -134,7 +134,7 @@
     "format:common": "find common/cpp -type f \\( -name '*.h' -o -name '*.cpp' -o -name '*.hpp' \\) -print0 | xargs -0 clang-format -i",
     "build": "./scripts/build.sh",
     "prepare": "./scripts/build.sh",
-    "node:build": "cmake-js compile -d wpt_tests",
+    "node:build": "cmake-js compile -d wpt_tests --parallel 4",
     "bench": "pnpm wpt:build && pnpm bench:only",
     "bench:only": "node ./benchmarks/run.mjs",
     "wpt:build": "pnpm build && pnpm node:build",

@@ -2,7 +2,7 @@
 // what both have: standard Web Audio, no imports.
 
 const SAMPLE_RATE = 48000;
-const SECONDS = 10;
+const SECONDS = 5;
 
 function addOscillators(ctx, automate = () => {}) {
   for (let i = 0; i < 50; i++) {
@@ -101,13 +101,13 @@ const benchmarks = {
     }
   },
 
-  '1000 short notes, 10 at a time': (ctx) => {
+  '100 short notes per second, 10 at a time': (ctx) => {
     const noise = createNoise(ctx, 1);
-    for (let i = 0; i < 1000; i++) {
+    for (let i = 0; i < SECONDS * 100; i++) {
       const source = ctx.createBufferSource();
       source.buffer = noise;
       source.connect(ctx.destination);
-      source.start((i * SECONDS) / 1000, 0, 0.1);
+      source.start(i / 100, 0, 0.1);
     }
   },
 
@@ -246,7 +246,7 @@ const benchmarks = {
  *
  * @param {typeof OfflineAudioContext} OfflineContext The engine to measure
  * @param {string} name Key of `benchmarks`
- * @param {number} runs Timed renders, after one warm-up
+ * @param {number} runs How many times to render
  * @returns {Promise<{ time: number; loudness: number }>} Milliseconds of the
  *   fastest render, and the RMS of the rendered audio
  */
@@ -256,14 +256,12 @@ async function measure(OfflineContext, name, runs) {
   // time and the fastest render 2%.
   let time = Infinity;
   let rendered;
-  for (let i = 0; i <= runs; i++) {
+  for (let i = 0; i < runs; i++) {
     const ctx = new OfflineContext(2, SECONDS * SAMPLE_RATE, SAMPLE_RATE);
     benchmarks[name](ctx);
     const start = performance.now();
     rendered = await ctx.startRendering();
-    if (i > 0) {
-      time = Math.min(time, performance.now() - start);
-    }
+    time = Math.min(time, performance.now() - start);
   }
   const samples = rendered.getChannelData(0);
   let energy = 0;

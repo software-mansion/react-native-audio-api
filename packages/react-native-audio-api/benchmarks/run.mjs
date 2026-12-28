@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url);
 const { SECONDS, benchmarks, measure } = require('./benchmarks.js');
 
 const SCRIPT = fileURLToPath(import.meta.url);
-const ROUNDS = 5;
+const ROUNDS = 6;
 const RUNS_PER_ROUND = 3;
 // Times that differ from the base by more than this are marked. Shared CI runners are noisy, and
 // marking unchanged code teaches people to ignore the marks.
