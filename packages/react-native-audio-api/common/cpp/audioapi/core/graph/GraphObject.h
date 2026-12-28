@@ -170,6 +170,15 @@ class GraphObject {
   /// @note Audio Thread only
   bool excludeFromProcessablePull_ = false;
 
+  /// @brief Whether this node is processable in the quantum being rendered, set by
+  /// RenderGraph::advanceUnpulledNodes(). A node left out keeps its last output in
+  /// its buffer, so consumers must skip it. Otherwise a node that keeps rendering
+  /// its tail after a disconnect would mix that stale output forever and its tail
+  /// would never end. A node that turns out to have nothing to render clears it in
+  /// `processInputs()`.
+  /// @note Audio Thread only
+  bool rendersThisQuantum_ = true;
+
  private:
   /// @brief Fills `inputBuffers_` with the outputs of the inputs that render
   /// this quantum and have an output buffer.
@@ -195,14 +204,6 @@ class GraphObject {
 
   // Reusable buffer for collecting inputs (avoids allocation per frame)
   std::vector<const DSPAudioBuffer *> inputBuffers_;
-
-  /// @brief Whether this node is processable in the quantum being rendered, set by
-  /// RenderGraph::advanceUnpulledNodes(). A node left out keeps its last output in
-  /// its buffer, so consumers must skip it. Otherwise a node that keeps rendering
-  /// its tail after a disconnect would mix that stale output forever and its tail
-  /// would never end.
-  /// @note Audio Thread only
-  bool rendersThisQuantum_ = true;
 };
 
 } // namespace audioapi::graph

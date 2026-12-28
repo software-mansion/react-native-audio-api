@@ -42,7 +42,7 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
   // internal helper
   double vReadIndex_;
 
-  bool runParamsBeforeStart(const RenderQuantum &quantum) final;
+  bool processParamsOnly(const RenderQuantum &quantum) final;
   void processNode(const RenderQuantum &quantum) final;
   void advanceWithoutRender(const RenderQuantum &quantum) final;
 

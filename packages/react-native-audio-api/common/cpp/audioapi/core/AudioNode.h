@@ -249,6 +249,11 @@ class AudioNode : public graph::GraphObject, public std::enable_shared_from_this
       updateTailStateForQuantum(quantum.frames, inputs);
     }
 
+    if (hasNothingToRender(quantum, inputs) && processParamsOnly(quantum)) {
+      rendersThisQuantum_ = false;
+      return;
+    }
+
     getInputBuffer()->zero();
 
     for (const DSPAudioBuffer *input : inputs) {
@@ -256,6 +261,23 @@ class AudioNode : public graph::GraphObject, public std::enable_shared_from_this
     }
 
     processNode(quantum);
+  }
+
+  /// @brief Whether nothing new comes in this `quantum`: the node has no input or, for a source,
+  /// hasn't started. Also true for a node whose tail still sounds; that one has to return false from
+  /// `processParamsOnly()`.
+  /// @note Audio Thread only.
+  [[nodiscard]] virtual bool hasNothingToRender(
+      const RenderQuantum & /*quantum*/,
+      const std::vector<const DSPAudioBuffer *> &inputs) const {
+    return inputs.empty();
+  }
+
+  /// @brief Processes only the node's params in a quantum in which it has nothing to render.
+  /// @return false if the node has to render anyway, which is the default.
+  /// @note Audio Thread only.
+  virtual bool processParamsOnly(const RenderQuantum & /*quantum*/) {
+    return false;
   }
 
   /// @brief Returns the tail length in audio frames for the current node

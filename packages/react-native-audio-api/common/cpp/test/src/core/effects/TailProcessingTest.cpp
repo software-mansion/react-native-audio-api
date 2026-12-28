@@ -5,12 +5,16 @@
 #include <audioapi/core/effects/BiquadFilterNode.h>
 #include <audioapi/core/effects/ConvolverNode.h>
 #include <audioapi/core/effects/DelayNode.h>
+#include <audioapi/core/effects/GainNode.h>
+#include <audioapi/core/effects/StereoPannerNode.h>
+#include <audioapi/core/sources/ConstantSourceNode.h>
 #include <audioapi/core/types/NodeOptions.h>
 #include <gtest/gtest.h>
 #include <test/src/MockEventDispatcher.h>
 #include <test/src/RenderQuantumTestUtils.h>
 
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace audioapi {
@@ -264,6 +268,57 @@ TEST_F(TailProcessingTest, ConvolverTailLengthEqualsIRLength) {
   auto shorterIr = std::make_shared<AudioBuffer>(kShorterFrames, 1, kSampleRate);
   conv.setBuffer(shorterIr, {}, nullptr, nullptr, nullptr, 1.0f, *context->getDisposer());
   EXPECT_EQ(conv.computeTail(), static_cast<int>(kShorterFrames));
+}
+
+/// Without a tail, a node with no input only runs its param. After a disconnect its buffer still holds
+/// the last audio it rendered, which must not be heard again.
+TEST_F(TailProcessingTest, NodesWithoutATailOnlyRunTheirParamWhileTheyHaveNoInput) {
+  constexpr size_t START = kQuantum + 50;
+  constexpr size_t DISCONNECT = 3 * kQuantum;
+  constexpr size_t PARAM_CHANGE = 5 * kQuantum;
+  constexpr float NEW_VALUE = 0.5f;
+  const auto expectSoundOnlyFromTheSource = [&](std::unique_ptr<AudioNode> node,
+                                                AudioParam &param) {
+    param.setValueAtTime(NEW_VALUE, static_cast<double>(PARAM_CHANGE) / kSampleRate);
+    auto source = std::make_unique<ConstantSourceNode>(context, ConstantSourceOptions());
+    source->start(static_cast<double>(START) / kSampleRate);
+    auto graph = context->getGraph();
+    auto *sourceVertex = graph->addNode(std::move(source));
+    auto *nodeVertex = graph->addNode(std::move(node));
+    auto *output = graph->addNode(std::make_unique<AudioDestinationNode>(context->getSampleRate()));
+    ASSERT_TRUE(graph->addEdge(sourceVertex, nodeVertex).is_ok());
+    ASSERT_TRUE(graph->addEdge(nodeVertex, output).is_ok());
+
+    DSPAudioBuffer rendered(kQuantum, 2, kSampleRate);
+    for (size_t frame = 0; frame < 7 * kQuantum; ++frame) {
+      if (frame == DISCONNECT) {
+        ASSERT_TRUE(graph->removeEdge(sourceVertex, nodeVertex).is_ok());
+      }
+      if (frame % kQuantum == 0) {
+        context->processGraph(&rendered, kQuantum);
+        EXPECT_EQ(param.getValue() == NEW_VALUE, frame >= PARAM_CHANGE) << "frame " << frame;
+      }
+      ASSERT_EQ(
+          rendered.getChannel(0)->span()[frame % kQuantum] != 0.0f,
+          frame >= START && frame < DISCONNECT)
+          << "frame " << frame;
+    }
+  };
+
+  {
+    SCOPED_TRACE("gain");
+    auto gain = std::make_unique<GainNode>(context->getSampleRate(), GainOptions());
+    auto &param = *gain->getGainParam();
+    expectSoundOnlyFromTheSource(std::move(gain), param);
+  }
+  SetUp();
+  {
+    SCOPED_TRACE("stereo panner");
+    auto panner =
+        std::make_unique<StereoPannerNode>(context->getSampleRate(), StereoPannerOptions());
+    auto &param = *panner->getPanParam();
+    expectSoundOnlyFromTheSource(std::move(panner), param);
+  }
 }
 
 // NOLINTEND

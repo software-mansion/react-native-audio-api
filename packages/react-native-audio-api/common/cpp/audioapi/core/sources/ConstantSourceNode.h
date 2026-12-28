@@ -20,7 +20,7 @@ class ConstantSourceNode : public AudioScheduledSourceNode {
 
  protected:
   void processNode(const RenderQuantum &quantum) override;
-  bool runParamsBeforeStart(const RenderQuantum &quantum) override;
+  bool processParamsOnly(const RenderQuantum &quantum) override;
 
  private:
   const std::shared_ptr<AudioParam> offsetParam_;

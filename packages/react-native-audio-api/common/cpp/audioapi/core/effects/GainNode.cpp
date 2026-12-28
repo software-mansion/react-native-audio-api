@@ -23,6 +23,11 @@ std::shared_ptr<AudioParam> GainNode::getGainParam() const {
   return gainParam_;
 }
 
+bool GainNode::processParamsOnly(const RenderQuantum &quantum) {
+  gainParam_->processKRateParam(quantum);
+  return true;
+}
+
 void GainNode::processNode(const RenderQuantum &quantum) {
   if (std::optional<float> gain = gainParam_->settledValueAt(quantum)) {
     if (*gain == 1.0f) {

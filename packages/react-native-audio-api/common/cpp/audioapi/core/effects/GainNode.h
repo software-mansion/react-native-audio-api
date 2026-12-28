@@ -18,6 +18,7 @@ class GainNode : public AudioNode {
 
  protected:
   void processNode(const RenderQuantum &quantum) override;
+  bool processParamsOnly(const RenderQuantum &quantum) override;
 
  private:
   const std::shared_ptr<AudioParam> gainParam_;

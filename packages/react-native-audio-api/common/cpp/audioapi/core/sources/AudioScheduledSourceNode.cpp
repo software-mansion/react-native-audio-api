@@ -102,22 +102,14 @@ std::optional<size_t> AudioScheduledSourceNode::getOutputChannelNumber() const {
   return outputChannelNumber_.load(std::memory_order_acquire);
 }
 
-const DSPAudioBuffer *AudioScheduledSourceNode::getOutput() const {
-  return skipsRendering_ ? nullptr : AudioNode::getOutput();
-}
-
-void AudioScheduledSourceNode::processInputs(
+bool AudioScheduledSourceNode::hasNothingToRender(
     const RenderQuantum &quantum,
-    const std::vector<const DSPAudioBuffer *> &inputs) {
+    const std::vector<const DSPAudioBuffer *> & /*inputs*/) const {
   const size_t endFrame = quantum.startFrame + static_cast<size_t>(quantum.frames);
   const auto isBeforeQuantumEnd = [&](const std::optional<double> &time) {
     return time && dsp::timeToSampleFrame(*time, getSampleRate()) < endFrame;
   };
-  skipsRendering_ = isScheduled() && !isBeforeQuantumEnd(startTime_) &&
-      !isBeforeQuantumEnd(stopTime_) && runParamsBeforeStart(quantum);
-  if (!skipsRendering_) {
-    AudioNode::processInputs(quantum, inputs);
-  }
+  return isScheduled() && !isBeforeQuantumEnd(startTime_) && !isBeforeQuantumEnd(stopTime_);
 }
 
 void AudioScheduledSourceNode::updatePlaybackInfo(

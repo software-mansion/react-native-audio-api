@@ -38,6 +38,11 @@ std::optional<size_t> StereoPannerNode::getOutputChannelNumber() const {
   return kOutputChannelNumber;
 }
 
+bool StereoPannerNode::processParamsOnly(const RenderQuantum &quantum) {
+  panParam_->processKRateParam(quantum);
+  return true;
+}
+
 void StereoPannerNode::processNode(const RenderQuantum &quantum) {
 
   auto panParamValues = panParam_->processARateParam(quantum)->getChannel(0)->span();
