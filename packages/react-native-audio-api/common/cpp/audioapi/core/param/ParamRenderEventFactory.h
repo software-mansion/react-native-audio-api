@@ -4,11 +4,26 @@
 #include <audioapi/core/param/RenderParamEvent.h>
 #include <audioapi/dsp/AudioUtils.h>
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <memory>
 #include <utility>
 
 namespace audioapi {
+
+inline double linearRampAt(double startValue, double endValue, double progress) {
+  return startValue + (endValue - startValue) * progress;
+}
+
+inline double exponentialRampAt(double startValue, double endValue, double progress) {
+  return startValue * std::pow(endValue / startValue, progress);
+}
+
+/// How far a setTargetAtTime curve still is from its target.
+inline double
+distanceToTarget(double startValue, double target, double elapsed, double timeConstant) {
+  return (startValue - target) * std::exp(-elapsed / timeConstant);
+}
 
 /// @brief A factory for creating RenderParamEvents and resolving their values
 /// based on the current state of the queue.
@@ -35,7 +50,7 @@ class ParamRenderEventFactory {
           }
 
           return static_cast<float>(
-              startValue + (endValue - startValue) * (time - startTime) / (endTime - startTime));
+              linearRampAt(startValue, endValue, (time - startTime) / (endTime - startTime)));
         };
 
     return RenderParamEvent(
@@ -54,7 +69,7 @@ class ParamRenderEventFactory {
           }
 
           return static_cast<float>(
-              startValue * pow(endValue / startValue, (time - startTime) / (endTime - startTime)));
+              exponentialRampAt(startValue, endValue, (time - startTime) / (endTime - startTime)));
         };
 
     return RenderParamEvent(
@@ -74,7 +89,7 @@ class ParamRenderEventFactory {
       }
 
       return static_cast<float>(
-          target + (startValue - target) * exp(-(time - startTime) / timeConstant));
+          target + distanceToTarget(startValue, target, time - startTime, timeConstant));
     };
 
     return RenderParamEvent(
@@ -83,7 +98,9 @@ class ParamRenderEventFactory {
         0.0f,
         0.0f, // End value is not meaningful for infinite events
         std::move(calculateValue),
-        ParamEventType::SET_TARGET);
+        ParamEventType::SET_TARGET,
+        target,
+        timeConstant);
   }
 
   static RenderParamEvent createSetValueCurveEvent(

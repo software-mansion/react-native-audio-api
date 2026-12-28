@@ -895,6 +895,93 @@ TEST_F(AudioParamTest, FutureCurrentEventSettlesOnItsStartValue) {
   EXPECT_FLOAT_EQ(*param.settledValueAt(test::quantumAt(1.5, context->getSampleRate(), 128)), 0.8f);
 }
 
+/// Param: whether the ramps are exponential.
+class AudioParamRampTest : public AudioParamTest, public ::testing::WithParamInterface<bool> {};
+
+// The ramps start, meet and end inside quanta, so this crosses between the whole-quantum and the
+// per-frame rendering.
+TEST_P(AudioParamRampTest, ARateFollowsTheFormulaOnEveryFrame) {
+  const bool exponential = GetParam();
+  const float rate = context->getSampleRate();
+  const double start = 100.3 / rate;
+  const double middle = 1000.7 / rate;
+  const double end = 2500.2 / rate;
+  auto param = TestableAudioParam(10.0f, -10000.0f, 10000.0f, context);
+  param.setValueAtTime(20.0f, start);
+  if (exponential) {
+    param.exponentialRampToValueAtTime(5000.0f, middle);
+    param.exponentialRampToValueAtTime(0.5f, end);
+  } else {
+    param.linearRampToValueAtTime(5000.0f, middle);
+    param.linearRampToValueAtTime(-300.0f, end);
+  }
+
+  auto ramp = [&](double from, double to, double t0, double t1, double time) {
+    const double position = (time - t0) / (t1 - t0);
+    return exponential ? from * std::pow(to / from, position) : from + (to - from) * position;
+  };
+  for (int q = 0; q < 25; ++q) {
+    const auto quantum = test::quantumAt(static_cast<double>(q) * 128 / rate, rate, 128);
+    const float offset = q % 2 == 0 ? 0.0f : 3.0f;
+    if (offset != 0.0f) {
+      test::modulate(param, std::vector(128, offset));
+    }
+    auto out = param.processARateParam(quantum)->getChannel(0)->span();
+    for (int i = 0; i < 128; ++i) {
+      const int frame = q * 128 + i;
+      const double time = frame / static_cast<double>(rate);
+      double expected = exponential ? 0.5 : -300.0;
+      if (frame < 100) {
+        expected = 10.0;
+      } else if (frame < 102) {
+        continue; // the start snaps to the frame grid
+      } else if (time < middle) {
+        expected = ramp(20.0, 5000.0, start, middle, time);
+      } else if (time < end) {
+        expected = ramp(5000.0, exponential ? 0.5 : -300.0, middle, end, time);
+      }
+      ASSERT_NEAR(out[i], expected + offset, 1e-6 * std::abs(expected) + 1e-3) << "frame " << frame;
+    }
+  }
+  EXPECT_FLOAT_EQ(param.getValue(), exponential ? 0.5f : -300.0f);
+}
+
+INSTANTIATE_TEST_SUITE_P(LinearAndExponential, AudioParamRampTest, ::testing::Bool());
+
+// The curves start and hand over inside quanta, and the last one runs for good.
+TEST_F(AudioParamTest, ARateSetTargetFollowsTheFormulaOnEveryFrame) {
+  const double rate = context->getSampleRate();
+  constexpr int firstFrame = 100;
+  constexpr int secondFrame = 1000;
+  constexpr int jumpFrame = 2000;
+  auto param = TestableAudioParam(10.0f, -10000.0f, 10000.0f, context);
+  param.setTargetAtTime(5000.0f, firstFrame / rate, 0.01);
+  param.setTargetAtTime(-300.0f, secondFrame / rate, 0.002);
+  // Without a time constant the value jumps.
+  param.setTargetAtTime(42.0f, jumpFrame / rate, 0.0);
+
+  const auto approach = [&](double from, double target, int start, double tau, int frame) {
+    return target + (from - target) * std::exp(-(frame - start) / rate / tau);
+  };
+  const double handover = approach(10.0, 5000.0, firstFrame, 0.01, secondFrame);
+  for (int q = 0; q < 20; ++q) {
+    const auto out =
+        param.processARateParam(test::quantumAt(q * 128 / rate, rate, 128))->getChannel(0)->span();
+    for (int i = 0; i < 128; ++i) {
+      const int frame = q * 128 + i;
+      double expected = 42.0;
+      if (frame < firstFrame) {
+        expected = 10.0;
+      } else if (frame < secondFrame) {
+        expected = approach(10.0, 5000.0, firstFrame, 0.01, frame);
+      } else if (frame < jumpFrame) {
+        expected = approach(handover, -300.0, secondFrame, 0.002, frame);
+      }
+      ASSERT_NEAR(out[i], expected, 1e-6 * std::abs(expected) + 1e-3) << "frame " << frame;
+    }
+  }
+}
+
 // NOLINTEND
 
 } // namespace audioapi

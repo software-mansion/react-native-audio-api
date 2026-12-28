@@ -22,20 +22,26 @@ class RenderParamEvent : public ParamEvent {
       float startValue,
       float endValue,
       std::function<float(double, double, float, float, double)> &&calculateValue,
-      ParamEventType type)
+      ParamEventType type,
+      float target = 0.0f,
+      double timeConstant = 0.0)
       : ParamEvent(type, startTime, endTime),
+        target_(target),
         calculateValue_(std::move(calculateValue)),
         startValue_(startValue),
-        endValue_(endValue) {}
+        endValue_(endValue),
+        timeConstant_(timeConstant) {}
 
   RenderParamEvent(const RenderParamEvent &) = delete;
   RenderParamEvent &operator=(const RenderParamEvent &) = delete;
 
   RenderParamEvent(RenderParamEvent &&other) noexcept
       : ParamEvent(std::move(other)),
+        target_(other.target_),
         calculateValue_(std::move(other.calculateValue_)),
         startValue_(other.startValue_),
-        endValue_(other.endValue_) {}
+        endValue_(other.endValue_),
+        timeConstant_(other.timeConstant_) {}
 
   RenderParamEvent &operator=(RenderParamEvent &&other) noexcept {
     if (this != &other) {
@@ -43,6 +49,8 @@ class RenderParamEvent : public ParamEvent {
       calculateValue_ = std::move(other.calculateValue_);
       startValue_ = other.startValue_;
       endValue_ = other.endValue_;
+      target_ = other.target_;
+      timeConstant_ = other.timeConstant_;
     }
     return *this;
   }
@@ -59,6 +67,15 @@ class RenderParamEvent : public ParamEvent {
     return calculateValue_(getStartTime(), getEndTime(), startValue_, endValue_, time);
   }
 
+  /// What a SET_TARGET event moves towards, and how fast; unused by the other types.
+  [[nodiscard]] float getTarget() const noexcept {
+    return target_;
+  }
+
+  [[nodiscard]] double getTimeConstant() const noexcept {
+    return timeConstant_;
+  }
+
   void setStartValue(float startValue) noexcept {
     startValue_ = startValue;
   }
@@ -68,9 +85,12 @@ class RenderParamEvent : public ParamEvent {
   }
 
  private:
+  // First, to fill the padding after the base class.
+  float target_ = 0.0f;
   std::function<float(double, double, float, float, double)> calculateValue_;
   float startValue_ = 0.0f;
   float endValue_ = 0.0f;
+  double timeConstant_ = 0.0;
 };
 
 } // namespace audioapi

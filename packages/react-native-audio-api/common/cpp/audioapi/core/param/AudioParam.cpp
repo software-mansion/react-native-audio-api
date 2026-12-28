@@ -2,8 +2,9 @@
 #include <audioapi/core/param/AudioParam.h>
 #include <audioapi/core/param/ParamRenderEventFactory.h>
 #include <audioapi/core/types/ChannelInterpretation.h>
-#include <audioapi/dsp/VectorMath.h>
 
+#include <algorithm>
+#include <cmath>
 #include <memory>
 #include <vector>
 
@@ -72,25 +73,24 @@ std::shared_ptr<DSPAudioBuffer> AudioParam::processARateParam(const RenderQuantu
     return outputBuffer_;
   }
 
-  // Read modulation from input buffer (filled by BridgeNode if connected, otherwise zeros)
-  auto inputData = inputBuffer_->getChannel(0)->span();
-  auto outputData = outputBuffer_->getChannel(0)->span();
-
+  const auto values = outputBuffer_->getChannel(0)->span().first(quantum.frames);
   const double quantumEndTime =
       timeOfFrame(quantum.startFrame + static_cast<size_t>(quantum.frames));
   if (eventRenderQueue_.isSettledBetween(quantum.startTime, quantumEndTime)) {
-    float value = getValueAtTimeUnmodulated(quantum.startTime);
-    dsp::addScalar(inputData.data(), value, outputData.data(), quantum.frames);
-    if (modulated_) {
-      for (int i = 0; i < quantum.frames; i++) {
-        outputData[i] = replaceNaNWithDefault(outputData[i]);
-      }
-    }
+    std::ranges::fill(values, getValueAtTimeUnmodulated(quantum.startTime));
+  } else if (eventRenderQueue_.renderCurve(quantum.startFrame, values)) {
+    setValue(values.back());
   } else {
-    for (int i = 0; i < quantum.frames; i++) {
-      const double frameTime = timeOfFrame(quantum.startFrame + static_cast<size_t>(i));
-      outputData[i] = replaceNaNWithDefault(inputData[i] + getValueAtTimeUnmodulated(frameTime));
+    for (size_t i = 0; i < values.size(); ++i) {
+      values[i] = getValueAtTimeUnmodulated(timeOfFrame(quantum.startFrame + i));
     }
+  }
+
+  const auto modulation = inputBuffer_->getChannel(0)->span();
+  const float defaultValue = defaultValue_;
+  for (size_t i = 0; i < values.size(); ++i) {
+    const float value = values[i] + modulation[i];
+    values[i] = std::isnan(value) ? defaultValue : value;
   }
 
   inputBuffer_->zero();
