@@ -55,7 +55,7 @@ class SingleBufferProcessor : public BufferProcessorBase {
  protected:
   CursorState advance(double rate) override;
   void consume(size_t frames) override;
-  [[nodiscard]] size_t blockEnd() const override;
+  [[nodiscard]] BlockRange blockRange() const override;
   [[nodiscard]] size_t remainingInContiguousBlock() const override;
   [[nodiscard]] size_t currentIndex() const override;
   [[nodiscard]] std::shared_ptr<const AudioBuffer> getBuffer() const override;

@@ -48,7 +48,7 @@ class QueueBufferProcessor : public BufferProcessorBase {
  protected:
   CursorState advance(double rate) override;
   void consume(size_t frames) override;
-  [[nodiscard]] size_t blockEnd() const override;
+  [[nodiscard]] BlockRange blockRange() const override;
   [[nodiscard]] size_t remainingInContiguousBlock() const override;
   [[nodiscard]] size_t currentIndex() const override;
   /// @note Audio Thread only

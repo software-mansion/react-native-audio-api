@@ -46,9 +46,9 @@ size_t SingleBufferProcessor::remainingInContiguousBlock() const {
   return std::min(framesToEdge, static_cast<size_t>(std::ceil(*frameBudget_)));
 }
 
-size_t SingleBufferProcessor::blockEnd() const {
+BlockRange SingleBufferProcessor::blockRange() const {
   // `interpolateBlock` does not count down the `start()` duration, so it would play past it.
-  return frameBudget_ ? 0 : endFrame_;
+  return frameBudget_ ? BlockRange{} : BlockRange{.start = startFrame_, .end = endFrame_};
 }
 
 void SingleBufferProcessor::consume(size_t frames) {

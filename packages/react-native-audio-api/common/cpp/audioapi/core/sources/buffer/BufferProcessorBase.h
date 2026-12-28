@@ -18,6 +18,14 @@ struct CursorState {
   bool isCrossBuffer = false;
 };
 
+/// @brief The frames that can be interpolated as one block, without going through `advance()`.
+/// Empty when each frame has to.
+struct BlockRange {
+  size_t start = 0;
+  /// One past the last frame.
+  size_t end = 0;
+};
+
 /// @brief Abstract base class for processing audio buffers, handling position tracking, looping, and interpolation logic.
 class BufferProcessorBase {
  public:
@@ -60,9 +68,7 @@ class BufferProcessorBase {
 
   virtual CursorState advance(double rate) = 0;
   virtual void consume(size_t frames) = 0;
-  /// End (exclusive) of the frames that can be interpolated as one block, or 0 when each frame has
-  /// to go through `advance()`.
-  [[nodiscard]] virtual size_t blockEnd() const = 0;
+  [[nodiscard]] virtual BlockRange blockRange() const = 0;
   [[nodiscard]] virtual size_t remainingInContiguousBlock() const = 0;
   [[nodiscard]] virtual size_t currentIndex() const = 0;
   /// True when the read cursor sits between two frames (block copies would truncate it).
@@ -93,8 +99,8 @@ class BufferProcessorBase {
       double rate);
 
   /// How many output frames, up to `maxFrames`, `interpolateBlock` can render from the cursor
-  /// without reading at or past `blockEnd()`. Always 0 in reverse.
-  [[nodiscard]] size_t framesBeforeBlockEnd(double rate, size_t maxFrames) const;
+  /// without leaving `blockRange()`.
+  [[nodiscard]] size_t framesInBlock(double rate, size_t maxFrames) const;
 
   /// @note Audio Thread only
   void interpolateBlock(
