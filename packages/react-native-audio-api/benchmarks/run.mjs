@@ -13,8 +13,8 @@ const { SECONDS, benchmarks, measure } = require('./benchmarks.js');
 const SCRIPT = fileURLToPath(import.meta.url);
 const ROUNDS = 6;
 const RUNS_PER_ROUND = 3;
-// Times that differ from the base by more than this are marked. Shared CI runners are noisy, and
-// marking unchanged code teaches people to ignore the marks.
+// Times that differ from the base or Chromium by more than this are marked. Shared CI runners are
+// noisy, and marking unchanged code teaches people to ignore the marks.
 const TIME_TOLERANCE = 0.1;
 // A benchmark that differs more than this from Chromium isn't rendering the same audio.
 const LOUDNESS_TOLERANCE = 0.02;
@@ -192,18 +192,27 @@ async function measureAll() {
 
 const formatTime = (time) => `${time.toFixed(time < 100 ? 1 : 0)} ms`;
 
+function markTime(time, reference) {
+  const change = time / reference - 1;
+  if (Math.abs(change) <= TIME_TOLERANCE) {
+    return '';
+  }
+  return change > 0 ? '🔴 ' : '🟢 ';
+}
+
 function describeTime({ ours, base }, name) {
   const { time } = ours[name];
   if (!base) {
     return formatTime(time);
   }
   const before = base[name].time;
-  const change = time / before - 1;
-  let mark = '';
-  if (Math.abs(change) > TIME_TOLERANCE) {
-    mark = change > 0 ? '🔴 ' : '🟢 ';
-  }
-  return `${mark}${formatTime(time)} (${formatTime(before)})`;
+  return `${markTime(time, before)}${formatTime(time)} (${formatTime(before)})`;
+}
+
+// The mark rates our time, not Chromium's: 🟢 means that we are faster.
+function describeChromiumTime({ ours, chromium }, name) {
+  const { time } = chromium.results[name];
+  return `${markTime(ours[name].time, time)}${formatTime(time)}`;
 }
 
 function describeLoudness(results, chromium, name) {
@@ -235,7 +244,7 @@ function formatReport(results) {
   const rows = Object.keys(results[0].ours).map((name) => [
     name,
     ...results.map((result) => describeTime(result, name)),
-    ...(chromium ? [formatTime(chromium.results[name].time)] : []),
+    ...(chromium ? [describeChromiumTime(withChromium, name)] : []),
     describeLoudness(results, chromium, name),
   ]);
 
@@ -253,7 +262,8 @@ function formatReport(results) {
     notes.push(
       `Chromium ${chromium.version} ran on the ${withChromium.cpu}` +
         `${results.length > 1 ? `, so compare it only with ${withChromium.platform}` : ''}. ` +
-        `🔴 marks a loudness (RMS) more than ${LOUDNESS_TOLERANCE * 100}% away from its.`
+        `In its column, 🟢 means we are more than ${TIME_TOLERANCE * 100}% faster than Chromium, 🔴 more than ${TIME_TOLERANCE * 100}% slower. ` +
+        `In the last column, 🔴 marks a loudness (RMS) more than ${LOUDNESS_TOLERANCE * 100}% away from its.`
     );
   }
   for (const { chromiumError } of results) {
