@@ -104,6 +104,44 @@ INSTANTIATE_TEST_SUITE_P(
         ::testing::Bool(),
         ::testing::Values(size_t{15}, size_t{128}, size_t{1000})));
 
+/// Param: playback rate.
+class SingleBufferProcessorBudgetTest : public ::testing::TestWithParam<double> {};
+
+TEST_P(SingleBufferProcessorBudgetTest, PlaysExactlyTheFrameBudgetAcrossLoops) {
+  constexpr size_t length = 150;
+  constexpr double budget = 1000.3;
+  const double rate = GetParam();
+  SingleBufferProcessor limited;
+  SingleBufferProcessor endless;
+  for (auto *processor : {&limited, &endless}) {
+    processor->setBuffer(makeBuffer(length));
+    processor->setEndFrame(length);
+    processor->setLoop(true);
+    processor->setPosition(rate > 0.0 ? 0.0 : static_cast<double>(length - 1));
+  }
+  limited.setFrameBudget(budget);
+
+  const auto framesToPlay = static_cast<size_t>(std::ceil(budget / std::fabs(rate)));
+  DSPAudioBuffer output(QUANTUM, 2, SAMPLE_RATE);
+  DSPAudioBuffer expected(QUANTUM, 2, SAMPLE_RATE);
+  for (size_t frame = 0; frame < framesToPlay + 2 * QUANTUM; frame += QUANTUM) {
+    limited.process(output, 0, QUANTUM, rate, true, SAMPLE_RATE);
+    endless.process(expected, 0, QUANTUM, rate, true, SAMPLE_RATE);
+    for (size_t ch = 0; ch < 2; ++ch) {
+      for (size_t i = 0; i < QUANTUM; ++i) {
+        const float value = frame + i < framesToPlay ? expected.getChannel(ch)->span()[i] : 0.0f;
+        ASSERT_NEAR(output.getChannel(ch)->span()[i], value, 1e-5f)
+            << "channel " << ch << " frame " << frame + i;
+      }
+    }
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Rates,
+    SingleBufferProcessorBudgetTest,
+    ::testing::Values(0.013, 0.9, 1.7, 7.3, -0.013, -0.9, -1.7, -7.3));
+
 TEST(SingleBufferProcessorTest, ReverseReadsEveryOtherFrameDownToTheStart) {
   constexpr size_t length = 200;
   SingleBufferProcessor processor;

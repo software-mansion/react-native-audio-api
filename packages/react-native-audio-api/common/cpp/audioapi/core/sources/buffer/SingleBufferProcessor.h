@@ -6,8 +6,8 @@
 #include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/utils/FatFunction.hpp>
 #include <cstddef>
+#include <limits>
 #include <memory>
-#include <optional>
 #include <utility>
 
 namespace audioapi {
@@ -56,6 +56,7 @@ class SingleBufferProcessor : public BufferProcessorBase {
   CursorState advance(double rate) override;
   void consume(size_t frames) override;
   [[nodiscard]] BlockRange blockRange() const override;
+  void spendFrameBudget(double frames) override;
   [[nodiscard]] size_t remainingInContiguousBlock() const override;
   [[nodiscard]] size_t currentIndex() const override;
   /// @note Audio Thread only
@@ -71,16 +72,10 @@ class SingleBufferProcessor : public BufferProcessorBase {
   size_t startFrame_ = 0;
   size_t endFrame_ = 0;
   /// Fractional, because interpolated playback spends `|rate|` buffer frames per output frame.
-  std::optional<double> frameBudget_;
+  double frameBudget_ = std::numeric_limits<double>::infinity();
 
   [[nodiscard]] bool isFrameBudgetSpent() const {
-    return frameBudget_ && *frameBudget_ <= 0.0;
-  }
-
-  void spendFrameBudget(double frames) {
-    if (frameBudget_) {
-      *frameBudget_ -= frames;
-    }
+    return frameBudget_ <= 0.0;
   }
 };
 

@@ -111,6 +111,7 @@ void BufferProcessorBase::renderInterpolated(
         framesInBlock(rate, std::min<size_t>(framesLeft, RENDER_QUANTUM_SIZE));
     if (blockFrames > 0) {
       interpolateBlock(output, currentBuffer, writeIndex, blockFrames, rate);
+      spendFrameBudget(static_cast<double>(blockFrames) * std::fabs(rate));
       writeIndex += blockFrames;
       framesLeft -= blockFrames;
       continue;
@@ -150,7 +151,7 @@ void BufferProcessorBase::renderInterpolated(
 }
 
 size_t BufferProcessorBase::framesInBlock(double rate, size_t maxFrames) const {
-  const auto [start, end] = blockRange();
+  const auto [start, end, frameBudget] = blockRange();
   // In both directions a frame is interpolated with the one above it, so the last one can't start
   // a pair.
   const double lastFrame = static_cast<double>(end) - 1.0;
@@ -162,7 +163,7 @@ size_t BufferProcessorBase::framesInBlock(double rate, size_t maxFrames) const {
   // The cursor is summed frame by frame; without slack, rounding at a tiny rate could carry it past
   // the edge.
   constexpr double ROUNDING_SLACK = 1e-3;
-  const double frames = (framesToEdge - ROUNDING_SLACK) / std::fabs(rate);
+  const double frames = (std::min(framesToEdge, frameBudget) - ROUNDING_SLACK) / std::fabs(rate);
   return frames > 0.0 ? static_cast<size_t>(std::min(frames, static_cast<double>(maxFrames))) : 0;
 }
 

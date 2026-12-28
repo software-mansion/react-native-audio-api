@@ -5,6 +5,7 @@
 #include <audioapi/dsp/AudioUtils.h>
 #include <audioapi/utils/Macros.h>
 #include <cstddef>
+#include <limits>
 #include <memory>
 
 namespace audioapi {
@@ -19,11 +20,12 @@ struct CursorState {
 };
 
 /// @brief The frames that can be interpolated as one block, without going through `advance()`.
-/// Empty when each frame has to.
 struct BlockRange {
   size_t start = 0;
   /// One past the last frame.
   size_t end = 0;
+  /// How many buffer frames may still be played, in either direction.
+  double frameBudget = std::numeric_limits<double>::infinity();
 };
 
 /// @brief Abstract base class for processing audio buffers, handling position tracking, looping, and interpolation logic.
@@ -69,6 +71,8 @@ class BufferProcessorBase {
   virtual CursorState advance(double rate) = 0;
   virtual void consume(size_t frames) = 0;
   [[nodiscard]] virtual BlockRange blockRange() const = 0;
+  /// Counts played buffer frames against the budget, for a processor that has one.
+  virtual void spendFrameBudget(double /* frames */) {}
   [[nodiscard]] virtual size_t remainingInContiguousBlock() const = 0;
   [[nodiscard]] virtual size_t currentIndex() const = 0;
   /// True when the read cursor sits between two frames (block copies would truncate it).
