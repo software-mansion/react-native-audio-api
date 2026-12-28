@@ -88,6 +88,10 @@ oscillator.start(heardAt(performance.now() + 500)); // heard ~500 ms from now
 
 Closes the audio context, releasing any system audio resources that it uses.
 
+:::caution
+Call `close` when you no longer need a context. Dropping every reference to it is not enough: as in browsers, a context that was not closed is never garbage collected and keeps its output stream open. Android allows about 40 output streams per app, so once unclosed contexts reach that limit, creating a new one fails.
+:::
+
 #### Returns `Promise<undefined>`.
 
 ### `suspend`

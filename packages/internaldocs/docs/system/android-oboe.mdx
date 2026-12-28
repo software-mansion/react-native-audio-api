@@ -1,0 +1,31 @@
+---
+sidebar_position: 3
+---
+
+# Oboe on Android
+
+`AndroidAudioPlayer` and `AndroidRecorderInput` each own one Oboe stream at a time and are its data and error callbacks. The recorder input is its routing callback too. They rely on the guarantees of Oboe 1.11.2 below, read from its source (`src/aaudio/AudioStreamAAudio.cpp`, `src/aaudio/AAudioStreamRegistry.h`, `src/opensles/AudioStreamOpenSLES.cpp`) rather than its documentation.
+
+## What Oboe guarantees
+
+**No data callback after `close()` returns.**
+
+- AAudio (API 27+): `close()` waits for a data callback that is still running, including the late one the legacy path can deliver on Android 9 and older. A callback that starts after that returns `Stop` without reaching ours.
+- OpenSL ES (API 24–26): `Destroy()` joins the callback thread.
+
+Both owners close a stream before they replace it, so a data callback always belongs to the current stream and needs no check.
+
+**One error report per failed stream, on its own thread.** Oboe stops and closes the failed stream, then calls `onErrorAfterClose` once, on a new detached thread. Another failure, even of the stream that recovery has just opened, gets its own thread. `close()` stops new reports, but one already running finishes. OpenSL ES never reports an error.
+
+**The failed stream outlives its error handler.** The error thread holds `shared_ptr`s to the stream and, for a converting stream, to its `FilterAudioStream` wrapper too. While the handler runs:
+
+- No later stream can reuse the failed stream's address, so the recorder input recognises a late report by comparing the pointer it gets with its current stream. The player asks whether its current stream is closed instead, because the context asks it to recover without naming a stream.
+- The stream keeps its callbacks alive, so the owner stays alive until the handler returns. That holds even when the context or the recorder drops the owner meanwhile.
+
+**Releasing a stream never waits for its error handler.** Releasing the last reference to an open stream closes it and waits for its callbacks. Both owners close a stream before they release it. A running error handler holds its own reference to the stream, so the owner's release is never the last one. Owners can therefore release under the mutex that their error handler takes.
+
+**A reroute is reported, not turned into an error (Android 17+).** From Android 17 the platform can move a stream on the legacy path to another device instead of disconnecting it. Oboe then calls `onRoutingChanged` on a new detached thread, with the same lifetime guarantees as an error report. For a converting stream it passes the inner stream, not the `FilterAudioStream` the owner holds. The wrapper's `getDeviceId()` forwards to the inner stream, whose device id Oboe updates before the call. Older Android versions, and OpenSL ES, never call it.
+
+## Ownership
+
+The stream holds its owner as callbacks, and the owner holds the stream. `close()` followed by dropping the stream breaks that cycle, so each owner closes its stream on every path: the player in `cleanup()` and when it rebuilds, the recorder input on every stop, failed start and reroute.
