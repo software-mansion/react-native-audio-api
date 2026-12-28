@@ -8,20 +8,11 @@
 #include <audioapi/core/utils/Constants.h>
 #include <audioapi/utils/concurrency/Disposer.hpp>
 
-#include <cmath>
 #include <memory>
 
 namespace audioapi {
 
 struct OscillatorOptions;
-
-/// @see https://webaudio.github.io/web-audio-api/#computedoscfrequency
-inline float combineOscFrequency(float frequency, float detune) {
-  if (detune == 0.0f) [[likely]] {
-    return frequency;
-  }
-  return frequency * exp2f(detune * CENTS_TO_RATIO);
-}
 
 class OscillatorNode : public AudioScheduledSourceNode {
  public:
@@ -52,7 +43,7 @@ class OscillatorNode : public AudioScheduledSourceNode {
  private:
   std::shared_ptr<AudioParam> frequencyParam_;
   std::shared_ptr<AudioParam> detuneParam_;
-  std::shared_ptr<CompositeAudioParam<combineOscFrequency>> computedFrequencyParam_;
+  std::shared_ptr<CompositeAudioParam<applyDetune>> computedFrequencyParam_;
   OscillatorType type_;
   // Match Chromium: accumulate phase in double so +/- frequency stay
   // phase-accurate over a quantum (float drifts enough to fail WPT).

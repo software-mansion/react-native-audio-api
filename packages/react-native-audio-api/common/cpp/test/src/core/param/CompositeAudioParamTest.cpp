@@ -1,6 +1,7 @@
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/param/AudioParam.h>
 #include <audioapi/core/param/CompositeAudioParam.hpp>
+#include <audioapi/core/utils/Constants.h>
 #include <gtest/gtest.h>
 #include <test/src/MockEventDispatcher.h>
 #include <test/src/RenderQuantumTestUtils.h>
@@ -84,6 +85,20 @@ TEST_F(CompositeAudioParamTest, ClampsToNominalRange) {
   for (int i = 0; i < 4; ++i) {
     EXPECT_FLOAT_EQ(out[i], 10.0f);
   }
+}
+
+// A NaN here would get past the clamp and stay in an oscillator's phase, a filter's state or a
+// buffer's read position for good.
+TEST(ApplyDetune, ZeroStaysZeroWhenTheMultiplierOverflows) {
+  const float maxDetune = CENTS_PER_OCTAVE * LOG2_MOST_POSITIVE_SINGLE_FLOAT;
+  ASSERT_TRUE(std::isinf(applyDetune(1.0f, maxDetune)));
+  EXPECT_EQ(applyDetune(0.0f, maxDetune), 0.0f);
+}
+
+// A buffer at half speed and an octave up has a rate of 1, which plays without interpolation.
+TEST(ApplyDetune, OctavesAreExact) {
+  EXPECT_EQ(applyDetune(0.5f, 1200.0f), 1.0f);
+  EXPECT_EQ(applyDetune(1.0f, -2400.0f), 0.25f);
 }
 
 // --- Idempotency and child cache sharing ---

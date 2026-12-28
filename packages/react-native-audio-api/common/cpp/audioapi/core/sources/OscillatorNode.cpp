@@ -22,10 +22,10 @@ OscillatorNode::OscillatorNode(
       options.frequency, -nyquistFrequency, nyquistFrequency, context->getSampleRate());
   detuneParam_ = std::make_shared<AudioParam>(
       options.detune,
-      -static_cast<float>(OCTAVE_RANGE) * LOG2_MOST_POSITIVE_SINGLE_FLOAT,
-      static_cast<float>(OCTAVE_RANGE) * LOG2_MOST_POSITIVE_SINGLE_FLOAT,
+      -static_cast<float>(CENTS_PER_OCTAVE) * LOG2_MOST_POSITIVE_SINGLE_FLOAT,
+      static_cast<float>(CENTS_PER_OCTAVE) * LOG2_MOST_POSITIVE_SINGLE_FLOAT,
       context->getSampleRate());
-  computedFrequencyParam_ = std::make_shared<CompositeAudioParam<combineOscFrequency>>(
+  computedFrequencyParam_ = std::make_shared<CompositeAudioParam<applyDetune>>(
       -nyquistFrequency, nyquistFrequency, context->getSampleRate(), frequencyParam_, detuneParam_);
   if (options.periodicWave) {
     periodicWave_ = options.periodicWave;

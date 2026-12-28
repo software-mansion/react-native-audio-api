@@ -83,7 +83,7 @@ int PeriodicWave::getNumberOfPartialsPerRange(int rangeIndex) const {
   auto centsToCull = static_cast<float>(rangeIndex) * CentsPerRange;
 
   // A value from 0 -> 1 representing what fraction of the partials to keep.
-  auto cullingScale = std::pow(2, -centsToCull / OCTAVE_RANGE);
+  auto cullingScale = std::pow(2, -centsToCull / CENTS_PER_OCTAVE);
 
   // The very top range will have all the partials culled.
   int numberOfPartials =

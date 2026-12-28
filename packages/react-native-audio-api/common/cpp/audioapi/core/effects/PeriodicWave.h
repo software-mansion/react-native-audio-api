@@ -73,7 +73,7 @@ class PeriodicWave {
 
  private:
   static constexpr unsigned NumberOfOctaveBands = 3;
-  static constexpr float CentsPerRange = static_cast<float>(OCTAVE_RANGE) / NumberOfOctaveBands;
+  static constexpr float CentsPerRange = static_cast<float>(CENTS_PER_OCTAVE) / NumberOfOctaveBands;
   static constexpr float interpolate2Point = 0.3f;
   static constexpr float interpolate3Point = 0.16f;
 
@@ -156,7 +156,7 @@ inline WaveTableSource PeriodicWave::getWaveDataForFundamentalFrequency(
   // frequency.
   float ratio =
       fundamentalFrequency > 0 ? fundamentalFrequency / lowestFundamentalFrequency_ : 0.5f;
-  float centsAboveLowestFrequency = log2f(ratio) * 1200;
+  float centsAboveLowestFrequency = log2f(ratio) * CENTS_PER_OCTAVE;
 
   float pitchRange = 1 + centsAboveLowestFrequency / CentsPerRange;
 

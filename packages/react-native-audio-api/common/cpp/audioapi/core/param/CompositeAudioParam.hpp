@@ -4,9 +4,11 @@
 #include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/param/AudioParam.h>
 #include <audioapi/core/param/GeneralizedAudioParam.h>
+#include <audioapi/core/utils/Constants.h>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <concepts>
 #include <cstddef>
 #include <memory>
@@ -123,5 +125,22 @@ class CompositeAudioParam : public GeneralizedAudioParam {
  private:
   std::array<std::shared_ptr<AudioParam>, kArity> children_;
 };
+
+/// Combine function of every value that has a detune in cents: the oscillator's and biquad's
+/// frequency and the buffer sources' playback rate.
+/// @see https://webaudio.github.io/web-audio-api/#computedoscfrequency
+/// @see https://webaudio.github.io/web-audio-api/#computedfrequency
+/// @see https://webaudio.github.io/web-audio-api/#computedplaybackrate
+inline float applyDetune(float value, float detune) {
+  if (detune == 0.0f) [[likely]] {
+    return value;
+  }
+  // A large detune makes the multiplier infinite, and 0 * infinity is NaN. Merged into the check
+  // above, this slows down oscillators without detune by 10%.
+  if (value == 0.0f) [[unlikely]] {
+    return value;
+  }
+  return value * exp2f(detune * CENTS_TO_OCTAVES);
+}
 
 } // namespace audioapi

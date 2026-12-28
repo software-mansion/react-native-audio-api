@@ -8,7 +8,6 @@
 #include <audioapi/dsp/WsolaStretcher.h>
 #include <audioapi/utils/concurrency/Disposer.hpp>
 
-#include <cmath>
 #include <cstdint>
 #include <memory>
 
@@ -17,11 +16,6 @@ namespace audioapi {
 class AudioParam;
 class BufferProcessorBase;
 struct BaseAudioBufferSourceOptions;
-
-/// @see https://webaudio.github.io/web-audio-api/#computedplaybackrate
-inline float combineComputedPlaybackRate(float playbackRate, float detune) {
-  return playbackRate * std::pow(2.0f, detune / static_cast<float>(OCTAVE_RANGE));
-}
 
 class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
  public:
@@ -94,7 +88,7 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
   const std::shared_ptr<AudioParam> playbackRateParam_;
   // Regular playback uses the spec-defined product; WSOLA needs playback rate
   // and detune independently to control speed and pitch.
-  std::shared_ptr<CompositeAudioParam<combineComputedPlaybackRate>> computedPlaybackRateParam_;
+  std::shared_ptr<CompositeAudioParam<applyDetune>> computedPlaybackRateParam_;
 
   PositionChangedDispatcher positionChanged_;
 

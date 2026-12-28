@@ -9,10 +9,10 @@
 namespace audioapi {
 
 inline constexpr size_t MAX_FFT_SIZE = 32768;
-inline constexpr int OCTAVE_RANGE = 1200;
+inline constexpr int CENTS_PER_OCTAVE = 1200;
 inline constexpr int SEMITONES_PER_OCTAVE = 12;
 inline constexpr int BIQUAD_GAIN_DB_FACTOR = 40;
-inline constexpr float CENTS_TO_RATIO = 1.0f / 1200.0f;
+inline constexpr float CENTS_TO_OCTAVES = 1.0f / CENTS_PER_OCTAVE;
 
 inline constexpr float MOST_POSITIVE_SINGLE_FLOAT =
     static_cast<float>(std::numeric_limits<float>::max());
