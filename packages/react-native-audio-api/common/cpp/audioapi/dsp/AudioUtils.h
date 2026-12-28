@@ -58,10 +58,10 @@ namespace audioapi::dsp {
   return kDecibelsLinearFactor * log10f(value);
 }
 
-[[nodiscard]] inline float decibelsToLinear(float value) {
-  constexpr float kDecibelsDenominator = 20.0f;
+[[nodiscard]] inline double decibelsToLinear(double value) {
+  constexpr double kDecibelsLinearFactor = 20.0;
   // NOLINTNEXTLINE(cppcoreguidelines-avoid-magic-numbers, readability-magic-numbers)
-  return static_cast<float>(pow(10, value / kDecibelsDenominator));
+  return std::pow(10.0, value / kDecibelsLinearFactor);
 }
 
 } // namespace audioapi::dsp

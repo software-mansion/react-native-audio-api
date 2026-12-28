@@ -101,35 +101,44 @@ class BiquadFilterNode : public AudioNode {
   std::shared_ptr<CompositeAudioParam<applyDetune>> computedFrequencyParam_;
   BiquadFilterType type_;
 
-  /// Most recently applied `a2` coefficient, cached on the audio thread by
+  /// `a2` coefficient of the last rendered frame, cached on the audio thread by
   /// `processNode`. Used by `computeTailFrames` to estimate decay length.
   /// `r = sqrt(|a2|)` is a conservative upper bound on the dominant pole
   /// magnitude for stable biquads.
   double lastA2_ = 0.0;
 
-  // delayed samples, one per channel (double precision for filter state)
-  std::array<double, MAX_CHANNEL_COUNT> x1_{};
-  std::array<double, MAX_CHANNEL_COUNT> x2_{};
-  std::array<double, MAX_CHANNEL_COUNT> y1_{};
-  std::array<double, MAX_CHANNEL_COUNT> y2_{};
-
-  struct alignas(64) FilterCoefficients {
+  struct FilterCoefficients {
     double b0, b1, b2, a1, a2;
   };
 
+  /// The last two inputs and outputs of a channel, in double precision for the recursive
+  /// difference equation; only the samples are float.
+  struct FilterState {
+    double x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0;
+
+    float process(float input, const FilterCoefficients &coeffs);
+    /// Keeps a decaying filter out of denormals and lets it reach exact silence. Once per quantum
+    /// is enough.
+    void flushDenormals();
+  };
+
+  std::array<FilterState, MAX_CHANNEL_COUNT> states_;
+
+  // Q is linear for every type, and A is the amplitude that the gain in decibels stands for.
   static FilterCoefficients getLowpassCoefficients(double frequency, double Q);
   static FilterCoefficients getHighpassCoefficients(double frequency, double Q);
   static FilterCoefficients getBandpassCoefficients(double frequency, double Q);
-  static FilterCoefficients getLowshelfCoefficients(double frequency, double gain);
-  static FilterCoefficients getHighshelfCoefficients(double frequency, double gain);
-  static FilterCoefficients getPeakingCoefficients(double frequency, double Q, double gain);
+  static FilterCoefficients getLowshelfCoefficients(double frequency, double A);
+  static FilterCoefficients getHighshelfCoefficients(double frequency, double A);
+  static FilterCoefficients getPeakingCoefficients(double frequency, double Q, double A);
   static FilterCoefficients getNotchCoefficients(double frequency, double Q);
   static FilterCoefficients getAllpassCoefficients(double frequency, double Q);
   static FilterCoefficients
   getNormalizedCoefficients(double b0, double b1, double b2, double a0, double a1, double a2);
+
   /// @param computedFrequency Result of @c applyDetune (Hz).
   FilterCoefficients
-  applyFilter(double computedFrequency, double Q, double gain, BiquadFilterType type) const;
+  applyFilter(double computedFrequency, double Q, double A, BiquadFilterType type) const;
 };
 
 } // namespace audioapi

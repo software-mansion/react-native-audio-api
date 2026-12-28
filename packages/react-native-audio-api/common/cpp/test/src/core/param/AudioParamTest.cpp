@@ -1,13 +1,14 @@
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/param/AudioParam.h>
 #include <gtest/gtest.h>
+#include <test/src/AudioParamTestUtils.h>
 #include <test/src/MockEventDispatcher.h>
 #include <test/src/RenderQuantumTestUtils.h>
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <vector>
 
 namespace audioapi {
 
@@ -133,7 +134,7 @@ TEST_F(AudioParamTest, SetValueCurveAtTime) {
   curveSpan[2] = 0.2f;
   curveSpan[3] = 0.8f;
   curveSpan[4] = 0.5f;
-  param.setValueCurveAtTime(curve, curve->getSize(), 0.1, 0.2);
+  param.setValueCurveAtTime(curve, 0.1, 0.2);
   // 5 elements over 0.2s => each element is 0.04s apart
 
   EXPECT_FLOAT_EQ(param.process(0.05), 0.0f);
@@ -290,7 +291,7 @@ TEST_F(AudioParamTest, CancelScheduledValuesAtCurveStart) {
   auto curve = std::make_shared<AudioArray>(2);
   curve->span()[0] = 0.0f;
   curve->span()[1] = 1.0f;
-  param.setValueCurveAtTime(curve, 2, 0.2, 0.2); // automationTime = startTime = 0.2
+  param.setValueCurveAtTime(curve, 0.2, 0.2); // automationTime = startTime = 0.2
   param.cancelScheduledValues(0.2);
 
   EXPECT_FLOAT_EQ(param.process(0.2), 0.0f);
@@ -304,7 +305,7 @@ TEST_F(AudioParamTest, CancelScheduledValuesWithinCurveRangeLeavesCurveIntact) {
   auto curve = std::make_shared<AudioArray>(2);
   curve->span()[0] = 0.0f;
   curve->span()[1] = 1.0f;
-  param.setValueCurveAtTime(curve, 2, 0.0, 0.4); // automationTime = 0.0
+  param.setValueCurveAtTime(curve, 0.0, 0.4); // automationTime = 0.0
   param.setValueAtTime(0.5, 0.6);
   param.cancelScheduledValues(0.2); // curve survives; event at 0.6 removed
 
@@ -552,7 +553,7 @@ TEST_F(AudioParamTest, CancelAndHoldAtTimeWithSetValueCurveWithinRange) {
   for (int i = 0; i < 5; ++i) {
     curve->span()[i] = i * 0.25f;
   }
-  param.setValueCurveAtTime(curve, 5, 0.0, 0.4);
+  param.setValueCurveAtTime(curve, 0.0, 0.4);
   // cancelTime = 0.2: k = floor(4/0.4 * 0.2) = 2 -> holdValue = curve[2] = 0.5
   param.cancelAndHoldAtTime(0.2);
 
@@ -567,7 +568,7 @@ TEST_F(AudioParamTest, CancelAndHoldAtTimeWithSetValueCurveAfterRange) {
   auto curve = std::make_shared<AudioArray>(2);
   curve->span()[0] = 0.0f;
   curve->span()[1] = 1.0f;
-  param.setValueCurveAtTime(curve, 2, 0.0, 0.2); // curve ends at t=0.2
+  param.setValueCurveAtTime(curve, 0.0, 0.2); // curve ends at t=0.2
   param.setValueAtTime(0.5, 0.4);
   param.cancelAndHoldAtTime(0.3); // after curve end — event at 0.4 removed
 
@@ -590,7 +591,7 @@ TEST_F(AudioParamTest, ProcessKRateClampsAutomatedValue) {
 
 TEST_F(AudioParamTest, ProcessKRateClampsModulatedSum) {
   auto param = TestableAudioParam(0.8, 0.0, 1.0, context);
-  param.getInputBuffer()->getChannel(0)->span()[0] = 0.5f;
+  test::modulate(param, {0.5f});
   EXPECT_FLOAT_EQ(param.process(0.0), 1.0f);
 }
 
@@ -687,7 +688,7 @@ TEST_F(AudioParamTest, SetValueCurveOutsideRangeClampsOutput) {
   curve->span()[1] = 0.5f;
   curve->span()[2] = 2.0f;
   curve->span()[3] = 0.25f;
-  param.setValueCurveAtTime(curve, 4, 0.0, 1.0);
+  param.setValueCurveAtTime(curve, 0.0, 1.0);
 
   EXPECT_FLOAT_EQ(param.process(0.0), 0.0f);
   EXPECT_FLOAT_EQ(param.process(1.0 / 3.0), 0.5f);
@@ -714,11 +715,11 @@ TEST_F(AudioParamTest, CancelAndHoldDuringOvershootClampsOutput) {
 // Repeated processKRateParam for the same time returns the cache; modulation is consumed once.
 TEST_F(AudioParamTest, ProcessKRateIsIdempotent) {
   auto param = TestableAudioParam(0.5, 0.0, 1.0, context);
-  param.getInputBuffer()->getChannel(0)->span()[0] = 0.3f;
+  test::modulate(param, {0.3f});
 
   EXPECT_FLOAT_EQ(param.process(0.0), 0.8f);
-  EXPECT_FLOAT_EQ(param.getInputBuffer()->getChannel(0)->span()[0], 0.0f);
   EXPECT_FLOAT_EQ(param.process(0.0), 0.8f);
+  EXPECT_FLOAT_EQ(param.process(1.0), 0.5f) << "modulation must not outlive its quantum";
 }
 
 TEST_F(AudioParamTest, ProcessKRateRecomputesForNewTime) {
@@ -734,31 +735,29 @@ TEST_F(AudioParamTest, ProcessKRateRecomputesForNewTime) {
 // modulation is consumed once.
 TEST_F(AudioParamTest, ProcessARateIsIdempotent) {
   auto param = TestableAudioParam(0.5, 0.0, 1.0, context);
-  auto input = param.getInputBuffer()->getChannel(0)->span();
-  for (int i = 0; i < 4; ++i) {
-    input[i] = 0.1f;
-  }
+  test::modulate(param, std::vector(4, 0.1f));
 
   auto out1 = param.processARateParam(test::quantumAt(0.0, context->getSampleRate(), 4))
                   ->getChannel(0)
                   ->span();
   EXPECT_FLOAT_EQ(out1[0], 0.6f); // 0.5 + 0.1
-  EXPECT_FLOAT_EQ(param.getInputBuffer()->getChannel(0)->span()[0], 0.0f);
 
   auto out2 = param.processARateParam(test::quantumAt(0.0, context->getSampleRate(), 4))
                   ->getChannel(0)
                   ->span();
   EXPECT_FLOAT_EQ(out2[0], 0.6f); // cache hit, not 0.5
+
+  auto next = param.processARateParam(test::quantumAt(1.0, context->getSampleRate(), 4))
+                  ->getChannel(0)
+                  ->span();
+  EXPECT_FLOAT_EQ(next[0], 0.5f) << "modulation must not outlive its quantum";
 }
 
 TEST_F(AudioParamTest, NaNModulationIsReplacedByDefaultValue) {
   constexpr float nan = std::numeric_limits<float>::quiet_NaN();
   auto param = TestableAudioParam(0.5, 0.0, 1.0, context);
   auto modulate = [&param](float first, float second) {
-    auto modulation = param.getInputBuffer()->getChannel(0)->span();
-    modulation[0] = first;
-    modulation[1] = second;
-    param.markModulated();
+    test::modulate(param, {first, second});
   };
 
   // Settled value: the single-add shortcut.
@@ -820,7 +819,7 @@ TEST_F(AudioParamTest, SettledValueIsClamped) {
 
 TEST_F(AudioParamTest, ModulationBlocksSettledValueForOneQuantum) {
   auto param = TestableAudioParam(0.5, 0.0, 1.0, context);
-  param.markModulated();
+  test::modulate(param, {});
   EXPECT_FALSE(
       param.settledValueAt(test::quantumAt(0.0, context->getSampleRate(), 128)).has_value());
 
@@ -835,13 +834,11 @@ TEST_F(AudioParamTest, SettledARateStillAddsModulation) {
   param.processARateParam(test::quantumAt(0.0, context->getSampleRate(), 128));
   param.processARateParam(test::quantumAt(0.02, context->getSampleRate(), 128));
 
-  std::array<float, 128> modulation{};
-  auto input = param.getInputBuffer()->getChannel(0)->span();
+  std::vector<float> modulation(128);
   for (int i = 0; i < 128; ++i) {
     modulation[i] = 0.001f * static_cast<float>(i);
-    input[i] = modulation[i];
   }
-  param.markModulated();
+  test::modulate(param, modulation);
 
   auto out = param.processARateParam(test::quantumAt(0.1, context->getSampleRate(), 128))
                  ->getChannel(0)
@@ -853,7 +850,7 @@ TEST_F(AudioParamTest, SettledARateStillAddsModulation) {
 
 TEST_F(AudioParamTest, SettledValueDefersToARateProcessedThisQuantum) {
   auto param = TestableAudioParam(0.5, 0.0, 1.0, context);
-  param.markModulated();
+  test::modulate(param, {});
   param.processARateParam(test::quantumAt(0.0, context->getSampleRate(), 128));
 
   EXPECT_FALSE(
@@ -896,6 +893,108 @@ TEST_F(AudioParamTest, FutureCurrentEventSettlesOnItsStartValue) {
   ASSERT_TRUE(
       param.settledValueAt(test::quantumAt(1.5, context->getSampleRate(), 128)).has_value());
   EXPECT_FLOAT_EQ(*param.settledValueAt(test::quantumAt(1.5, context->getSampleRate(), 128)), 0.8f);
+}
+
+/// Param: whether the ramps are exponential.
+class AudioParamRampTest : public AudioParamTest, public ::testing::WithParamInterface<bool> {};
+
+// The ramps start, meet and end inside quanta, so this crosses between the whole-quantum and the
+// per-frame rendering.
+TEST_P(AudioParamRampTest, ARateFollowsTheFormulaOnEveryFrame) {
+  const bool exponential = GetParam();
+  const float rate = context->getSampleRate();
+  const double start = 100.3 / rate;
+  const double middle = 1000.7 / rate;
+  const double end = 2500.2 / rate;
+  auto param = TestableAudioParam(10.0f, -10000.0f, 10000.0f, context);
+  param.setValueAtTime(20.0f, start);
+  if (exponential) {
+    param.exponentialRampToValueAtTime(5000.0f, middle);
+    param.exponentialRampToValueAtTime(0.5f, end);
+  } else {
+    param.linearRampToValueAtTime(5000.0f, middle);
+    param.linearRampToValueAtTime(-300.0f, end);
+  }
+
+  auto ramp = [&](double from, double to, double t0, double t1, double time) {
+    const double position = (time - t0) / (t1 - t0);
+    return exponential ? from * std::pow(to / from, position) : from + (to - from) * position;
+  };
+  for (int q = 0; q < 25; ++q) {
+    const auto quantum = test::quantumAt(static_cast<double>(q) * 128 / rate, rate, 128);
+    const float offset = q % 2 == 0 ? 0.0f : 3.0f;
+    if (offset != 0.0f) {
+      test::modulate(param, std::vector(128, offset));
+    }
+    auto out = param.processARateParam(quantum)->getChannel(0)->span();
+    for (int i = 0; i < 128; ++i) {
+      const int frame = q * 128 + i;
+      const double time = frame / static_cast<double>(rate);
+      double expected = exponential ? 0.5 : -300.0;
+      if (frame < 100) {
+        expected = 10.0;
+      } else if (frame < 102) {
+        continue; // the start snaps to the frame grid
+      } else if (time < middle) {
+        expected = ramp(20.0, 5000.0, start, middle, time);
+      } else if (time < end) {
+        expected = ramp(5000.0, exponential ? 0.5 : -300.0, middle, end, time);
+      }
+      ASSERT_NEAR(out[i], expected + offset, 1e-6 * std::abs(expected) + 1e-3) << "frame " << frame;
+    }
+  }
+  EXPECT_FLOAT_EQ(param.getValue(), exponential ? 0.5f : -300.0f);
+}
+
+INSTANTIATE_TEST_SUITE_P(LinearAndExponential, AudioParamRampTest, ::testing::Bool());
+
+// The curves start and hand over inside quanta, and the last one runs for good.
+TEST_F(AudioParamTest, ARateSetTargetFollowsTheFormulaOnEveryFrame) {
+  const double rate = context->getSampleRate();
+  constexpr int firstFrame = 100;
+  constexpr int secondFrame = 1000;
+  constexpr int jumpFrame = 2000;
+  auto param = TestableAudioParam(10.0f, -10000.0f, 10000.0f, context);
+  param.setTargetAtTime(5000.0f, firstFrame / rate, 0.01);
+  param.setTargetAtTime(-300.0f, secondFrame / rate, 0.002);
+  // Without a time constant the value jumps.
+  param.setTargetAtTime(42.0f, jumpFrame / rate, 0.0);
+
+  const auto approach = [&](double from, double target, int start, double tau, int frame) {
+    return target + (from - target) * std::exp(-(frame - start) / rate / tau);
+  };
+  const double handover = approach(10.0, 5000.0, firstFrame, 0.01, secondFrame);
+  for (int q = 0; q < 20; ++q) {
+    const auto out =
+        param.processARateParam(test::quantumAt(q * 128 / rate, rate, 128))->getChannel(0)->span();
+    for (int i = 0; i < 128; ++i) {
+      const int frame = q * 128 + i;
+      double expected = 42.0;
+      if (frame < firstFrame) {
+        expected = 10.0;
+      } else if (frame < secondFrame) {
+        expected = approach(10.0, 5000.0, firstFrame, 0.01, frame);
+      } else if (frame < jumpFrame) {
+        expected = approach(handover, -300.0, secondFrame, 0.002, frame);
+      }
+      ASSERT_NEAR(out[i], expected, 1e-6 * std::abs(expected) + 1e-3) << "frame " << frame;
+    }
+  }
+}
+
+// The start snaps down to the first frame of the quantum, which is then before the exact start. A
+// curve this steep overflows when extrapolated back to that frame.
+TEST_F(AudioParamTest, SteepSetTargetHoldsTheStartValueUntilItsExactStart) {
+  const double rate = context->getSampleRate();
+  auto param = TestableAudioParam(10.0f, -10000.0f, 10000.0f, context);
+  param.setTargetAtTime(5000.0f, 128.3 / rate, 1e-9);
+
+  const auto out =
+      param.processARateParam(test::quantumAt(128 / rate, rate, 128))->getChannel(0)->span();
+  EXPECT_FLOAT_EQ(out[0], 10.0f);
+  for (int i = 1; i < 128; ++i) {
+    ASSERT_FLOAT_EQ(out[i], 5000.0f) << "frame " << i;
+  }
 }
 
 // NOLINTEND

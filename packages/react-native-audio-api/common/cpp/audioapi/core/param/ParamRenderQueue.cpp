@@ -1,7 +1,8 @@
 #include <audioapi/core/param/ParamEventType.h>
 #include <audioapi/core/param/ParamQueueBase.hpp>
-#include <audioapi/core/param/ParamRenderEventFactory.h>
 #include <audioapi/core/param/ParamRenderQueue.h>
+#include <audioapi/core/param/RenderParamEvent.h>
+#include <algorithm>
 #include <cmath>
 #include <optional>
 #include <utility>
@@ -30,11 +31,12 @@ std::optional<float> ParamRenderQueue::computeValueAtTime(double time) {
     return event.getStartValue();
   }
 
-  if (event.getType() != ParamEventType::SET_TARGET && time >= effectiveEndTime(event)) {
+  if (!event.isSetTarget() && time >= effectiveEndTime(event)) {
     return event.getEndValue();
   }
 
-  return event.calculateValueAtTime(time);
+  // The snapped start can be before the exact one, where the curve has no value yet.
+  return event.calculateValueAtTime(std::max(time, event.getStartTime()));
 }
 
 double ParamRenderQueue::effectiveEndTime(const RenderParamEvent &event) const {
@@ -56,9 +58,89 @@ bool ParamRenderQueue::isSettledBetween(double startTime, double endTime) const 
 
   const RenderParamEvent &event = *currentEvent_;
   bool holdsStartValue = endTime <= snapToSampleFrameTime(event.getStartTime());
-  bool holdsEndValue =
-      event.getType() != ParamEventType::SET_TARGET && startTime >= effectiveEndTime(event);
+  bool holdsEndValue = !event.isSetTarget() && startTime >= effectiveEndTime(event);
   return holdsStartValue || holdsEndValue;
+}
+
+bool ParamRenderQueue::renderCurve(size_t firstFrame, std::span<float> output) const {
+  if (!currentEvent_ || output.empty()) {
+    return false;
+  }
+  const RenderParamEvent &event = *currentEvent_;
+  if (!event.isSetTarget() && !event.isRampType() && !event.isValueCurve()) {
+    return false;
+  }
+  const double firstTime = static_cast<double>(firstFrame) / sampleRate_;
+  const double lastTime = static_cast<double>(firstFrame + output.size() - 1) / sampleRate_;
+  const bool nextEventStartsInBlock = !eventQueue_.isEmpty() &&
+      snapToSampleFrameTime(eventQueue_.peekFront().getStartTime()) <= lastTime;
+  const bool startsLater = firstTime < event.getStartTime();
+  // setTargetAtTime runs until the next event.
+  const bool endsInBlock = !event.isSetTarget() && lastTime >= effectiveEndTime(event);
+  if (startsLater || endsInBlock || nextEventStartsInBlock) {
+    return false;
+  }
+
+  const double elapsed = firstTime - event.getStartTime();
+
+  if (event.isValueCurve()) {
+    const auto curve = event.getCurve();
+    const double pointsPerSecond =
+        static_cast<double>(curve.size() - 1) / (event.getEndTime() - event.getStartTime());
+    const double position = elapsed * pointsPerSecond;
+    const double pointsPerFrame = pointsPerSecond / sampleRate_;
+    for (size_t i = 0; i < output.size(); ++i) {
+      output[i] = valueCurveAt(curve, position + static_cast<double>(i) * pointsPerFrame);
+    }
+    return true;
+  }
+
+  const float startValue = event.getStartValue();
+
+  if (event.isSetTarget()) {
+    const float target = event.getTarget();
+    const double timeConstant = event.getTimeConstant();
+    if (timeConstant == 0.0) {
+      return false;
+    }
+    // v(t) = target + distance(t), where distance(t) = (start - target) * e^(-t / timeConstant).
+    // Since e^(a + b) = e^a * e^b, one frame later the distance is
+    // distance(t + 1 / sampleRate) = distance(t) * e^(-1 / (timeConstant * sampleRate)),
+    // so every frame multiplies it by the same ratio.
+    const double ratio = std::exp(-1.0 / (timeConstant * sampleRate_));
+    double distance = distanceToTarget(startValue, target, elapsed, timeConstant);
+    for (float &sample : output) {
+      sample = static_cast<float>(target + distance);
+      distance *= ratio;
+    }
+    return true;
+  }
+
+  const float endValue = event.getEndValue();
+  const double duration = event.getEndTime() - event.getStartTime();
+  const double progress = elapsed / duration;
+  const double progressPerFrame = 1.0 / (duration * sampleRate_);
+
+  if (event.getType() == ParamEventType::LINEAR_RAMP) {
+    for (size_t i = 0; i < output.size(); ++i) {
+      output[i] = static_cast<float>(
+          linearRampAt(startValue, endValue, progress + static_cast<double>(i) * progressPerFrame));
+    }
+    return true;
+  }
+
+  if (startValue * endValue <= 0) {
+    return false;
+  }
+  // Equal time steps multiply the value by an equal ratio. Restarting from the exact value every
+  // quantum keeps the rounding of the products negligible.
+  const double ratio = std::pow(static_cast<double>(endValue) / startValue, progressPerFrame);
+  double value = exponentialRampAt(startValue, endValue, progress);
+  for (float &sample : output) {
+    sample = static_cast<float>(value);
+    value *= ratio;
+  }
+  return true;
 }
 
 bool ParamRenderQueue::push(RenderParamEvent &&event) {
@@ -80,7 +162,7 @@ void ParamRenderQueue::resolveEventValues(RenderParamEvent &event) {
     event.setStartValue(getValueOfPreviousEventAt(*predIt, event.getStartTime()));
 
     // If the predecessor is a setTarget event, adjust its endTime and endValue to connect to the new event
-    if (predIt->getType() == ParamEventType::SET_TARGET) {
+    if (predIt->isSetTarget()) {
       float newEndValue = getValueOfPreviousEventAt(*predIt, event.getStartTime());
       auto node = eventQueue_.extract(predIt);
       node.value().setEndTime(event.getStartTime());
@@ -97,7 +179,7 @@ void ParamRenderQueue::resolveEventValues(RenderParamEvent &event) {
     event.setStartValue(getValueOfPreviousEventAt(*currentEvent_, event.getStartTime()));
 
     // If the predecessor is a setTarget event, adjust its endTime and endValue to connect to the new event
-    if (currentEvent_->getType() == ParamEventType::SET_TARGET) {
+    if (currentEvent_->isSetTarget()) {
       currentEvent_->setEndValue(getValueOfPreviousEventAt(*currentEvent_, event.getStartTime()));
       currentEvent_->setEndTime(event.getStartTime());
     }
@@ -117,7 +199,7 @@ void ParamRenderQueue::resolveEventValues(RenderParamEvent &event) {
 }
 
 float ParamRenderQueue::getValueOfPreviousEventAt(const RenderParamEvent &event, double time) {
-  if (event.getType() == ParamEventType::SET_TARGET) {
+  if (event.isSetTarget()) {
     return event.calculateValueAtTime(time);
   }
   return event.getEndValue();
@@ -129,8 +211,8 @@ void ParamRenderQueue::cancelScheduledValues(double cancelTime) {
   // An event may already have been promoted out of the queue; the erase above cannot see it
   if (currentEvent_ && currentEvent_->getAutomationTime() >= cancelTime) {
     // restore value from before currentEvent_ and discard it
-    currentEvent_ = ParamRenderEventFactory::createSetValueEvent(
-        currentEvent_->getStartValue(), currentEvent_->getStartTime());
+    currentEvent_ =
+        RenderParamEvent::setValue(currentEvent_->getStartValue(), currentEvent_->getStartTime());
   }
 }
 
@@ -169,11 +251,11 @@ void ParamRenderQueue::cancelAndHoldAtTime(double cancelTime) {
   auto e1It = (e2It != eventQueue_.begin()) ? std::prev(e2It) : eventQueue_.end();
 
   if (e1It != eventQueue_.end()) {
-    if (e1It->getType() == ParamEventType::SET_TARGET) {
+    if (e1It->isSetTarget()) {
       // Insert setValueAtTime to freeze the exponential approach
       float holdValue = getValueOfPreviousEventAt(*e1It, cancelTime);
       eventQueue_.erase(e2It, eventQueue_.end());
-      this->push(ParamRenderEventFactory::createSetValueEvent(holdValue, cancelTime));
+      this->push(RenderParamEvent::setValue(holdValue, cancelTime));
       return;
     }
 
@@ -190,10 +272,10 @@ void ParamRenderQueue::cancelAndHoldAtTime(double cancelTime) {
     // All other E1 types (SET_VALUE, completed ramps): nothing to modify, fall through to step 5
   } else if (currentEvent_) {
     // No E1 in queue, but currentEvent_ exists — check if it needs to be truncated
-    if (currentEvent_->getType() == ParamEventType::SET_TARGET) {
+    if (currentEvent_->isSetTarget()) {
       float holdValue = getValueOfPreviousEventAt(*currentEvent_, cancelTime);
       eventQueue_.erase(eventQueue_.begin(), eventQueue_.end());
-      this->push(ParamRenderEventFactory::createSetValueEvent(holdValue, cancelTime));
+      this->push(RenderParamEvent::setValue(holdValue, cancelTime));
       return;
     }
 

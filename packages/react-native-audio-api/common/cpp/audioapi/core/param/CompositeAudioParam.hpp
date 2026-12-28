@@ -84,21 +84,27 @@ class CompositeAudioParam : public GeneralizedAudioParam {
     return finalizeKRate(raw, quantum);
   }
 
+  /// @copydoc AudioParam::settledValueAt
+  [[nodiscard]] std::optional<float> settledValueAt(const RenderQuantum &quantum) {
+    const auto settled = [&]<std::size_t... I>(std::index_sequence<I...>) {
+      return std::array<std::optional<float>, kArity>{children_[I]->settledValueAt(quantum)...};
+    }(std::make_index_sequence<kArity>{});
+
+    if (!std::ranges::all_of(settled, [](const auto &value) { return value.has_value(); })) {
+      return std::nullopt;
+    }
+    return [&]<std::size_t... I>(std::index_sequence<I...>) {
+      return clampToNominalRange(CombineFunction(*settled[I]...));
+    }(std::make_index_sequence<kArity>{});
+  }
+
   std::shared_ptr<DSPAudioBuffer> processARateParam(const RenderQuantum &quantum) final {
     if (aRateCacheHit(quantum)) {
       return outputBuffer_;
     }
 
-    const auto settled = [&]<std::size_t... I>(std::index_sequence<I...>) {
-      return std::array<std::optional<float>, kArity>{children_[I]->settledValueAt(quantum)...};
-    }(std::make_index_sequence<kArity>{});
-
-    if (std::ranges::all_of(settled, [](const auto &value) { return value.has_value(); })) {
-      const auto value = [&]<std::size_t... I>(std::index_sequence<I...>) {
-        return clampToNominalRange(CombineFunction(*settled[I]...));
-      }(std::make_index_sequence<kArity>{});
-
-      std::ranges::fill(outputBuffer_->getChannel(0)->span().first(quantum.frames), value);
+    if (const auto value = settledValueAt(quantum)) {
+      std::ranges::fill(outputBuffer_->getChannel(0)->span().first(quantum.frames), *value);
       processedARateKey_ = std::pair(quantum.frames, quantum.startFrame);
       return outputBuffer_;
     }

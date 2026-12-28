@@ -1,9 +1,12 @@
 #include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/core/param/AudioParam.h>
-#include <audioapi/core/param/ParamRenderEventFactory.h>
-#include <audioapi/dsp/VectorMath.h>
+#include <audioapi/core/param/RenderParamEvent.h>
+#include <audioapi/core/types/ChannelInterpretation.h>
 
+#include <algorithm>
+#include <cmath>
 #include <memory>
+#include <vector>
 
 namespace audioapi {
 
@@ -25,28 +28,26 @@ float AudioParam::getValueAtTimeUnmodulated(double time) {
 }
 
 void AudioParam::setValueAtTime(float value, double startTime) {
-  this->updateQueue(ParamRenderEventFactory::createSetValueEvent(value, startTime));
+  this->updateQueue(RenderParamEvent::setValue(value, startTime));
 }
 
 void AudioParam::linearRampToValueAtTime(float value, double endTime) {
-  this->updateQueue(ParamRenderEventFactory::createLinearRampEvent(value, endTime));
+  this->updateQueue(RenderParamEvent::linearRamp(value, endTime));
 }
 
 void AudioParam::exponentialRampToValueAtTime(float value, double endTime) {
-  this->updateQueue(ParamRenderEventFactory::createExponentialRampEvent(value, endTime));
+  this->updateQueue(RenderParamEvent::exponentialRamp(value, endTime));
 }
 
 void AudioParam::setTargetAtTime(float target, double startTime, double timeConstant) {
-  this->updateQueue(ParamRenderEventFactory::createSetTargetEvent(target, startTime, timeConstant));
+  this->updateQueue(RenderParamEvent::setTarget(target, startTime, timeConstant));
 }
 
 void AudioParam::setValueCurveAtTime(
     const std::shared_ptr<AudioArray> &values,
-    size_t length,
     double startTime,
     double duration) {
-  this->updateQueue(
-      ParamRenderEventFactory::createSetValueCurveEvent(values, length, startTime, duration));
+  this->updateQueue(RenderParamEvent::valueCurve(values, startTime, duration));
 }
 
 void AudioParam::cancelScheduledValues(double cancelTime) {
@@ -57,30 +58,37 @@ void AudioParam::cancelAndHoldAtTime(double cancelTime) {
   eventRenderQueue_.cancelAndHoldAtTime(cancelTime);
 }
 
+void AudioParam::setModulation(const std::vector<const DSPAudioBuffer *> &inputs) {
+  inputBuffer_->zero();
+  for (const DSPAudioBuffer *input : inputs) {
+    inputBuffer_->sum(*input, ChannelInterpretation::SPEAKERS);
+  }
+  modulated_ = !inputs.empty();
+}
+
 std::shared_ptr<DSPAudioBuffer> AudioParam::processARateParam(const RenderQuantum &quantum) {
   if (aRateCacheHit(quantum)) {
     return outputBuffer_;
   }
 
-  // Read modulation from input buffer (filled by BridgeNode if connected, otherwise zeros)
-  auto inputData = inputBuffer_->getChannel(0)->span();
-  auto outputData = outputBuffer_->getChannel(0)->span();
-
+  const auto values = outputBuffer_->getChannel(0)->span().first(quantum.frames);
   const double quantumEndTime =
       timeOfFrame(quantum.startFrame + static_cast<size_t>(quantum.frames));
   if (eventRenderQueue_.isSettledBetween(quantum.startTime, quantumEndTime)) {
-    float value = getValueAtTimeUnmodulated(quantum.startTime);
-    dsp::addScalar(inputData.data(), value, outputData.data(), quantum.frames);
-    if (modulated_) {
-      for (int i = 0; i < quantum.frames; i++) {
-        outputData[i] = replaceNaNWithDefault(outputData[i]);
-      }
-    }
+    std::ranges::fill(values, getValueAtTimeUnmodulated(quantum.startTime));
+  } else if (eventRenderQueue_.renderCurve(quantum.startFrame, values)) {
+    setValue(values.back());
   } else {
-    for (int i = 0; i < quantum.frames; i++) {
-      const double frameTime = timeOfFrame(quantum.startFrame + static_cast<size_t>(i));
-      outputData[i] = replaceNaNWithDefault(inputData[i] + getValueAtTimeUnmodulated(frameTime));
+    for (size_t i = 0; i < values.size(); ++i) {
+      values[i] = getValueAtTimeUnmodulated(timeOfFrame(quantum.startFrame + i));
     }
+  }
+
+  const auto modulation = inputBuffer_->getChannel(0)->span();
+  const float defaultValue = defaultValue_;
+  for (size_t i = 0; i < values.size(); ++i) {
+    const float value = values[i] + modulation[i];
+    values[i] = std::isnan(value) ? defaultValue : value;
   }
 
   inputBuffer_->zero();
@@ -113,12 +121,15 @@ float AudioParam::processKRateParam(const RenderQuantum &quantum) {
     return cachedKRateValue_;
   }
 
-  // Return block-rate parameter value plus first sample of input modulation
-  float modulation = inputBuffer_->getChannel(0)->span()[0];
+  // Block-rate value plus the first sample of modulation. An unmodulated input buffer is all zeros
+  // already, so it is neither read nor cleared.
+  float modulation = 0.0f;
+  if (modulated_) {
+    modulation = inputBuffer_->getChannel(0)->span()[0];
+    inputBuffer_->zero();
+    modulated_ = false;
+  }
   float raw = replaceNaNWithDefault(modulation + getValueAtTimeUnmodulated(quantum.startTime));
-
-  inputBuffer_->zero();
-  modulated_ = false;
 
   return finalizeKRate(raw, quantum);
 }

@@ -2,7 +2,9 @@
 
 #include <audioapi/core/param/ParamQueueBase.hpp>
 #include <audioapi/core/param/RenderParamEvent.h>
+#include <cstddef>
 #include <optional>
+#include <span>
 
 namespace audioapi {
 
@@ -24,6 +26,13 @@ class ParamRenderQueue : public ParamQueueBase<RenderParamEvent> {
   /// @brief Whether the value is constant over [@p startTime, @p endTime); a running SetTarget never is.
   /// @note Audio Thread only
   [[nodiscard]] bool isSettledBetween(double startTime, double endTime) const;
+
+  /// @brief Writes one value per frame when a single ramp, setTargetAtTime or setValueCurveAtTime
+  /// covers all of them, which avoids looking up the event for every frame.
+  /// @param firstFrame Sample frame of the first value.
+  /// @return False, with @p output untouched, when anything else applies: use @c computeValueAtTime.
+  /// @note Audio Thread only
+  [[nodiscard]] bool renderCurve(size_t firstFrame, std::span<float> output) const;
 
   /// @brief Push a new event into the queue, resolving its startValue and startTime based on neighboring events.
   /// @param event The new event to add to the queue.

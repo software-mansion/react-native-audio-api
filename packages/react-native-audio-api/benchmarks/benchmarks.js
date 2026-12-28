@@ -211,6 +211,43 @@ const benchmarks = {
     }
   },
 
+  '16-voice subtractive synth, setTargetAtTime envelopes': (ctx) => {
+    for (let i = 0; i < 16; i++) {
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.value = 80 + i * 11;
+      filter.Q.value = 10;
+      for (let note = 0; note < SECONDS * 8; note++) {
+        const time = note / 8;
+        filter.frequency.setValueAtTime(200, time);
+        filter.frequency.setTargetAtTime(3500, time, 0.03);
+        gain.gain.setValueAtTime(0.1, time);
+        gain.gain.setTargetAtTime(0, time, 0.05);
+      }
+      osc.connect(filter).connect(gain).connect(ctx.destination);
+      osc.start();
+    }
+  },
+
+  'Granular synthesis, 200 grains per second': (ctx) => {
+    const noise = createNoise(ctx, 1);
+    for (let i = 0; i < SECONDS * 200; i++) {
+      const time = i / 200;
+      const grain = ctx.createBufferSource();
+      const envelope = ctx.createGain();
+      grain.buffer = noise;
+      grain.playbackRate.value = 2 ** ((i % 12) / 12);
+      envelope.gain.setValueAtTime(0, time);
+      envelope.gain.linearRampToValueAtTime(0.5, time + 0.05);
+      envelope.gain.linearRampToValueAtTime(0, time + 0.1);
+      grain.connect(envelope).connect(ctx.destination);
+      // Steps of the golden ratio scatter the grains over the buffer, the same way on every run.
+      grain.start(time, (i * 0.618) % 0.8, 0.2);
+    }
+  },
+
   '16-track mixer': (ctx) => {
     const reverb = ctx.createConvolver();
     reverb.buffer = createNoise(ctx, 2, 2);

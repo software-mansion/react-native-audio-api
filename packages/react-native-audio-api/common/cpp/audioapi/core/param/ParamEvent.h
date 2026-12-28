@@ -59,6 +59,14 @@ class ParamEvent {
     return isRamp(type_);
   }
 
+  [[nodiscard]] bool isSetTarget() const noexcept {
+    return type_ == ParamEventType::SET_TARGET;
+  }
+
+  [[nodiscard]] bool isValueCurve() const noexcept {
+    return type_ == ParamEventType::SET_VALUE_CURVE;
+  }
+
   void setEndTime(double endTime) noexcept {
     endTime_ = endTime;
   }

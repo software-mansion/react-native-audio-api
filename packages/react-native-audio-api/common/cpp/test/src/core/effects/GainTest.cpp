@@ -5,10 +5,12 @@
 #include <audioapi/core/effects/GainNode.h>
 #include <audioapi/core/types/NodeOptions.h>
 #include <gtest/gtest.h>
+#include <test/src/AudioParamTestUtils.h>
 #include <test/src/MockEventDispatcher.h>
 #include <test/src/RenderQuantumTestUtils.h>
 #include <cmath>
 #include <memory>
+#include <vector>
 
 namespace audioapi {
 
@@ -112,12 +114,7 @@ TEST_F(GainTest, SettledGainStillAppliesModulation) {
   auto gainNode = TestableGainNode(context);
   gainNode.setGainParam(0.0f);
 
-  auto param = gainNode.getGainParam();
-  auto modulation = param->getInputBuffer()->getChannel(0)->span();
-  for (int i = 0; i < FRAMES_TO_PROCESS; ++i) {
-    modulation[i] = 0.5f;
-  }
-  param->markModulated();
+  test::modulate(*gainNode.getGainParam(), std::vector(FRAMES_TO_PROCESS, 0.5f));
 
   auto buffer = std::make_shared<audioapi::DSPAudioBuffer>(FRAMES_TO_PROCESS, 1, sampleRate);
   for (size_t i = 0; i < buffer->getSize(); ++i) {

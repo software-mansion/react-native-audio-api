@@ -3,10 +3,13 @@
 #include <audioapi/core/param/CompositeAudioParam.hpp>
 #include <audioapi/core/utils/Constants.h>
 #include <gtest/gtest.h>
+#include <test/src/AudioParamTestUtils.h>
 #include <test/src/MockEventDispatcher.h>
 #include <test/src/RenderQuantumTestUtils.h>
 #include <cmath>
 #include <memory>
+#include <numeric>
+#include <vector>
 
 namespace audioapi {
 
@@ -111,15 +114,15 @@ TEST_F(CompositeAudioParamTest, ChildrenProcessedInAnyOrderShareCache) {
   auto composite = std::make_shared<CompositeAudioParam<combineProduct>>(
       -1000.0f, 1000.0f, context->getSampleRate(), a, b);
 
-  // Inject BridgeNode-style modulation into child a.
-  a->getInputBuffer()->getChannel(0)->span()[0] = 1.0f;
+  test::modulate(*a, {1.0f});
 
   EXPECT_FLOAT_EQ(
       composite->processKRateParam(test::quantumAt(0.0, context->getSampleRate())), 15.0f);
 
   EXPECT_FLOAT_EQ(a->processKRateParam(test::quantumAt(0.0, context->getSampleRate())), 3.0f);
   EXPECT_FLOAT_EQ(b->processKRateParam(test::quantumAt(0.0, context->getSampleRate())), 5.0f);
-  EXPECT_FLOAT_EQ(a->getInputBuffer()->getChannel(0)->span()[0], 0.0f);
+  EXPECT_FLOAT_EQ(a->processKRateParam(test::quantumAt(1.0, context->getSampleRate())), 2.0f)
+      << "modulation must not outlive its quantum";
 }
 
 TEST_F(CompositeAudioParamTest, KRateIsIdempotent) {
@@ -128,7 +131,7 @@ TEST_F(CompositeAudioParamTest, KRateIsIdempotent) {
   auto composite = std::make_shared<CompositeAudioParam<combineProduct>>(
       -1000.0f, 1000.0f, context->getSampleRate(), a, b);
 
-  a->getInputBuffer()->getChannel(0)->span()[0] = 1.0f;
+  test::modulate(*a, {1.0f});
   // Repeat call - cache hit, modulation not re-consumed.
   EXPECT_FLOAT_EQ(
       composite->processKRateParam(test::quantumAt(0.0, context->getSampleRate())), 15.0f);
@@ -142,11 +145,7 @@ TEST_F(CompositeAudioParamTest, ARateIsIdempotent) {
   auto composite = std::make_shared<CompositeAudioParam<combineProduct>>(
       -1000.0f, 1000.0f, context->getSampleRate(), a, b);
 
-  a->markModulated();
-  auto aInput = a->getInputBuffer()->getChannel(0)->span();
-  for (int i = 0; i < 4; ++i) {
-    aInput[i] = 1.0f;
-  }
+  test::modulate(*a, std::vector(4, 1.0f));
 
   auto out1 = composite->processARateParam(test::quantumAt(0.0, context->getSampleRate(), 4))
                   ->getChannel(0)
@@ -174,11 +173,9 @@ TEST_F(CompositeAudioParamTest, ARateFollowsChildrenInAndOutOfASettledState) {
 
   EXPECT_FLOAT_EQ(render(0)[frames - 1], 10.0f);
 
-  auto modulation = b->getInputBuffer()->getChannel(0)->span();
-  for (int i = 0; i < frames; ++i) {
-    modulation[i] = static_cast<float>(i);
-  }
-  b->markModulated();
+  std::vector<float> modulation(frames);
+  std::iota(modulation.begin(), modulation.end(), 0.0f);
+  test::modulate(*b, modulation);
   auto modulated = render(1);
   for (int i = 0; i < frames; ++i) {
     EXPECT_FLOAT_EQ(modulated[i], 2.0f * (5.0f + i)) << "frame " << i;
