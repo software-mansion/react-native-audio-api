@@ -2,13 +2,19 @@
 
 /**
  * The native `<Audio>` controller against a fake context: loading, pending play
- * and seek, source replacement and the metadata probe.
+ * and seek, source replacement and the metadata probe. Commands that race with
+ * loading, native events or the system are in `audio-tag-races.test.ts`.
  */
 
-import AudioNode from '../src/core/AudioNode';
 import AudioTagController from '../src/Audio/AudioTagController';
 import { IndexSizeError } from '../src/errors';
-import type { AudioProps } from '../src/Audio/types';
+import {
+  createContext,
+  createEvents,
+  eventLoop,
+  flush,
+  options,
+} from './audioTagHarness';
 
 let mockFfmpegEnabled = false;
 jest.mock('../src/utils/flags', () => ({
@@ -34,75 +40,6 @@ jest.mock('../src/encoding/AudioFileUtils', () => ({
     }),
 }));
 
-const eventListeners = new Map<string, (event: unknown) => void>();
-let nextSubscriptionId = 1;
-globalThis.__AudioEventEmitter = {
-  addAudioEventListener: (_name: string, callback: (e: unknown) => void) => {
-    const id = String(nextSubscriptionId++);
-    eventListeners.set(id, callback);
-    return id;
-  },
-  removeAudioEventListener: (_name: string, id: string) => {
-    eventListeners.delete(id);
-  },
-} as any;
-
-function createNativeNode(duration: number) {
-  return {
-    numberOfInputs: 1,
-    numberOfOutputs: 1,
-    duration,
-    onended: '0',
-    onpositionchanged: '0',
-    onbufferingstatechanged: '0',
-    connect: jest.fn(),
-    disconnect: jest.fn(),
-    start: jest.fn(),
-    pause: jest.fn(),
-    seekToTime: jest.fn(),
-  } as any;
-}
-
-/** Durations of the nodes the context creates, by source path. */
-function createContext(durations: Record<string, number>) {
-  const nodes: any[] = [];
-  const context: any = {
-    currentTime: 0,
-    sampleRate: 48000,
-    markRunningOnSourceStart: jest.fn(),
-    context: {
-      createStreamSource: jest.fn(({ source }: { source: string }) => {
-        const node = createNativeNode(durations[source]);
-        nodes.push(node);
-        return node;
-      }),
-    },
-  };
-  context.destination = new AudioNode(context, createNativeNode(0));
-  return { context, nodes };
-}
-
-function createEvents() {
-  return {
-    onLoadStart: jest.fn(),
-    onLoad: jest.fn(),
-    onError: jest.fn(),
-    onPositionChange: jest.fn(),
-    onEnded: jest.fn(),
-    onPlay: jest.fn(),
-    onPause: jest.fn(),
-    onVolumeChange: jest.fn(),
-    onWaiting: jest.fn(),
-    onPlaying: jest.fn(),
-  };
-}
-
-function options(overrides: Partial<AudioProps>): AudioProps {
-  return { source: 'a.mp3', preload: 'none', ...overrides };
-}
-
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
-
 describe('native AudioTagController', () => {
   beforeEach(() => {
     mockFfmpegEnabled = false;
@@ -123,23 +60,6 @@ describe('native AudioTagController', () => {
 
     expect(nodes[1].seekToTime).toHaveBeenCalledWith(30);
     expect(nodes[1].start).toHaveBeenCalled();
-  });
-
-  it('does not start a pending play() after pause()', async () => {
-    const { context, nodes } = createContext({ 'a.mp3': 10 });
-    const events = createEvents();
-    const controller = new AudioTagController(options(events));
-    controller.update(options({ ...events, context }));
-
-    const playing = controller.play();
-    controller.pause();
-    await expect(playing).rejects.toMatchObject({ name: 'AbortError' });
-    await flush();
-
-    expect(nodes[0].start).not.toHaveBeenCalled();
-    expect(events.onPlay).not.toHaveBeenCalled();
-    expect(events.onPause).not.toHaveBeenCalled();
-    expect(controller.getState().playbackState).toBe('idle');
   });
 
   it('ignores a metadata probe that fails after preloading was turned off', async () => {
@@ -354,7 +274,7 @@ describe('native AudioTagController', () => {
       controller.play();
     });
 
-    eventListeners.get(nodes[0].onended)!({});
+    eventLoop.dispatch(nodes[0].onended);
 
     expect(nodes[0].start).toHaveBeenCalledTimes(1);
     expect(nodes[1].seekToTime).toHaveBeenCalledWith(5);
@@ -424,27 +344,6 @@ describe('native AudioTagController', () => {
     // A Strict Mode remount: the same controller is updated again.
     second.update(options({}));
     expect(mockContexts).toHaveLength(2);
-  });
-
-  it('replaces the node after ended, so the tag plays again', async () => {
-    const { context, nodes } = createContext({ 'a.mp3': 10 });
-    const events = createEvents();
-    const controller = new AudioTagController(options(events));
-    controller.update(options({ ...events, context, preload: 'auto' }));
-    controller.preload();
-    await controller.play();
-
-    const endedId = nodes[0].onended;
-    eventListeners.get(endedId)!({});
-
-    expect(events.onEnded).toHaveBeenCalledTimes(1);
-    expect(events.onPause).toHaveBeenCalledTimes(1);
-    expect(events.onPause.mock.invocationCallOrder[0]).toBeLessThan(
-      events.onEnded.mock.invocationCallOrder[0]
-    );
-    expect(controller.getState().playbackState).toBe('idle');
-    expect(controller.getProgress().currentTime).toBe(10);
-    expect(nodes).toHaveLength(2);
   });
 
   it('calls the handlers of the latest update', async () => {
