@@ -2,6 +2,9 @@
 
 #include <audioapi/core/inputs/ActiveRecorderHandle.h>
 
+#include <optional>
+#include <string>
+
 namespace audioapi {
 
 namespace {
@@ -38,6 +41,18 @@ void NativeInputRouting::reportCaptureDevice(int32_t deviceId) {
         javaClassStatic()->getStaticMethod<void(jint)>("captureStreamOpened");
     method(javaClassStatic(), static_cast<jint>(deviceId));
   });
+}
+
+std::optional<std::string> NativeInputRouting::outrankingCapturePreset(int32_t source) {
+  std::optional<std::string> preset;
+  jni::ThreadScope::WithClassLoader([&preset, source] {
+    static const auto method =
+        javaClassStatic()->getStaticMethod<jni::JString(jint)>("outrankingCapturePreset");
+    if (auto result = method(javaClassStatic(), static_cast<jint>(source))) {
+      preset = result->toStdString();
+    }
+  });
+  return preset;
 }
 
 void NativeInputRouting::releaseInputRoute() {

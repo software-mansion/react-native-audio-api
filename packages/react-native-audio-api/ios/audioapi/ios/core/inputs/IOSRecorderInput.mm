@@ -133,7 +133,8 @@ Result<NoneType, std::string> IOSRecorderInput::open(
             events.formatChanged();
             return;
           case AudioEngineInputNotificationRecoveryFailed:
-            events.failed([[AudioAPIError describe:error] UTF8String]);
+            events.error(
+                std::string(kInputRecoveryFailed) + [[AudioAPIError describe:error] UTF8String]);
             return;
         }
       };

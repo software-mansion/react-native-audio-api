@@ -936,15 +936,34 @@ Voice processing changes the hardware input format and engages a shared platform
 
 ```tsx
 type AndroidInputPreset =
-  | 'generic'
-  | 'camcorder'
-  | 'voiceRecognition'
-  | 'voiceCommunication'
-  | 'unprocessed'
-  | 'voicePerformance';
+  | 'generic' // MIC, source 1
+  | 'camcorder' // CAMCORDER, source 5
+  | 'voiceRecognition' // VOICE_RECOGNITION, source 6
+  | 'voiceCommunication' // VOICE_COMMUNICATION, source 7
+  | 'unprocessed' // UNPROCESSED, source 9
+  | 'voicePerformance'; // VOICE_PERFORMANCE, source 10
 ```
 
-Names of Oboe's [`InputPreset`](https://github.com/google/oboe/blob/0da326e4ef878eac0c032e11ea84ca0a6811aafd/include/oboe/Definitions.h#L470) values, which select the preprocessing chain the capture stream is opened with.
+Names of Oboe's [`InputPreset`](https://github.com/google/oboe/blob/0da326e4ef878eac0c032e11ea84ca0a6811aafd/include/oboe/Definitions.h#L470) values, which select the preprocessing chain the capture stream is opened with. Each comment gives the Android audio source the preset captures with.
+
+:::caution
+If something else in your app captures the microphone while the recorder runs, such as a call SDK (WebRTC, Agora, Twilio) or a camera recording video, create the recorder with the same preset that capture uses.
+
+Android routes a shared microphone for the capture with the highest-priority source. Some devices, Samsung phones among them, use a different microphone for each source, so a recorder with a lower-priority preset is moved to the other microphone right after it starts. Android ends the recorder's stream on every such move, and the recorder keeps reopening it: the recording looks active but saves almost nothing. The recorder reports this once per session through [`onError`](#onerror), with the preset to use.
+
+To find the source the other capture uses, run this while it captures:
+
+```bash
+adb shell dumpsys media.audio_policy | grep -E "Source: [0-9]+;"
+```
+
+Each capture client prints a line such as `Source: 1; Flags: 00000000; is soundtrigger: 0`. Pick the preset with that source number from the list above, and create a new recorder when the other capture starts or stops:
+
+```tsx
+// dumpsys showed `Source: 7` for the call SDK, so the recorder uses the same source.
+const recorder = new AudioRecorder({ androidInputPreset: 'voiceCommunication' });
+```
+:::
 
 #### AudioRecorderCallbackOptions
 

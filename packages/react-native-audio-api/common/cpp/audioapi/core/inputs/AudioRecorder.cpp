@@ -223,7 +223,7 @@ void AudioRecorder::onInputFormatChanged(uint64_t openedGeneration) {
   }
 }
 
-void AudioRecorder::onInputFailed(uint64_t openedGeneration, const std::string &reason) {
+void AudioRecorder::onInputError(uint64_t openedGeneration, const std::string &message) {
   {
     std::scoped_lock controlLock(controlMutex_);
     if (isIdle() || openedGeneration != session_.inputGeneration) {
@@ -231,7 +231,7 @@ void AudioRecorder::onInputFailed(uint64_t openedGeneration, const std::string &
     }
   }
 
-  reportError("Recorder input could not be recovered: " + reason);
+  reportError(message);
 }
 
 Result<NoneType, std::string> AudioRecorder::enableFileOutput(
@@ -407,7 +407,7 @@ Result<NoneType, std::string> AudioRecorder::openInput(RouteLease route, InputOp
           std::move(route),
           purpose,
           inputGate_,
-          RecorderInputEvents(weak_from_this(), session_.inputGeneration))
+          RecorderInputEvents(weak_from_this(), session_.id, session_.inputGeneration))
       .and_then([this, isPaused] {
         // Paused while the route was on its way: the input opens stopped.
         return isPaused ? Result<NoneType, std::string>::Ok(None) : input_->start();
