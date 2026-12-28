@@ -12,12 +12,13 @@
 #include <memory>
 #include <optional>
 #include <utility>
+#include <vector>
 
 namespace audioapi {
 
 /// @brief A Web Audio API parameter that accepts graph modulation.
 ///
-/// A @c BridgeNode writes modulation into @c inputBuffer_. Processing adds that
+/// A @c BridgeNode hands over modulation through @c setModulation. Processing adds that
 /// modulation to the intrinsic automation value, clamps the final result, and
 /// clears the buffer so disconnected inputs cannot leave stale modulation.
 /// Calls served from the base-class cache return before consuming the buffer.
@@ -65,17 +66,10 @@ class AudioParam : public GeneralizedAudioParam {
   /// @note Audio Thread only
   void cancelAndHoldAtTime(double cancelTime);
 
-  /// @brief Returns the input buffer where BridgeNode stores mixed modulation signals.
+  /// @brief Mixes the outputs connected to this param into its modulation for this quantum,
+  /// replacing any that was not consumed.
   /// @note Audio Thread only
-  [[nodiscard]] std::shared_ptr<DSPAudioBuffer> getInputBuffer() const {
-    return inputBuffer_;
-  }
-
-  /// @brief Called by BridgeNode when it mixes at least one input into @c inputBuffer_.
-  /// @note Audio Thread only
-  void markModulated() noexcept {
-    modulated_ = true;
-  }
+  void setModulation(const std::vector<const DSPAudioBuffer *> &inputs);
 
   /// @brief This quantum's clamped value, or nullopt unless it is constant across the quantum.
   /// @note Audio Thread only
@@ -98,9 +92,9 @@ class AudioParam : public GeneralizedAudioParam {
 
   ParamRenderQueue eventRenderQueue_;
 
-  // Input modulation buffer - filled by BridgeNode during graph processing.
+  // Written only together with modulated_, by setModulation() and the process functions.
   std::shared_ptr<DSPAudioBuffer> inputBuffer_;
-  // Set by BridgeNode this quantum; cleared with inputBuffer_. While false, inputBuffer_ is all zeros.
+  // While false, inputBuffer_ is all zeros.
   bool modulated_ = false;
 
   /// @brief Update the parameter queue with a new event.

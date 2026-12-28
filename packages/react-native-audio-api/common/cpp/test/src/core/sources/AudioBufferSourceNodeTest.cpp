@@ -11,6 +11,7 @@
 #include <audioapi/events/AudioEvent.h>
 #include <audioapi/utils/Constants.h>
 #include <gtest/gtest.h>
+#include <test/src/AudioParamTestUtils.h>
 #include <test/src/MockEventDispatcher.h>
 #include <memory>
 
@@ -81,11 +82,7 @@ class AudioBufferSourceNodeTest : public ::testing::Test {
   }
 
   void fillPlaybackRateModulation(TestableAudioBufferSourceNode &node, float modulation) {
-    auto inputBuffer = node.getPlaybackRateParam()->getInputBuffer();
-    ASSERT_NE(inputBuffer, nullptr);
-    auto channel = inputBuffer->getChannel(0)->span();
-    ASSERT_GE(channel.size(), 1u);
-    channel[0] = modulation;
+    test::modulate(*node.getPlaybackRateParam(), {modulation});
   }
 
   /// Renders one quantum after refilling BridgeNode-style modulation on playbackRate.

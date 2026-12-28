@@ -1,13 +1,14 @@
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/param/AudioParam.h>
 #include <gtest/gtest.h>
+#include <test/src/AudioParamTestUtils.h>
 #include <test/src/MockEventDispatcher.h>
 #include <test/src/RenderQuantumTestUtils.h>
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <vector>
 
 namespace audioapi {
 
@@ -590,7 +591,7 @@ TEST_F(AudioParamTest, ProcessKRateClampsAutomatedValue) {
 
 TEST_F(AudioParamTest, ProcessKRateClampsModulatedSum) {
   auto param = TestableAudioParam(0.8, 0.0, 1.0, context);
-  param.getInputBuffer()->getChannel(0)->span()[0] = 0.5f;
+  test::modulate(param, {0.5f});
   EXPECT_FLOAT_EQ(param.process(0.0), 1.0f);
 }
 
@@ -714,11 +715,11 @@ TEST_F(AudioParamTest, CancelAndHoldDuringOvershootClampsOutput) {
 // Repeated processKRateParam for the same time returns the cache; modulation is consumed once.
 TEST_F(AudioParamTest, ProcessKRateIsIdempotent) {
   auto param = TestableAudioParam(0.5, 0.0, 1.0, context);
-  param.getInputBuffer()->getChannel(0)->span()[0] = 0.3f;
+  test::modulate(param, {0.3f});
 
   EXPECT_FLOAT_EQ(param.process(0.0), 0.8f);
-  EXPECT_FLOAT_EQ(param.getInputBuffer()->getChannel(0)->span()[0], 0.0f);
   EXPECT_FLOAT_EQ(param.process(0.0), 0.8f);
+  EXPECT_FLOAT_EQ(param.process(1.0), 0.5f) << "modulation must not outlive its quantum";
 }
 
 TEST_F(AudioParamTest, ProcessKRateRecomputesForNewTime) {
@@ -734,31 +735,29 @@ TEST_F(AudioParamTest, ProcessKRateRecomputesForNewTime) {
 // modulation is consumed once.
 TEST_F(AudioParamTest, ProcessARateIsIdempotent) {
   auto param = TestableAudioParam(0.5, 0.0, 1.0, context);
-  auto input = param.getInputBuffer()->getChannel(0)->span();
-  for (int i = 0; i < 4; ++i) {
-    input[i] = 0.1f;
-  }
+  test::modulate(param, std::vector(4, 0.1f));
 
   auto out1 = param.processARateParam(test::quantumAt(0.0, context->getSampleRate(), 4))
                   ->getChannel(0)
                   ->span();
   EXPECT_FLOAT_EQ(out1[0], 0.6f); // 0.5 + 0.1
-  EXPECT_FLOAT_EQ(param.getInputBuffer()->getChannel(0)->span()[0], 0.0f);
 
   auto out2 = param.processARateParam(test::quantumAt(0.0, context->getSampleRate(), 4))
                   ->getChannel(0)
                   ->span();
   EXPECT_FLOAT_EQ(out2[0], 0.6f); // cache hit, not 0.5
+
+  auto next = param.processARateParam(test::quantumAt(1.0, context->getSampleRate(), 4))
+                  ->getChannel(0)
+                  ->span();
+  EXPECT_FLOAT_EQ(next[0], 0.5f) << "modulation must not outlive its quantum";
 }
 
 TEST_F(AudioParamTest, NaNModulationIsReplacedByDefaultValue) {
   constexpr float nan = std::numeric_limits<float>::quiet_NaN();
   auto param = TestableAudioParam(0.5, 0.0, 1.0, context);
   auto modulate = [&param](float first, float second) {
-    auto modulation = param.getInputBuffer()->getChannel(0)->span();
-    modulation[0] = first;
-    modulation[1] = second;
-    param.markModulated();
+    test::modulate(param, {first, second});
   };
 
   // Settled value: the single-add shortcut.
@@ -820,7 +819,7 @@ TEST_F(AudioParamTest, SettledValueIsClamped) {
 
 TEST_F(AudioParamTest, ModulationBlocksSettledValueForOneQuantum) {
   auto param = TestableAudioParam(0.5, 0.0, 1.0, context);
-  param.markModulated();
+  test::modulate(param, {});
   EXPECT_FALSE(
       param.settledValueAt(test::quantumAt(0.0, context->getSampleRate(), 128)).has_value());
 
@@ -835,13 +834,11 @@ TEST_F(AudioParamTest, SettledARateStillAddsModulation) {
   param.processARateParam(test::quantumAt(0.0, context->getSampleRate(), 128));
   param.processARateParam(test::quantumAt(0.02, context->getSampleRate(), 128));
 
-  std::array<float, 128> modulation{};
-  auto input = param.getInputBuffer()->getChannel(0)->span();
+  std::vector<float> modulation(128);
   for (int i = 0; i < 128; ++i) {
     modulation[i] = 0.001f * static_cast<float>(i);
-    input[i] = modulation[i];
   }
-  param.markModulated();
+  test::modulate(param, modulation);
 
   auto out = param.processARateParam(test::quantumAt(0.1, context->getSampleRate(), 128))
                  ->getChannel(0)
@@ -853,7 +850,7 @@ TEST_F(AudioParamTest, SettledARateStillAddsModulation) {
 
 TEST_F(AudioParamTest, SettledValueDefersToARateProcessedThisQuantum) {
   auto param = TestableAudioParam(0.5, 0.0, 1.0, context);
-  param.markModulated();
+  test::modulate(param, {});
   param.processARateParam(test::quantumAt(0.0, context->getSampleRate(), 128));
 
   EXPECT_FALSE(

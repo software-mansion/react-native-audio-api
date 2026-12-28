@@ -1,9 +1,11 @@
 #include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/core/param/AudioParam.h>
 #include <audioapi/core/param/ParamRenderEventFactory.h>
+#include <audioapi/core/types/ChannelInterpretation.h>
 #include <audioapi/dsp/VectorMath.h>
 
 #include <memory>
+#include <vector>
 
 namespace audioapi {
 
@@ -55,6 +57,14 @@ void AudioParam::cancelScheduledValues(double cancelTime) {
 
 void AudioParam::cancelAndHoldAtTime(double cancelTime) {
   eventRenderQueue_.cancelAndHoldAtTime(cancelTime);
+}
+
+void AudioParam::setModulation(const std::vector<const DSPAudioBuffer *> &inputs) {
+  inputBuffer_->zero();
+  for (const DSPAudioBuffer *input : inputs) {
+    inputBuffer_->sum(*input, ChannelInterpretation::SPEAKERS);
+  }
+  modulated_ = !inputs.empty();
 }
 
 std::shared_ptr<DSPAudioBuffer> AudioParam::processARateParam(const RenderQuantum &quantum) {
@@ -113,12 +123,15 @@ float AudioParam::processKRateParam(const RenderQuantum &quantum) {
     return cachedKRateValue_;
   }
 
-  // Return block-rate parameter value plus first sample of input modulation
-  float modulation = inputBuffer_->getChannel(0)->span()[0];
+  // Block-rate value plus the first sample of modulation. An unmodulated input buffer is all zeros
+  // already, so it is neither read nor cleared.
+  float modulation = 0.0f;
+  if (modulated_) {
+    modulation = inputBuffer_->getChannel(0)->span()[0];
+    inputBuffer_->zero();
+    modulated_ = false;
+  }
   float raw = replaceNaNWithDefault(modulation + getValueAtTimeUnmodulated(quantum.startTime));
-
-  inputBuffer_->zero();
-  modulated_ = false;
 
   return finalizeKRate(raw, quantum);
 }

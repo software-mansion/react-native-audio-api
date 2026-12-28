@@ -22,7 +22,7 @@ namespace audioapi::graph {
 /// connections.
 ///
 /// BridgeNodes are:
-///   - **Processable** — mixes inputs and writes directly to AudioParam's input buffer.
+///   - **Processable** — hands its inputs to AudioParam::setModulation.
 ///   - **Not mixable** — getOutput() returns nullptr, so other nodes won't mix it.
 ///   - **Always destructible** — removed by compaction when orphaned with no inputs.
 ///

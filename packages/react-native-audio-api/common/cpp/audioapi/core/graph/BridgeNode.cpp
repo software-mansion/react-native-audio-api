@@ -27,16 +27,7 @@ void BridgeNode::processInputs(
     return;
   }
 
-  // Get AudioParam's input buffer and fill it with mixed inputs
-  auto inputBuffer = param_->getInputBuffer();
-  inputBuffer->zero();
-  if (!inputs.empty()) {
-    param_->markModulated();
-  }
-
-  for (const DSPAudioBuffer *input : inputs) {
-    inputBuffer->sum(*input, ChannelInterpretation::SPEAKERS);
-  }
+  param_->setModulation(inputs);
 }
 
 } // namespace audioapi::graph
