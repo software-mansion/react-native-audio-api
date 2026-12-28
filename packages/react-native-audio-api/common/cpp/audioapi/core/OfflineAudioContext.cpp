@@ -147,6 +147,7 @@ void OfflineAudioContext::renderUntilFinished() {
 
   {
     std::scoped_lock lock(driverMutex_);
+    graph_->enableProducerSelfDrain();
     getAudioEventProducer()->release();
   }
   renderResolver_->resolve(resultBuffer_);
