@@ -113,6 +113,7 @@ TEST_F(CompositeAudioParamTest, ChildrenProcessedInAnyOrderShareCache) {
 
   // Inject BridgeNode-style modulation into child a.
   a->getInputBuffer()->getChannel(0)->span()[0] = 1.0f;
+  a->markModulated();
 
   EXPECT_FLOAT_EQ(
       composite->processKRateParam(test::quantumAt(0.0, context->getSampleRate())), 15.0f);
@@ -129,6 +130,7 @@ TEST_F(CompositeAudioParamTest, KRateIsIdempotent) {
       -1000.0f, 1000.0f, context->getSampleRate(), a, b);
 
   a->getInputBuffer()->getChannel(0)->span()[0] = 1.0f;
+  a->markModulated();
   // Repeat call - cache hit, modulation not re-consumed.
   EXPECT_FLOAT_EQ(
       composite->processKRateParam(test::quantumAt(0.0, context->getSampleRate())), 15.0f);
