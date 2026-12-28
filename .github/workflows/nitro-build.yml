@@ -4,15 +4,6 @@ name: Build Nitro example app
 
 on:
   workflow_call:
-    inputs:
-      android:
-        description: Build the Android app
-        type: boolean
-        default: false
-      ios:
-        description: Build the iOS app
-        type: boolean
-        default: false
 
 env:
   # The bundler resolves react from react-native-audio-api's own node_modules, and the example
@@ -22,7 +13,6 @@ env:
 jobs:
   android:
     name: Android
-    if: inputs.android
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -59,7 +49,6 @@ jobs:
 
   ios:
     name: iOS
-    if: inputs.ios
     # NitroUI's Swift packages need Swift 6.4, which macos-26 doesn't have.
     runs-on: xcode-27
     steps:
@@ -72,5 +61,11 @@ jobs:
           tools: '["bun"]'
           install-args: ${{ env.INSTALL_ARGS }}
 
+      # The CLI builds for the generic simulator, which has no active architecture, so without
+      # ARCHS every file is compiled for x86_64 too. The CLI takes no Xcode settings itself.
       - name: Build for simulator
-        run: pnpm --filter nitro-example ios --build-only
+        env:
+          XCODE_XCCONFIG_FILE: ${{ runner.temp }}/arm64.xcconfig
+        run: |
+          echo 'ARCHS = arm64' > "$XCODE_XCCONFIG_FILE"
+          pnpm --filter nitro-example ios --build-only

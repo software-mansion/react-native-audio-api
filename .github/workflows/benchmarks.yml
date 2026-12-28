@@ -1,0 +1,99 @@
+name: Benchmarks
+
+# Times the audio engine of a pull request against its base branch and reports the difference.
+
+on:
+  workflow_call:
+
+jobs:
+  measure:
+    name: ${{ matrix.platform }}
+    # Stand-ins for phones: ARM, with the vector code each platform ships (Accelerate on iOS, NEON
+    # on Android). The base runs in the same job, since timings from two runners can't be compared.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: iOS
+            runner: macos-26
+            # Once is enough: loudness doesn't depend on the runner.
+            args: --chromium
+          - platform: Android
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Checkout base
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+
+      - name: Setup
+        uses: ./.github/actions/setup-env
+        with:
+          tools: '["cmake"]'
+          install-args: --filter react-native-audio-api...
+
+      - name: Build
+        working-directory: packages/react-native-audio-api
+        run: pnpm wpt:build
+
+      - name: Build base
+        working-directory: base/packages/react-native-audio-api
+        run: |
+          pnpm install --frozen-lockfile --filter react-native-audio-api...
+          pnpm wpt:build
+
+      - name: Run benchmarks
+        working-directory: packages/react-native-audio-api
+        run: >
+          pnpm bench:only
+          --baseline ../../base/packages/react-native-audio-api
+          ${{ matrix.args }}
+          --platform ${{ matrix.platform }}
+          --json-out ../../results/${{ matrix.platform }}.json
+
+      - name: Upload the results
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmarks-${{ matrix.platform }}
+          path: results
+          if-no-files-found: error
+
+  report:
+    name: Report
+    # One platform's results are still worth posting when the other's job failed.
+    if: ${{ !cancelled() }}
+    needs: measure
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: ./.github/actions/setup-env
+        with:
+          install: 'false'
+
+      - name: Download the results
+        uses: actions/download-artifact@v8
+        with:
+          pattern: benchmarks-*
+          path: results
+          merge-multiple: true
+
+      # Reversed, to put iOS first.
+      - name: Write the report
+        run: >
+          node packages/react-native-audio-api/benchmarks/run.mjs
+          $(ls -r results/*.json)
+          --markdown-out pr-report/benchmarks/report.md
+
+      - name: Upload the report
+        uses: ./.github/actions/upload-pr-report
+        with:
+          name: benchmarks
+          path: pr-report
