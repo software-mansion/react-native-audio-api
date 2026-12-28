@@ -21,14 +21,9 @@
       }
       const row = table.insertRow();
       row.insertCell().textContent = name;
-      const { times, loudness } = await measure(
-        OfflineAudioContext,
-        name,
-        runs
-      );
-      results[name] = { time: median(times), loudness };
+      results[name] = await measure(OfflineAudioContext, name, runs);
       row.insertCell().textContent = `${results[name].time.toFixed(1)} ms`;
-      row.insertCell().textContent = loudness.toFixed(3);
+      row.insertCell().textContent = results[name].loudness.toFixed(3);
     }
     button.disabled = false;
     return results;

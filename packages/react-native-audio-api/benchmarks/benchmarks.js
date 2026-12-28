@@ -247,11 +247,14 @@ const benchmarks = {
  * @param {typeof OfflineAudioContext} OfflineContext The engine to measure
  * @param {string} name Key of `benchmarks`
  * @param {number} runs Timed renders, after one warm-up
- * @returns {Promise<{ times: number[]; loudness: number }>} Milliseconds per
- *   render, and the RMS of the rendered audio
+ * @returns {Promise<{ time: number; loudness: number }>} Milliseconds of the
+ *   fastest render, and the RMS of the rendered audio
  */
 async function measure(OfflineContext, name, runs) {
-  const times = [];
+  // The fastest render, not the median: other work on the machine only ever adds time. Comparing
+  // identical builds on a busy Mac with a 10% limit, medians reported a false slowdown 24% of the
+  // time and the fastest render 2%.
+  let time = Infinity;
   let rendered;
   for (let i = 0; i <= runs; i++) {
     const ctx = new OfflineContext(2, SECONDS * SAMPLE_RATE, SAMPLE_RATE);
@@ -259,7 +262,7 @@ async function measure(OfflineContext, name, runs) {
     const start = performance.now();
     rendered = await ctx.startRendering();
     if (i > 0) {
-      times.push(performance.now() - start);
+      time = Math.min(time, performance.now() - start);
     }
   }
   const samples = rendered.getChannelData(0);
@@ -267,13 +270,9 @@ async function measure(OfflineContext, name, runs) {
   for (let i = 0; i < samples.length; i++) {
     energy += samples[i] * samples[i];
   }
-  return { times, loudness: Math.sqrt(energy / samples.length) };
-}
-
-function median(times) {
-  return [...times].sort((a, b) => a - b)[times.length >> 1];
+  return { time, loudness: Math.sqrt(energy / samples.length) };
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { SECONDS, benchmarks, measure, median };
+  module.exports = { SECONDS, benchmarks, measure };
 }

@@ -8,13 +8,14 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const require = createRequire(import.meta.url);
-const { SECONDS, benchmarks, measure, median } = require('./benchmarks.js');
+const { SECONDS, benchmarks, measure } = require('./benchmarks.js');
 
 const SCRIPT = fileURLToPath(import.meta.url);
 const ROUNDS = 5;
 const RUNS_PER_ROUND = 3;
-// Differences below this are reported as no change.
-const NOISE = 0.05;
+// Times that differ from the base by more than this are marked. Shared CI runners are noisy, and
+// marking unchanged code teaches people to ignore the marks.
+const TIME_TOLERANCE = 0.1;
 // A benchmark that differs more than this from Chromium isn't rendering the same audio.
 const LOUDNESS_TOLERANCE = 0.02;
 const CHROMIUM_TIMEOUT_MS = 10 * 60 * 1000;
@@ -24,13 +25,16 @@ const CHROME_PATH =
     ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
     : 'google-chrome');
 
-const { values: args } = parseArgs({
+// Given result files, prints them as one table instead of measuring.
+const { values: args, positionals: resultFiles } = parseArgs({
+  allowPositionals: true,
   options: {
     'baseline': { type: 'string' },
     'chromium': { type: 'boolean', default: false },
     'filter': { type: 'string', default: '' },
+    'json-out': { type: 'string' },
     'markdown-out': { type: 'string' },
-    'title': { type: 'string', default: 'Benchmarks' },
+    'platform': { type: 'string', default: 'Time' },
     'worker': { type: 'string' },
   },
 });
@@ -136,7 +140,7 @@ async function measureChromium() {
 
 async function measurePackages(packageDirs) {
   const measured = packageDirs.map(() =>
-    Object.fromEntries(names.map((name) => [name, { times: [] }]))
+    Object.fromEntries(names.map((name) => [name, { time: Infinity }]))
   );
   for (let round = 0; round < ROUNDS; round++) {
     const order = packageDirs.map((_, index) => index);
@@ -147,104 +151,132 @@ async function measurePackages(packageDirs) {
     for (const index of order) {
       const results = await measurePackage(packageDirs[index]);
       for (const name of names) {
-        const { times, loudness } = results[name];
-        measured[index][name].times.push(...times);
-        measured[index][name].loudness = loudness;
+        const { time, loudness } = results[name];
+        measured[index][name] = {
+          time: Math.min(time, measured[index][name].time),
+          loudness,
+        };
       }
     }
   }
-  return measured.map((byName) =>
-    names.map((name) => ({
-      time: median(byName[name].times),
-      loudness: byName[name].loudness,
-    }))
-  );
+  return measured;
 }
 
-function describeChange(before, after) {
-  if (Math.abs(after / before - 1) < NOISE) {
-    return 'no change';
-  }
-  return after < before
-    ? `${(before / after).toFixed(2)}x faster`
-    : `${(after / before).toFixed(2)}x slower`;
-}
-
-function describeLoudness(ours, chromium) {
-  const loudness = ours.toFixed(3);
-  return chromium === undefined ||
-    Math.abs(ours / chromium - 1) <= LOUDNESS_TOLERANCE
-    ? loudness
-    : `🔴 ${loudness} (Chromium ${chromium.toFixed(3)})`;
-}
-
-function formatTable(header, rows) {
-  return [header, header.map(() => '---'), ...rows]
-    .map((cells) => `| ${cells.join(' | ')} |`)
-    .join('\n');
-}
-
-async function main() {
+async function measureAll() {
   if (names.length === 0) {
     throw new Error(`No benchmark matches "${args.filter}"`);
   }
   const current = path.resolve(path.dirname(SCRIPT), '..');
-  const ms = (time) => `${time.toFixed(1)} ms`;
-  const packageDirs = args.baseline ? [args.baseline, current] : [current];
-  const measured = await measurePackages(packageDirs);
-  const ours = measured.at(-1);
-  const base = args.baseline ? measured[0] : undefined;
-
-  let chromium;
-  let chromiumNote = '';
+  const [ours, base] = await measurePackages(
+    args.baseline ? [current, args.baseline] : [current]
+  );
+  const { model } = os.cpus()[0];
+  const result = {
+    platform: args.platform,
+    // Node can't name most ARM CPUs on Linux.
+    cpu: model === 'unknown' ? os.arch() : model,
+    ours,
+    base,
+  };
   if (args.chromium) {
     try {
-      chromium = await measureChromium();
-      chromiumNote =
-        ` Chromium is version ${chromium.version}; 🔴 marks audio whose loudness (RMS) differs ` +
-        `from it by more than ${LOUDNESS_TOLERANCE * 100}%.`;
+      result.chromium = await measureChromium();
     } catch (error) {
       // Our own timings are still worth reporting.
-      chromiumNote = ` Chromium didn't run: ${error.message}.`;
+      result.chromiumError = error.message;
+    }
+  }
+  return result;
+}
+
+const formatTime = (time) => `${time.toFixed(time < 100 ? 1 : 0)} ms`;
+
+function describeTime({ ours, base }, name) {
+  const { time } = ours[name];
+  if (!base) {
+    return formatTime(time);
+  }
+  const before = base[name].time;
+  const change = time / before - 1;
+  let mark = '';
+  if (Math.abs(change) > TIME_TOLERANCE) {
+    mark = change > 0 ? '🔴 ' : '🟢 ';
+  }
+  return `${mark}${formatTime(time)} (${formatTime(before)})`;
+}
+
+function describeLoudness(results, chromium, name) {
+  const reference = chromium?.results[name].loudness;
+  const wrong = results.find(
+    ({ ours }) =>
+      Math.abs(ours[name].loudness / reference - 1) > LOUDNESS_TOLERANCE
+  );
+  return wrong
+    ? `🔴 ${wrong.ours[name].loudness.toFixed(3)} (Chromium ${reference.toFixed(3)})`
+    : results[0].ours[name].loudness.toFixed(3);
+}
+
+function formatReport(results) {
+  const withChromium = results.find(({ chromium }) => chromium);
+  const chromium = withChromium?.chromium;
+  const header = [
+    'Benchmark',
+    ...results.map(({ platform }) => platform),
+    ...(chromium ? ['Chromium'] : []),
+    'Loudness',
+  ];
+  const rows = Object.keys(results[0].ours).map((name) => [
+    name,
+    ...results.map((result) => describeTime(result, name)),
+    ...(chromium ? [formatTime(chromium.results[name].time)] : []),
+    describeLoudness(results, chromium, name),
+  ]);
+
+  const notes = [
+    `Fastest of ${ROUNDS * RUNS_PER_ROUND} offline renders of ${SECONDS} s of audio, on ` +
+      `${results.map(({ platform, cpu }) => (results.length > 1 ? `${cpu} (${platform})` : cpu)).join(' and ')}. ` +
+      `Lower is better.`,
+  ];
+  if (results.some(({ base }) => base)) {
+    notes.push(
+      `In parentheses: the base branch. 🔴 is more than ${TIME_TOLERANCE * 100}% slower than it, 🟢 more than ${TIME_TOLERANCE * 100}% faster.`
+    );
+  }
+  if (chromium) {
+    notes.push(
+      `Chromium ${chromium.version} ran on the ${withChromium.cpu}` +
+        `${results.length > 1 ? `, so compare it only with ${withChromium.platform}` : ''}. ` +
+        `🔴 marks a loudness (RMS) more than ${LOUDNESS_TOLERANCE * 100}% away from its.`
+    );
+  }
+  for (const { chromiumError } of results) {
+    if (chromiumError) {
+      notes.push(`Chromium didn't run: ${chromiumError}.`);
     }
   }
 
-  const table = formatTable(
-    [
-      'Benchmark',
-      ...(base ? ['Base', 'This branch', 'Change'] : ['Time']),
-      ...(chromium ? ['Chromium'] : []),
-      'Loudness',
-    ],
-    names.map((name, i) => {
-      const reference = chromium?.results[name];
-      return [
-        name,
-        ...(base ? [ms(base[i].time)] : []),
-        ms(ours[i].time),
-        ...(base ? [describeChange(base[i].time, ours[i].time)] : []),
-        ...(reference ? [ms(reference.time)] : []),
-        describeLoudness(ours[i].loudness, reference?.loudness),
-      ];
-    })
-  );
+  const table = [header, header.map(() => '---'), ...rows]
+    .map((cells) => `| ${cells.join(' | ')} |`)
+    .join('\n');
+  return `## Benchmarks\n\n${table}\n\n${notes.join('\n')}\n`;
+}
 
-  const { model } = os.cpus()[0];
-  // Node can't name most ARM CPUs on Linux.
-  const cpu = model === 'unknown' ? os.arch() : model;
-  const report = [
-    `## ${args.title}`,
-    '',
-    table,
-    '',
-    `Offline render of ${SECONDS} s of audio on ${cpu}, median of ` +
-      `${ROUNDS * RUNS_PER_ROUND} runs. Lower is better.${chromiumNote}`,
-    '',
-  ].join('\n');
+function writeFile(file, content) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content);
+}
+
+async function main() {
+  const results = resultFiles.length
+    ? resultFiles.map((file) => JSON.parse(fs.readFileSync(file, 'utf8')))
+    : [await measureAll()];
+  const report = formatReport(results);
   console.log(report);
+  if (args['json-out']) {
+    writeFile(args['json-out'], JSON.stringify(results[0]));
+  }
   if (args['markdown-out']) {
-    fs.mkdirSync(path.dirname(args['markdown-out']), { recursive: true });
-    fs.writeFileSync(args['markdown-out'], report);
+    writeFile(args['markdown-out'], report);
   }
 }
 
