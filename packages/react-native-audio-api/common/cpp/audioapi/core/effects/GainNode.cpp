@@ -14,13 +14,19 @@ GainNode::GainNode(float sampleRate, const GainOptions &options)
     : AudioNode(sampleRate, options),
       gainParam_(
           std::make_shared<AudioParam>(
-              options.gain,
+              GainOptions::kDefaultGain,
               MOST_NEGATIVE_SINGLE_FLOAT,
               MOST_POSITIVE_SINGLE_FLOAT,
-              sampleRate)) {}
+              sampleRate,
+              options.gain)) {}
 
 std::shared_ptr<AudioParam> GainNode::getGainParam() const {
   return gainParam_;
+}
+
+bool GainNode::processParamsOnly(const RenderQuantum &quantum) {
+  gainParam_->processKRateParam(quantum);
+  return true;
 }
 
 void GainNode::processNode(const RenderQuantum &quantum) {

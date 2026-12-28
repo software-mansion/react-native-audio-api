@@ -21,7 +21,8 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
  public:
   explicit AudioBufferBaseSourceNode(
       const std::shared_ptr<BaseAudioContext> &context,
-      const BaseAudioBufferSourceOptions &options);
+      const BaseAudioBufferSourceOptions &options,
+      float minPlaybackRate = MOST_NEGATIVE_SINGLE_FLOAT);
 
   /// @note JS Thread only, and only while the node has no content yet
   void initStretch(
@@ -41,6 +42,7 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
   // internal helper
   double vReadIndex_;
 
+  bool processParamsOnly(const RenderQuantum &quantum) final;
   void processNode(const RenderQuantum &quantum) final;
   void advanceWithoutRender(const RenderQuantum &quantum) final;
 

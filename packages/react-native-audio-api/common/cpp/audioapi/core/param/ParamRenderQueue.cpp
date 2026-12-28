@@ -184,8 +184,8 @@ void ParamRenderQueue::resolveEventValues(RenderParamEvent &event) {
       currentEvent_->setEndTime(event.getStartTime());
     }
   } else {
-    // Case 3: no predecessor at all — fall back to default value
-    event.setStartValue(defaultValue_);
+    // Case 3: no predecessor at all — fall back to initial value
+    event.setStartValue(initialValue_);
   }
 
   // If the successor exists and is a ramp, reconnect its start to this event's end

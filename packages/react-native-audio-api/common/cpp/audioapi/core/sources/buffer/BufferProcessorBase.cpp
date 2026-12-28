@@ -6,6 +6,7 @@
 #include <audioapi/utils/Macros.h>
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -107,9 +108,10 @@ void BufferProcessorBase::renderInterpolated(
   const size_t numChannels = output.getNumberOfChannels();
   while (framesLeft > 0) {
     const size_t blockFrames =
-        framesBeforeBlockEnd(rate, std::min<size_t>(framesLeft, RENDER_QUANTUM_SIZE));
+        framesInBlock(rate, std::min<size_t>(framesLeft, RENDER_QUANTUM_SIZE));
     if (blockFrames > 0) {
       interpolateBlock(output, currentBuffer, writeIndex, blockFrames, rate);
+      spendFrameBudget(static_cast<double>(blockFrames) * std::fabs(rate));
       writeIndex += blockFrames;
       framesLeft -= blockFrames;
       continue;
@@ -148,15 +150,19 @@ void BufferProcessorBase::renderInterpolated(
   }
 }
 
-size_t BufferProcessorBase::framesBeforeBlockEnd(double rate, size_t maxFrames) const {
-  const size_t end = blockEnd();
-  if (!(rate > 0.0) || end == 0) {
+size_t BufferProcessorBase::framesInBlock(double rate, size_t maxFrames) const {
+  const auto [start, end, frameBudget] = blockRange();
+  // In both directions a frame is interpolated with the one above it, so the last one can't start
+  // a pair.
+  const double lastFrame = static_cast<double>(end) - 1.0;
+  if (position_ >= lastFrame) {
     return 0;
   }
-  // The cursor is summed frame by frame; without slack, rounding at a tiny rate could carry the
-  // last neighbour read past the end.
+  const double framesToEdge =
+      rate < 0.0 ? position_ - static_cast<double>(start) : lastFrame - position_;
+  // Without slack, rounding could carry the last position past the edge.
   constexpr double ROUNDING_SLACK = 1e-3;
-  const double frames = (static_cast<double>(end - 1) - ROUNDING_SLACK - position_) / rate;
+  const double frames = (std::min(framesToEdge, frameBudget) - ROUNDING_SLACK) / std::fabs(rate);
   return frames > 0.0 ? static_cast<size_t>(std::min(frames, static_cast<double>(maxFrames))) : 0;
 }
 
@@ -168,13 +174,14 @@ void BufferProcessorBase::interpolateBlock(
     double rate) {
   std::array<uint32_t, RENDER_QUANTUM_SIZE> indices;
   std::array<float, RENDER_QUANTUM_SIZE> factors;
-  double position = position_;
-  for (size_t i = 0; i < frames; ++i) {
-    indices[i] = static_cast<uint32_t>(position);
-    factors[i] = static_cast<float>(position - static_cast<double>(indices[i]));
-    position += rate;
+
+  for (uint32_t i = 0; i < static_cast<uint32_t>(frames); ++i) {
+    const double position = position_ + static_cast<double>(i) * rate;
+    const auto index = static_cast<uint32_t>(position);
+    indices[i] = index;
+    factors[i] = static_cast<float>(position - static_cast<double>(index));
   }
-  position_ = position;
+  position_ += static_cast<double>(frames) * rate;
 
   for (size_t ch = 0; ch < output.getNumberOfChannels(); ++ch) {
     const float *in = source.getChannel(ch)->span().data();

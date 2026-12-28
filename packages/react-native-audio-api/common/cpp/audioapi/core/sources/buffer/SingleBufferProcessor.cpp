@@ -40,15 +40,16 @@ size_t SingleBufferProcessor::remainingInContiguousBlock() const {
   const size_t framesToEdge = direction_ == BufferProcessingDirection::REVERSE
       ? currentIndex() - startFrame_ + 1
       : endFrame_ - currentIndex();
-  if (!frameBudget_) {
-    return framesToEdge;
-  }
-  return std::min(framesToEdge, static_cast<size_t>(std::ceil(*frameBudget_)));
+  // Compared as doubles, since an infinite budget doesn't fit in a size_t.
+  return static_cast<size_t>(std::min(static_cast<double>(framesToEdge), std::ceil(frameBudget_)));
 }
 
-size_t SingleBufferProcessor::blockEnd() const {
-  // `interpolateBlock` does not count down the `start()` duration, so it would play past it.
-  return frameBudget_ ? 0 : endFrame_;
+BlockRange SingleBufferProcessor::blockRange() const {
+  return {.start = startFrame_, .end = endFrame_, .frameBudget = frameBudget_};
+}
+
+void SingleBufferProcessor::spendFrameBudget(double frames) {
+  frameBudget_ -= frames;
 }
 
 void SingleBufferProcessor::consume(size_t frames) {
@@ -62,6 +63,10 @@ void SingleBufferProcessor::consume(size_t frames) {
 
 size_t SingleBufferProcessor::currentIndex() const {
   return static_cast<size_t>(std::floor(position_));
+}
+
+bool SingleBufferProcessor::hasFractionalPosition() const {
+  return position_ != static_cast<double>(currentIndex());
 }
 
 std::shared_ptr<const AudioBuffer> SingleBufferProcessor::getBuffer() const {

@@ -48,8 +48,8 @@ CursorState QueueBufferProcessor::advance(double rate) {
       .isCrossBuffer = isCrossBuffer};
 }
 
-size_t QueueBufferProcessor::blockEnd() const {
-  return buffers_->empty() ? 0 : buffers_->front().second->getSize();
+BlockRange QueueBufferProcessor::blockRange() const {
+  return {.end = buffers_->empty() ? 0 : buffers_->front().second->getSize()};
 }
 
 void QueueBufferProcessor::consume(size_t frames) {

@@ -18,7 +18,7 @@ namespace audioapi {
 AudioBufferQueueSourceNode::AudioBufferQueueSourceNode(
     const std::shared_ptr<BaseAudioContext> &context,
     const BaseAudioBufferSourceOptions &options)
-    : AudioBufferBaseSourceNode(context, options),
+    : AudioBufferBaseSourceNode(context, options, 0.0f),
       onBufferEndedEvent_(context->getEventDispatcher(), context->getAudioEventProducer()) {
   if (options.pitchCorrection) {
     // If pitch correction is enabled, add extra frames at the end

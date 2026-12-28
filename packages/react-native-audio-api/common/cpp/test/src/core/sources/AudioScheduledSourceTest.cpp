@@ -2,12 +2,17 @@
 #include <audioapi/core/OfflineAudioContext.h>
 #include <audioapi/core/destinations/AudioDestinationNode.h>
 #include <audioapi/core/sources/AudioScheduledSourceNode.h>
+#include <audioapi/core/sources/ConstantSourceNode.h>
+#include <audioapi/core/sources/OscillatorNode.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/events/AudioEvent.h>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include <test/src/MockEventDispatcher.h>
 #include <test/src/RenderQuantumTestUtils.h>
+#include <algorithm>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace audioapi {
@@ -36,6 +41,8 @@ class TestableAudioScheduledSourceNode : public AudioScheduledSourceNode {
  public:
   explicit TestableAudioScheduledSourceNode(const std::shared_ptr<BaseAudioContext> &context)
       : AudioScheduledSourceNode(context), testContext_(*context) {}
+
+  using AudioScheduledSourceNode::updatePlaybackInfo;
 
   void processNode(const RenderQuantum & /*quantum*/) override {}
 
@@ -121,6 +128,74 @@ TEST_F(AudioScheduledSourceTest, IsFinishedStateSetCorrectly) {
   sourceNode.playFrames(RENDER_QUANTUM);
   sourceNode.playFrames(1);
   EXPECT_TRUE(sourceNode.isFinished());
+}
+
+/// Params belong to the context's timeline, so they run before the source starts.
+TEST_F(AudioScheduledSourceTest, OnlyParamsRunBeforeTheStartFrame) {
+  constexpr size_t START = 3 * RENDER_QUANTUM + 50;
+  constexpr float NEW_VALUE = 0.5f;
+  const auto expectSilenceThenSound = [&](std::unique_ptr<AudioScheduledSourceNode> source,
+                                          AudioParam &param) {
+    param.setValueAtTime(NEW_VALUE, RENDER_QUANTUM_TIME);
+    source->start(static_cast<double>(START) / SAMPLE_RATE);
+    auto graph = context->getGraph();
+    auto *output = graph->addNode(std::make_unique<AudioDestinationNode>(context->getSampleRate()));
+    ASSERT_TRUE(graph->addEdge(graph->addNode(std::move(source)), output).is_ok());
+
+    DSPAudioBuffer rendered(RENDER_QUANTUM, 1, SAMPLE_RATE);
+    for (size_t firstFrame = 0; firstFrame < START + RENDER_QUANTUM; firstFrame += RENDER_QUANTUM) {
+      context->processGraph(&rendered, RENDER_QUANTUM);
+      EXPECT_EQ(param.getValue() == NEW_VALUE, firstFrame > 0) << "quantum at " << firstFrame;
+      for (size_t i = 0; i < RENDER_QUANTUM; ++i) {
+        // A sine starts at 0, so its first audible frame is the next one.
+        if (firstFrame + i != START) {
+          ASSERT_EQ(rendered.getChannel(0)->span()[i] != 0.0f, firstFrame + i > START)
+              << "frame " << firstFrame + i;
+        }
+      }
+    }
+  };
+
+  {
+    SCOPED_TRACE("oscillator");
+    auto oscillator = std::make_unique<OscillatorNode>(context, OscillatorOptions());
+    auto &frequency = *oscillator->getFrequencyParam();
+    expectSilenceThenSound(std::move(oscillator), frequency);
+  }
+  SetUp();
+  {
+    SCOPED_TRACE("constant source");
+    auto constantSource = std::make_unique<ConstantSourceNode>(context, ConstantSourceOptions());
+    auto &offset = *constantSource->getOffsetParam();
+    expectSilenceThenSound(std::move(constantSource), offset);
+  }
+}
+
+/// The stop frame itself is silent, also when the source starts in the same quantum.
+TEST_F(AudioScheduledSourceTest, PlaysFromTheStartFrameUpToTheStopFrame) {
+  constexpr size_t START = 10;
+  for (const size_t stop : {size_t{11}, size_t{50}, size_t{127}, size_t{128}, size_t{178}}) {
+    SCOPED_TRACE(stop);
+    auto sourceNode = TestableAudioScheduledSourceNode(context);
+    sourceNode.start(static_cast<double>(START) / SAMPLE_RATE);
+    sourceNode.stop(static_cast<double>(stop) / SAMPLE_RATE);
+
+    for (size_t firstFrame = 0; firstFrame < stop; firstFrame += RENDER_QUANTUM) {
+      auto buffer = std::make_shared<DSPAudioBuffer>(RENDER_QUANTUM, 1, SAMPLE_RATE);
+      auto samples = buffer->getChannel(0)->span();
+      std::ranges::fill(samples, 1.0f);
+      size_t offset = 0;
+      size_t length = 0;
+      sourceNode.updatePlaybackInfo(firstFrame, buffer, RENDER_QUANTUM, offset, length);
+
+      for (size_t i = 0; i < samples.size(); ++i) {
+        const size_t frame = firstFrame + i;
+        const bool shouldPlay = frame >= START && frame < stop;
+        EXPECT_EQ(i >= offset && i < offset + length, shouldPlay) << "frame " << frame;
+        EXPECT_EQ(samples[i], shouldPlay ? 1.0f : 0.0f) << "frame " << frame;
+      }
+    }
+  }
 }
 
 TEST_F(AudioScheduledSourceTest, PauseSuspendsPlaybackUntilResumed) {

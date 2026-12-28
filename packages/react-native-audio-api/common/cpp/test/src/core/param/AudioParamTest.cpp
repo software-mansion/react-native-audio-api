@@ -1,5 +1,14 @@
 #include <audioapi/core/OfflineAudioContext.h>
+#include <audioapi/core/effects/BiquadFilterNode.h>
+#include <audioapi/core/effects/DelayNode.h>
+#include <audioapi/core/effects/GainNode.h>
+#include <audioapi/core/effects/PannerNode.h>
+#include <audioapi/core/effects/StereoPannerNode.h>
 #include <audioapi/core/param/AudioParam.h>
+#include <audioapi/core/sources/AudioBufferSourceNode.h>
+#include <audioapi/core/sources/ConstantSourceNode.h>
+#include <audioapi/core/sources/OscillatorNode.h>
+#include <audioapi/core/types/NodeOptions.h>
 #include <gtest/gtest.h>
 #include <test/src/AudioParamTestUtils.h>
 #include <test/src/MockEventDispatcher.h>
@@ -63,6 +72,75 @@ TEST_F(AudioParamTest, ValueSetters) {
 
 // No events scheduled — falls back to value_.
 // process() memoizes per time; use a later time after setValue().
+TEST_F(AudioParamTest, InitialValueIsClampedToTheNominalRange) {
+  EXPECT_EQ(AudioParam(-1.0f, 0.0f, 1.0f, context->getSampleRate()).getValue(), 0.0f);
+  EXPECT_EQ(AudioParam(2.0f, 0.0f, 1.0f, context->getSampleRate()).getValue(), 1.0f);
+}
+
+/// The value before the first event has to be the clamped one too, or modulation adds to the raw one.
+TEST_F(AudioParamTest, SchedulingAnEventKeepsTheClampedInitialValue) {
+  auto param = TestableAudioParam(2.0f, -1.0f, 1.0f, context);
+  param.setValueAtTime(0.25f, 1.0);
+  test::modulate(param, {-1.0f});
+  EXPECT_EQ(param.process(0.0), 0.0f);
+}
+
+TEST_F(AudioParamTest, DefaultValueDoesNotFollowTheNodeOptions) {
+  constexpr float OPTION = 0.25f;
+  const float rate = context->getSampleRate();
+  const auto expectValues = [&](const std::shared_ptr<AudioParam> &param, float defaultValue) {
+    EXPECT_EQ(param->getDefaultValue(), defaultValue);
+    EXPECT_EQ(param->getValue(), OPTION);
+  };
+
+  GainOptions gain;
+  gain.gain = OPTION;
+  expectValues(GainNode(rate, gain).getGainParam(), 1.0f);
+
+  DelayOptions delay;
+  delay.delayTime = OPTION;
+  expectValues(DelayNode(rate, delay).getDelayTimeParam(), 0.0f);
+
+  StereoPannerOptions stereoPanner;
+  stereoPanner.pan = OPTION;
+  expectValues(StereoPannerNode(rate, stereoPanner).getPanParam(), 0.0f);
+
+  BiquadFilterOptions biquad;
+  biquad.frequency = biquad.detune = biquad.Q = biquad.gain = OPTION;
+  const BiquadFilterNode filter(rate, biquad);
+  expectValues(filter.getFrequencyParam(), 350.0f);
+  expectValues(filter.getDetuneParam(), 0.0f);
+  expectValues(filter.getQParam(), 1.0f);
+  expectValues(filter.getGainParam(), 0.0f);
+
+  PannerOptions panner;
+  panner.positionX = panner.positionY = panner.positionZ = OPTION;
+  panner.orientationX = panner.orientationY = panner.orientationZ = OPTION;
+  const PannerNode pannerNode(rate, nullptr, panner);
+  expectValues(pannerNode.getPositionXParam(), 0.0f);
+  expectValues(pannerNode.getPositionYParam(), 0.0f);
+  expectValues(pannerNode.getPositionZParam(), 0.0f);
+  expectValues(pannerNode.getOrientationXParam(), 1.0f);
+  expectValues(pannerNode.getOrientationYParam(), 0.0f);
+  expectValues(pannerNode.getOrientationZParam(), 0.0f);
+
+  OscillatorOptions oscillator;
+  oscillator.frequency = oscillator.detune = OPTION;
+  const OscillatorNode oscillatorNode(context, oscillator);
+  expectValues(oscillatorNode.getFrequencyParam(), 440.0f);
+  expectValues(oscillatorNode.getDetuneParam(), 0.0f);
+
+  ConstantSourceOptions constantSource;
+  constantSource.offset = OPTION;
+  expectValues(ConstantSourceNode(context, constantSource).getOffsetParam(), 1.0f);
+
+  BaseAudioBufferSourceOptions bufferSource;
+  bufferSource.playbackRate = bufferSource.detune = OPTION;
+  const AudioBufferSourceNode bufferSourceNode(context, AudioBufferSourceOptions(bufferSource));
+  expectValues(bufferSourceNode.getPlaybackRateParam(), 1.0f);
+  expectValues(bufferSourceNode.getDetuneParam(), 0.0f);
+}
+
 TEST_F(AudioParamTest, NoEventsReturnsCurrentValue) {
   auto param = TestableAudioParam(0.5, 0.0, 1.0, context);
   EXPECT_FLOAT_EQ(param.process(0.0), 0.5f);

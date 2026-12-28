@@ -13,7 +13,13 @@ namespace audioapi {
 
 StereoPannerNode::StereoPannerNode(float sampleRate, const StereoPannerOptions &options)
     : AudioNode(sampleRate, options),
-      panParam_(std::make_shared<AudioParam>(options.pan, -1.0f, 1.0f, sampleRate)),
+      panParam_(
+          std::make_shared<AudioParam>(
+              StereoPannerOptions::kDefaultPan,
+              -1.0f,
+              1.0f,
+              sampleRate,
+              options.pan)),
       outputBuffer_(
           std::make_shared<DSPAudioBuffer>(RENDER_QUANTUM_SIZE, kOutputChannelNumber, sampleRate)) {
 }
@@ -36,6 +42,11 @@ void StereoPannerNode::setNegotiatedBuffer(const std::shared_ptr<DSPAudioBuffer>
 
 std::optional<size_t> StereoPannerNode::getOutputChannelNumber() const {
   return kOutputChannelNumber;
+}
+
+bool StereoPannerNode::processParamsOnly(const RenderQuantum &quantum) {
+  panParam_->processKRateParam(quantum);
+  return true;
 }
 
 void StereoPannerNode::processNode(const RenderQuantum &quantum) {

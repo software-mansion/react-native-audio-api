@@ -24,6 +24,7 @@ class StereoPannerNode : public AudioNode {
 
  protected:
   void processNode(const RenderQuantum &quantum) override;
+  bool processParamsOnly(const RenderQuantum &quantum) override;
   [[nodiscard]] const DSPAudioBuffer *getOutput() const override {
     return outputBuffer_.get();
   }

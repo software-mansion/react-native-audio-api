@@ -6,16 +6,22 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace audioapi {
 
-AudioParam::AudioParam(float defaultValue, float minValue, float maxValue, float sampleRate)
+AudioParam::AudioParam(
+    float defaultValue,
+    float minValue,
+    float maxValue,
+    float sampleRate,
+    std::optional<float> initialValue)
     : GeneralizedAudioParam(minValue, maxValue, sampleRate),
-      value_(defaultValue),
+      value_(clampToNominalRange(initialValue.value_or(defaultValue))),
       defaultValue_(defaultValue),
       sampleRate_(sampleRate),
-      eventRenderQueue_(defaultValue, sampleRate),
+      eventRenderQueue_(value_, sampleRate),
       inputBuffer_(std::make_shared<DSPAudioBuffer>(RENDER_QUANTUM_SIZE, 1, sampleRate)) {}
 
 float AudioParam::getValueAtTimeUnmodulated(double time) {

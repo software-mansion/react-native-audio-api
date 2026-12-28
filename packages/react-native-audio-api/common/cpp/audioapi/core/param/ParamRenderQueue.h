@@ -15,8 +15,8 @@ namespace audioapi {
 /// Effect boundaries, however, live on the sample-frame grid
 class ParamRenderQueue : public ParamQueueBase<RenderParamEvent> {
  public:
-  explicit ParamRenderQueue(float defaultValue, float sampleRate)
-      : defaultValue_(defaultValue), sampleRate_(sampleRate) {}
+  explicit ParamRenderQueue(float initialValue, float sampleRate)
+      : initialValue_(initialValue), sampleRate_(sampleRate) {}
 
   /// @brief Compute the value at a specific time based on the events in the queue.
   /// @param time The time at which to compute the value.
@@ -50,7 +50,7 @@ class ParamRenderQueue : public ParamQueueBase<RenderParamEvent> {
   void cancelAndHoldAtTime(double cancelTime);
 
  private:
-  float defaultValue_;
+  float initialValue_;
   float sampleRate_;
 
   /// @brief Snap a time to the exact time of its nearest sample frame

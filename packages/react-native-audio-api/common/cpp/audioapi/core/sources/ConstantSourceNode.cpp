@@ -14,13 +14,19 @@ ConstantSourceNode::ConstantSourceNode(
     : AudioScheduledSourceNode(context, options),
       offsetParam_(
           std::make_shared<AudioParam>(
-              options.offset,
+              ConstantSourceOptions::kDefaultOffset,
               MOST_NEGATIVE_SINGLE_FLOAT,
               MOST_POSITIVE_SINGLE_FLOAT,
-              context->getSampleRate())) {}
+              context->getSampleRate(),
+              options.offset)) {}
 
 std::shared_ptr<AudioParam> ConstantSourceNode::getOffsetParam() const {
   return offsetParam_;
+}
+
+bool ConstantSourceNode::processParamsOnly(const RenderQuantum &quantum) {
+  offsetParam_->processKRateParam(quantum);
+  return true;
 }
 
 void ConstantSourceNode::processNode(const RenderQuantum &quantum) {

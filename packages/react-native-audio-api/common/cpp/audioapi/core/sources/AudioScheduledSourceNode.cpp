@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <limits>
 #include <memory>
+#include <optional>
+#include <vector>
 
 namespace audioapi {
 
@@ -100,6 +102,16 @@ std::optional<size_t> AudioScheduledSourceNode::getOutputChannelNumber() const {
   return outputChannelNumber_.load(std::memory_order_acquire);
 }
 
+bool AudioScheduledSourceNode::hasNothingToRender(
+    const RenderQuantum &quantum,
+    const std::vector<const DSPAudioBuffer *> & /*inputs*/) const {
+  const size_t endFrame = quantum.startFrame + static_cast<size_t>(quantum.frames);
+  const auto isBeforeQuantumEnd = [&](const std::optional<double> &time) {
+    return time && dsp::timeToSampleFrame(*time, getSampleRate()) < endFrame;
+  };
+  return isScheduled() && !isBeforeQuantumEnd(startTime_) && !isBeforeQuantumEnd(stopTime_);
+}
+
 void AudioScheduledSourceNode::updatePlaybackInfo(
     size_t firstFrame,
     const std::shared_ptr<DSPAudioBuffer> &processingBuffer,
@@ -149,7 +161,7 @@ void AudioScheduledSourceNode::updatePlaybackInfo(
         ? std::max(startFrame, firstFrame) - firstFrame
         : 0;
     nonSilentFramesToProcess =
-        std::max(std::min(lastFrame, stopFrame) + 1, startFrame) - startFrame;
+        std::max(std::min(lastFrame + 1, stopFrame), startFrame) - startFrame;
 
     assert(startOffset <= framesToProcess);
     assert(nonSilentFramesToProcess <= framesToProcess);
@@ -157,7 +169,7 @@ void AudioScheduledSourceNode::updatePlaybackInfo(
     // stop will happen in the same render quantum
     if (stopFrame <= lastFrame && stopFrame >= firstFrame) {
       playbackState_ = PlaybackState::STOP_SCHEDULED;
-      processingBuffer->zero(stopFrame - firstFrame, lastFrame - stopFrame);
+      processingBuffer->zero(stopFrame - firstFrame, lastFrame + 1 - stopFrame);
     }
 
     processingBuffer->zero(0, startOffset);
@@ -176,7 +188,7 @@ void AudioScheduledSourceNode::updatePlaybackInfo(
     assert(startOffset <= framesToProcess);
     assert(nonSilentFramesToProcess <= framesToProcess);
 
-    processingBuffer->zero(stopFrame - firstFrame, lastFrame - stopFrame);
+    processingBuffer->zero(stopFrame - firstFrame, lastFrame + 1 - stopFrame);
     return;
   }
 

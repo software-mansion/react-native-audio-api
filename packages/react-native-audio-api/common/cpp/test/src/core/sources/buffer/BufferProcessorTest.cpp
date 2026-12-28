@@ -38,9 +38,10 @@ std::shared_ptr<AudioBuffer> makeBuffer(size_t frames, size_t firstFrame = 0) {
 
 } // namespace
 
-/// Params: playback rate, loop, buffer length.
+/// Params: playback rate, loop, buffer length. The rate is a float, as in the engine: a double -0.9
+/// can land exactly on the first frame, where rounding decides whether that frame plays.
 class SingleBufferProcessorRateTest
-    : public ::testing::TestWithParam<std::tuple<double, bool, size_t>> {};
+    : public ::testing::TestWithParam<std::tuple<float, bool, size_t>> {};
 
 TEST_P(SingleBufferProcessorRateTest, MatchesFrameByFrameInterpolation) {
   const auto [rate, loop, length] = GetParam();
@@ -103,6 +104,89 @@ INSTANTIATE_TEST_SUITE_P(
         ::testing::Values(0.013, 0.5, 0.9, 1.7, 7.3, -0.013, -0.5, -0.9, -1.0, -1.7, -7.3),
         ::testing::Bool(),
         ::testing::Values(size_t{15}, size_t{128}, size_t{1000})));
+
+/// Param: playback rate.
+class SingleBufferProcessorBudgetTest : public ::testing::TestWithParam<double> {};
+
+TEST_P(SingleBufferProcessorBudgetTest, PlaysExactlyTheFrameBudgetAcrossLoops) {
+  constexpr size_t length = 150;
+  constexpr double budget = 1000.3;
+  const double rate = GetParam();
+  SingleBufferProcessor limited;
+  SingleBufferProcessor endless;
+  for (auto *processor : {&limited, &endless}) {
+    processor->setBuffer(makeBuffer(length));
+    processor->setEndFrame(length);
+    processor->setLoop(true);
+    processor->setPosition(rate > 0.0 ? 0.0 : static_cast<double>(length - 1));
+  }
+  limited.setFrameBudget(budget);
+
+  const auto framesToPlay = static_cast<size_t>(std::ceil(budget / std::fabs(rate)));
+  DSPAudioBuffer output(QUANTUM, 2, SAMPLE_RATE);
+  DSPAudioBuffer expected(QUANTUM, 2, SAMPLE_RATE);
+  for (size_t frame = 0; frame < framesToPlay + 2 * QUANTUM; frame += QUANTUM) {
+    limited.process(output, 0, QUANTUM, rate, true, SAMPLE_RATE);
+    endless.process(expected, 0, QUANTUM, rate, true, SAMPLE_RATE);
+    for (size_t ch = 0; ch < 2; ++ch) {
+      for (size_t i = 0; i < QUANTUM; ++i) {
+        const float value = frame + i < framesToPlay ? expected.getChannel(ch)->span()[i] : 0.0f;
+        ASSERT_NEAR(output.getChannel(ch)->span()[i], value, 1e-5f)
+            << "channel " << ch << " frame " << frame + i;
+      }
+    }
+  }
+}
+
+/// How many frames a looping buffer plays with `budget`, of the first `framesToRender`.
+size_t countPlayedFrames(double budget, double rate, size_t framesToRender) {
+  constexpr size_t length = 150;
+  auto ones = std::make_shared<AudioBuffer>(length, 1, SAMPLE_RATE);
+  std::ranges::fill(ones->getChannel(0)->span(), 1.0f);
+  SingleBufferProcessor processor;
+  processor.setBuffer(ones);
+  processor.setEndFrame(length);
+  processor.setLoop(true);
+  processor.setPosition(rate > 0.0 ? 0.0 : static_cast<double>(length - 1));
+  processor.setFrameBudget(budget);
+
+  DSPAudioBuffer output(QUANTUM, 1, SAMPLE_RATE);
+  size_t playedFrames = 0;
+  for (size_t frame = 0; frame < framesToRender; frame += QUANTUM) {
+    processor.process(output, 0, QUANTUM, rate, true, SAMPLE_RATE);
+    playedFrames += std::ranges::count_if(
+        output.getChannel(0)->span(), [](float sample) { return sample != 0.0f; });
+  }
+  return playedFrames;
+}
+
+/// Counting such a budget down leaves a rounding error, which must not play one more frame.
+TEST_P(SingleBufferProcessorBudgetTest, BudgetOfWholeStepsPlaysNoExtraFrame) {
+  const double rate = GetParam();
+  for (size_t framesToPlay = 1; framesToPlay < 4 * QUANTUM; ++framesToPlay) {
+    const double budget = static_cast<double>(framesToPlay) * std::fabs(rate);
+    ASSERT_EQ(countPlayedFrames(budget, rate, framesToPlay + QUANTUM), framesToPlay);
+  }
+}
+
+/// The rounding error grows with the budget. This rate and length leave more than 1e-6 frames.
+TEST(SingleBufferProcessorTest, LongBudgetOfWholeStepsPlaysNoExtraFrame) {
+  constexpr size_t framesToPlay = 322453;
+  constexpr double rate = static_cast<double>(7.3f) * static_cast<double>(48000.0f / 44100.0f);
+  EXPECT_EQ(countPlayedFrames(framesToPlay * rate, rate, framesToPlay + 2 * QUANTUM), framesToPlay);
+}
+
+TEST(SingleBufferProcessorTest, TinyBudgetIsPlayedInFull) {
+  constexpr double budget = 1.5e-6;
+  constexpr double rate = 1e-8f;
+  EXPECT_EQ(
+      countPlayedFrames(budget, rate, 4 * QUANTUM), static_cast<size_t>(std::ceil(budget / rate)));
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Rates,
+    SingleBufferProcessorBudgetTest,
+    ::testing::Values(0.013, 0.9, 1.7, 7.3, -0.013, -0.9, -1.7, -7.3));
 
 TEST(SingleBufferProcessorTest, ReverseReadsEveryOtherFrameDownToTheStart) {
   constexpr size_t length = 200;

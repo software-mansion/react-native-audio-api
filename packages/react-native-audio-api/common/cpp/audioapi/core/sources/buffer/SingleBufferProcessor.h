@@ -6,8 +6,8 @@
 #include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/utils/FatFunction.hpp>
 #include <cstddef>
+#include <limits>
 #include <memory>
-#include <optional>
 #include <utility>
 
 namespace audioapi {
@@ -49,15 +49,21 @@ class SingleBufferProcessor : public BufferProcessorBase {
   /// @brief Limit playback to this many buffer frames, counted across loop iterations.
   /// @note A spent budget is a boundary the processor stops at, even when looping.
   void setFrameBudget(double frames) {
-    frameBudget_ = frames;
+    // Slightly less, so that the rounding error left after counting down can't play one more frame.
+    // Relative, because that error grows with the budget; enough for an hour of audio.
+    constexpr double ROUNDING_SLACK = 1e-10;
+    frameBudget_ = frames * (1.0 - ROUNDING_SLACK);
   }
 
  protected:
   CursorState advance(double rate) override;
   void consume(size_t frames) override;
-  [[nodiscard]] size_t blockEnd() const override;
+  [[nodiscard]] BlockRange blockRange() const override;
+  void spendFrameBudget(double frames) override;
   [[nodiscard]] size_t remainingInContiguousBlock() const override;
   [[nodiscard]] size_t currentIndex() const override;
+  /// @note Audio Thread only
+  [[nodiscard]] bool hasFractionalPosition() const override;
   [[nodiscard]] std::shared_ptr<const AudioBuffer> getBuffer() const override;
   [[nodiscard]] std::shared_ptr<const AudioBuffer> getNextBuffer() const override;
   void handleBoundary() override;
@@ -69,16 +75,10 @@ class SingleBufferProcessor : public BufferProcessorBase {
   size_t startFrame_ = 0;
   size_t endFrame_ = 0;
   /// Fractional, because interpolated playback spends `|rate|` buffer frames per output frame.
-  std::optional<double> frameBudget_;
+  double frameBudget_ = std::numeric_limits<double>::infinity();
 
   [[nodiscard]] bool isFrameBudgetSpent() const {
-    return frameBudget_ && *frameBudget_ <= 0.0;
-  }
-
-  void spendFrameBudget(double frames) {
-    if (frameBudget_) {
-      *frameBudget_ -= frames;
-    }
+    return frameBudget_ <= 0.0;
   }
 };
 

@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <vector>
 
 namespace audioapi {
 
@@ -95,6 +96,12 @@ class AudioScheduledSourceNode : public AudioNode {
   std::optional<double> stopTime_;
 
   PlaybackState playbackState_;
+
+  /// @brief Whether the node is scheduled, but neither starts nor stops before the end of `quantum`.
+  /// @note Audio Thread only
+  [[nodiscard]] bool hasNothingToRender(
+      const RenderQuantum &quantum,
+      const std::vector<const DSPAudioBuffer *> &inputs) const override;
 
   /// @note Audio Thread only
   void markEnded();

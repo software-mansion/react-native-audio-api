@@ -15,22 +15,25 @@
 namespace audioapi {
 AudioBufferBaseSourceNode::AudioBufferBaseSourceNode(
     const std::shared_ptr<BaseAudioContext> &context,
-    const BaseAudioBufferSourceOptions &options)
+    const BaseAudioBufferSourceOptions &options,
+    float minPlaybackRate)
     : AudioScheduledSourceNode(context, options),
       vReadIndex_(0.0),
       pitchCorrection_(options.pitchCorrection),
       detuneParam_(
           std::make_shared<AudioParam>(
-              options.detune,
+              BaseAudioBufferSourceOptions::kDefaultDetune,
               MOST_NEGATIVE_SINGLE_FLOAT,
               MOST_POSITIVE_SINGLE_FLOAT,
-              context->getSampleRate())),
+              context->getSampleRate(),
+              options.detune)),
       playbackRateParam_(
           std::make_shared<AudioParam>(
-              options.playbackRate,
-              MOST_NEGATIVE_SINGLE_FLOAT,
+              BaseAudioBufferSourceOptions::kDefaultPlaybackRate,
+              minPlaybackRate,
               MOST_POSITIVE_SINGLE_FLOAT,
-              context->getSampleRate())),
+              context->getSampleRate(),
+              options.playbackRate)),
       computedPlaybackRateParam_(
           std::make_shared<CompositeAudioParam<applyDetune>>(
               MOST_NEGATIVE_SINGLE_FLOAT,
@@ -75,6 +78,12 @@ void AudioBufferBaseSourceNode::advanceWithoutRender(const RenderQuantum &quantu
   if (isFinished()) {
     disposeSpentBuffers(*quantum.disposer);
   }
+}
+
+bool AudioBufferBaseSourceNode::processParamsOnly(const RenderQuantum &quantum) {
+  computedPlaybackRateParam_->processKRateParam(quantum);
+  // An empty node may have to end now, whatever its start time.
+  return !isEmpty();
 }
 
 void AudioBufferBaseSourceNode::processNode(const RenderQuantum &quantum) {

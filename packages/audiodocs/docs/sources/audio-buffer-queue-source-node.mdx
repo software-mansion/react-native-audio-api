@@ -78,7 +78,7 @@ Inherits all properties from [`AudioScheduledSourceNode`](./audio-scheduled-sour
 |      Name      |                  Type                   | Description                                                                                                                |
 | :------------: | :-------------------------------------: | :------------------------------------------------------------------------------------------------------------------------- |
 |    `detune`    | [`AudioParam`](../core/audio-param.mdx) | [`k-rate`](../core/audio-param.mdx#a-rate-vs-k-rate) `AudioParam` representing detuning of oscillation in cents.           |
-| `playbackRate` | [`AudioParam`](../core/audio-param.mdx) | [`k-rate`](../core/audio-param.mdx#a-rate-vs-k-rate) `AudioParam` defining speed factor at which the audio will be played. |
+| `playbackRate` | [`AudioParam`](../core/audio-param.mdx) | [`k-rate`](../core/audio-param.mdx#a-rate-vs-k-rate) `AudioParam` defining speed factor at which the audio will be played. Can't be negative: unlike an [`AudioBufferSourceNode`](./audio-buffer-source-node.mdx), a queue can't play in reverse. |
 
 ## Methods
 

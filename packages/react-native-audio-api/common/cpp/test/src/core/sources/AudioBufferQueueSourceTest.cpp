@@ -8,6 +8,7 @@
 #include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/utils/Constants.h>
 #include <gtest/gtest.h>
+#include <test/src/AudioParamTestUtils.h>
 #include <test/src/MockEventDispatcher.h>
 #include <test/src/RenderQuantumTestUtils.h>
 #include <memory>
@@ -762,6 +763,33 @@ TEST_F(AudioBufferQueueSourceTest, StartsAtZeroAfterResampledQueueDrains) {
   auto channel = out->getChannel(0)->span();
   ASSERT_FLOAT_EQ(channel[0], ramp[0]);
   ASSERT_FLOAT_EQ(channel[1], ramp[1]);
+}
+
+// A negative rate used to run past the start of the buffer, into noise or an exception.
+TEST_F(AudioBufferQueueSourceTest, NegativeRatesHoldThePlayheadInsteadOfPlayingInReverse) {
+  auto source = makeGraphQueueSource(eventDispatcher);
+  const auto rate = source.node->getPlaybackRateParam();
+  source.node->start(0.0);
+  source.render();
+
+  const auto expectSilence = [&](const char *reason) {
+    for (float sample : source.render()) {
+      ASSERT_EQ(sample, 0.0f) << reason;
+    }
+  };
+  rate->setValue(-0.9f);
+  expectSilence("fractional rate");
+  rate->setValue(-1.0f);
+  expectSilence("whole rate");
+  rate->setValue(1.0f);
+  test::modulate(*rate, {-2.0f});
+  expectSilence("rate made negative by a connected node");
+
+  // Back at a positive rate, it continues where it stopped.
+  const auto output = source.render();
+  for (int i = 0; i < QUANTUM; ++i) {
+    ASSERT_FLOAT_EQ(output[i], static_cast<float>(QUANTUM + i + 1) * 1e-6f) << "frame " << i;
+  }
 }
 
 // NOLINTEND
