@@ -22,16 +22,18 @@ AudioBufferBaseSourceNode::AudioBufferBaseSourceNode(
       pitchCorrection_(options.pitchCorrection),
       detuneParam_(
           std::make_shared<AudioParam>(
-              options.detune,
+              BaseAudioBufferSourceOptions::kDefaultDetune,
               MOST_NEGATIVE_SINGLE_FLOAT,
               MOST_POSITIVE_SINGLE_FLOAT,
-              context->getSampleRate())),
+              context->getSampleRate(),
+              options.detune)),
       playbackRateParam_(
           std::make_shared<AudioParam>(
-              options.playbackRate,
+              BaseAudioBufferSourceOptions::kDefaultPlaybackRate,
               minPlaybackRate,
               MOST_POSITIVE_SINGLE_FLOAT,
-              context->getSampleRate())),
+              context->getSampleRate(),
+              options.playbackRate)),
       computedPlaybackRateParam_(
           std::make_shared<CompositeAudioParam<applyDetune>>(
               MOST_NEGATIVE_SINGLE_FLOAT,

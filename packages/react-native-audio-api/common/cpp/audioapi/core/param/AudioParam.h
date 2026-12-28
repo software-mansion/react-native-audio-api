@@ -24,7 +24,14 @@ namespace audioapi {
 /// Calls served from the base-class cache return before consuming the buffer.
 class AudioParam : public GeneralizedAudioParam {
  public:
-  explicit AudioParam(float defaultValue, float minValue, float maxValue, float sampleRate);
+  /// @param defaultValue The spec's default for this param, whatever the node's options say.
+  /// @param initialValue The value from the node's options; `defaultValue` when there is none.
+  explicit AudioParam(
+      float defaultValue,
+      float minValue,
+      float maxValue,
+      float sampleRate,
+      std::optional<float> initialValue = std::nullopt);
 
   /// @note JS Thread only
   /// @return the cached value from last @c processKRateParam() / last sample of last

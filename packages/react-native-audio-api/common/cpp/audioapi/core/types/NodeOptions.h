@@ -71,11 +71,13 @@ struct MonoSourceNodeOptions : AudioScheduledSourceNodeOptions {
 };
 
 struct GainOptions : AudioNodeOptions {
-  float gain = 1.0f;
+  static constexpr float kDefaultGain = 1.0f;
+  float gain = kDefaultGain;
 };
 
 struct StereoPannerOptions : AudioNodeOptions {
-  float pan = 0.0f;
+  static constexpr float kDefaultPan = 0.0f;
+  float pan = kDefaultPan;
 
   StereoPannerOptions() {
     channelCountMode = ChannelCountMode::CLAMPED_MAX;
@@ -87,6 +89,10 @@ struct StereoPannerOptions : AudioNodeOptions {
 };
 
 struct PannerOptions : public AudioNodeOptions {
+  static constexpr float kDefaultPosition = 0.0f;
+  static constexpr float kDefaultOrientationX = 1.0f;
+  static constexpr float kDefaultOrientationY = 0.0f;
+  static constexpr float kDefaultOrientationZ = 0.0f;
   static constexpr double kDefaultRefDistance = 1.0;
   static constexpr double kDefaultMaxDistance = 10000.0;
   static constexpr double kDefaultRolloffFactor = 1.0;
@@ -96,13 +102,13 @@ struct PannerOptions : public AudioNodeOptions {
   PanningModelType panningModel = PanningModelType::EqualPower;
   DistanceModelType distanceModel = DistanceModelType::Inverse;
 
-  float positionX = 0.0f;
-  float positionY = 0.0f;
-  float positionZ = 0.0f;
+  float positionX = kDefaultPosition;
+  float positionY = kDefaultPosition;
+  float positionZ = kDefaultPosition;
 
-  float orientationX = 1.0f;
-  float orientationY = 0.0f;
-  float orientationZ = 0.0f;
+  float orientationX = kDefaultOrientationX;
+  float orientationY = kDefaultOrientationY;
+  float orientationZ = kDefaultOrientationZ;
 
   double refDistance = kDefaultRefDistance;
   double maxDistance = kDefaultMaxDistance;
@@ -139,7 +145,8 @@ struct ConvolverOptions : AudioNodeOptions {
 };
 
 struct ConstantSourceOptions : MonoSourceNodeOptions {
-  float offset = 1.0f;
+  static constexpr float kDefaultOffset = 1.0f;
+  float offset = kDefaultOffset;
 
   using MonoSourceNodeOptions::MonoSourceNodeOptions;
 };
@@ -157,11 +164,14 @@ struct AnalyserOptions : AudioNodeOptions {
 
 struct BiquadFilterOptions : AudioNodeOptions {
   static constexpr float kDefaultFrequency = 350.0f;
+  static constexpr float kDefaultDetune = 0.0f;
+  static constexpr float kDefaultQ = 1.0f;
+  static constexpr float kDefaultGain = 0.0f;
   BiquadFilterType type = BiquadFilterType::LOWPASS;
   float frequency = kDefaultFrequency;
-  float detune = 0.0f;
-  float Q = 1.0f;
-  float gain = 0.0f;
+  float detune = kDefaultDetune;
+  float Q = kDefaultQ;
+  float gain = kDefaultGain;
 
   BiquadFilterOptions() {
     requiresTailProcessing = true;
@@ -174,18 +184,21 @@ struct BiquadFilterOptions : AudioNodeOptions {
 
 struct OscillatorOptions : MonoSourceNodeOptions {
   static constexpr float kDefaultFrequency = 440.0f;
+  static constexpr float kDefaultDetune = 0.0f;
   std::shared_ptr<PeriodicWave> periodicWave = nullptr;
   float frequency = kDefaultFrequency;
-  float detune = 0.0f;
+  float detune = kDefaultDetune;
   OscillatorType type = OscillatorType::SINE;
 
   using MonoSourceNodeOptions::MonoSourceNodeOptions;
 };
 
 struct BaseAudioBufferSourceOptions : AudioScheduledSourceNodeOptions {
+  static constexpr float kDefaultDetune = 0.0f;
+  static constexpr float kDefaultPlaybackRate = 1.0f;
   bool pitchCorrection = false;
-  float detune = 0.0f;
-  float playbackRate = 1.0f;
+  float detune = kDefaultDetune;
+  float playbackRate = kDefaultPlaybackRate;
   int onpositionchangedInterval = 100;
 };
 
@@ -214,8 +227,9 @@ struct StreamSourceOptions : AudioScheduledSourceNodeOptions {
 };
 
 struct DelayOptions : AudioNodeOptions {
+  static constexpr float kDefaultDelayTime = 0.0f;
   float maxDelayTime = 1.0f;
-  float delayTime = 0.0f;
+  float delayTime = kDefaultDelayTime;
 
   DelayOptions() {
     requiresTailProcessing = true;

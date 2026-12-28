@@ -18,9 +18,14 @@ using panner::DEG_180;
 using panner::DEG_90;
 using panner::Vec3;
 
-std::shared_ptr<AudioParam> createPannerParam(float defaultValue, float sampleRate) {
+std::shared_ptr<AudioParam>
+createPannerParam(float defaultValue, float initialValue, float sampleRate) {
   return std::make_shared<AudioParam>(
-      defaultValue, MOST_NEGATIVE_SINGLE_FLOAT, MOST_POSITIVE_SINGLE_FLOAT, sampleRate);
+      defaultValue,
+      MOST_NEGATIVE_SINGLE_FLOAT,
+      MOST_POSITIVE_SINGLE_FLOAT,
+      sampleRate,
+      initialValue);
 }
 
 } // namespace
@@ -31,12 +36,18 @@ PannerNode::PannerNode(
     const PannerOptions &options)
     : AudioNode(sampleRate, options),
       listener_(std::move(listener)),
-      positionXParam_(createPannerParam(options.positionX, sampleRate)),
-      positionYParam_(createPannerParam(options.positionY, sampleRate)),
-      positionZParam_(createPannerParam(options.positionZ, sampleRate)),
-      orientationXParam_(createPannerParam(options.orientationX, sampleRate)),
-      orientationYParam_(createPannerParam(options.orientationY, sampleRate)),
-      orientationZParam_(createPannerParam(options.orientationZ, sampleRate)),
+      positionXParam_(
+          createPannerParam(PannerOptions::kDefaultPosition, options.positionX, sampleRate)),
+      positionYParam_(
+          createPannerParam(PannerOptions::kDefaultPosition, options.positionY, sampleRate)),
+      positionZParam_(
+          createPannerParam(PannerOptions::kDefaultPosition, options.positionZ, sampleRate)),
+      orientationXParam_(
+          createPannerParam(PannerOptions::kDefaultOrientationX, options.orientationX, sampleRate)),
+      orientationYParam_(
+          createPannerParam(PannerOptions::kDefaultOrientationY, options.orientationY, sampleRate)),
+      orientationZParam_(
+          createPannerParam(PannerOptions::kDefaultOrientationZ, options.orientationZ, sampleRate)),
       panningModel_(options.panningModel),
       distanceModel_(options.distanceModel),
       refDistance_(options.refDistance),

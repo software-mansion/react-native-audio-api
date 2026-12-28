@@ -66,25 +66,33 @@ BiquadFilterNode::BiquadFilterNode(float sampleRate, const BiquadFilterOptions &
     : AudioNode(sampleRate, options),
       nyquistFrequency_(dsp::getNyquistFrequency(sampleRate)),
       frequencyParam_(
-          std::make_shared<AudioParam>(options.frequency, 0.0f, nyquistFrequency_, sampleRate)),
+          std::make_shared<AudioParam>(
+              BiquadFilterOptions::kDefaultFrequency,
+              0.0f,
+              nyquistFrequency_,
+              sampleRate,
+              options.frequency)),
       detuneParam_(
           std::make_shared<AudioParam>(
-              options.detune,
+              BiquadFilterOptions::kDefaultDetune,
               -CENTS_PER_OCTAVE * LOG2_MOST_POSITIVE_SINGLE_FLOAT,
               CENTS_PER_OCTAVE * LOG2_MOST_POSITIVE_SINGLE_FLOAT,
-              sampleRate)),
+              sampleRate,
+              options.detune)),
       QParam_(
           std::make_shared<AudioParam>(
-              options.Q,
+              BiquadFilterOptions::kDefaultQ,
               MOST_NEGATIVE_SINGLE_FLOAT,
               MOST_POSITIVE_SINGLE_FLOAT,
-              sampleRate)),
+              sampleRate,
+              options.Q)),
       gainParam_(
           std::make_shared<AudioParam>(
-              options.gain,
+              BiquadFilterOptions::kDefaultGain,
               MOST_NEGATIVE_SINGLE_FLOAT,
               BIQUAD_GAIN_DB_FACTOR * LOG10_MOST_POSITIVE_SINGLE_FLOAT,
-              sampleRate)),
+              sampleRate,
+              options.gain)),
       computedFrequencyParam_(
           std::make_shared<CompositeAudioParam<applyDetune>>(
               0.0f,
