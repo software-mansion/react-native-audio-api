@@ -44,7 +44,8 @@ void AudioBufferSourceNode::setLoopSkip(bool loopSkip) {
 
 void AudioBufferSourceNode::setLoopStart(double loopStart) {
   if (loopSkip_) {
-    vReadIndex_ = loopStart * (buffer_ != nullptr ? buffer_->getSampleRate() : getSampleRate());
+    vReadIndex_ = dsp::timeToFractionalFrames(
+        loopStart, buffer_ != nullptr ? buffer_->getSampleRate() : getSampleRate());
   }
   loopStart_ = loopStart;
 }
@@ -100,7 +101,7 @@ void AudioBufferSourceNode::applyStartToBuffer() {
   if (loop_) {
     startOffset = std::min(startOffset, loopEnd_);
   }
-  vReadIndex_ = sampleRate * startOffset;
+  vReadIndex_ = dsp::timeToFractionalFrames(startOffset, sampleRate);
 
   if (duration) {
     // Spec: `duration` counts buffer content, not context time.

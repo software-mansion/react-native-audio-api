@@ -64,6 +64,10 @@ size_t SingleBufferProcessor::currentIndex() const {
   return static_cast<size_t>(std::floor(position_));
 }
 
+bool SingleBufferProcessor::hasFractionalPosition() const {
+  return position_ != static_cast<double>(currentIndex());
+}
+
 std::shared_ptr<const AudioBuffer> SingleBufferProcessor::getBuffer() const {
   return buffer_;
 }

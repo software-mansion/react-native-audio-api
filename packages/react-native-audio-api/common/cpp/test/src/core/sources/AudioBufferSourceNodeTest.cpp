@@ -14,6 +14,7 @@
 #include <test/src/AudioParamTestUtils.h>
 #include <test/src/MockEventDispatcher.h>
 #include <memory>
+#include <numeric>
 
 namespace audioapi {
 
@@ -41,6 +42,7 @@ class TestableAudioBufferSourceNode : public AudioBufferSourceNode {
   using AudioBufferSourceNode::initStretch;
   using AudioBufferSourceNode::isEmpty;
   using AudioBufferSourceNode::setBuffer;
+  using AudioBufferSourceNode::vReadIndex_;
 };
 
 /// Recovers the concrete audio node owned by a graph node that was just added
@@ -130,6 +132,14 @@ class AudioBufferSourceNodeTest : public ::testing::Test {
   std::unique_ptr<TestableAudioBufferSourceNode> makeNodeWithoutBuffer() {
     return std::make_unique<TestableAudioBufferSourceNode>(
         context, AudioBufferSourceOptions(BaseAudioBufferSourceOptions()));
+  }
+
+  /// Sample `i` holds the value `i`, so a rendered sample is the position it was read at.
+  std::shared_ptr<AudioBuffer> makeRampBuffer(size_t frames) {
+    auto buffer = makeSilentBuffer(frames);
+    auto samples = buffer->getChannel(0)->span();
+    std::iota(samples.begin(), samples.end(), 0.0f);
+    return buffer;
   }
 
   std::shared_ptr<DSPAudioBuffer> makeOutputBuffer() {
@@ -669,6 +679,40 @@ TEST_F(AudioBufferSourceNodeTest, LoopFromConstructorOptionsKeepsPlayingPastBuff
   }
 
   EXPECT_TRUE(node->isPlaying());
+}
+
+/// Returning to rate 1 must read on from between two frames, not skip back to a whole one.
+TEST_F(AudioBufferSourceNodeTest, ReturningToUnityRateKeepsFractionalPosition) {
+  constexpr float RATE = 1.3f;
+  constexpr float TOLERANCE = 1e-3f;
+  auto *node = addNode(startWithBuffer(
+      makeNodeWithOptions(/*pitchCorrection=*/false), makeRampBuffer(8 * QUANTUM), false));
+
+  node->getPlaybackRateParam()->setValue(RATE);
+  processGraph();
+  node->getPlaybackRateParam()->setValue(1.0f);
+
+  auto out = std::make_shared<DSPAudioBuffer>(QUANTUM, 1, static_cast<float>(SAMPLE_RATE));
+  float expected = RATE * QUANTUM;
+  for (int q = 0; q < 2; ++q) {
+    context->processGraph(out.get(), QUANTUM);
+    for (float sample : out->getChannel(0)->span()) {
+      ASSERT_NEAR(sample, expected, TOLERANCE);
+      expected += 1.0f;
+    }
+  }
+}
+
+/// `frame / sampleRate * sampleRate` can land just below `frame`. That noise must not count as a
+/// fractional position, or the source would interpolate instead of copying blocks.
+TEST_F(AudioBufferSourceNodeTest, StartOffsetOnWholeFrameHasNoFractionalPosition) {
+  auto *node = addNode(makeNodeWithoutBuffer());
+  node->setBuffer(makeRampBuffer(8 * QUANTUM), makeOutputBuffer(), *context->getDisposer());
+
+  for (int frame = 0; frame < 8 * QUANTUM; ++frame) {
+    node->start(0.0, static_cast<double>(frame) / SAMPLE_RATE);
+    ASSERT_EQ(node->vReadIndex_, static_cast<double>(frame));
+  }
 }
 
 // NOLINTEND
