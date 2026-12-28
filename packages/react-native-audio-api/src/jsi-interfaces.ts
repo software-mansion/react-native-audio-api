@@ -15,6 +15,7 @@ import type {
   ChannelMergerOptions,
   ChannelSplitterOptions,
   ConstantSourceOptions,
+  ContextState,
   ConvolverOptions,
   DelayOptions,
   FileInfo,
@@ -58,7 +59,7 @@ export interface IBaseAudioContext {
   readonly sampleRate: number;
   readonly currentTime: number;
 
-  readonly state: string;
+  readonly state: ContextState;
   // passing subscriptionId(uint_64 in cpp, string in js) to the cpp
   onstatechange: string;
 

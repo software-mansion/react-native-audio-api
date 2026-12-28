@@ -224,8 +224,8 @@ export const queueSourcePauseResumeTest = async (
   setInfo('Pause/resume: paused for 1.5s.');
 
   await sleep(1500);
-  source.start(ctx.currentTime, 0);
-  setInfo('Pause/resume: resumed via start().');
+  source.resume();
+  setInfo('Pause/resume: resumed via resume().');
 
   await sleep(6500);
   source.stop();

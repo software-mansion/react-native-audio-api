@@ -2,11 +2,14 @@
 
 #include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/core/BaseAudioContext.h>
-#include <audioapi/core/ContextPromiseResolver.hpp>
 #include <audioapi/utils/Macros.h>
+#include <audioapi/utils/Result.hpp>
 
 #include <condition_variable>
+#include <cstddef>
+#include <functional>
 #include <memory>
+#include <string>
 #include <thread>
 #include <unordered_map>
 
@@ -22,20 +25,27 @@ class OfflineAudioContext : public BaseAudioContext {
   ~OfflineAudioContext() override;
   DELETE_COPY_AND_MOVE(OfflineAudioContext);
 
-  void resume(std::unique_ptr<ContextStateResolver> resolver);
-  bool suspend(double when, std::unique_ptr<ContextStateResolver> resolver);
-  void startRendering(std::unique_ptr<ContextRenderResolver> resolver);
+  using OnStateReached = std::function<void()>;
+  using OnRendered = std::function<void(const std::shared_ptr<AudioBuffer> &)>;
+
+  /// @note Call the lifecycle methods through `runLifecycleOperation()`.
+  [[nodiscard]] Result<NoneType, std::string> resume();
+  /// The callbacks run on the render thread, under `driverMutex_`, once the state has changed.
+  /// They never run after an error.
+  [[nodiscard]] Result<NoneType, std::string> suspend(double when, OnStateReached onSuspended);
+  /// @note @p onRendered may own this context: releasing it is the last thing the render thread
+  /// does.
+  [[nodiscard]] Result<NoneType, std::string> startRendering(OnRendered onRendered);
 
   /// @brief Always null, so convolver tails are computed inline on the render thread.
   std::shared_ptr<ConvolverThreadPool> getConvolverThreadPool() override;
 
  private:
-  std::unordered_map<size_t, std::unique_ptr<ContextStateResolver>> scheduledSuspends_;
-  std::unique_ptr<ContextRenderResolver> renderResolver_;
+  std::unordered_map<size_t, OnStateReached> scheduledSuspends_;
+  OnRendered onRendered_;
   bool renderingStarted_{false};
 
   const size_t length_;
-  size_t currentSampleFrame_;
 
   std::shared_ptr<DSPAudioBuffer> audioBuffer_;
   std::shared_ptr<AudioBuffer> resultBuffer_;
@@ -49,19 +59,10 @@ class OfflineAudioContext : public BaseAudioContext {
 
   /// Wakes the parked render thread; paired with `driverMutex_`.
   std::condition_variable resumed_;
-  /// The accepted resume() waiting for the render thread to wake up and resolve it.
-  /// Guarded by `driverMutex_`.
-  std::unique_ptr<ContextStateResolver> pendingResume_;
 
   void renderUntilFinished();
   /// @note `driverMutex_` must be held.
   void renderQuantum();
-  /// @brief Parks the render thread until `resume` or the destructor wakes it. A resume has
-  /// its promise resolved here; a destructor wake-up leaves `stopRendering_` for the caller.
-  /// @param driverLock Held lock on `driverMutex_`, released while parked.
-  void waitForResume(std::unique_lock<std::mutex> &driverLock);
-
-  bool isDriverRunning() const override;
 };
 
 } // namespace audioapi

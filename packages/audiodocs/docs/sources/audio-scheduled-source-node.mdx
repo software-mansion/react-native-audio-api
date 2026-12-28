@@ -41,6 +41,8 @@ Inherits all methods from [`AudioNode`](../core/audio-node.mdx#methods).
 Schedules the node to start audio playback at specified time. If no time is given, it starts immediately.
 You can invoke this method only once in node's life.
 
+It also starts an [`AudioContext`](../core/audio-context.mdx) that is not running yet, unless you suspended it with [`suspend`](../core/audio-context.mdx#suspend).
+
 | Parameter |   Type   | Description                                                 |
 | :-------: | :------: | :---------------------------------------------------------- |
 |  `when`   | `number` | The time, in seconds, at which the node will start to play. |

@@ -1,6 +1,7 @@
 #include <android/log.h>
 #include <audioapi/android/core/inputs/AndroidRecorderInput.h>
 #include <audioapi/android/system/NativeInputRouting.h>
+#include <audioapi/android/utils/OboeStreamErrors.h>
 
 #include <audioapi/core/inputs/RecorderInputGate.h>
 #include <audioapi/utils/Constants.h>
@@ -274,10 +275,6 @@ oboe::DataCallbackResult AndroidRecorderInput::onAudioReady(
 }
 
 void AndroidRecorderInput::onErrorAfterClose(oboe::AudioStream *stream, oboe::Result error) {
-  if (error != oboe::Result::ErrorDisconnected) {
-    return;
-  }
-
   // The reroute below destroys the stream, which holds a reference to this input, and can stop the
   // session, which drops the recorder's.
   auto self = shared_from_this();
@@ -292,7 +289,11 @@ void AndroidRecorderInput::onErrorAfterClose(oboe::AudioStream *stream, oboe::Re
     events = events_;
   }
 
-  events->lost();
+  if (isDeviceLost(error)) {
+    events->lost();
+  } else {
+    events->failed(oboe::convertToText(error));
+  }
 }
 
 std::shared_ptr<IRecorderInput> createPlatformRecorderInput(const AudioRecorderOptions &options) {

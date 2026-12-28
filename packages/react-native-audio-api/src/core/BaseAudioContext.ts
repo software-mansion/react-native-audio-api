@@ -28,14 +28,16 @@ import StereoPannerNode from './effects/StereoPannerNode';
 import PannerNode from './effects/PannerNode';
 import WaveShaperNode from './effects/WaveShaperNode';
 
-export default class BaseAudioContext {
+export default class BaseAudioContext<
+  TContext extends IBaseAudioContext = IBaseAudioContext,
+> {
   readonly destination: AudioDestinationNode;
   readonly listener: AudioListener;
   readonly sampleRate: number;
   /** @internal */
-  readonly context: IBaseAudioContext;
+  readonly context: TContext;
 
-  constructor(context: IBaseAudioContext) {
+  constructor(context: TContext) {
     this.context = context;
     this.destination = new AudioDestinationNode(this, context.destination);
     this.listener = new AudioListener(this, context.listener);
@@ -57,11 +59,10 @@ export default class BaseAudioContext {
   }
 
   /**
-   * Written synchronously the moment an operation is accepted, so the NEXT call
-   * validates against what has already been requested (e.g. close() right after
-   * resume() must see 'running').
+   * Backs `state`. Unlike the native context's own `state`, it changes only
+   * together with what the app is told: a settled promise or an event.
    */
-  protected _state: ContextState = 'suspended';
+  protected publishedState: ContextState = 'suspended';
 
   protected readonly audioEventEmitter = new AudioEventEmitter(
     globalThis.__AudioEventEmitter
@@ -90,16 +91,26 @@ export default class BaseAudioContext {
 
   public onstatechange: (() => void) | null = null;
 
-  protected setControlState(nextState: ContextState): void {
-    this._state = nextState;
-  }
-
   public get currentTime(): number {
     return this.context.currentTime;
   }
 
   public get state(): ContextState {
-    return this.context.state as ContextState;
+    return this.publishedState;
+  }
+
+  /** Publishes `nextState` once the native call has been accepted. */
+  protected async transitionTo(
+    nextState: ContextState,
+    nativeCall: Promise<undefined>
+  ): Promise<undefined> {
+    try {
+      await nativeCall;
+    } catch (error) {
+      throw new InvalidStateError((error as Error).message);
+    }
+    this.publishedState = nextState;
+    return undefined;
   }
 
   /**

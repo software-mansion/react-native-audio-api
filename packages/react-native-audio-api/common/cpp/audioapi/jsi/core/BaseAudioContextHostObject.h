@@ -1,15 +1,16 @@
 #pragma once
 
 #include <audioapi/core/BaseAudioContext.h>
-#include <audioapi/core/types/ContextState.h>
-#include <audioapi/jsi/core/JsContextPromiseSettler.hpp>
 #include <audioapi/jsi/utils/HostObject.h>
 #include <audioapi/jsi/utils/JsiPromise.h>
 #include <audioapi/utils/Constants.h>
+#include <audioapi/utils/Result.hpp>
 
 #include <jsi/jsi.h>
+#include <concepts>
 #include <cstddef>
 #include <memory>
+#include <string>
 #include <utility>
 
 namespace audioapi {
@@ -63,23 +64,21 @@ class BaseAudioContextHostObject : public HostObject {
 
  protected:
   /// @brief Queues a lifecycle operation (resume / suspend / close / startRendering) on the
-  /// vendor's serial lane and returns its JS promise. A successful settle moves the context to
-  /// @p nextState; @p Value is what the promise resolves with, `undefined` by default.
+  /// vendor's serial lane and returns its JS promise. @p operation settles the promise through
+  /// the settler it is handed, or keeps a copy to settle it later.
   /// Runs under the context's driver mutex, in the order JS issued the calls, and the captured
   /// context keeps itself alive until its queued operation has run.
-  template <
-      typename Value = NoneType,
-      LifecycleOperation<std::unique_ptr<ContextPromiseResolver<Value>>> Operation>
-  jsi::Value runAsyncStateChange(ContextState nextState, Operation &&operation) {
-    return promiseVendor_->runAsync([context = context_,
-                                     nextState,
-                                     operation = std::forward<Operation>(operation)](
-                                        JsPromiseSettler settler) {
-      auto resolver = std::make_unique<ContextPromiseResolver<Value>>(
-          std::make_unique<JsContextPromiseSettler<Value>>(std::move(settler)), context, nextState);
-      context->runLifecycleOperation(operation, std::move(resolver));
-    });
+  template <std::invocable<BaseAudioContext &, const JsPromiseSettler &> Operation>
+  jsi::Value runAsyncStateChange(Operation &&operation) {
+    return promiseVendor_->runAsync(
+        [context = context_,
+         operation = std::forward<Operation>(operation)](const JsPromiseSettler &settler) {
+          context->runLifecycleOperation([&] { operation(*context, settler); });
+        });
   }
+
+  /// Settles the promise of an operation that finishes before it returns.
+  static void settle(const JsPromiseSettler &settler, const Result<NoneType, std::string> &result);
 
   std::shared_ptr<BaseAudioContext> context_;
   std::shared_ptr<PromiseVendor> promiseVendor_;
