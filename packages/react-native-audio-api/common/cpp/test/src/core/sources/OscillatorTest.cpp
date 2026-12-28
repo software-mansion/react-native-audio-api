@@ -234,16 +234,18 @@ TEST_F(OscillatorTest, StepsLongerThanTheTableKeepThePhaseWrapped) {
 TEST(PeriodicWaveBandLimiting, SineWaveAtLowFrequencyProducesAudio) {
   PeriodicWave wave(24000.0f, OscillatorType::SINE, false);
   const float phase = static_cast<float>(wave.getPeriodicWaveSize()) / 4.0f;
-  float sample = wave.getSample(
-      wave.getWaveDataForFundamentalFrequency(440.0f), phase, 440.0f * wave.getScale());
+  WaveTableSource tables{};
+  wave.selectWaveTables(440.0f, tables);
+  float sample = wave.getSample(tables, phase, 440.0f * wave.getScale());
   EXPECT_GT(std::abs(sample), 0.5f);
 }
 
 TEST(PeriodicWaveBandLimiting, SineWaveAtHighFrequencyProducesAudio) {
   PeriodicWave wave(24000.0f, OscillatorType::SINE, false);
   const float phase = static_cast<float>(wave.getPeriodicWaveSize()) / 4.0f;
-  float sample = wave.getSample(
-      wave.getWaveDataForFundamentalFrequency(10000.0f), phase, 10000.0f * wave.getScale());
+  WaveTableSource tables{};
+  wave.selectWaveTables(10000.0f, tables);
+  float sample = wave.getSample(tables, phase, 10000.0f * wave.getScale());
   EXPECT_GT(std::abs(sample), 0.1f);
 }
 
@@ -263,7 +265,8 @@ TEST(PeriodicWaveInterpolation, NegativeFrequencyMatchesMathSine) {
 
   auto maxErrorFor = [&](float freqHz) {
     const float phaseInc = freqHz * tableScale;
-    const auto tables = wave.getWaveDataForFundamentalFrequency(freqHz);
+    WaveTableSource tables{};
+    wave.selectWaveTables(freqHz, tables);
     const double omega = 2.0 * M_PI * static_cast<double>(freqHz) / sampleRate;
     double phase = 0.0;
     float maxAbsError = 0.0f;
@@ -282,6 +285,25 @@ TEST(PeriodicWaveInterpolation, NegativeFrequencyMatchesMathSine) {
   EXPECT_LT(errPos, absThreshold) << "positive 100 Hz max abs error " << errPos;
   EXPECT_LT(errNeg, absThreshold) << "negative 100 Hz max abs error " << errNeg;
   EXPECT_NEAR(errPos, errNeg, 5e-6f) << "pos/neg should stay similarly accurate";
+}
+
+// A step over several tables at once can leave the phase negative until the end of the quantum.
+TEST(PeriodicWaveInterpolation, NegativePhaseMatchesWrappedPhase) {
+  PeriodicWave wave(44100.0f, OscillatorType::SAWTOOTH, false);
+  WaveTableSource tables{};
+  wave.selectWaveTables(440.0f, tables);
+  const int tableSize = wave.getPeriodicWaveSize();
+
+  // One per interpolation method: 5-point, 3-point and linear.
+  for (const float phaseIncrement : {0.1f, 0.2f, 1.0f}) {
+    for (int i = 0; i < tableSize; ++i) {
+      const double phase = i + 0.25;
+      ASSERT_FLOAT_EQ(
+          wave.getSample(tables, phase - 2.0 * tableSize, phaseIncrement),
+          wave.getSample(tables, phase, phaseIncrement))
+          << "phase " << phase << ", increment " << phaseIncrement;
+    }
+  }
 }
 
 // NOLINTEND

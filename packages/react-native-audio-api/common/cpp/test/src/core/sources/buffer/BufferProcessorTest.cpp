@@ -141,6 +141,28 @@ TEST(SingleBufferProcessorTest, TinyRateNearTheEndStaysInsideTheBuffer) {
   }
 }
 
+// The difference of two neighbours overflows here, though both of them and every value between fit.
+TEST(SingleBufferProcessorTest, LargeSamplesOfOppositeSignsDoNotOverflow) {
+  constexpr size_t length = 1000;
+  constexpr float peak = 2e38f;
+  auto buffer = std::make_shared<AudioBuffer>(length, 1, SAMPLE_RATE);
+  auto source = buffer->getChannel(0)->span();
+  for (size_t i = 0; i < length; ++i) {
+    source[i] = i % 2 == 0 ? peak : -peak;
+  }
+  SingleBufferProcessor processor;
+  processor.setBuffer(buffer);
+  processor.setEndFrame(length);
+
+  DSPAudioBuffer output(QUANTUM, 1, SAMPLE_RATE);
+  processor.process(output, 0, QUANTUM, 0.5, true, SAMPLE_RATE);
+
+  auto channel = output.getChannel(0)->span();
+  for (size_t i = 0; i < QUANTUM; ++i) {
+    ASSERT_EQ(channel[i], i % 2 == 0 ? source[i / 2] : 0.0f) << "frame " << i;
+  }
+}
+
 /// Param: playback rate.
 class QueueBufferProcessorForwardTest : public ::testing::TestWithParam<double> {};
 

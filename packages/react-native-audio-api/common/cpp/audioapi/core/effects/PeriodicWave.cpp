@@ -227,7 +227,7 @@ void PeriodicWave::createBandLimitedTables(
   }
 }
 
-WaveTableSource PeriodicWave::getWaveDataForFundamentalFrequency(float fundamentalFrequency) const {
+void PeriodicWave::selectWaveTables(float fundamentalFrequency, WaveTableSource &tables) const {
   // negative frequencies are allowed and will be treated as positive.
   fundamentalFrequency = std::fabs(fundamentalFrequency);
 
@@ -247,7 +247,7 @@ WaveTableSource PeriodicWave::getWaveDataForFundamentalFrequency(float fundament
 
   // get the wave data for the lower and higher range index.
   // calculate the interpolation factor between the lower and higher range data.
-  return {
+  tables = {
       .lower = bandLimitedTables_->getChannel(lowerRangeIndex),
       .higher = bandLimitedTables_->getChannel(higherRangeIndex),
       .interpolationFactor = pitchRange - static_cast<float>(lowerRangeIndex),
@@ -266,7 +266,7 @@ float PeriodicWave::doInterpolation(
   // We use linear, 3-point Lagrange, or 5-point Lagrange interpolation based on
   // the value of phase increment. https://dlmf.nist.gov/3.3#ii
 
-  const auto index = static_cast<int>(phase);
+  const auto index = static_cast<int>(std::floor(phase));
   const auto factor = static_cast<float>(phase - static_cast<double>(index));
 
   // Use |phaseIncrement| so negative frequencies select the same

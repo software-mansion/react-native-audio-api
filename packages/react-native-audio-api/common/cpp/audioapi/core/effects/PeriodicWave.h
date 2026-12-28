@@ -59,9 +59,11 @@ class PeriodicWave {
 
   /// Picks the band-limited tables for a frequency. Costs a log2f, so callers keep the result
   /// while the frequency stays the same.
-  [[nodiscard]] WaveTableSource getWaveDataForFundamentalFrequency(
-      float fundamentalFrequency) const;
+  /// @param tables Filled in place. Returned by value, it would be copied with loads wider than the
+  /// stores that wrote it, which stalls ARM cores on every sample of a moving pitch.
+  void selectWaveTables(float fundamentalFrequency, WaveTableSource &tables) const;
 
+  /// @param phase In table samples. May lie outside the table, on either side.
   [[nodiscard]] float getSample(const WaveTableSource &source, double phase, float phaseIncrement)
       const;
 

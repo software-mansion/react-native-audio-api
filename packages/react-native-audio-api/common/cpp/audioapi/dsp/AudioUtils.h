@@ -36,7 +36,7 @@ namespace audioapi::dsp {
 }
 
 [[nodiscard]] inline float linearInterpolate(float current, float next, float factor) {
-  return current + factor * (next - current);
+  return (1.0f - factor) * current + factor * next;
 }
 
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables) -- function, not variable

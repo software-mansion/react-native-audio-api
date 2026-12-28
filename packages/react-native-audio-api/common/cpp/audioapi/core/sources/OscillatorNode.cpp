@@ -93,7 +93,7 @@ void OscillatorNode::processNode(const RenderQuantum &quantum) {
 
     if (detunedFrequency != tableFrequency) {
       tableFrequency = detunedFrequency;
-      tables = periodicWave_->getWaveDataForFundamentalFrequency(tableFrequency);
+      periodicWave_->selectWaveTables(tableFrequency, tables);
     }
 
     channelSpan[i] = periodicWave_->getSample(tables, currentPhase, phaseIncrement);
