@@ -30,15 +30,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  nitro-app:
+    name: Nitro example app
+    if: github.repository == 'software-mansion/react-native-audio-api' && inputs.package != 'react-native-audio-api'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/nitro-build.yml
+
   build:
-    if: github.repository == 'software-mansion/react-native-audio-api'
+    needs: nitro-app
+    # nitro-audio-api is published only if its example app builds; react-native-audio-api always.
+    if: >-
+      !cancelled() && github.repository == 'software-mansion/react-native-audio-api' &&
+      (inputs.package != 'nitro-audio-api' || needs.nitro-app.result == 'success')
     runs-on: ubuntu-latest
     environment: deployment
     strategy:
       fail-fast: false
       matrix:
         # The nightly schedule has no inputs and publishes both.
-        package: ${{ fromJSON(inputs.package && format('["{0}"]', inputs.package) || '["react-native-audio-api", "nitro-audio-api"]') }}
+        package: >-
+          ${{ fromJSON(
+            inputs.package && format('["{0}"]', inputs.package) ||
+            needs.nitro-app.result == 'success' && '["react-native-audio-api", "nitro-audio-api"]' ||
+            '["react-native-audio-api"]'
+          ) }}
     permissions:
       contents: read
       id-token: write

@@ -32,8 +32,7 @@ jobs:
       fabric-example: ${{ github.event_name != 'pull_request' || steps.filter.outputs.fabric-example == 'true' }}
       android: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.native == 'true' || steps.filter.outputs.android == 'true' }}
       ios: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.native == 'true' || steps.filter.outputs.ios == 'true' }}
-      nitro-android: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.nitro-native == 'true' || steps.filter.outputs.nitro-android == 'true' }}
-      nitro-ios: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.nitro-native == 'true' || steps.filter.outputs.nitro-ios == 'true' }}
+      nitro-app: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.nitro-app == 'true' }}
       benchmarks: ${{ github.event_name == 'pull_request' && steps.filter.outputs.benchmarks == 'true' }}
       wpt: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && steps.filter.outputs.wpt == 'true') }}
     steps:
@@ -109,18 +108,13 @@ jobs:
               - 'apps/fabric-example/ios/**'
               - 'apps/fabric-example/Gemfile'
               - 'apps/fabric-example/Gemfile.lock'
-            nitro-native:
-              - *toolchain
-              - 'packages/react-native-audio-api/common/**'
-              - 'packages/react-native-audio-api/scripts/**'
-              - 'packages/react-native-audio-api/package.json'
+            # packages/react-native-audio-api is left out on purpose: Nitro compiles its sources,
+            # but this build is too slow for every engine PR. It also runs before each
+            # nitro-audio-api publish, which catches those breakages.
+            nitro-app:
               - 'packages/nitro-audio-api/**'
               - 'apps/nitro-example/**'
               - '.github/workflows/nitro-build.yml'
-            nitro-android:
-              - 'packages/react-native-audio-api/android/**'
-            nitro-ios:
-              - 'packages/react-native-audio-api/ios/**'
             benchmarks:
               - 'packages/react-native-audio-api/common/cpp/audioapi/**'
               - 'packages/react-native-audio-api/benchmarks/**'
@@ -196,11 +190,8 @@ jobs:
   nitro-build:
     name: Nitro example app
     needs: changes
-    if: needs.changes.outputs.nitro-android == 'true' || needs.changes.outputs.nitro-ios == 'true'
+    if: needs.changes.outputs.nitro-app == 'true'
     uses: ./.github/workflows/nitro-build.yml
-    with:
-      android: ${{ needs.changes.outputs.nitro-android == 'true' }}
-      ios: ${{ needs.changes.outputs.nitro-ios == 'true' }}
 
   wpt:
     name: WPT
