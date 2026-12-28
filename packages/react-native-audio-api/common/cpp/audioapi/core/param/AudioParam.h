@@ -54,11 +54,8 @@ class AudioParam : public GeneralizedAudioParam {
   void setTargetAtTime(float target, double startTime, double timeConstant);
 
   /// @note Audio Thread only
-  void setValueCurveAtTime(
-      const std::shared_ptr<AudioArray> &values,
-      size_t length,
-      double startTime,
-      double duration);
+  void
+  setValueCurveAtTime(const std::shared_ptr<AudioArray> &values, double startTime, double duration);
 
   /// @note Audio Thread only
   void cancelScheduledValues(double cancelTime);

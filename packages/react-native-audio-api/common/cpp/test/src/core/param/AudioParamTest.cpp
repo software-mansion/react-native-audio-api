@@ -134,7 +134,7 @@ TEST_F(AudioParamTest, SetValueCurveAtTime) {
   curveSpan[2] = 0.2f;
   curveSpan[3] = 0.8f;
   curveSpan[4] = 0.5f;
-  param.setValueCurveAtTime(curve, curve->getSize(), 0.1, 0.2);
+  param.setValueCurveAtTime(curve, 0.1, 0.2);
   // 5 elements over 0.2s => each element is 0.04s apart
 
   EXPECT_FLOAT_EQ(param.process(0.05), 0.0f);
@@ -291,7 +291,7 @@ TEST_F(AudioParamTest, CancelScheduledValuesAtCurveStart) {
   auto curve = std::make_shared<AudioArray>(2);
   curve->span()[0] = 0.0f;
   curve->span()[1] = 1.0f;
-  param.setValueCurveAtTime(curve, 2, 0.2, 0.2); // automationTime = startTime = 0.2
+  param.setValueCurveAtTime(curve, 0.2, 0.2); // automationTime = startTime = 0.2
   param.cancelScheduledValues(0.2);
 
   EXPECT_FLOAT_EQ(param.process(0.2), 0.0f);
@@ -305,7 +305,7 @@ TEST_F(AudioParamTest, CancelScheduledValuesWithinCurveRangeLeavesCurveIntact) {
   auto curve = std::make_shared<AudioArray>(2);
   curve->span()[0] = 0.0f;
   curve->span()[1] = 1.0f;
-  param.setValueCurveAtTime(curve, 2, 0.0, 0.4); // automationTime = 0.0
+  param.setValueCurveAtTime(curve, 0.0, 0.4); // automationTime = 0.0
   param.setValueAtTime(0.5, 0.6);
   param.cancelScheduledValues(0.2); // curve survives; event at 0.6 removed
 
@@ -553,7 +553,7 @@ TEST_F(AudioParamTest, CancelAndHoldAtTimeWithSetValueCurveWithinRange) {
   for (int i = 0; i < 5; ++i) {
     curve->span()[i] = i * 0.25f;
   }
-  param.setValueCurveAtTime(curve, 5, 0.0, 0.4);
+  param.setValueCurveAtTime(curve, 0.0, 0.4);
   // cancelTime = 0.2: k = floor(4/0.4 * 0.2) = 2 -> holdValue = curve[2] = 0.5
   param.cancelAndHoldAtTime(0.2);
 
@@ -568,7 +568,7 @@ TEST_F(AudioParamTest, CancelAndHoldAtTimeWithSetValueCurveAfterRange) {
   auto curve = std::make_shared<AudioArray>(2);
   curve->span()[0] = 0.0f;
   curve->span()[1] = 1.0f;
-  param.setValueCurveAtTime(curve, 2, 0.0, 0.2); // curve ends at t=0.2
+  param.setValueCurveAtTime(curve, 0.0, 0.2); // curve ends at t=0.2
   param.setValueAtTime(0.5, 0.4);
   param.cancelAndHoldAtTime(0.3); // after curve end — event at 0.4 removed
 
@@ -688,7 +688,7 @@ TEST_F(AudioParamTest, SetValueCurveOutsideRangeClampsOutput) {
   curve->span()[1] = 0.5f;
   curve->span()[2] = 2.0f;
   curve->span()[3] = 0.25f;
-  param.setValueCurveAtTime(curve, 4, 0.0, 1.0);
+  param.setValueCurveAtTime(curve, 0.0, 1.0);
 
   EXPECT_FLOAT_EQ(param.process(0.0), 0.0f);
   EXPECT_FLOAT_EQ(param.process(1.0 / 3.0), 0.5f);

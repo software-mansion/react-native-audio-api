@@ -1,7 +1,7 @@
 #include <audioapi/core/param/ParamEventType.h>
 #include <audioapi/core/param/ParamQueueBase.hpp>
-#include <audioapi/core/param/ParamRenderEventFactory.h>
 #include <audioapi/core/param/ParamRenderQueue.h>
+#include <audioapi/core/param/RenderParamEvent.h>
 #include <cmath>
 #include <optional>
 #include <utility>
@@ -79,15 +79,21 @@ bool ParamRenderQueue::renderCurve(size_t firstFrame, std::span<float> output) c
     return false;
   }
 
+  const double elapsed = firstTime - event.getStartTime();
+
   if (event.isValueCurve()) {
+    const auto curve = event.getCurve();
+    const double pointsPerSecond =
+        static_cast<double>(curve.size() - 1) / (event.getEndTime() - event.getStartTime());
+    const double position = elapsed * pointsPerSecond;
+    const double pointsPerFrame = pointsPerSecond / sampleRate_;
     for (size_t i = 0; i < output.size(); ++i) {
-      output[i] = event.calculateValueAtTime(static_cast<double>(firstFrame + i) / sampleRate_);
+      output[i] = valueCurveAt(curve, position + static_cast<double>(i) * pointsPerFrame);
     }
     return true;
   }
 
   const float startValue = event.getStartValue();
-  const double elapsed = firstTime - event.getStartTime();
 
   if (event.isSetTarget()) {
     const float target = event.getTarget();
@@ -203,8 +209,8 @@ void ParamRenderQueue::cancelScheduledValues(double cancelTime) {
   // An event may already have been promoted out of the queue; the erase above cannot see it
   if (currentEvent_ && currentEvent_->getAutomationTime() >= cancelTime) {
     // restore value from before currentEvent_ and discard it
-    currentEvent_ = ParamRenderEventFactory::createSetValueEvent(
-        currentEvent_->getStartValue(), currentEvent_->getStartTime());
+    currentEvent_ =
+        RenderParamEvent::setValue(currentEvent_->getStartValue(), currentEvent_->getStartTime());
   }
 }
 
@@ -247,7 +253,7 @@ void ParamRenderQueue::cancelAndHoldAtTime(double cancelTime) {
       // Insert setValueAtTime to freeze the exponential approach
       float holdValue = getValueOfPreviousEventAt(*e1It, cancelTime);
       eventQueue_.erase(e2It, eventQueue_.end());
-      this->push(ParamRenderEventFactory::createSetValueEvent(holdValue, cancelTime));
+      this->push(RenderParamEvent::setValue(holdValue, cancelTime));
       return;
     }
 
@@ -267,7 +273,7 @@ void ParamRenderQueue::cancelAndHoldAtTime(double cancelTime) {
     if (currentEvent_->isSetTarget()) {
       float holdValue = getValueOfPreviousEventAt(*currentEvent_, cancelTime);
       eventQueue_.erase(eventQueue_.begin(), eventQueue_.end());
-      this->push(ParamRenderEventFactory::createSetValueEvent(holdValue, cancelTime));
+      this->push(RenderParamEvent::setValue(holdValue, cancelTime));
       return;
     }
 

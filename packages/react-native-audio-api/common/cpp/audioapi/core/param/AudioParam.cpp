@@ -1,6 +1,6 @@
 #include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/core/param/AudioParam.h>
-#include <audioapi/core/param/ParamRenderEventFactory.h>
+#include <audioapi/core/param/RenderParamEvent.h>
 #include <audioapi/core/types/ChannelInterpretation.h>
 
 #include <algorithm>
@@ -28,28 +28,26 @@ float AudioParam::getValueAtTimeUnmodulated(double time) {
 }
 
 void AudioParam::setValueAtTime(float value, double startTime) {
-  this->updateQueue(ParamRenderEventFactory::createSetValueEvent(value, startTime));
+  this->updateQueue(RenderParamEvent::setValue(value, startTime));
 }
 
 void AudioParam::linearRampToValueAtTime(float value, double endTime) {
-  this->updateQueue(ParamRenderEventFactory::createLinearRampEvent(value, endTime));
+  this->updateQueue(RenderParamEvent::linearRamp(value, endTime));
 }
 
 void AudioParam::exponentialRampToValueAtTime(float value, double endTime) {
-  this->updateQueue(ParamRenderEventFactory::createExponentialRampEvent(value, endTime));
+  this->updateQueue(RenderParamEvent::exponentialRamp(value, endTime));
 }
 
 void AudioParam::setTargetAtTime(float target, double startTime, double timeConstant) {
-  this->updateQueue(ParamRenderEventFactory::createSetTargetEvent(target, startTime, timeConstant));
+  this->updateQueue(RenderParamEvent::setTarget(target, startTime, timeConstant));
 }
 
 void AudioParam::setValueCurveAtTime(
     const std::shared_ptr<AudioArray> &values,
-    size_t length,
     double startTime,
     double duration) {
-  this->updateQueue(
-      ParamRenderEventFactory::createSetValueCurveEvent(values, length, startTime, duration));
+  this->updateQueue(RenderParamEvent::valueCurve(values, startTime, duration));
 }
 
 void AudioParam::cancelScheduledValues(double cancelTime) {
