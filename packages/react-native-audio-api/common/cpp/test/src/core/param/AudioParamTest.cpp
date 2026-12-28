@@ -982,6 +982,21 @@ TEST_F(AudioParamTest, ARateSetTargetFollowsTheFormulaOnEveryFrame) {
   }
 }
 
+// The start snaps down to the first frame of the quantum, which is then before the exact start. A
+// curve this steep overflows when extrapolated back to that frame.
+TEST_F(AudioParamTest, SteepSetTargetHoldsTheStartValueUntilItsExactStart) {
+  const double rate = context->getSampleRate();
+  auto param = TestableAudioParam(10.0f, -10000.0f, 10000.0f, context);
+  param.setTargetAtTime(5000.0f, 128.3 / rate, 1e-9);
+
+  const auto out =
+      param.processARateParam(test::quantumAt(128 / rate, rate, 128))->getChannel(0)->span();
+  EXPECT_FLOAT_EQ(out[0], 10.0f);
+  for (int i = 1; i < 128; ++i) {
+    ASSERT_FLOAT_EQ(out[i], 5000.0f) << "frame " << i;
+  }
+}
+
 // NOLINTEND
 
 } // namespace audioapi

@@ -2,6 +2,7 @@
 #include <audioapi/core/param/ParamQueueBase.hpp>
 #include <audioapi/core/param/ParamRenderQueue.h>
 #include <audioapi/core/param/RenderParamEvent.h>
+#include <algorithm>
 #include <cmath>
 #include <optional>
 #include <utility>
@@ -34,7 +35,8 @@ std::optional<float> ParamRenderQueue::computeValueAtTime(double time) {
     return event.getEndValue();
   }
 
-  return event.calculateValueAtTime(time);
+  // The snapped start can be before the exact one, where the curve has no value yet.
+  return event.calculateValueAtTime(std::max(time, event.getStartTime()));
 }
 
 double ParamRenderQueue::effectiveEndTime(const RenderParamEvent &event) const {
@@ -72,7 +74,7 @@ bool ParamRenderQueue::renderCurve(size_t firstFrame, std::span<float> output) c
   const double lastTime = static_cast<double>(firstFrame + output.size() - 1) / sampleRate_;
   const bool nextEventStartsInBlock = !eventQueue_.isEmpty() &&
       snapToSampleFrameTime(eventQueue_.peekFront().getStartTime()) <= lastTime;
-  const bool startsLater = firstTime < snapToSampleFrameTime(event.getStartTime());
+  const bool startsLater = firstTime < event.getStartTime();
   // setTargetAtTime runs until the next event.
   const bool endsInBlock = !event.isSetTarget() && lastTime >= effectiveEndTime(event);
   if (startsLater || endsInBlock || nextEventStartsInBlock) {
