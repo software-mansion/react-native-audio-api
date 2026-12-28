@@ -17,7 +17,10 @@ struct OscillatorOptions;
 
 /// @see https://webaudio.github.io/web-audio-api/#computedoscfrequency
 inline float combineOscFrequency(float frequency, float detune) {
-  return frequency * (detune == 0.0f ? 1.0f : exp2f(detune * CENTS_TO_RATIO));
+  if (detune == 0.0f) [[likely]] {
+    return frequency;
+  }
+  return frequency * exp2f(detune * CENTS_TO_RATIO);
 }
 
 class OscillatorNode : public AudioScheduledSourceNode {

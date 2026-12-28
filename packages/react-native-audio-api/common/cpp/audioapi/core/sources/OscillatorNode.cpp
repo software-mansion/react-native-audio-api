@@ -93,22 +93,15 @@ void OscillatorNode::processNode(const RenderQuantum &quantum) {
 
     if (detunedFrequency != tableFrequency) {
       tableFrequency = detunedFrequency;
-      periodicWave_->selectWaveTables(tableFrequency, tables);
+      tables = periodicWave_->getWaveDataForFundamentalFrequency(tableFrequency);
     }
 
     channelSpan[i] = periodicWave_->getSample(tables, currentPhase, phaseIncrement);
 
     currentPhase += static_cast<double>(phaseIncrement);
-    // Enough for a step of up to one table, which is every step of a wave made at this rate.
-    if (currentPhase >= tableSize) {
-      currentPhase -= tableSize;
-    } else if (currentPhase < 0.0) {
-      currentPhase += tableSize;
-    }
   }
 
-  // A wave from a lower-rate context can step over several tables at once. The lookup masks its
-  // index, so catching up once per quantum is enough to keep the phase from growing without bound.
+  // Once per quantum is enough, since the lookup masks its index.
   phase_ = currentPhase - std::floor(currentPhase * invTableSize) * tableSize;
 
   for (size_t ch = 1; ch < numChannels; ++ch) {
