@@ -38,9 +38,10 @@ std::shared_ptr<AudioBuffer> makeBuffer(size_t frames, size_t firstFrame = 0) {
 
 } // namespace
 
-/// Params: playback rate, loop, buffer length.
+/// Params: playback rate, loop, buffer length. The rate is a float, as in the engine: a double -0.9
+/// can land exactly on the first frame, where rounding decides whether that frame plays.
 class SingleBufferProcessorRateTest
-    : public ::testing::TestWithParam<std::tuple<double, bool, size_t>> {};
+    : public ::testing::TestWithParam<std::tuple<float, bool, size_t>> {};
 
 TEST_P(SingleBufferProcessorRateTest, MatchesFrameByFrameInterpolation) {
   const auto [rate, loop, length] = GetParam();
