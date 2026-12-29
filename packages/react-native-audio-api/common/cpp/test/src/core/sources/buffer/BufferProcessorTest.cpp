@@ -1,5 +1,4 @@
 #include <audioapi/audiodata/AudioBuffer.hpp>
-#include <audioapi/core/sources/buffer/QueueBufferProcessor.h>
 #include <audioapi/core/sources/buffer/SingleBufferProcessor.h>
 #include <audioapi/utils/Constants.h>
 #include <gtest/gtest.h>
@@ -25,12 +24,12 @@ float sampleAt(size_t frame, size_t channel) {
   return std::sin(0.37f * static_cast<float>(frame) + static_cast<float>(channel));
 }
 
-std::shared_ptr<AudioBuffer> makeBuffer(size_t frames, size_t firstFrame = 0) {
+std::shared_ptr<AudioBuffer> makeBuffer(size_t frames) {
   auto buffer = std::make_shared<AudioBuffer>(frames, 2, SAMPLE_RATE);
   for (size_t ch = 0; ch < 2; ++ch) {
     auto span = buffer->getChannel(ch)->span();
     for (size_t i = 0; i < frames; ++i) {
-      span[i] = sampleAt(firstFrame + i, ch);
+      span[i] = sampleAt(i, ch);
     }
   }
   return buffer;
@@ -246,46 +245,5 @@ TEST(SingleBufferProcessorTest, LargeSamplesOfOppositeSignsDoNotOverflow) {
     ASSERT_EQ(channel[i], i % 2 == 0 ? source[i / 2] : 0.0f) << "frame " << i;
   }
 }
-
-/// Param: playback rate.
-class QueueBufferProcessorForwardTest : public ::testing::TestWithParam<double> {};
-
-TEST_P(QueueBufferProcessorForwardTest, InterpolatesSeamlesslyAcrossBuffers) {
-  const double rate = GetParam();
-  BufferQueue queue;
-  size_t total = 0;
-  // From shorter than a step to longer than a quantum.
-  for (size_t length : {300, 1, 5, 128, 129, 2, 700}) {
-    queue.emplace_back(total, makeBuffer(length, total));
-    total += length;
-  }
-
-  QueueBufferProcessor processor(&queue, {});
-  DSPAudioBuffer output(QUANTUM, 2, SAMPLE_RATE);
-  double position = 0.0;
-  for (size_t q = 0; q < QUANTA; ++q) {
-    processor.process(output, 0, QUANTUM, rate, true, SAMPLE_RATE);
-    for (size_t i = 0; i < QUANTUM; ++i, position += rate) {
-      const auto index = static_cast<size_t>(position);
-      if (index + 1 >= total) {
-        return;
-      }
-      const auto factor = static_cast<float>(position - static_cast<double>(index));
-      for (size_t ch = 0; ch < 2; ++ch) {
-        const float current = sampleAt(index, ch);
-        ASSERT_NEAR(
-            output.getChannel(ch)->span()[i],
-            current + factor * (sampleAt(index + 1, ch) - current),
-            1e-5f)
-            << "channel " << ch << " quantum " << q << " frame " << i;
-      }
-    }
-  }
-}
-
-INSTANTIATE_TEST_SUITE_P(
-    Rates,
-    QueueBufferProcessorForwardTest,
-    ::testing::Values(0.3, 0.9, 1.7, 7.3));
 
 // NOLINTEND

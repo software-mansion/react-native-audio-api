@@ -204,10 +204,9 @@ class AudioNode : public graph::GraphObject, public std::enable_shared_from_this
   /// @brief Number of channels this node emits; the width of `audioBuffer_`
   ///
   /// Atomic because it is read on the JS thread during channel negotiation
-  /// (`getOutputChannelNumber` overrides) while AudioBufferQueueSource and
-  /// RecorderAdapter write it from other threads once they learn their
-  /// channel count. Every other writer is the control thread, which must
-  /// renegotiate after a change.
+  /// (`getOutputChannelNumber` overrides) while RecorderAdapter writes it from
+  /// another thread once it learns its channel count. Every other writer is
+  /// the control thread, which must renegotiate after a change.
   std::atomic<int> outputChannelNumber_ = DEFAULT_CHANNEL_COUNT;
   ChannelCountMode channelCountMode_ = ChannelCountMode::MAX;
   ChannelInterpretation channelInterpretation_ = ChannelInterpretation::SPEAKERS;

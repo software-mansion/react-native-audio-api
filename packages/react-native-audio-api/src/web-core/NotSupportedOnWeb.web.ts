@@ -27,9 +27,3 @@ export class AudioConsumer {
     throw notSupportedOnWeb('AudioConsumer');
   }
 }
-
-export class AudioBufferQueueSourceNode {
-  constructor() {
-    throw notSupportedOnWeb('AudioBufferQueueSourceNode');
-  }
-}

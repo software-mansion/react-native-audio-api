@@ -27,9 +27,6 @@ class AudioBufferBaseSourceNodeHostObject : public AudioScheduledSourceNodeHostO
   JSI_PROPERTY_SETTER_DECL(onpositionchanged);
   JSI_PROPERTY_SETTER_DECL(onpositionchangedInterval);
 
-  JSI_HOST_FUNCTION_DECL(getInputLatency);
-  JSI_HOST_FUNCTION_DECL(getOutputLatency);
-
  protected:
   AudioBufferBaseSourceNode *const bufferBaseSourceNode_;
 
@@ -37,8 +34,6 @@ class AudioBufferBaseSourceNodeHostObject : public AudioScheduledSourceNodeHostO
   std::shared_ptr<AudioParamHostObject> playbackRateParam_;
 
   int onpositionchangedInterval_;
-  double inputLatency_ = 0;
-  double outputLatency_ = 0;
   bool pitchCorrection_;
   bool stretchHasBeenInit_ = false;
 

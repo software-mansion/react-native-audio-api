@@ -23,7 +23,7 @@ Expo Audio is a media player: you give it a file or URL and control playback.
 | Sample-accurate scheduling                                   |       ❌       |                                                                         ✅                                                                          |
 | Animating UI from audio without the JS thread                |       ❌       | ✅ <br /> [`WorkletNode`](../worklets/worklet-node.mdx) runs your callback on the UI runtime, where it can update Reanimated shared values directly |
 | Built-in playlist                                            |       ✅       |                                                                         ❌                                                                          |
-| Playing chunked audio, for example from a text-to-speech API |       ❌       |          ✅ <br /> [`AudioBufferQueueSourceNode`](../sources/audio-buffer-queue-source-node.mdx) plays buffers as you enqueue them gapless          |
+| Playing chunked audio, for example from a text-to-speech API |       ❌       |    ✅ <br /> Start an [`AudioBufferSourceNode`](../sources/audio-buffer-source-node.mdx) for each chunk when the previous one ends, without gaps    |
 | Playback rate and pitch correction                           |       ✅       |                                                                         ✅                                                                          |
 
 </div>

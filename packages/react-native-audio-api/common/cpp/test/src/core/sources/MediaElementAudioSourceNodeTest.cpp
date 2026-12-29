@@ -248,10 +248,9 @@ TEST_F(MediaElementAudioSourceNodeTest, PausedStreamSourceFinishesAtItsStopTime)
 
   renderQuantumPeak();
   renderQuantumPeak();
-  EXPECT_FALSE(streamSource->hasEnded());
+  EXPECT_FALSE(streamSource->isFinished());
 
   renderQuantumPeak(); // the quantum holding the stop time
-  EXPECT_TRUE(streamSource->hasEnded());
   EXPECT_TRUE(streamSource->isFinished());
 }
 

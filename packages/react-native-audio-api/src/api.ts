@@ -1,7 +1,6 @@
 export { default as AnalyserNode } from './core/analysis/AnalyserNode';
 export { default as AudioBuffer } from './audiodata/AudioBuffer';
 export { default as AudioConsumer } from './core/inputs/AudioConsumer';
-export { default as AudioBufferQueueSourceNode } from './core/sources/AudioBufferQueueSourceNode';
 export { default as AudioBufferSourceNode } from './core/sources/AudioBufferSourceNode';
 export { default as AudioContext } from './core/AudioContext';
 export {

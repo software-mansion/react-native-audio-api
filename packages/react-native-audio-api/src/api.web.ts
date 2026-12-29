@@ -53,11 +53,7 @@ export function encodeAudioData(
 export * from './types';
 export * from './system/types';
 export { default as FilePreset } from './utils/filePresets';
-export {
-  AudioBufferQueueSourceNode,
-  AudioConsumer,
-  AudioRecorder,
-} from './web-core/NotSupportedOnWeb.web';
+export { AudioConsumer, AudioRecorder } from './web-core/NotSupportedOnWeb.web';
 
 export * from './system/notification/types';
 export type { default as AudioEventSubscription } from './events/AudioEventSubscription';

@@ -34,10 +34,6 @@ AudioBufferBaseSourceNodeHostObject::AudioBufferBaseSourceNodeHostObject(
   addSetters(
       JSI_EXPORT_PROPERTY_SETTER(AudioBufferBaseSourceNodeHostObject, onpositionchanged),
       JSI_EXPORT_PROPERTY_SETTER(AudioBufferBaseSourceNodeHostObject, onpositionchangedInterval));
-
-  addFunctions(
-      JSI_EXPORT_FUNCTION(AudioBufferBaseSourceNodeHostObject, getInputLatency),
-      JSI_EXPORT_FUNCTION(AudioBufferBaseSourceNodeHostObject, getOutputLatency));
 }
 
 AudioBufferBaseSourceNodeHostObject::~AudioBufferBaseSourceNodeHostObject() {
@@ -73,22 +69,11 @@ JSI_PROPERTY_SETTER_IMPL(AudioBufferBaseSourceNodeHostObject, onpositionchangedI
   onpositionchangedInterval_ = interval;
 }
 
-JSI_HOST_FUNCTION_IMPL(AudioBufferBaseSourceNodeHostObject, getInputLatency) {
-  return {inputLatency_};
-}
-
-JSI_HOST_FUNCTION_IMPL(AudioBufferBaseSourceNodeHostObject, getOutputLatency) {
-  return {outputLatency_};
-}
-
 void AudioBufferBaseSourceNodeHostObject::initStretch(int channelCount, float sampleRate) {
   if (stretchHasBeenInit_) {
     return;
   }
   stretchHasBeenInit_ = true;
-
-  inputLatency_ = dsp::WsolaStretcher::INPUT_LATENCY_MS / 1000.0;
-  outputLatency_ = dsp::WsolaStretcher::OUTPUT_LATENCY_MS / 1000.0;
 
   auto playbackRateBuffer = std::make_shared<DSPAudioBuffer>(
       dsp::WsolaStretcher::MAX_PLAYBACK_RATE * RENDER_QUANTUM_SIZE, channelCount, sampleRate);

@@ -36,13 +36,6 @@ jsi::Object toJsiObject(jsi::Runtime &runtime, const StringPayload &payload) {
   return makeObject(runtime, {{payload.name.c_str(), toJsiValue(runtime, payload.reason)}});
 }
 
-jsi::Object toJsiObject(jsi::Runtime &runtime, const BufferEndedPayload &payload) {
-  return makeObject(
-      runtime,
-      {{"bufferId", toJsiValue(runtime, std::to_string(payload.bufferId))},
-       {"isLastBufferInQueue", payload.isLastBufferInQueue}});
-}
-
 jsi::Object toJsiObject(jsi::Runtime &runtime, const AudioReadyPayload &payload) {
   return makeObject(
       runtime,

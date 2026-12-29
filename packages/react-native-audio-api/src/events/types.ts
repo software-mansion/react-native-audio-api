@@ -44,11 +44,6 @@ type SystemEvents = {
   routeChange: OnRouteChangeEventType;
 };
 
-export interface OnBufferEndEventType {
-  bufferId: string;
-  isLastBufferInQueue: boolean;
-}
-
 /**
  * Represents the data payload received by the audio recorder callback each time
  * a new audio buffer becomes available during recording.
@@ -78,7 +73,6 @@ interface AudioAPIEvents {
   loopEnded: EventEmptyType;
   audioReady: OnAudioReadyEventType;
   positionChanged: EventTypeWithValue;
-  bufferEnded: OnBufferEndEventType;
   recorderError: OnRecorderErrorEventType;
   /** `value` is true while an `<Audio>` source is stalled on decoded data. */
   bufferingStateChanged: EventTypeWithBool;

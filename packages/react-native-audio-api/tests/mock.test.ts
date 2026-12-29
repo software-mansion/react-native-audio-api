@@ -167,40 +167,6 @@ describe('React Native Audio API Mocks', () => {
     });
   });
 
-  describe('Custom Nodes', () => {
-    let context: MockAPI.AudioContext;
-
-    beforeEach(() => {
-      context = new MockAPI.AudioContext();
-    });
-
-    describe('AudioBufferQueueSourceNode', () => {
-      it('should create an AudioBufferQueueSourceNode', () => {
-        const queueSource = context.createBufferQueueSource();
-        expect(queueSource).toBeInstanceOf(MockAPI.AudioBufferQueueSourceNode);
-      });
-
-      it('should support buffer queueing operations', () => {
-        const queueSource = context.createBufferQueueSource();
-        const buffer = context.createBuffer(2, 1024, 44100);
-
-        const bufferId = queueSource.enqueueBuffer(buffer);
-        expect(typeof bufferId).toBe('string');
-        expect(bufferId.length).toBeGreaterThan(0);
-
-        expect(() => queueSource.dequeueBuffer(bufferId)).not.toThrow();
-        expect(() => queueSource.clearBuffers()).not.toThrow();
-      });
-
-      it('should support onbufferended callback', () => {
-        const queueSource = context.createBufferQueueSource();
-        const callback = jest.fn();
-        queueSource.onbufferended = callback;
-        expect(queueSource.onbufferended).toBe(callback);
-      });
-    });
-  });
-
   describe('AudioRecorder', () => {
     let recorder: MockAPI.AudioRecorder;
 

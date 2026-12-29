@@ -2,8 +2,7 @@
 
 /**
  * Event-handler attributes (`onended`, `onloopended`, `onpositionchanged`, ...)
- * must not accumulate listener registrations in the native
- * EventLoop.
+ * must not accumulate listener registrations in the native EventLoop.
  *
  * It is process-global and stores each handler as a
  * `std::shared_ptr<jsi::Function>`, so a registration that is never removed
@@ -22,7 +21,6 @@
 
 import AudioScheduledSourceNode from '../src/core/sources/AudioScheduledSourceNode';
 import AudioBufferBaseSourceNode from '../src/core/sources/AudioBufferBaseSourceNode';
-import AudioBufferQueueSourceNode from '../src/core/sources/AudioBufferQueueSourceNode';
 
 /** Records every add/remove so a test can assert nothing is left dangling. */
 class RecordingEventEmitter {
@@ -196,37 +194,6 @@ describe('AudioBufferBaseSourceNode.onpositionchanged', () => {
     node.onpositionchanged = null;
 
     expect(nativeNode.onpositionchanged).toBe('0');
-    expect(emitter.outstanding()).toEqual([]);
-  });
-});
-
-describe('AudioBufferQueueSourceNode.onbufferended', () => {
-  let nativeNode: ReturnType<typeof createNativeNode>;
-  let node: AudioBufferQueueSourceNode;
-
-  beforeEach(() => {
-    nativeNode = createNativeNode({
-      detune: createNativeParam(0),
-      playbackRate: createNativeParam(1),
-      onbufferended: '0',
-    });
-    const context = createContext();
-    context.context = { createBufferQueueSource: () => nativeNode };
-    node = new AudioBufferQueueSourceNode(context);
-  });
-
-  it('removes the previous registration when reassigned', () => {
-    node.onbufferended = () => {};
-    node.onbufferended = () => {};
-
-    expect(emitter.outstanding()).toEqual(['sub-2']);
-  });
-
-  it('removes the registration when set to null', () => {
-    node.onbufferended = () => {};
-    node.onbufferended = null;
-
-    expect(nativeNode.onbufferended).toBe('0');
     expect(emitter.outstanding()).toEqual([]);
   });
 });

@@ -162,8 +162,6 @@ AudioEvent audioEventFromString(const std::string &event) {
     return AudioEvent::AUDIO_READY;
   if (event == "positionChanged")
     return AudioEvent::POSITION_CHANGED;
-  if (event == "bufferEnded")
-    return AudioEvent::BUFFER_ENDED;
   if (event == "recorderError")
     return AudioEvent::RECORDER_ERROR;
   if (event == "bufferingStateChanged")

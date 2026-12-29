@@ -4,7 +4,6 @@
 #include <audioapi/core/types/NodeOptions.h>
 #include <audioapi/events/EventCaller.hpp>
 
-#include <atomic>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -71,10 +70,6 @@ class AudioScheduledSourceNode : public AudioNode {
   /// @note Audio Thread only
   bool isStopScheduled() const;
 
-  /// @brief Whether the node has finished for good. Unlike playbackState_, safe
-  /// to read from any thread; set before `ended` is dispatched.
-  [[nodiscard]] bool hasEnded() const;
-
   void disable() override;
 
   /// @brief Finishes the node (one-shot `ended`, then disable) once its stop time lies
@@ -103,9 +98,6 @@ class AudioScheduledSourceNode : public AudioNode {
       const RenderQuantum &quantum,
       const std::vector<const DSPAudioBuffer *> &inputs) const override;
 
-  /// @note Audio Thread only
-  void markEnded();
-
   /// @param firstFrame Position on the context clock of the first of the `framesToProcess`
   /// frames, `RenderQuantum::startFrame` of the quantum being rendered.
   void updatePlaybackInfo(
@@ -119,7 +111,6 @@ class AudioScheduledSourceNode : public AudioNode {
 
  private:
   EventCaller<AudioEvent::ENDED> onEndedEvent_;
-  std::atomic<bool> hasEnded_{false};
 
   void finishIfStopFrameReached(size_t stopFrame, size_t lastFrame);
 };

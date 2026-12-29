@@ -16,7 +16,6 @@ import type {
   Result,
   AnalyserOptions,
   AudioBufferSourceOptions,
-  AudioBufferQueueSourceOptions,
   BiquadFilterOptions,
   ChannelMergerOptions,
   ChannelSplitterOptions,
@@ -728,10 +727,6 @@ class AudioBufferBaseSourceNodeMock extends AudioScheduledSourceNodeMock {
     this.playbackRate.value = 1;
     this.detune = new AudioParamMock({}, context);
   }
-
-  getLatency(): number {
-    return 0;
-  }
 }
 
 class AudioBufferSourceNodeMock extends AudioBufferBaseSourceNodeMock {
@@ -779,35 +774,6 @@ class AudioBufferSourceNodeMock extends AudioBufferBaseSourceNodeMock {
 
   set loopEnd(value: number) {
     this._loopEnd = value;
-  }
-}
-
-class AudioBufferQueueSourceNodeMock extends AudioBufferBaseSourceNodeMock {
-  private _onbufferended: ((event: { bufferId: string }) => void) | null = null;
-  private eventEmitter = new MockAudioEventEmitter();
-
-  constructor(
-    context: BaseAudioContextMock,
-    _options?: AudioBufferQueueSourceOptions
-  ) {
-    super(context);
-  }
-
-  enqueueBuffer(_buffer: AudioBufferMock): string {
-    return Math.random().toString(36).substr(2, 9);
-  }
-
-  dequeueBuffer(_bufferId: string): void {}
-  clearBuffers(): void {}
-  pause(): void {}
-  resume(_when: number = 0): void {}
-
-  get onbufferended(): ((event: { bufferId: string }) => void) | null {
-    return this._onbufferended;
-  }
-
-  set onbufferended(callback: ((event: { bufferId: string }) => void) | null) {
-    this._onbufferended = callback;
   }
 }
 
@@ -997,12 +963,6 @@ class BaseAudioContextMock {
       inputChannelCount,
       isInterleaved
     );
-  }
-
-  createBufferQueueSource(
-    options?: AudioBufferQueueSourceOptions
-  ): AudioBufferQueueSourceNodeMock {
-    return new AudioBufferQueueSourceNodeMock(this, options);
   }
 }
 
@@ -1628,7 +1588,6 @@ export const AnalyserNode = AnalyserNodeMock;
 export const AudioBuffer = AudioBufferMock;
 export const AudioConsumer = AudioConsumerMock;
 export const AudioDecodeStream = AudioDecodeStreamMock;
-export const AudioBufferQueueSourceNode = AudioBufferQueueSourceNodeMock;
 export const AudioBufferSourceNode = AudioBufferSourceNodeMock;
 export const AudioContext = AudioContextMock;
 export const AudioDestinationNode = AudioDestinationNodeMock;
@@ -1696,7 +1655,6 @@ export type AnalyserNode = AnalyserNodeMock;
 export type AudioBuffer = AudioBufferMock;
 export type AudioConsumer = AudioConsumerMock;
 export type AudioDecodeStream = AudioDecodeStreamMock;
-export type AudioBufferQueueSourceNode = AudioBufferQueueSourceNodeMock;
 export type AudioBufferSourceNode = AudioBufferSourceNodeMock;
 export type AudioContext = AudioContextMock;
 export type AudioDestinationNode = AudioDestinationNodeMock;
@@ -1741,7 +1699,6 @@ export {
   Result,
   AnalyserOptions,
   AudioBufferSourceOptions,
-  AudioBufferQueueSourceOptions,
   BiquadFilterOptions,
   ConstantSourceOptions,
   ConvolverOptions,
@@ -1760,7 +1717,6 @@ export default {
   AnalyserNode: AnalyserNodeMock,
   AudioBuffer: AudioBufferMock,
   AudioDecodeStream: AudioDecodeStreamMock,
-  AudioBufferQueueSourceNode: AudioBufferQueueSourceNodeMock,
   AudioBufferSourceNode: AudioBufferSourceNodeMock,
   AudioContext: AudioContextMock,
   AudioDestinationNode: AudioDestinationNodeMock,

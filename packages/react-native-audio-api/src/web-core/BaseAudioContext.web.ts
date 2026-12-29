@@ -17,7 +17,6 @@ import IIRFilterNode from './effects/IIRFilterNode.web';
 import OscillatorNode from './sources/OscillatorNode.web';
 import PeriodicWave from './effects/PeriodicWave.web';
 import StereoPannerNode from './effects/StereoPannerNode.web';
-import { notSupportedOnWeb } from './NotSupportedOnWeb.web';
 import PannerNode from './effects/PannerNode.web';
 import { decodePCMInBase64 } from './decoding/AudioDecoder.web';
 import WaveShaperNode from './effects/WaveShaperNode.web';
@@ -105,10 +104,6 @@ export default abstract class BaseAudioContext<
     pitchCorrection: boolean;
   }): AudioBufferSourceNode {
     return new AudioBufferSourceNode(this, options);
-  }
-
-  createBufferQueueSource(): never {
-    throw notSupportedOnWeb('AudioBufferQueueSourceNode');
   }
 
   createBuffer(

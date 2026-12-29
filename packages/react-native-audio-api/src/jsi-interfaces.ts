@@ -7,7 +7,6 @@ import type {
   AudioRecorderCallbackOptions,
   AudioRecorderFileOptions,
   AutomationEventData,
-  AudioBufferQueueSourceOptions,
   BiquadFilterOptions,
   BiquadFilterType,
   ChannelCountMode,
@@ -80,9 +79,6 @@ export interface IBaseAudioContext {
   ) => IAudioBufferSourceNode;
   createDelay(delayOptions: DelayOptions): IDelayNode;
   createIIRFilter: (IIRFilterOptions: IIRFilterOptions) => IIIRFilterNode;
-  createBufferQueueSource: (
-    audioBufferQueueSourceOptions: AudioBufferQueueSourceOptions
-  ) => IAudioBufferQueueSourceNode;
   createPeriodicWave: (
     real: Float32Array,
     imag: Float32Array,
@@ -210,8 +206,6 @@ export interface IAudioListener {
 export interface IAudioScheduledSourceNode extends IAudioNode {
   start(when: number): void;
   stop: (when: number) => void;
-  /** Set on the audio thread when the node finishes; never cleared. */
-  readonly hasEnded: boolean;
 
   // passing subscriptionId(uint_64 in cpp, string in js) to the cpp
   onended: string;
@@ -220,9 +214,6 @@ export interface IAudioScheduledSourceNode extends IAudioNode {
 export interface IAudioBufferBaseSourceNode extends IAudioScheduledSourceNode {
   detune: IAudioParam;
   playbackRate: IAudioParam;
-
-  getInputLatency: () => number;
-  getOutputLatency: () => number;
 
   // passing subscriptionId(uint_64 in cpp, string in js) to the cpp
   onpositionchanged: string;
@@ -253,20 +244,6 @@ export interface IAudioBufferSourceNode extends IAudioBufferBaseSourceNode {
 
   // passing subscriptionId(uint_64 in cpp, string in js) to the cpp
   onloopended: string;
-}
-
-export interface IAudioBufferQueueSourceNode extends IAudioBufferBaseSourceNode {
-  dequeueBuffer: (bufferId: number) => void;
-  clearBuffers: () => void;
-
-  // returns bufferId
-  enqueueBuffer: (audioBuffer: IAudioBuffer) => string;
-  start: (when?: number, offset?: number) => void;
-  pause: () => void;
-  resume: (when?: number) => void;
-
-  // passing subscriptionId(uint_64 in cpp, string in js) to the cpp
-  onbufferended: string;
 }
 
 export interface IStreamSourceNode extends IAudioScheduledSourceNode {
