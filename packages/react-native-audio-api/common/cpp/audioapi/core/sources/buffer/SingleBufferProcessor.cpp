@@ -73,10 +73,6 @@ std::shared_ptr<const AudioBuffer> SingleBufferProcessor::getBuffer() const {
   return buffer_;
 }
 
-std::shared_ptr<const AudioBuffer> SingleBufferProcessor::getNextBuffer() const {
-  return buffer_;
-}
-
 bool SingleBufferProcessor::atBoundary() const {
   return isFrameBudgetSpent() || position_ < static_cast<double>(startFrame_) ||
       position_ >= static_cast<double>(endFrame_);

@@ -13,36 +13,36 @@
 
 namespace audioapi {
 
-void BufferProcessorBase::process(
+size_t BufferProcessorBase::process(
     DSPAudioBuffer &output,
     size_t writeIndex,
     size_t framesLeft,
     double rate,
     bool interpolate,
     float outputSampleRate) {
+  const size_t firstIndex = writeIndex;
   setProcessingDirection(rate);
 
   while (framesLeft > 0) {
-    // Several short buffers can be crossed at once: consume until the cursor is inside one.
+    // One step can cross a short loop several times.
     while (atBoundary()) {
       const double positionBefore = position_;
-      const AudioBuffer *bufferBefore = getBuffer().get();
       if (!shouldProcessFurther()) {
         output.zero(writeIndex, framesLeft);
-        return;
+        return writeIndex - firstIndex;
       }
       // A degenerate loop range (e.g. loopStart past the buffer end) cannot move the cursor
       // back inside; bail out instead of spinning on the audio thread.
-      if (atBoundary() && position_ == positionBefore && getBuffer().get() == bufferBefore) {
+      if (atBoundary() && position_ == positionBefore) {
         output.zero(writeIndex, framesLeft);
-        return;
+        return writeIndex - firstIndex;
       }
     }
 
     const std::shared_ptr<const AudioBuffer> currentBuffer = getBuffer();
     if (currentBuffer == nullptr) {
       output.zero(writeIndex, framesLeft);
-      return;
+      return writeIndex - firstIndex;
     }
 
     const double resampleRatio = currentBuffer->getSampleRate() / outputSampleRate;
@@ -53,6 +53,8 @@ void BufferProcessorBase::process(
       renderBlock(output, writeIndex, framesLeft);
     }
   }
+
+  return writeIndex - firstIndex;
 }
 
 void BufferProcessorBase::setProcessingDirection(double rate) {
@@ -127,14 +129,8 @@ void BufferProcessorBase::renderInterpolated(
     for (size_t ch = 0; ch < numChannels; ++ch) {
       auto destination = output.getChannel(ch)->span();
       auto source = currentBuffer.getChannel(ch)->span();
-      if (state.isCrossBuffer) {
-        auto nextSource = getNextBuffer()->getChannel(ch)->span();
-        destination[writeIndex] =
-            dsp::linearInterpolate(source[state.index], nextSource[state.nextIndex], state.factor);
-      } else {
-        destination[writeIndex] =
-            dsp::linearInterpolate(source, state.index, state.nextIndex, state.factor);
-      }
+      destination[writeIndex] =
+          dsp::linearInterpolate(source, state.index, state.nextIndex, state.factor);
     }
 
     writeIndex++;

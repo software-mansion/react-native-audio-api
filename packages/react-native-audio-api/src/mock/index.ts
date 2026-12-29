@@ -734,7 +734,6 @@ class AudioBufferSourceNodeMock extends AudioBufferBaseSourceNodeMock {
   private _loop: boolean = false;
   private _loopStart: number = 0;
   private _loopEnd: number = 0;
-  public loopSkip: boolean = false;
   public onloopended: ((event: object) => void) | null = null;
 
   constructor(

@@ -11,12 +11,12 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <optional>
 
 namespace audioapi {
 AudioBufferBaseSourceNode::AudioBufferBaseSourceNode(
     const std::shared_ptr<BaseAudioContext> &context,
-    const BaseAudioBufferSourceOptions &options,
-    float minPlaybackRate)
+    const BaseAudioBufferSourceOptions &options)
     : AudioScheduledSourceNode(context, options),
       vReadIndex_(0.0),
       pitchCorrection_(options.pitchCorrection),
@@ -30,8 +30,9 @@ AudioBufferBaseSourceNode::AudioBufferBaseSourceNode(
       playbackRateParam_(
           std::make_shared<AudioParam>(
               BaseAudioBufferSourceOptions::kDefaultPlaybackRate,
-              minPlaybackRate,
-              MOST_POSITIVE_SINGLE_FLOAT,
+              options.pitchCorrection ? 0.0f : MOST_NEGATIVE_SINGLE_FLOAT,
+              options.pitchCorrection ? dsp::WsolaStretcher::MAX_PLAYBACK_RATE
+                                      : MOST_POSITIVE_SINGLE_FLOAT,
               context->getSampleRate(),
               options.playbackRate)),
       computedPlaybackRateParam_(
@@ -54,7 +55,6 @@ void AudioBufferBaseSourceNode::initStretch(
     const std::shared_ptr<DSPAudioBuffer> &playbackRateBuffer) {
   wsolaStretcher_.configure(channelCount, sampleRate);
   playbackRateBuffer_ = playbackRateBuffer;
-  stretchTailFramesLeft_ = dsp::WsolaStretcher::latencyTailFrames(sampleRate);
 }
 
 std::shared_ptr<AudioParam> AudioBufferBaseSourceNode::getDetuneParam() const {
@@ -89,7 +89,7 @@ bool AudioBufferBaseSourceNode::processParamsOnly(const RenderQuantum &quantum) 
 void AudioBufferBaseSourceNode::processNode(const RenderQuantum &quantum) {
   if (isEmpty()) {
     audioBuffer_->zero();
-    if (isScheduled() && endsWhenStartedEmpty()) {
+    if (isScheduled()) {
       // An empty node holds no buffers, so there is nothing to dispose.
       playbackState_ = PlaybackState::FINISHED;
       disable();
@@ -100,13 +100,13 @@ void AudioBufferBaseSourceNode::processNode(const RenderQuantum &quantum) {
     return;
   }
 
-  // apply pitch correction only if the playback rate is not 1.0
-  if (pitchCorrection_ && computedPlaybackRateParam_->processKRateParam(quantum) != 1.0f) {
+  if (pitchCorrection_) {
     processWithPitchCorrection(quantum, audioBuffer_);
   } else {
     processWithoutPitchCorrection(quantum, audioBuffer_);
   }
 
+  onQuantumPlayed();
   handleStopScheduled();
   disposeSpentBuffers(*quantum.disposer);
 }
@@ -122,19 +122,11 @@ void AudioBufferBaseSourceNode::processWithPitchCorrection(
     return;
   }
   // WSOLA receives playback speed and pitch as separate inputs, unlike regular
-  // playback, which uses their spec-defined product. Its intermediate buffer
-  // is sized only for |rate| <= MAX_PLAYBACK_RATE.
-  const auto rate = std::clamp(
-      playbackRateParam_->processKRateParam(quantum),
-      -dsp::WsolaStretcher::MAX_PLAYBACK_RATE,
-      dsp::WsolaStretcher::MAX_PLAYBACK_RATE);
-
-  const int framesNeededToStretch = std::max(1, static_cast<int>(std::ceil(rate * quantum.frames)));
-
-  playbackRateBuffer_->zero();
+  // playback, which uses their spec-defined product.
+  const float rate = playbackRateParam_->processKRateParam(quantum);
 
   updatePlaybackInfo(
-      quantum.startFrame, playbackRateBuffer_, framesNeededToStretch, startOffset, offsetLength);
+      quantum.startFrame, processingBuffer, quantum.frames, startOffset, offsetLength);
 
   if (rate == 0.0f || (!isPlaying() && !isStopScheduled())) {
     processingBuffer->zero();
@@ -147,30 +139,65 @@ void AudioBufferBaseSourceNode::processWithPitchCorrection(
       detune / static_cast<float>(SEMITONES_PER_OCTAVE));
 
   const bool stopTimeReached = isStopScheduled();
-  // WSOLA applies the speed, so the source reads forward at its natural rate.
-  runBufferProcessor(*playbackRateBuffer_, startOffset, offsetLength, 1.0f, false);
 
-  // The source ran dry (as opposed to stop() time arriving), but the stretcher still
-  // holds audio. The processor has already zero-filled the rest of the input, so keep
-  // feeding that silence until the tail has drained, then let the node finish.
-  const bool sourceRanDry = !stopTimeReached && isStopScheduled();
-  if (sourceRanDry && stretchTailFramesLeft_ > 0) {
-    playbackState_ = PlaybackState::PLAYING;
-    stretchTailFramesLeft_ -=
-        std::min(stretchTailFramesLeft_, static_cast<size_t>(framesNeededToStretch));
-  }
-
-  wsolaStretcher_.process(
-      *playbackRateBuffer_,
-      static_cast<size_t>(framesNeededToStretch),
-      *processingBuffer,
-      static_cast<size_t>(quantum.frames),
-      rate,
+  const double framesPlayed = static_cast<double>(rate) * static_cast<double>(offsetLength);
+  const bool isWholeInputRead = readAhead(
+      framesPlayed + static_cast<double>(wsolaStretcher_.getLookAheadFrames(rate, pitchFactor)),
+      offsetLength,
       pitchFactor);
 
+  std::optional<size_t> framesUntilEnd;
+  if (isWholeInputRead) {
+    // As many frames as the source would last without pitch correction.
+    constexpr double ROUNDING_SLACK = 1e-6;
+    framesUntilEnd = static_cast<size_t>(std::max(
+        0.0, std::ceil(stretcherHeldFrames_ / static_cast<double>(rate) - ROUNDING_SLACK)));
+  }
+  wsolaStretcher_.process(
+      *playbackRateBuffer_, 0, *processingBuffer, offsetLength, rate, pitchFactor, framesUntilEnd);
+  stretcherHeldFrames_ = std::max(0.0, stretcherHeldFrames_ - framesPlayed);
+
+  const bool endsNow = stopTimeReached || (framesUntilEnd && *framesUntilEnd <= offsetLength);
+  playbackState_ = endsNow ? PlaybackState::STOP_SCHEDULED : PlaybackState::PLAYING;
+  delayOutput(*processingBuffer, startOffset, offsetLength);
   if (isPlaying()) {
     positionChanged_.advance(RENDER_QUANTUM_SIZE, getCurrentPosition());
   }
+}
+
+void AudioBufferBaseSourceNode::delayOutput(
+    DSPAudioBuffer &output,
+    size_t startOffset,
+    size_t offsetLength) {
+  if (startOffset == 0) {
+    return;
+  }
+  for (size_t ch = 0; ch < output.getNumberOfChannels(); ++ch) {
+    output.getChannel(ch)->copyWithin(0, startOffset, offsetLength);
+  }
+  output.zero(0, startOffset);
+}
+
+bool AudioBufferBaseSourceNode::readAhead(double frames, size_t outputFrames, float pitchFactor) {
+  size_t framesRead = 0;
+  // After a drop from a high rate, what is synthesized next can lie beyond the usual look-ahead.
+  while (!wsolaStretcher_.prime(*playbackRateBuffer_, framesRead, outputFrames, pitchFactor) ||
+         stretcherHeldFrames_ < frames) {
+    framesRead = runBufferProcessor(*playbackRateBuffer_, 0, RENDER_QUANTUM_SIZE, 1.0f, false);
+    stretcherHeldFrames_ += static_cast<double>(framesRead);
+    if (framesRead < RENDER_QUANTUM_SIZE) {
+      // Nothing more to wait for, however little there is.
+      wsolaStretcher_.prime(*playbackRateBuffer_, framesRead, 0, pitchFactor);
+      return true;
+    }
+  }
+  return false;
+}
+
+size_t AudioBufferBaseSourceNode::dropReadAhead() {
+  const size_t frames = wsolaStretcher_.dropUnusedInput(static_cast<size_t>(stretcherHeldFrames_));
+  stretcherHeldFrames_ -= static_cast<double>(frames);
+  return frames;
 }
 
 void AudioBufferBaseSourceNode::processWithoutPitchCorrection(
@@ -198,7 +225,7 @@ void AudioBufferBaseSourceNode::processWithoutPitchCorrection(
   }
 }
 
-void AudioBufferBaseSourceNode::runBufferProcessor(
+size_t AudioBufferBaseSourceNode::runBufferProcessor(
     DSPAudioBuffer &output,
     size_t startOffset,
     size_t offsetLength,
@@ -206,9 +233,11 @@ void AudioBufferBaseSourceNode::runBufferProcessor(
     bool interpolate) {
   BufferProcessorBase &processor = prepareBufferProcessor(playbackRate);
   processor.setPosition(vReadIndex_);
-  processor.process(output, startOffset, offsetLength, playbackRate, interpolate, getSampleRate());
+  const size_t framesRendered = processor.process(
+      output, startOffset, offsetLength, playbackRate, interpolate, getSampleRate());
   vReadIndex_ = processor.getPosition();
   onBufferProcessed();
+  return framesRendered;
 }
 
 } // namespace audioapi

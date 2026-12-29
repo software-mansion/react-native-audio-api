@@ -21,37 +21,53 @@ AudioBufferSourceNode::AudioBufferSourceNode(
     const AudioBufferSourceOptions &options)
     : AudioBufferBaseSourceNode(context, options),
       loop_(options.loop),
-      loopSkip_(options.loopSkip),
       loopStart_(options.loopStart),
       loopEnd_(options.loopEnd),
       onLoopEndedEvent_(context->getEventDispatcher(), context->getAudioEventProducer()) {
-  auto onLoopEnded = [this] {
-    sendOnLoopEndedEvent();
-  };
-
-  processor_ = std::make_unique<SingleBufferProcessor>(onLoopEnded);
+  processor_ = std::make_unique<SingleBufferProcessor>([this] { ++unheardLoops_; });
   processor_->setLoop(loop_);
 }
 
 void AudioBufferSourceNode::setLoop(bool loop) {
+  rereadAhead();
   loop_ = loop;
   processor_->setLoop(loop_);
 }
 
-void AudioBufferSourceNode::setLoopSkip(bool loopSkip) {
-  loopSkip_ = loopSkip;
-}
-
 void AudioBufferSourceNode::setLoopStart(double loopStart) {
-  if (loopSkip_) {
-    vReadIndex_ = dsp::timeToFractionalFrames(
-        loopStart, buffer_ != nullptr ? buffer_->getSampleRate() : getSampleRate());
-  }
+  rereadAhead();
   loopStart_ = loopStart;
 }
 
 void AudioBufferSourceNode::setLoopEnd(double loopEnd) {
+  rereadAhead();
   loopEnd_ = loopEnd;
+}
+
+void AudioBufferSourceNode::rereadAhead() {
+  if (buffer_ == nullptr) {
+    return;
+  }
+  const auto frames = static_cast<double>(dropReadAhead());
+  const auto [position, loops] = pointBeforeRead(frames);
+  vReadIndex_ = position;
+  unheardLoops_ -= loops;
+  processor_->refundFrameBudget(frames * buffer_->getSampleRate() / getSampleRate());
+}
+
+AudioBufferSourceNode::PlaybackPoint AudioBufferSourceNode::pointBeforeRead(
+    double contextFrames) const {
+  const float sampleRate = buffer_->getSampleRate();
+  const double position = vReadIndex_ - contextFrames * sampleRate / getSampleRate();
+  const double startFrame = std::floor(getVirtualStartFrame(sampleRate));
+  const double loopLength = std::floor(getVirtualEndFrame(sampleRate)) - startFrame;
+  if (position >= startFrame || loopLength <= 0) {
+    return {.position = position, .loops = 0};
+  }
+  // Before the first wrap, playback can also have started ahead of the loop.
+  const int loops = static_cast<int>(std::min(
+      static_cast<double>(unheardLoops_), std::ceil((startFrame - position) / loopLength)));
+  return {.position = position + loops * loopLength, .loops = loops};
 }
 
 void AudioBufferSourceNode::setBuffer(
@@ -120,11 +136,16 @@ void AudioBufferSourceNode::assignOnLoopEndedCallbackId(uint64_t callbackId) {
 }
 
 double AudioBufferSourceNode::getCurrentPosition() const {
-  return dsp::sampleFrameToTime(static_cast<int>(vReadIndex_), buffer_->getSampleRate());
+  const double position = pointBeforeRead(getStretcherHeldFrames()).position;
+  return dsp::sampleFrameToTime(
+      static_cast<int>(std::max(position, 0.0)), buffer_->getSampleRate());
 }
 
-void AudioBufferSourceNode::sendOnLoopEndedEvent() {
-  onLoopEndedEvent_.dispatchEmptyFromAudioThread();
+void AudioBufferSourceNode::onQuantumPlayed() {
+  const int stillUnheard = pointBeforeRead(getStretcherHeldFrames()).loops;
+  for (; unheardLoops_ > stillUnheard; --unheardLoops_) {
+    onLoopEndedEvent_.dispatchEmptyFromAudioThread();
+  }
 }
 
 /**
@@ -161,7 +182,7 @@ double AudioBufferSourceNode::getVirtualStartFrame(float sampleRate) const {
   return loop_ && loopStartFrame >= 0 && loopStart_ < loopEnd_ ? loopStartFrame : 0.0;
 }
 
-double AudioBufferSourceNode::getVirtualEndFrame(float sampleRate) {
+double AudioBufferSourceNode::getVirtualEndFrame(float sampleRate) const {
   auto inputBufferLength = static_cast<double>(buffer_->getSize());
   auto loopEndFrame = dsp::timeToFractionalFrames(loopEnd_, sampleRate);
 

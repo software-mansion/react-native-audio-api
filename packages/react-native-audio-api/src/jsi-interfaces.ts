@@ -235,7 +235,6 @@ export interface IConstantSourceNode extends IAudioScheduledSourceNode {
 
 export interface IAudioBufferSourceNode extends IAudioBufferBaseSourceNode {
   loop: boolean;
-  loopSkip: boolean;
   loopStart: number;
   loopEnd: number;
 

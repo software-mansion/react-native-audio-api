@@ -27,9 +27,6 @@ export interface AudioBufferSourceNodeBackend {
   get loopEnd(): number;
   set loopEnd(value: number);
 
-  get loopSkip(): boolean;
-  set loopSkip(value: boolean);
-
   get onloopended(): ((event: object) => void) | undefined;
   set onloopended(callback: ((event: object) => void) | null);
 }

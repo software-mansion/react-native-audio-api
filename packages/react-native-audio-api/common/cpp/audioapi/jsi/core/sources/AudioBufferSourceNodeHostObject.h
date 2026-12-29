@@ -23,12 +23,10 @@ class AudioBufferSourceNodeHostObject : public AudioBufferBaseSourceNodeHostObje
   ~AudioBufferSourceNodeHostObject() override;
 
   JSI_PROPERTY_GETTER_DECL(loop);
-  JSI_PROPERTY_GETTER_DECL(loopSkip);
   JSI_PROPERTY_GETTER_DECL(loopStart);
   JSI_PROPERTY_GETTER_DECL(loopEnd);
 
   JSI_PROPERTY_SETTER_DECL(loop);
-  JSI_PROPERTY_SETTER_DECL(loopSkip);
   JSI_PROPERTY_SETTER_DECL(loopStart);
   JSI_PROPERTY_SETTER_DECL(loopEnd);
   JSI_PROPERTY_SETTER_DECL(onloopended);
@@ -47,7 +45,6 @@ class AudioBufferSourceNodeHostObject : public AudioBufferBaseSourceNodeHostObje
   AudioBufferSourceNode *const audioBufferSourceNode_;
 
   bool loop_;
-  bool loopSkip_;
   double loopStart_;
   double loopEnd_;
 

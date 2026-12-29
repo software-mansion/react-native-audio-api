@@ -123,34 +123,6 @@ export const audioBufferSourceLoopTest = async (
   setInfo(`Loop: done. onloopended fired ${loopCount} time(s).`);
 };
 
-export const audioBufferSourceLoopSkipTest = async (
-  ctx: AudioContext,
-  buffer: AudioBuffer,
-  setInfo: (info: string) => void
-) => {
-  const loopStart = 2;
-  const loopEnd = 6;
-  const playDuration = 10000;
-  setInfo(
-    `Loop skip: loopStart=${loopStart}s loopEnd=${loopEnd}s, playing ${playDuration / 1000}s...`
-  );
-
-  const source = ctx.createBufferSource();
-  source.buffer = buffer;
-  source.loop = true;
-  source.loopSkip = true;
-  source.loopStart = loopStart;
-  source.loopEnd = loopEnd;
-
-  source.connect(ctx.destination);
-  source.start(ctx.currentTime);
-  await sleep(playDuration);
-  source.stop();
-  await sleep(300);
-
-  setInfo('Loop skip: done.');
-};
-
 export const audioBufferSourcePlaybackRateTest = async (
   ctx: AudioContext,
   buffer: AudioBuffer,

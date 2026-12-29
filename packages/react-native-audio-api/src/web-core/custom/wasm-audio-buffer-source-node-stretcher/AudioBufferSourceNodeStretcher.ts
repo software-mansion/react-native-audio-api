@@ -67,7 +67,6 @@ export default class AudioBufferSourceNodeStretcher implements AudioBufferSource
   private _loop: boolean = false;
   private _loopStart: number = 0;
   private _loopEnd: number = 0;
-  private _loopSkip: boolean = false;
   private _onloopended: ((event: object) => void) | undefined = undefined;
 
   private _buffer: AudioBuffer | null = null;
@@ -397,14 +396,6 @@ export default class AudioBufferSourceNodeStretcher implements AudioBufferSource
   set loopEnd(value: number) {
     this._loopEnd = value;
     this.applyLoopToStretcher();
-  }
-
-  get loopSkip(): boolean {
-    return this._loopSkip;
-  }
-
-  set loopSkip(value: boolean) {
-    this._loopSkip = value;
   }
 
   get onloopended(): ((event: object) => void) | undefined {

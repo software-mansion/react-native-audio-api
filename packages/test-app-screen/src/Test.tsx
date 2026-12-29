@@ -27,7 +27,6 @@ import {
   audioBufferSourceOffsetDurationTest,
   audioBufferSourceScheduledStartTest,
   audioBufferSourceLoopTest,
-  audioBufferSourceLoopSkipTest,
   audioBufferSourcePlaybackRateTest,
   audioBufferSourceDetuneTest,
   audioBufferSourceNegativePlaybackRateTest,
@@ -171,7 +170,6 @@ const Test: FC = () => {
       await audioBufferSourceOffsetDurationTest(ctx, buffer, setTestingInfo);
       await audioBufferSourceScheduledStartTest(ctx, buffer, setTestingInfo);
       await audioBufferSourceLoopTest(ctx, buffer, setTestingInfo);
-      await audioBufferSourceLoopSkipTest(ctx, buffer, setTestingInfo);
       await audioBufferSourcePlaybackRateTest(ctx, buffer, setTestingInfo);
       await audioBufferSourceDetuneTest(ctx, buffer, setTestingInfo);
       await audioBufferSourceNegativePlaybackRateTest(

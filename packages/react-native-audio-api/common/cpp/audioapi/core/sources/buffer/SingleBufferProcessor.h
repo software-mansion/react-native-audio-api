@@ -55,6 +55,11 @@ class SingleBufferProcessor : public BufferProcessorBase {
     frameBudget_ = frames * (1.0 - ROUNDING_SLACK);
   }
 
+  /// @brief Gives back frames that are going to be read again.
+  void refundFrameBudget(double frames) {
+    frameBudget_ += frames;
+  }
+
  protected:
   CursorState advance(double rate) override;
   void consume(size_t frames) override;
@@ -65,7 +70,6 @@ class SingleBufferProcessor : public BufferProcessorBase {
   /// @note Audio Thread only
   [[nodiscard]] bool hasFractionalPosition() const override;
   [[nodiscard]] std::shared_ptr<const AudioBuffer> getBuffer() const override;
-  [[nodiscard]] std::shared_ptr<const AudioBuffer> getNextBuffer() const override;
   void handleBoundary() override;
 
  private:

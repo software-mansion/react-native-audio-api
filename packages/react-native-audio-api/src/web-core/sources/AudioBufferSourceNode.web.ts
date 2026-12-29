@@ -105,14 +105,6 @@ export default class AudioBufferSourceNode {
     this.node.loopEnd = value;
   }
 
-  get loopSkip(): boolean {
-    return this.node.loopSkip;
-  }
-
-  set loopSkip(value: boolean) {
-    this.node.loopSkip = value;
-  }
-
   get onloopended(): ((event: object) => void) | undefined {
     return this.node.onloopended;
   }

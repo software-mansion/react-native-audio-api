@@ -16,7 +16,6 @@ struct CursorState {
   size_t nextIndex = 0;
   float factor = 0.0f;
   bool atEndOfBuffer = false;
-  bool isCrossBuffer = false;
 };
 
 /// @brief The frames that can be interpolated as one block, without going through `advance()`.
@@ -42,8 +41,9 @@ class BufferProcessorBase {
   /// @param interpolate Whether to apply interpolation when processing.
   /// @param outputSampleRate Rate the output is rendered at. Source buffers with a
   /// different rate are resampled to it.
+  /// @return Number of frames rendered before the source ran out; the rest of the block is silence.
   /// @note Audio Thread only
-  void process(
+  size_t process(
       DSPAudioBuffer &output,
       size_t writeIndex,
       size_t framesLeft,
@@ -81,7 +81,6 @@ class BufferProcessorBase {
     return false;
   }
   [[nodiscard]] virtual std::shared_ptr<const AudioBuffer> getBuffer() const = 0;
-  [[nodiscard]] virtual std::shared_ptr<const AudioBuffer> getNextBuffer() const = 0;
   virtual void handleBoundary() = 0;
 
   double position_ = 0;
@@ -94,7 +93,7 @@ class BufferProcessorBase {
   void renderBlock(DSPAudioBuffer &output, size_t &writeIndex, size_t &framesLeft);
 
   /// @note Audio Thread only
-  /// @note Returns after the first boundary, the only place the current buffer can change.
+  /// @note Returns after the first boundary.
   void renderInterpolated(
       DSPAudioBuffer &output,
       const AudioBuffer &currentBuffer,

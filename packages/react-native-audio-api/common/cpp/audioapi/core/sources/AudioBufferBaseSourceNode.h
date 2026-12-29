@@ -21,8 +21,7 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
  public:
   explicit AudioBufferBaseSourceNode(
       const std::shared_ptr<BaseAudioContext> &context,
-      const BaseAudioBufferSourceOptions &options,
-      float minPlaybackRate = MOST_NEGATIVE_SINGLE_FLOAT);
+      const BaseAudioBufferSourceOptions &options);
 
   /// @note JS Thread only, and only while the node has no content yet
   void initStretch(
@@ -54,15 +53,22 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
 
   [[nodiscard]] virtual double getCurrentPosition() const = 0;
 
+  /// @brief Called after every quantum the node renders, before it can end.
+  virtual void onQuantumPlayed() = 0;
+
   virtual bool isEmpty() const = 0;
 
-  /// @brief Whether a started source that is rendered while `isEmpty()` ends
-  /// immediately instead of staying scheduled until content arrives.
-  virtual bool endsWhenStartedEmpty() const {
-    return true;
+  /// @brief Context-rate frames read from the source that are still in the stretcher, not heard yet.
+  [[nodiscard]] double getStretcherHeldFrames() const {
+    return stretcherHeldFrames_;
   }
 
-  void runBufferProcessor(
+  /// @brief Takes back what was read ahead but not used, for the caller to move `vReadIndex_` back.
+  /// @return How many context-rate frames that is.
+  size_t dropReadAhead();
+
+  /// @return Number of frames rendered before the source ran out.
+  size_t runBufferProcessor(
       DSPAudioBuffer &output,
       size_t startOffset,
       size_t offsetLength,
@@ -81,10 +87,7 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
   const bool pitchCorrection_;
   dsp::WsolaStretcher wsolaStretcher_;
   std::shared_ptr<DSPAudioBuffer> playbackRateBuffer_;
-  /// Silence still owed to the stretcher after the source runs dry, so the audio it
-  /// buffers is played out instead of being cut off with the last real sample. This
-  /// replaces padding the buffer itself, which would force a private copy per node.
-  size_t stretchTailFramesLeft_ = 0;
+  double stretcherHeldFrames_ = 0.0;
 
   const std::shared_ptr<AudioParam> detuneParam_;
   const std::shared_ptr<AudioParam> playbackRateParam_;
@@ -97,6 +100,14 @@ class AudioBufferBaseSourceNode : public AudioScheduledSourceNode {
   void processWithPitchCorrection(
       const RenderQuantum &quantum,
       const std::shared_ptr<DSPAudioBuffer> &processingBuffer);
+
+  /// @brief Reads the source into the stretcher until it holds `frames` that have not been heard
+  /// and can render `outputFrames`.
+  /// @return Whether the source ran out, so the stretcher holds everything that is left of it.
+  bool readAhead(double frames, size_t outputFrames, float pitchFactor);
+
+  /// @brief Moves the first `offsetLength` frames of `output` to `startOffset`, after silence.
+  static void delayOutput(DSPAudioBuffer &output, size_t startOffset, size_t offsetLength);
 
   void processWithoutPitchCorrection(
       const RenderQuantum &quantum,

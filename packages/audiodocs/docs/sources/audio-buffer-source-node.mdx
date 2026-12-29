@@ -103,7 +103,6 @@ Inherits all properties from [`AudioScheduledSourceNode`](./audio-scheduled-sour
 | `playbackRate` | [`AudioParam`](../core/audio-param.mdx) | [`k-rate`](../core/audio-param.mdx#a-rate-vs-k-rate) `AudioParam` defining speed factor at which the audio will be played.          |
 |    `buffer`    |   [`AudioBuffer`](./audio-buffer.mdx)   | Associated `AudioBuffer`.                                                                                                           |
 |     `loop`     |                `boolean`                | Boolean indicating if audio data must be replayed after when end of the associated `AudioBuffer` is reached.                        |
-|   `loopSkip`   |                `boolean`                | Boolean indicating if upon setting up `loopStart` we want to skip immediately to the loop start.                                    |
 |  `loopStart`   |                `number`                 | Float value indicating the time, in seconds, at which playback of the audio must begin, if loop is true.                            |
 |   `loopEnd`    |                `number`                 | Float value indicating the time, in seconds, at which playback of the audio must end and loop back to `loopStart`, if loop is true. |
 
@@ -168,7 +167,7 @@ function App() {
 }
 ```
 
-### `onloopended`
+### `onloopended` <MobileOnly />
 
 Sets (or removes) a callback that will be fired when buffer source node reached the end of the loop and is looping back to `loopStart`.
 You can remove the callback either by passing `null` or calling `remove` on the returned subscription.
@@ -195,7 +194,7 @@ subscription.remove(); // removal of the subscription
 - Default value is `1.0`.
 - Nominal range is -∞ to ∞.
 - For example value of `1.0` plays audio at normal speed, whereas value of `2.0` plays audio twice as fast as normal speed.
-- When created with `pitchCorrection` it is clamped to range `-4` to `4` and uses the WSOLA pitch-correction algorithm when the rate is not `1.0`.
+- When created with `pitchCorrection` its nominal range is `0` to `4`: a negative value holds the playback, because the WSOLA pitch-correction algorithm can't play backwards.
 
 #### `buffer`
 

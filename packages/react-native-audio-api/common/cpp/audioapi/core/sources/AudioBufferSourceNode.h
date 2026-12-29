@@ -23,9 +23,6 @@ class AudioBufferSourceNode : public AudioBufferBaseSourceNode {
   void setLoop(bool loop);
 
   /// @note Audio Thread only
-  void setLoopSkip(bool loopSkip);
-
-  /// @note Audio Thread only
   void setLoopStart(double loopStart);
 
   /// @note Audio Thread only
@@ -58,12 +55,15 @@ class AudioBufferSourceNode : public AudioBufferBaseSourceNode {
 
   void onBufferProcessed() final;
 
+  void onQuantumPlayed() final;
+
  private:
   // Looping related properties
   bool loop_;
-  bool loopSkip_;
   double loopStart_;
   double loopEnd_;
+  /// Wraps that were read, but are still in the stretcher.
+  int unheardLoops_ = 0;
 
   // User provided buffer
   std::shared_ptr<AudioBuffer> buffer_;
@@ -77,10 +77,20 @@ class AudioBufferSourceNode : public AudioBufferBaseSourceNode {
   void applyStartToBuffer();
 
   EventCaller<AudioEvent::LOOP_ENDED> onLoopEndedEvent_;
-  void sendOnLoopEndedEvent();
+
+  struct PlaybackPoint {
+    double position;
+    /// How many times playback wraps between here and `vReadIndex_`.
+    int loops;
+  };
+  /// @brief Where the read was `contextFrames` ago.
+  [[nodiscard]] PlaybackPoint pointBeforeRead(double contextFrames) const;
+  /// @brief Has to come before every change of the loop: the audio that was read ahead follows the
+  /// old one.
+  void rereadAhead();
 
   double getVirtualStartFrame(float sampleRate) const;
-  double getVirtualEndFrame(float sampleRate);
+  double getVirtualEndFrame(float sampleRate) const;
 
   std::unique_ptr<SingleBufferProcessor> processor_;
 };

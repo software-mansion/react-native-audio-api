@@ -22,18 +22,15 @@ AudioBufferSourceNodeHostObject::AudioBufferSourceNodeHostObject(
           options),
       audioBufferSourceNode_(typedAudioNode<AudioBufferSourceNode>(node_)),
       loop_(options.loop),
-      loopSkip_(options.loopSkip),
       loopStart_(options.loopStart),
       loopEnd_(options.loopEnd) {
   addGetters(
       JSI_EXPORT_PROPERTY_GETTER(AudioBufferSourceNodeHostObject, loop),
-      JSI_EXPORT_PROPERTY_GETTER(AudioBufferSourceNodeHostObject, loopSkip),
       JSI_EXPORT_PROPERTY_GETTER(AudioBufferSourceNodeHostObject, loopStart),
       JSI_EXPORT_PROPERTY_GETTER(AudioBufferSourceNodeHostObject, loopEnd));
 
   addSetters(
       JSI_EXPORT_PROPERTY_SETTER(AudioBufferSourceNodeHostObject, loop),
-      JSI_EXPORT_PROPERTY_SETTER(AudioBufferSourceNodeHostObject, loopSkip),
       JSI_EXPORT_PROPERTY_SETTER(AudioBufferSourceNodeHostObject, loopStart),
       JSI_EXPORT_PROPERTY_SETTER(AudioBufferSourceNodeHostObject, loopEnd),
       JSI_EXPORT_PROPERTY_SETTER(AudioBufferSourceNodeHostObject, onloopended));
@@ -57,10 +54,6 @@ JSI_PROPERTY_GETTER_IMPL(AudioBufferSourceNodeHostObject, loop) {
   return {loop_};
 }
 
-JSI_PROPERTY_GETTER_IMPL(AudioBufferSourceNodeHostObject, loopSkip) {
-  return {loopSkip_};
-}
-
 JSI_PROPERTY_GETTER_IMPL(AudioBufferSourceNodeHostObject, loopStart) {
   return {loopStart_};
 }
@@ -79,18 +72,6 @@ JSI_PROPERTY_SETTER_IMPL(AudioBufferSourceNodeHostObject, loop) {
 
   context_->scheduleAudioEvent(std::move(event));
   loop_ = loop;
-}
-
-JSI_PROPERTY_SETTER_IMPL(AudioBufferSourceNodeHostObject, loopSkip) {
-  auto handle = node_->handle;
-  auto loopSkip = value.getBool();
-
-  auto event = [handle, node = audioBufferSourceNode_, loopSkip](BaseAudioContext &) {
-    node->setLoopSkip(loopSkip);
-  };
-
-  context_->scheduleAudioEvent(std::move(event));
-  loopSkip_ = loopSkip;
 }
 
 JSI_PROPERTY_SETTER_IMPL(AudioBufferSourceNodeHostObject, loopStart) {

@@ -140,6 +140,7 @@
     "wpt:build": "pnpm build && pnpm node:build",
     "wpt:only": "node ./wpt_tests/wpt/wpt-harness.mjs",
     "wpt": "pnpm wpt:build && pnpm wpt:only",
+    "test:engine": "node --test --test-force-exit \"wpt_tests/engine/*.test.mjs\"",
     "wpt:list": "node ./wpt_tests/wpt/wpt-harness.mjs --list",
     "wpt:filter": "node ./wpt_tests/wpt/wpt-harness.mjs --filter",
     "wpt:report": "pnpm wpt:build && node ./wpt_tests/wpt/wpt-harness.mjs --report-json ./wpt_tests/results/latest.json --write-markdown ./wpt_tests/results/latest.md",
