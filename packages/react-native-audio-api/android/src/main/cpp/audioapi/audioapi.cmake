@@ -76,7 +76,7 @@ function(audioapi_configure_target target root)
   target_include_directories(${target} PUBLIC "${COMMON_CPP_DIR}" "${ANDROID_CPP_DIR}")
   target_compile_definitions(${target} PRIVATE $<$<CONFIG:Debug>:DEBUG>)
 
-  # Lets the dsp/ vector math (VectorMath, WsolaStretcher) compile its NEON/SSE2 paths instead
+  # Lets the dsp/ vector math (VectorMath, Wsola) compile its NEON/SSE2 paths instead
   # of the scalar fallback. arm64-v8a always has NEON and x86_64 always has SSE2.
   if(CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
     target_compile_definitions(${target} PRIVATE HAVE_ARM_NEON_INTRINSICS=1)

@@ -2,7 +2,7 @@
 
 #include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/dsp/LinearStretcher.h>
-#include <audioapi/dsp/WsolaStretcher.h>
+#include <audioapi/dsp/Wsola.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -15,7 +15,7 @@ namespace audioapi::dsp {
 /// @note Only configure() allocates. Not thread safe.
 class PlaybackRateConverter {
  public:
-  static constexpr float MAX_PLAYBACK_RATE = WsolaStretcher::MAX_PLAYBACK_RATE;
+  static constexpr float MAX_PLAYBACK_RATE = Wsola::MAX_PLAYBACK_RATE;
 
   void configure(size_t channels, float sampleRate);
 
@@ -52,7 +52,7 @@ class PlaybackRateConverter {
 
   Mode mode_{Mode::Passthrough};
   LinearStretcher linearStretcher_;
-  WsolaStretcher wsolaStretcher_;
+  Wsola wsola_;
   /// Part of a frame, in [0, 1), that rounding up has counted as played too early. Carried to the
   /// next block; otherwise the position and the WSOLA input would run ahead of the rate.
   double wsolaFramesAhead_{0.0};

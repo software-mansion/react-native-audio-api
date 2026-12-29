@@ -9,9 +9,9 @@
 
 namespace audioapi::dsp {
 
-class WsolaStretcher {
+class Wsola {
  public:
-  WsolaStretcher() = default;
+  Wsola() = default;
 
   void configure(size_t channels, float sampleRate);
   void reset();
@@ -27,6 +27,7 @@ class WsolaStretcher {
   /// @param framesUntilEnd Pass once the whole input has been appended: how many frames, counted
   /// from the first one of this call, are left to render. The output then ends on exactly the last
   /// input frame, so that a source cut in two joins up again.
+  /// @param outputOffset Where in @p output to begin; the rest of it is silenced.
   void process(
       const DSPAudioBuffer &input,
       size_t inputFrames,
@@ -34,7 +35,8 @@ class WsolaStretcher {
       size_t outputFrames,
       float playbackRate,
       float pitchFactor = 1.0f,
-      std::optional<size_t> framesUntilEnd = std::nullopt);
+      std::optional<size_t> framesUntilEnd = std::nullopt,
+      size_t outputOffset = 0);
 
   /// @brief Input to keep buffered past the playhead, so that by the time the end of the input is
   /// known there are still LANDING_HOPS left to steer towards it.

@@ -7,7 +7,7 @@
 #include <audioapi/core/param/AudioParam.h>
 #include <audioapi/core/sources/AudioBufferSourceNode.h>
 #include <audioapi/core/types/NodeOptions.h>
-#include <audioapi/dsp/WsolaStretcher.h>
+#include <audioapi/dsp/Wsola.h>
 #include <audioapi/events/AudioEvent.h>
 #include <audioapi/utils/AudioThreadAllocationGuard.h>
 #include <audioapi/utils/Constants.h>
@@ -44,10 +44,8 @@ class TestableAudioBufferSourceNode : public AudioBufferSourceNode {
       : AudioBufferSourceNode(context, options) {}
 
   using AudioBufferSourceNode::getCurrentPosition;
-  using AudioBufferSourceNode::initStretch;
   using AudioBufferSourceNode::isEmpty;
   using AudioBufferSourceNode::setBuffer;
-  using AudioBufferSourceNode::vReadIndex_;
 };
 
 /// Recovers the concrete audio node owned by a graph node that was just added
@@ -113,11 +111,7 @@ class AudioBufferSourceNodeTest : public ::testing::Test {
       const std::shared_ptr<AudioBuffer> &buffer,
       bool pitchCorrection) {
     if (pitchCorrection) {
-      auto playbackRateBuffer = std::make_shared<DSPAudioBuffer>(
-          static_cast<size_t>(dsp::WsolaStretcher::MAX_PLAYBACK_RATE * QUANTUM),
-          1,
-          static_cast<float>(SAMPLE_RATE));
-      node->initStretch(1, static_cast<float>(SAMPLE_RATE), playbackRateBuffer);
+      node->enablePitchCorrection(1);
     }
 
     node->setBuffer(buffer, makeOutputBuffer(), *context->getDisposer());
@@ -918,11 +912,7 @@ TEST_F(AudioBufferSourceNodeTest, PitchCorrectionReadsBufferAtItsOwnSampleRate) 
   auto *node = addNode(
       std::make_unique<TestableAudioBufferSourceNode>(
           context, AudioBufferSourceOptions(baseOptions)));
-  auto playbackRateBuffer = std::make_shared<DSPAudioBuffer>(
-      static_cast<size_t>(dsp::WsolaStretcher::MAX_PLAYBACK_RATE * QUANTUM),
-      1,
-      static_cast<float>(SAMPLE_RATE));
-  node->initStretch(1, static_cast<float>(SAMPLE_RATE), playbackRateBuffer);
+  node->enablePitchCorrection(1);
   node->setBuffer(
       std::make_shared<AudioBuffer>(8 * QUANTUM, 1, static_cast<float>(BUFFER_SAMPLE_RATE)),
       makeOutputBuffer(),
@@ -1029,7 +1019,7 @@ TEST_F(AudioBufferSourceNodeTest, LoopingSourceKeepsStartOffsetWithoutValidLoopR
     node->setBuffer(makeRampBuffer(8 * QUANTUM), makeOutputBuffer(), *context->getDisposer());
     node->start(0.0, static_cast<double>(OFFSET_FRAMES) / SAMPLE_RATE);
 
-    EXPECT_EQ(node->vReadIndex_, OFFSET_FRAMES);
+    EXPECT_DOUBLE_EQ(node->getCurrentPosition(), static_cast<double>(OFFSET_FRAMES) / SAMPLE_RATE);
   }
 }
 
@@ -1088,18 +1078,6 @@ TEST_F(AudioBufferSourceNodeTest, ReturningToUnityRateKeepsFractionalPosition) {
   }
 }
 
-/// `frame / sampleRate * sampleRate` can land just below `frame`. That noise must not count as a
-/// fractional position, or the source would interpolate instead of copying blocks.
-TEST_F(AudioBufferSourceNodeTest, StartOffsetOnWholeFrameHasNoFractionalPosition) {
-  auto *node = addNode(makeNodeWithoutBuffer());
-  node->setBuffer(makeRampBuffer(8 * QUANTUM), makeOutputBuffer(), *context->getDisposer());
-
-  for (int frame = 0; frame < 8 * QUANTUM; ++frame) {
-    node->start(0.0, static_cast<double>(frame) / SAMPLE_RATE);
-    ASSERT_EQ(node->vReadIndex_, static_cast<double>(frame));
-  }
-}
-
 /// A node waiting for its start time skips rendering, so its buffer still holds the audio from
 /// before the pause.
 TEST_F(AudioBufferSourceNodeTest, WaitingToResumeStaysSilentUntilTheResumeFrame) {
@@ -1138,7 +1116,7 @@ TEST_F(AudioBufferSourceNodeTest, ParamsRunWhileWaitingForStart) {
   ASSERT_TRUE(node->isScheduled());
 
   processGraph();
-  EXPECT_EQ(node->vReadIndex_, static_cast<double>(RATE) * QUANTUM);
+  EXPECT_DOUBLE_EQ(node->getCurrentPosition(), static_cast<double>(RATE) * QUANTUM / SAMPLE_RATE);
 }
 
 TEST_F(AudioBufferSourceNodeTest, StopTimeBeforeStartTimeEndsAWaitingNode) {

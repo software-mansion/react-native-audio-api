@@ -1,5 +1,5 @@
 #include <audioapi/audiodata/AudioBuffer.hpp>
-#include <audioapi/dsp/WsolaStretcher.h>
+#include <audioapi/dsp/Wsola.h>
 #include <audioapi/utils/AudioThreadAllocationGuard.h>
 #include <audioapi/utils/Constants.h>
 #include <gtest/gtest.h>
@@ -66,21 +66,21 @@ size_t fillToneBurstChunk(
 
 } // namespace
 
-class WsolaStretcherTest : public ::testing::Test {
+class WsolaTest : public ::testing::Test {
  protected:
-  WsolaStretcher stretcher_;
+  Wsola stretcher_;
 
   void SetUp() override {
     stretcher_.configure(1, kSampleRate);
   }
 };
 
-TEST_F(WsolaStretcherTest, RequiredInputFramesAt44100Hz) {
+TEST_F(WsolaTest, RequiredInputFramesAt44100Hz) {
   // OLA window 20ms + search interval 30ms at 44.1 kHz.
   EXPECT_EQ(stretcher_.getRequiredInputFrames(), 2205u);
 }
 
-TEST_F(WsolaStretcherTest, ProducesOutputWhenPlaybackRateIsNotUnity) {
+TEST_F(WsolaTest, ProducesOutputWhenPlaybackRateIsNotUnity) {
   DSPAudioBuffer input(inputFramesForQuantum(kPlaybackRate), 1, kSampleRate);
   DSPAudioBuffer output(kQuantum, 1, kSampleRate);
 
@@ -103,7 +103,7 @@ TEST_F(WsolaStretcherTest, ProducesOutputWhenPlaybackRateIsNotUnity) {
   EXPECT_GT(peak, 0.01f);
 }
 
-TEST_F(WsolaStretcherTest, ToneBurstPassesThroughWithBoundedLatency) {
+TEST_F(WsolaTest, ToneBurstPassesThroughWithBoundedLatency) {
   constexpr size_t kMaxInputFrames = 44100;
   constexpr float kBurstSeconds = 0.1f;
   const size_t requiredInput = stretcher_.getRequiredInputFrames();
@@ -146,7 +146,7 @@ TEST_F(WsolaStretcherTest, ToneBurstPassesThroughWithBoundedLatency) {
 
 /// Drives the stretcher like a source that has all of its audio: it reads ahead, and once the input
 /// has run out it says how much is left to render.
-class WsolaStretcherReadAheadTest : public ::testing::Test {
+class WsolaReadAheadTest : public ::testing::Test {
  protected:
   using Channels = std::vector<std::vector<float>>;
 
@@ -267,10 +267,10 @@ class WsolaStretcherReadAheadTest : public ::testing::Test {
     return static_cast<size_t>(std::ceil(static_cast<double>(inputFrames) / rate - 1e-6));
   }
 
-  WsolaStretcher stretcher_;
+  Wsola stretcher_;
 };
 
-TEST_F(WsolaStretcherReadAheadTest, IsAnExactCopyAtRateOne) {
+TEST_F(WsolaReadAheadTest, IsAnExactCopyAtRateOne) {
   for (const size_t frames : {1, 100, 128, 1000, 30000}) {
     // Another signal per channel, so that a mix-up shows.
     const Channels input{chirp(frames), chirp(frames, 1500.0f)};
@@ -279,7 +279,7 @@ TEST_F(WsolaStretcherReadAheadTest, IsAnExactCopyAtRateOne) {
   }
 }
 
-TEST_F(WsolaStretcherReadAheadTest, StartsOnTheFirstFrameAndEndsOnTheLastOneOnTime) {
+TEST_F(WsolaReadAheadTest, StartsOnTheFirstFrameAndEndsOnTheLastOneOnTime) {
   for (const float rate : {0.25f, 0.6f, 0.9f, 1.3f, 2.0f, 4.0f}) {
     for (const size_t frames : {500, 2205, 9000, 40000}) {
       const auto input = chirp(frames);
@@ -291,7 +291,7 @@ TEST_F(WsolaStretcherReadAheadTest, StartsOnTheFirstFrameAndEndsOnTheLastOneOnTi
   }
 }
 
-TEST_F(WsolaStretcherReadAheadTest, RateChangesTheLengthAndNotThePitch) {
+TEST_F(WsolaReadAheadTest, RateChangesTheLengthAndNotThePitch) {
   const auto input = cosine(static_cast<size_t>(kSampleRate));
   for (const float rate : {0.5f, 0.75f, 1.5f, 2.0f, 3.0f}) {
     const auto output = renderMono(input, rate);
@@ -300,7 +300,7 @@ TEST_F(WsolaStretcherReadAheadTest, RateChangesTheLengthAndNotThePitch) {
   }
 }
 
-TEST_F(WsolaStretcherReadAheadTest, PitchFactorChangesThePitchAndNotTheLength) {
+TEST_F(WsolaReadAheadTest, PitchFactorChangesThePitchAndNotTheLength) {
   const auto input = cosine(static_cast<size_t>(kSampleRate));
   for (const float pitchFactor : {0.5f, 0.8f, 1.5f, 2.0f}) {
     for (const float rate : {0.75f, 1.0f, 1.5f}) {
@@ -318,7 +318,7 @@ TEST_F(WsolaStretcherReadAheadTest, PitchFactorChangesThePitchAndNotTheLength) {
 
 /// At slow rates the playhead gets close to the end long before the output does. Searching past the
 /// last frame used to find nothing there, which left a hole of tens of milliseconds.
-TEST_F(WsolaStretcherReadAheadTest, KeepsTheLevelUpToTheEnd) {
+TEST_F(WsolaReadAheadTest, KeepsTheLevelUpToTheEnd) {
   constexpr size_t windowFrames = 882; // whole periods of every frequency below
   for (const float rate : {0.3f, 0.375f, 0.5f, 0.75f, 1.5f, 3.0f}) {
     for (const float frequency : {150.0f, 350.0f, 700.0f, 900.0f}) {
@@ -340,7 +340,7 @@ TEST_F(WsolaStretcherReadAheadTest, KeepsTheLevelUpToTheEnd) {
 }
 
 /// A slow rate leaves output waiting that was made before the end came closer.
-TEST_F(WsolaStretcherReadAheadTest, SpeedingUpJustBeforeTheEndStillEndsOnTheLastFrame) {
+TEST_F(WsolaReadAheadTest, SpeedingUpJustBeforeTheEndStillEndsOnTheLastFrame) {
   constexpr float slow = 0.52f;
   // Different lengths leave different amounts of output waiting.
   for (const size_t frames : {6000, 6101, 6233}) {
@@ -369,7 +369,7 @@ TEST_F(WsolaStretcherReadAheadTest, SpeedingUpJustBeforeTheEndStillEndsOnTheLast
   }
 }
 
-TEST_F(WsolaStretcherReadAheadTest, ShortInputHasNoJumps) {
+TEST_F(WsolaReadAheadTest, ShortInputHasNoJumps) {
   constexpr float frequency = 200.0f;
   for (const float rate : {0.3f, 0.5f, 0.75f, 1.0f, 1.25f, 2.0f}) {
     for (const size_t frames : {1, 2, 3, 20, 129, 441, 883, 2205}) {
@@ -383,7 +383,7 @@ TEST_F(WsolaStretcherReadAheadTest, ShortInputHasNoJumps) {
   }
 }
 
-TEST_F(WsolaStretcherReadAheadTest, ResetStartsOverFromTheNextInput) {
+TEST_F(WsolaReadAheadTest, ResetStartsOverFromTheNextInput) {
   const auto input = chirp(9000);
   const auto expected = renderMono(input, 1.5f);
 
@@ -395,7 +395,7 @@ TEST_F(WsolaStretcherReadAheadTest, ResetStartsOverFromTheNextInput) {
   EXPECT_EQ(render({input}, [](size_t) { return 1.5f; })[0], expected);
 }
 
-TEST_F(WsolaStretcherReadAheadTest, PrimeAsksForInputUntilItCanRender) {
+TEST_F(WsolaReadAheadTest, PrimeAsksForInputUntilItCanRender) {
   stretcher_.configure(1, kSampleRate);
   DSPAudioBuffer silence(kQuantum, 1, kSampleRate);
   silence.zero();
@@ -414,7 +414,7 @@ TEST_F(WsolaStretcherReadAheadTest, PrimeAsksForInputUntilItCanRender) {
   EXPECT_GE(stretcher_.getBufferedInputFrames(), halfASecond);
 }
 
-TEST_F(WsolaStretcherReadAheadTest, LookAheadGrowsWithRateAndPitchUpToALimit) {
+TEST_F(WsolaReadAheadTest, LookAheadGrowsWithRateAndPitchUpToALimit) {
   stretcher_.configure(1, kSampleRate);
   EXPECT_LT(stretcher_.getLookAheadFrames(0.5f, 1.0f), stretcher_.getLookAheadFrames(1.0f, 1.0f));
   EXPECT_LT(stretcher_.getLookAheadFrames(1.0f, 1.0f), stretcher_.getLookAheadFrames(1.0f, 1.5f));
@@ -422,7 +422,7 @@ TEST_F(WsolaStretcherReadAheadTest, LookAheadGrowsWithRateAndPitchUpToALimit) {
   EXPECT_EQ(stretcher_.getLookAheadFrames(4.0f, 16.0f), limit);
 }
 
-TEST_F(WsolaStretcherReadAheadTest, RendersNothingWithoutAnythingToDo) {
+TEST_F(WsolaReadAheadTest, RendersNothingWithoutAnythingToDo) {
   DSPAudioBuffer input(kQuantum, 1, kSampleRate);
   DSPAudioBuffer output(kQuantum, 1, kSampleRate);
   std::ranges::fill(input.getChannel(0)->span(), 1.0f);
