@@ -204,10 +204,15 @@ describe('with pitch correction at any speed', () => {
           pitchCorrection: true,
           data: tone(440, 2.5),
           rate,
-          actions: [[0.003, detune(cents)]],
+          // Late enough for `loudestClick`, which skips the start of the sound.
+          actions: [[0.2, detune(cents)]],
         });
+        const message = `at ${rate}x, ${cents} cents`;
         const click = loudestClick(samples);
-        assert.ok(click < CLICK, `${click} dB at ${rate}x, ${cents} cents`);
+        assert.ok(click < CLICK, `${click} dB ${message}`);
+        // The two pitches are crossfaded, and can partly cancel each other out meanwhile.
+        const level = lowestLevel(samples);
+        assert.ok(level > 0.7, `level drops to ${level} ${message}`);
       }
     }
   });

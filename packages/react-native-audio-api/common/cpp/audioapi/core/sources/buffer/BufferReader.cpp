@@ -72,7 +72,8 @@ double BufferReader::getHeardTime(double unheardFrames) const {
 
 int BufferReader::takeHeardLoops(double unheardFrames) {
   const int stillUnheard = pointBefore(unheardFrames).loops;
-  return std::exchange(unheardLoops_, stillUnheard) - stillUnheard;
+  const int heard = std::exchange(unheardLoops_, stillUnheard) - stillUnheard;
+  return heard + std::exchange(settledLoops_, 0);
 }
 
 size_t

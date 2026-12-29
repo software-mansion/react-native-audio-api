@@ -172,9 +172,13 @@ function playReplyBuffer(buffer: AudioBuffer) {
   const source = audioContext.createBufferSource();
   source.buffer = buffer;
   source.connect(audioContext.destination);
-  source.onended = () => sources.delete(source);
+  source.onended = () => {
+    source.onended = null; // Lets the source and its buffer be freed.
+    sources.delete(source);
+  };
 
-  const startTime = Math.max(endTime, audioContext.currentTime + START_DELAY);
+  const { currentTime } = audioContext;
+  const startTime = endTime > currentTime ? endTime : currentTime + START_DELAY;
   source.start(startTime);
   endTime = startTime + buffer.duration;
   sources.add(source);
@@ -251,6 +255,7 @@ Pass each chunk's original reply ID; set `activeReplyId` only when a new reply b
 let completedSeconds = 0;
 
 source.onended = () => {
+  source.onended = null;
   sources.delete(source);
   completedSeconds += buffer.duration;
 };

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <memory>
+#include <random>
 #include <tuple>
 #include <vector>
 
@@ -210,6 +211,73 @@ TEST(BufferReaderTest, SeekToAWholeFrameHasNoFractionalPosition) {
   for (size_t frame = 0; frame < length; ++frame) {
     reader.seek(static_cast<double>(frame) / sampleRate);
     ASSERT_EQ(reader.getPosition(), static_cast<double>(frame));
+  }
+}
+
+/// What was read ahead can span a change of the loop. Loops in there count as heard right away, and
+/// only until they really are, the position can be off.
+TEST(BufferReaderTest, KnowsWhatIsHeardAcrossLoopChanges) {
+  constexpr size_t length = 4000;
+  auto buffer = std::make_shared<AudioBuffer>(length, 1, SAMPLE_RATE);
+  for (size_t i = 0; i < length; ++i) {
+    buffer->getChannel(0)->span()[i] = static_cast<float>(i);
+  }
+  std::mt19937 random(7);
+  const auto pick = [&random](size_t from, size_t to) {
+    return std::uniform_int_distribution<size_t>(from, to)(random);
+  };
+  DSPAudioBuffer output(QUANTUM, 1, SAMPLE_RATE);
+
+  for (size_t run = 0; run < 200; ++run) {
+    BufferReader reader(SAMPLE_RATE);
+    (void)reader.exchangeBuffer(buffer);
+    reader.setLoop(true);
+    reader.setLoopStart(100 / SAMPLE_RATE);
+    reader.setLoopEnd(static_cast<double>(pick(150, 900)) / SAMPLE_RATE);
+    reader.setPosition(100);
+
+    // The frame that each output frame came from.
+    std::vector<size_t> path;
+    size_t heard = 0;
+    int heardLoops = 0;
+    size_t settledUntil = 0;
+    for (size_t change = 0; change < 6; ++change) {
+      for (size_t quantum = pick(10, 20); quantum > 0; --quantum) {
+        reader.read(output, QUANTUM);
+        for (float sample : output.getChannel(0)->span()) {
+          path.push_back(static_cast<size_t>(sample));
+        }
+        heard = std::max(heard, path.size() - std::min<size_t>(path.size(), pick(600, 900)));
+        const auto unheard = static_cast<double>(path.size() - heard);
+        if (heard >= settledUntil) {
+          ASSERT_EQ(std::lround(reader.getHeardTime(unheard) * SAMPLE_RATE), path[heard])
+              << "run " << run << " change " << change;
+        }
+        heardLoops += reader.takeHeardLoops(unheard);
+        int loops = 0;
+        for (size_t i = 1; i <= std::max(heard, settledUntil); ++i) {
+          loops += path[i] < path[i - 1] ? 1 : 0;
+        }
+        ASSERT_EQ(heardLoops, loops) << "run " << run << " change " << change;
+      }
+      // As much as a stretcher keeps, because it has made output from it already.
+      const size_t givenBack = path.size() - heard - pick(0, 480);
+      reader.rewind(static_cast<double>(givenBack));
+      path.resize(path.size() - givenBack);
+      // Around the position, so that reading simply goes on.
+      const auto position = static_cast<size_t>(reader.getPosition());
+      size_t previous = path[heard];
+      for (size_t i = heard + 1; i <= path.size(); ++i) {
+        const size_t next = i < path.size() ? path[i] : position;
+        if (next < previous) {
+          settledUntil = path.size();
+        }
+        previous = next;
+      }
+      const size_t loopStart = pick(0, position);
+      reader.setLoopStart(static_cast<double>(loopStart) / SAMPLE_RATE);
+      reader.setLoopEnd(static_cast<double>(pick(position + 30, 3950)) / SAMPLE_RATE);
+    }
   }
 }
 

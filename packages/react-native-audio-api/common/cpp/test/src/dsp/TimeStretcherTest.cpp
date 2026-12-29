@@ -119,4 +119,21 @@ TEST_F(TimeStretcherTest, WhatIsGivenBackCanBeReplaced) {
   EXPECT_EQ(outputAt(0), valueOf(60 * QUANTUM));
 }
 
+/// So much input is needed for one block at these pitches that the stretcher can't hold it all.
+TEST_F(TimeStretcherTest, StartsAtOnceAtAnExtremePitch) {
+  for (const float pitchFactor : {4.0f, 8.0f, 16.0f}) {
+    TimeStretcher fresh;
+    fresh.configure(1, SAMPLE_RATE);
+    RisingReader reader(1000 * QUANTUM);
+    for (size_t quantum = 0; quantum < 100; ++quantum) {
+      AudioThreadAllocationGuard::Scope guard;
+      fresh.render(reader, output, 0, QUANTUM, 1.0f, pitchFactor);
+      ASSERT_EQ(guard.allocationViolations(), 0u) << "pitch " << pitchFactor;
+      for (size_t i = 0; i < QUANTUM; ++i) {
+        ASSERT_GT(outputAt(i), 0.0f) << "pitch " << pitchFactor << " quantum " << quantum;
+      }
+    }
+  }
+}
+
 // NOLINTEND

@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <limits>
 #include <memory>
+#include <utility>
 
 namespace audioapi {
 
@@ -24,13 +25,16 @@ class BufferReader final : public dsp::FrameReader {
   }
 
   void setLoop(bool loop) {
+    settleUnheardLoops();
     loop_ = loop;
   }
   /// @brief In seconds. The whole buffer loops while the loop points are not a valid range.
   void setLoopStart(double loopStart) {
+    settleUnheardLoops();
     loopStart_ = loopStart;
   }
   void setLoopEnd(double loopEnd) {
+    settleUnheardLoops();
     loopEnd_ = loopEnd;
   }
 
@@ -90,6 +94,7 @@ class BufferReader final : public dsp::FrameReader {
   /// Fractional, because interpolated playback spends `|rate|` buffer frames per output frame.
   double frameBudget_ = std::numeric_limits<double>::infinity();
   int unheardLoops_ = 0;
+  int settledLoops_ = 0;
 
   /// The played range and the direction, fixed for one render().
   size_t startFrame_ = 0;
@@ -102,6 +107,12 @@ class BufferReader final : public dsp::FrameReader {
     int loops;
   };
   [[nodiscard]] PlaybackPoint pointBefore(double outputFrames) const;
+
+  /// @brief Counts loops as heard before the loop changes: the way back through them has the length
+  /// of the old one. Only for what could not be rewound, so it is about 20 ms early at most.
+  void settleUnheardLoops() {
+    settledLoops_ += std::exchange(unheardLoops_, 0);
+  }
 
   [[nodiscard]] double getRangeStart() const;
   [[nodiscard]] double getRangeEnd() const;

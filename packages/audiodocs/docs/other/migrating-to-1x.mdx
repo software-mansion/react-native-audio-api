@@ -226,18 +226,24 @@ The node, which was not part of the Web Audio API, has been removed. Play every 
 queue.enqueueBuffer(buffer);
 // diff-remove-end
 // diff-add-start
-const source = audioContext.createBufferSource();
-source.buffer = buffer;
-source.connect(audioContext.destination);
-// The delay gives the first buffer time to be scheduled.
-const startTime = Math.max(endTime, audioContext.currentTime + 0.05);
-source.start(startTime);
-endTime = startTime + buffer.duration;
+let endTime = 0; // When the last scheduled buffer ends.
+
+function playNext(buffer: AudioBuffer) {
+  const source = audioContext.createBufferSource();
+  source.buffer = buffer;
+  source.connect(audioContext.destination);
+
+  // The delay gives a buffer time to be scheduled when nothing is playing.
+  const { currentTime } = audioContext;
+  const startTime = endTime > currentTime ? endTime : currentTime + 0.05;
+  source.start(startTime);
+  endTime = startTime + buffer.duration;
+}
 // diff-add-end
 ```
 
 - Use [`onended`](../sources/audio-scheduled-source-node.mdx#onended) of each source instead of `onbufferended`.
-- To clear the queue, call `stop()` on the sources that have not ended.
+- To clear the queue, call `stop()` on the sources that have not ended and set `endTime` back to `0`.
 
 ### Worklet nodes
 

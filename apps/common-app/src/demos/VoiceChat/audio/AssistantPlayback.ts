@@ -12,7 +12,7 @@ type AssistantAudio = {
 };
 
 /**
- * How far ahead the first buffer after a silence starts. Without it the start
+ * How far ahead a buffer starts when nothing is playing. Without it the start
  * time has passed by the time it gets there, and the next buffer overlaps it.
  */
 const START_DELAY_SECONDS = 0.05;
@@ -42,6 +42,8 @@ export class AssistantPlayback {
     source.buffer = buffer;
     source.connect(this.context.destination);
     source.onended = () => {
+      // A source with a handler is never freed, and its buffer with it.
+      source.onended = null;
       this.sources.delete(source);
       if (this.closed || !this.canPlay()) {
         return;
@@ -55,10 +57,11 @@ export class AssistantPlayback {
       }
     };
 
-    const startTime = Math.max(
-      this.endTime,
-      this.context.currentTime + START_DELAY_SECONDS
-    );
+    const { currentTime } = this.context;
+    const startTime =
+      this.endTime > currentTime
+        ? this.endTime
+        : currentTime + START_DELAY_SECONDS;
     source.start(startTime);
     this.endTime = startTime + buffer.duration;
     this.sources.add(source);

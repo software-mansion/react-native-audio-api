@@ -60,7 +60,7 @@ await LoadCustomWasm('/assets/audio'); // loads /assets/audio/signalsmithStretch
 :::
 
 :::note
-To play multiple buffers one after another without gaps, create a source for each of them and start it when the previous one ends, at its start time plus `buffer.duration / playbackRate`.
+To play multiple buffers one after another without gaps, create a source for each of them and start it when the previous one ends, at its start time plus `buffer.duration / Math.abs(playbackRate)`. That holds for a whole buffer that does not loop, at a speed that does not change.
 :::
 
 ## Example
@@ -167,7 +167,7 @@ function App() {
 }
 ```
 
-### `onloopended` <MobileOnly />
+### `onloopended` <MobileOnly /> {#onloopended}
 
 Sets (or removes) a callback that will be fired when buffer source node reached the end of the loop and is looping back to `loopStart`.
 You can remove the callback either by passing `null` or calling `remove` on the returned subscription.

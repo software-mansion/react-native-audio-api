@@ -341,7 +341,11 @@ bool Wsola::runOneIteration(float playbackRate, std::optional<size_t> framesUnti
   }
 
   if (!canRunIteration()) {
-    return false;
+    if (getBufferedInputFrames() < maxInputFrames_) {
+      return false;
+    }
+    // At an extreme pitch the queue is full before it holds a whole search window.
+    keepSearchWithinInput();
   }
 
   synthesizeBlock(playbackRate);
