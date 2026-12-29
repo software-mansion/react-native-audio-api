@@ -16,38 +16,31 @@ class Wsola {
   void configure(size_t channels, float sampleRate);
   void reset();
 
-  [[nodiscard]] size_t getRequiredInputFrames() const {
-    return searchIntervalFrames_ + windowSize_;
-  }
-
   [[nodiscard]] size_t getBufferedInputFrames() const {
     return inputQueue_.empty() ? 0 : inputQueue_[0].size();
   }
 
-  /// @param framesUntilEnd Pass once the whole input has been appended: how many frames, counted
-  /// from the first one of this call, are left to render. The output then ends on exactly the last
-  /// input frame, so that a source cut in two joins up again.
+  /// @brief Appends input. After configure() or reset() the output starts from the first frame of it.
+  /// @return Whether render() can render @p outputFrames; until then keep calling with more input,
+  /// or tell render() where the end is.
+  bool
+  append(const DSPAudioBuffer &input, size_t inputFrames, size_t outputFrames, float pitchFactor);
+
+  /// @param framesUntilEnd Pass when there is no more input: how many frames, counted from the first
+  /// one of this call, are left to render. The output then ends on exactly the last input frame, so
+  /// that a source cut in two joins up again.
   /// @param outputOffset Where in @p output to begin; the rest of it is silenced.
-  void process(
-      const DSPAudioBuffer &input,
-      size_t inputFrames,
+  void render(
       DSPAudioBuffer &output,
+      size_t outputOffset,
       size_t outputFrames,
       float playbackRate,
-      float pitchFactor = 1.0f,
-      std::optional<size_t> framesUntilEnd = std::nullopt,
-      size_t outputOffset = 0);
+      float pitchFactor,
+      std::optional<size_t> framesUntilEnd);
 
   /// @brief Input to keep buffered past the playhead, so that by the time the end of the input is
   /// known there are still LANDING_HOPS left to steer towards it.
   [[nodiscard]] size_t getLookAheadFrames(float playbackRate, float pitchFactor) const;
-
-  /// @brief Appends input without rendering, for a source that can read ahead: once enough is
-  /// buffered, process() has no silence to fill. After configure() or reset() it then starts from
-  /// the first of these frames, without a fade-in.
-  /// @return Whether process() can render @p outputFrames; until then keep calling with more input.
-  bool
-  prime(const DSPAudioBuffer &input, size_t inputFrames, size_t outputFrames, float pitchFactor);
 
   /// @brief Takes back the last input frames that were not rendered yet, `maxFrames` at most, so that
   /// something else can be appended in their place. Output that is waiting goes with them where it is
@@ -55,25 +48,8 @@ class Wsola {
   /// @return How many it took.
   size_t dropUnusedInput(size_t maxFrames);
 
-  /// @brief Renders already-buffered WSOLA output/input without appending new PCM, down to the
-  /// last input frame. Blocks reaching past it hold its value, so input too short to fill a search
-  /// window is still rendered.
-  /// @return Number of frames written to @p output.
-  size_t drainOutput(DSPAudioBuffer &output, size_t outputFrames, float playbackRate);
-
   // some arbitrary value has to be set here to limit the size of the buffer for wsola algorithm
   static constexpr float MAX_PLAYBACK_RATE = 4;
-
-  /// @brief How many frames of silence a source has to keep feeding after its last real
-  /// sample so the audio still buffered in the stretcher reaches the output.
-  /// @note The first iteration waits for a search interval and two
-  /// windows, plus the rest of the block that completes them, and the input stays that far ahead.
-  [[nodiscard]] static size_t latencyTailFrames(float sampleRate) {
-    constexpr float kMsPerSecond = 1000.0f;
-    return static_cast<size_t>(
-               (SEARCH_INTERVAL_MS + 2.0f * OLA_WINDOW_MS) / kMsPerSecond * sampleRate) +
-        RENDER_QUANTUM_SIZE;
-  }
 
  private:
   static constexpr float OLA_WINDOW_MS = 20.0f;
@@ -89,7 +65,6 @@ class Wsola {
   size_t windowSize_{0};
   size_t hopSize_{0};
   size_t searchIntervalFrames_{0};
-  size_t searchCenterOffset_{0};
   size_t maxInputFrames_{0};
   size_t excludeIntervalFrames_{0};
 
@@ -132,7 +107,6 @@ class Wsola {
     return blockIndex * static_cast<double>(pitchFactor_) + inputOffset_;
   }
   void moveSearchToSynthesisPosition();
-  void appendInput(const DSPAudioBuffer &input, size_t inputFrames);
   size_t availableOutputFrames() const;
   size_t writeOutput(DSPAudioBuffer &output, size_t outputOffset, size_t outputFrames);
   void compactOutputQueueIfNeeded();

@@ -150,8 +150,8 @@ class StreamSourceNodeTest : public ::testing::Test {
   }
 
   static bool isDrainingTail(const StreamSourceNode &streamSource) {
-    return streamSource.getCurrentTime() == streamSource.getDuration() &&
-        !streamSource.isFinished();
+    return streamSource.decodingDaemon_ != nullptr &&
+        streamSource.decodingDaemon_->frameReader_.hasEnded() && !streamSource.isFinished();
   }
 
   static void reportStall(StreamSourceNode &streamSource) {
@@ -175,12 +175,12 @@ TEST_F(StreamSourceNodeTest, PlaysEveryFrameOfTheFileOnceAndInOrder) {
 }
 
 /// The file is not a whole number of quanta long, so restarts arrive part-way through one. At rate
-/// 1 both the passthrough and the linear stretcher reproduce their input.
+/// 1 the output is a copy of the file.
 TEST_F(StreamSourceNodeTest, LoopRestartFollowsTheLastFrameWithoutAGap) {
   constexpr size_t FILE_FRAMES = 300;
   constexpr size_t QUANTA = 20;
   for (const bool preservesPitch : {true, false}) {
-    SCOPED_TRACE(preservesPitch ? "passthrough" : "linear stretcher");
+    SCOPED_TRACE(preservesPitch ? "pitch kept" : "pitch follows the rate");
     StreamSourceOptions options;
     options.loop = true;
     options.preservesPitch = preservesPitch;
@@ -190,8 +190,7 @@ TEST_F(StreamSourceNodeTest, LoopRestartFollowsTheLastFrameWithoutAGap) {
 
     const auto samples = renderQuanta(QUANTA);
 
-    // The linear stretcher fades in from silence over the first quantum.
-    for (size_t frame = RENDER_QUANTUM_SIZE; frame < samples.size(); ++frame) {
+    for (size_t frame = 0; frame < samples.size(); ++frame) {
       ASSERT_EQ(
           std::lround(samples[frame] * FRAME_NUMBER_SCALE),
           static_cast<long>(frame % FILE_FRAMES + 1))
@@ -257,6 +256,193 @@ TEST_F(StreamSourceNodeTest, PositionStaysBoundedWhenAVeryShortFileLoops) {
     renderQuanta(1);
     ASSERT_LT(streamSource->getCurrentTime() * SAMPLE_RATE, 5.0 * FILE_FRAMES);
   }
+}
+
+/// A constant signal, so silence or a fade at the start shows.
+TEST_F(StreamSourceNodeTest, StartsAtFullLevelAtAnyRate) {
+  constexpr float LEVEL = 0.5F;
+  for (const bool preservesPitch : {true, false}) {
+    for (const float rate : {0.5F, 0.7F, 1.0F, 1.5F, 4.0F}) {
+      SCOPED_TRACE(::testing::Message() << "rate " << rate << ", pitch kept " << preservesPitch);
+      StreamSourceOptions options;
+      options.playbackRate = rate;
+      options.preservesPitch = preservesPitch;
+      auto *streamSource = addStreamSource(std::vector<float>(SAMPLE_RATE, LEVEL), options);
+      waitForDecoder(*streamSource);
+      streamSource->start(0);
+
+      // The fastest one needs more than the decoder has ready, so it can take a moment.
+      renderUntil([](const std::vector<long> &heard) { return !heard.empty(); });
+      waitForDecoder(*streamSource);
+      for (const float sample : renderQuanta(4)) {
+        ASSERT_NEAR(sample, LEVEL, 1e-4F);
+      }
+      streamSource->stop(0);
+      renderUntilFinished(*streamSource);
+    }
+  }
+}
+
+TEST_F(StreamSourceNodeTest, FirstQuantumAtAnotherRateIsNotSilent) {
+  constexpr float LEVEL = 0.5F;
+  for (const float rate : {0.5F, 0.7F, 1.5F}) {
+    StreamSourceOptions options;
+    options.playbackRate = rate;
+    auto *streamSource = addStreamSource(std::vector<float>(SAMPLE_RATE, LEVEL), options);
+    waitForDecoder(*streamSource);
+    streamSource->start(0);
+    for (const float sample : renderQuanta(1)) {
+      ASSERT_NEAR(sample, LEVEL, 1e-4F) << "at rate " << rate;
+    }
+    streamSource->stop(0);
+    renderUntilFinished(*streamSource);
+  }
+}
+
+/// The frame that is heard has to be the one the position tells, whatever the rate was before.
+TEST_F(StreamSourceNodeTest, RateChangesSkipNothingAndKeepThePosition) {
+  // How far WSOLA can be from the exact position: half a search window and a crossfade.
+  constexpr double TOLERANCE = 0.03 * SAMPLE_RATE;
+  struct Change {
+    float rate;
+    bool preservesPitch;
+  };
+  StreamSourceOptions options;
+  auto *streamSource = addNumberedStreamSource(8 * SAMPLE_RATE, options);
+  waitForDecoder(*streamSource);
+  streamSource->start(0);
+
+  for (const auto [rate, preservesPitch] :
+       {Change{1.0F, true},
+        {1.5F, true},
+        {1.0F, true},
+        {0.7F, true},
+        {1.0F, true},
+        {1.5F, true},
+        {1.5F, false},
+        {1.5F, true},
+        {0.6F, false},
+        {1.0F, false},
+        {1.0F, true}}) {
+    SCOPED_TRACE(::testing::Message() << "rate " << rate << ", pitch kept " << preservesPitch);
+    streamSource->setPlaybackRate(rate);
+    streamSource->setPreservesPitch(preservesPitch);
+    for (int quantum = 0; quantum < 60; ++quantum) {
+      waitForDecoder(*streamSource);
+      const float heard = renderQuanta(1).back() * FRAME_NUMBER_SCALE;
+      ASSERT_NEAR(heard, streamSource->getCurrentTime() * SAMPLE_RATE, TOLERANCE)
+          << "after quantum " << quantum;
+    }
+  }
+}
+
+/// A steady tone, so silence, a jump or a restarted stretcher shows as a step.
+TEST_F(StreamSourceNodeTest, RateAndPitchChangesDoNotClick) {
+  constexpr float FREQUENCY = 440.0F;
+  std::vector<float> tone(8 * SAMPLE_RATE);
+  for (size_t i = 0; i < tone.size(); ++i) {
+    tone[i] =
+        static_cast<float>(std::sin(2.0 * M_PI * FREQUENCY * static_cast<double>(i) / SAMPLE_RATE));
+  }
+  auto *streamSource = addStreamSource(tone, {});
+  waitForDecoder(*streamSource);
+  streamSource->start(0);
+  float previous = 0.0F;
+  size_t silentRun = 0;
+  for (const float rate : {1.0F, 1.5F, 1.0F, 0.7F, 2.0F, 1.0F, 1.2F}) {
+    for (const bool preservesPitch : {true, false}) {
+      SCOPED_TRACE(::testing::Message() << "rate " << rate << ", pitch kept " << preservesPitch);
+      streamSource->setPlaybackRate(rate);
+      streamSource->setPreservesPitch(preservesPitch);
+      const float highest = FREQUENCY * std::max(2.0F, rate);
+      for (int quantum = 0; quantum < 30; ++quantum) {
+        waitForDecoder(*streamSource);
+        for (const float sample : renderQuanta(1)) {
+          ASSERT_LE(std::abs(sample - previous), 1.1F * 2.0F * PI * highest / SAMPLE_RATE);
+          silentRun = std::abs(sample) < 1e-3F ? silentRun + 1 : 0;
+          ASSERT_LE(silentRun, 4U);
+          previous = sample;
+        }
+      }
+    }
+  }
+}
+
+TEST_F(StreamSourceNodeTest, SeekAtAnotherRatePlaysFromTheTarget) {
+  constexpr double TARGET_FRAME = 3.0 * SAMPLE_RATE;
+  StreamSourceOptions options;
+  options.playbackRate = 1.5F;
+  auto *streamSource = addNumberedStreamSource(5 * SAMPLE_RATE, options);
+  waitForDecoder(*streamSource);
+  streamSource->start(0);
+  renderQuanta(20);
+
+  streamSource->seekToTime(TARGET_FRAME / SAMPLE_RATE);
+  waitForDecoder(*streamSource);
+
+  // At once, as far as the ramp from the audio before the seek allows.
+  const float heard = renderQuanta(1).back() * FRAME_NUMBER_SCALE;
+  EXPECT_NEAR(heard, TARGET_FRAME + RENDER_QUANTUM_SIZE, RENDER_QUANTUM_SIZE);
+  EXPECT_NEAR(
+      streamSource->getCurrentTime() * SAMPLE_RATE, TARGET_FRAME + 1.5 * RENDER_QUANTUM_SIZE, 0.01);
+}
+
+TEST_F(StreamSourceNodeTest, StartsAndStopsOnTheExactFrame) {
+  constexpr size_t START_FRAME = 1000;
+  constexpr size_t STOP_FRAME = 5000;
+  for (const float rate : {1.0F, 1.5F}) {
+    SCOPED_TRACE(rate);
+    StreamSourceOptions options;
+    options.playbackRate = rate;
+    auto *streamSource = addStreamSource(std::vector<float>(SAMPLE_RATE, 0.5F), options);
+    waitForDecoder(*streamSource);
+    const auto now = static_cast<double>(context->getCurrentTime());
+    // Half a frame later, so that rounding cannot move it.
+    streamSource->start(now + (START_FRAME + 0.25) / SAMPLE_RATE);
+    streamSource->stop(now + (STOP_FRAME + 0.25) / SAMPLE_RATE);
+
+    std::vector<float> samples;
+    while (samples.size() < STOP_FRAME + 2 * RENDER_QUANTUM_SIZE) {
+      const auto quantum = renderQuanta(1);
+      samples.insert(samples.end(), quantum.begin(), quantum.end());
+      if (!streamSource->isFinished()) {
+        waitForDecoder(*streamSource);
+      }
+    }
+    for (size_t frame = 0; frame < samples.size(); ++frame) {
+      const bool isPlaying = frame >= START_FRAME && frame < STOP_FRAME;
+      ASSERT_NEAR(samples[frame], isPlaying ? 0.5F : 0.0F, 1e-4F) << "at frame " << frame;
+    }
+  }
+}
+
+/// Rendering faster than the decoder delivers: playback goes on where it stopped.
+TEST_F(StreamSourceNodeTest, RunningDrySkipsNothing) {
+  constexpr size_t FILE_FRAMES = 60000;
+  auto *streamSource = addNumberedStreamSource(FILE_FRAMES, {});
+  streamSource->start(0);
+
+  long lastFrame = 0;
+  size_t gaps = 0;
+  while (!streamSource->isFinished()) {
+    // The last sample is past any fade.
+    const long frame = std::lround(renderQuanta(1).back() * FRAME_NUMBER_SCALE);
+    if (streamSource->isFinished()) {
+      break;
+    }
+    if (frame == 0) {
+      ++gaps;
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      continue;
+    }
+    ASSERT_GT(frame, lastFrame);
+    ASSERT_LE(frame, lastFrame + static_cast<long>(RENDER_QUANTUM_SIZE)) << "skipped";
+    ASSERT_NEAR(streamSource->getCurrentTime() * SAMPLE_RATE, frame, 0.01);
+    lastFrame = frame;
+  }
+
+  EXPECT_GT(gaps, 0U);
+  EXPECT_GE(lastFrame, static_cast<long>(FILE_FRAMES - RENDER_QUANTUM_SIZE));
 }
 
 TEST_F(StreamSourceNodeTest, SeekContinuesFromTheTargetFrame) {
@@ -339,10 +525,10 @@ TEST_F(StreamSourceNodeTest, SeekBeforeTheStartReportsTheStart) {
   }
 }
 
-/// Both stretchers hold audio from before the seek, which must not be drained as the file's tail.
+/// The stretcher holds audio from before the seek, which must not be drained as the file's tail.
 TEST_F(StreamSourceNodeTest, SeekToTheEndDropsTheAudioHeldFromBeforeIt) {
   for (const bool preservesPitch : {true, false}) {
-    SCOPED_TRACE(preservesPitch ? "WSOLA stretcher" : "linear stretcher");
+    SCOPED_TRACE(preservesPitch ? "pitch kept" : "pitch follows the rate");
     StreamSourceOptions options;
     options.preservesPitch = preservesPitch;
     options.playbackRate = 0.5F;
@@ -404,8 +590,8 @@ TEST_F(StreamSourceNodeTest, GapsInPlaybackDoNotClick) {
   expectNoClick("decoder back", 8);
 }
 
-/// The linear stretcher reads one frame ahead, so the first quantum takes all 129 frames and plays 128.
-TEST_F(StreamSourceNodeTest, LinearStretcherPlaysItsPendingFrameAtTheEnd) {
+/// The first quantum already reads the whole file.
+TEST_F(StreamSourceNodeTest, FrameLeftInTheStretcherIsPlayedAtTheEnd) {
   constexpr size_t FILE_FRAMES = RENDER_QUANTUM_SIZE + 1;
   StreamSourceOptions options;
   options.preservesPitch = false;
@@ -418,7 +604,7 @@ TEST_F(StreamSourceNodeTest, LinearStretcherPlaysItsPendingFrameAtTheEnd) {
   EXPECT_EQ(std::ranges::max(heard), static_cast<long>(FILE_FRAMES));
 }
 
-/// The stretch buffer is sized for the maximum rate, so a faster one would overrun it.
+/// The stretcher only takes rates up to the maximum.
 TEST_F(StreamSourceNodeTest, InitialRateAboveTheMaximumIsIgnored) {
   constexpr size_t FILE_FRAMES = 1000;
   StreamSourceOptions options;
@@ -526,6 +712,27 @@ TEST_F(StreamSourceNodeTest, StoppingReleasesTheDecoder) {
 
   ASSERT_TRUE(streamSource->isFinished());
   EXPECT_FALSE(holdsDecoder(*streamSource));
+}
+
+TEST_F(StreamSourceNodeTest, StoppingDuringPlaybackOrPauseReleasesTheDecoder) {
+  for (const bool isPaused : {false, true}) {
+    SCOPED_TRACE(isPaused ? "paused" : "playing");
+    auto *streamSource = addNumberedStreamSource(30000, {});
+    waitForDecoder(*streamSource);
+    streamSource->start(0);
+    renderQuanta(4);
+    ASSERT_TRUE(streamSource->isPlaying());
+    if (isPaused) {
+      streamSource->pause();
+      renderQuanta(1);
+    }
+
+    streamSource->stop(0);
+    renderQuanta(1);
+
+    ASSERT_TRUE(streamSource->isFinished());
+    EXPECT_FALSE(holdsDecoder(*streamSource));
+  }
 }
 
 /// The node lives until JS garbage-collects it, so a source that played to the end must not keep

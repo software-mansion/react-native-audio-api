@@ -30,7 +30,6 @@ void Wsola::configure(size_t channels, float sampleRate) {
   windowSize_ += windowSize_ & 1U;
   hopSize_ = windowSize_ / 2;
   searchIntervalFrames_ = framesFromMs(sampleRate_, SEARCH_INTERVAL_MS);
-  searchCenterOffset_ = searchIntervalFrames_ / 2 + (windowSize_ / 2 - 1);
   maxInputFrames_ = framesFromMs(sampleRate_, 500.0f);
   excludeIntervalFrames_ = framesFromMs(sampleRate_, 3.3f);
 
@@ -89,15 +88,13 @@ void Wsola::reset() {
   }
 }
 
-void Wsola::process(
-    const DSPAudioBuffer &input,
-    size_t inputFrames,
+void Wsola::render(
     DSPAudioBuffer &output,
+    size_t outputOffset,
     size_t outputFrames,
     float playbackRate,
     float pitchFactor,
-    std::optional<size_t> framesUntilEnd,
-    size_t outputOffset) {
+    std::optional<size_t> framesUntilEnd) {
   output.zero();
 
   setPitchFactor(pitchFactor);
@@ -105,8 +102,6 @@ void Wsola::process(
   if (channels_ == 0 || windowSize_ == 0 || playbackRate <= 0.0f || outputFrames == 0) {
     return;
   }
-
-  appendInput(input, inputFrames);
 
   if (framesUntilEnd) {
     landQueuedOutput(*framesUntilEnd);
@@ -137,13 +132,16 @@ void Wsola::process(
   }
 }
 
-bool Wsola::prime(
+bool Wsola::append(
     const DSPAudioBuffer &input,
     size_t inputFrames,
     size_t outputFrames,
     float pitchFactor) {
   setPitchFactor(pitchFactor);
-  appendInput(input, inputFrames);
+  for (size_t channel = 0; channel < channels_; ++channel) {
+    const float *source = input.getChannel(channel)->begin();
+    inputQueue_[channel].insert(inputQueue_[channel].end(), source, source + inputFrames);
+  }
 
   // The queue limit bounds the work at extreme pitch factors and keeps within its reservation.
   if (availableOutputFrames() < outputFrames && !canRunIteration() &&
@@ -157,9 +155,6 @@ bool Wsola::prime(
     fillBlock(pendingOverlap_, 0);
     overlapIsPlainInput_ = true;
     overlapPitchFactor_ = pitchFactor_;
-    // The input is there already, so the search can look equally far to both sides of the playhead
-    // instead of trailing it to keep latency down.
-    searchCenterOffset_ = searchIntervalFrames_ / 2;
   }
   return true;
 }
@@ -211,41 +206,6 @@ size_t Wsola::dropUnusedInput(size_t maxFrames) {
     queue.resize(buffered - frames);
   }
   return frames;
-}
-
-size_t Wsola::drainOutput(DSPAudioBuffer &output, size_t outputFrames, float playbackRate) {
-  if (channels_ == 0 || windowSize_ == 0 || playbackRate <= 0.0f || outputFrames == 0) {
-    return 0;
-  }
-
-  // Recomputed on every pass: compacting the input queue moves both sides by the same amount.
-  const auto isInputSpent = [this] {
-    return toInputIndex(synthesisPosition_) >= static_cast<double>(getBufferedInputFrames());
-  };
-
-  size_t rendered = 0;
-  while (rendered < outputFrames) {
-    rendered += writeOutput(output, rendered, outputFrames - rendered);
-    if (rendered >= outputFrames || isInputSpent()) {
-      break;
-    }
-    synthesizeBlock(playbackRate);
-  }
-
-  return rendered;
-}
-
-void Wsola::appendInput(const DSPAudioBuffer &input, size_t inputFrames) {
-  const size_t frames = std::min(inputFrames, input.getSize());
-  if (frames == 0) {
-    return;
-  }
-
-  for (size_t channel = 0; channel < channels_; ++channel) {
-    const float *source = input.getChannel(channel)->begin();
-    auto &queue = inputQueue_[channel];
-    queue.insert(queue.end(), source, source + frames);
-  }
 }
 
 size_t Wsola::availableOutputFrames() const {
@@ -445,11 +405,13 @@ void Wsola::synthesizeLandingBlock(float playbackRate, size_t framesUntilEnd) {
   fillBlock(optimalBlock_, blockIndex);
   emitBlock(frames, isContinuation);
 
-  // Old input stays: no more is coming, and the end is measured from what is buffered.
   targetBlockIndex_ = blockIndex + static_cast<int>(frames);
   fillBlock(pendingOverlap_, targetBlockIndex_);
   overlapIsPlainInput_ = true;
   updateOutputTime(playbackRate, static_cast<double>(frames));
+  // With a slow reader this is not the real end, and blocks can land many times in a row. Without
+  // this, played input would pile up.
+  removeOldInputFrames(playbackRate);
 }
 
 int Wsola::getEndIndex() const {
@@ -581,7 +543,9 @@ bool Wsola::canRunIteration() const {
     return false;
   }
 
-  return maxSourceIndexForBlock(searchBlockIndex_ + searchBlockSize - 1) < inputFrames;
+  // Playing on from the target needs no search.
+  return targetIsWithinSearchRegion() ||
+      maxSourceIndexForBlock(searchBlockIndex_ + searchBlockSize - 1) < inputFrames;
 }
 
 bool Wsola::targetIsWithinSearchRegion() const {
@@ -734,11 +698,16 @@ void Wsola::updateOutputTime(float playbackRate, double timeChange) {
 
 void Wsola::moveSearchToSynthesisPosition() {
   const int searchBlockCenterIndex = static_cast<int>(synthesisPosition_ + 0.5);
-  searchBlockIndex_ = searchBlockCenterIndex - static_cast<int>(searchCenterOffset_);
+  searchBlockIndex_ = searchBlockCenterIndex - static_cast<int>(searchIntervalFrames_ / 2);
 }
 
 void Wsola::removeOldInputFrames(float playbackRate) {
-  const int earliestUsedIndex = std::min(targetBlockIndex_, searchBlockIndex_);
+  // Both searches go back by half their interval, and at a slow rate the landing is behind the
+  // playhead.
+  const auto halfSearch = static_cast<int>(searchIntervalFrames_ / 2);
+  const int earliestLanding = getEndIndex() - static_cast<int>(LANDING_HOPS * hopSize_);
+  const int earliestUsedIndex =
+      std::min({targetBlockIndex_, searchBlockIndex_ + halfSearch, earliestLanding}) - halfSearch;
   if (earliestUsedIndex <= 0) {
     return;
   }

@@ -78,7 +78,7 @@ struct DaemonHarness {
         chunk.seekTimestamp = reader->acknowledgeSeek();
       }
       // Every chunk but the file's last is full, so this reads one.
-      reader->read(destination, 0, DecodedChunk::MAX_FRAMES);
+      reader->read(destination, DecodedChunk::MAX_FRAMES);
       taken.push_back(chunk);
     }
     return taken;
@@ -162,7 +162,7 @@ TEST(DecodingDaemonTest, SeekDropsTheFramesLeftOfAPartlyReadChunk) {
   DecodedFrameReader *reader = harness.daemon->tryGetReader();
   ASSERT_NE(reader, nullptr);
   ASSERT_TRUE(eventually([&] { return reader->peekChunkType().has_value(); }));
-  ASSERT_EQ(reader->read(destination, 0, 10).count, 10U);
+  ASSERT_EQ(reader->read(destination, 10), 10U);
 
   harness.seek(0.5);
   ASSERT_TRUE(eventually([&] {

@@ -38,10 +38,11 @@ bool BufferProcessor::process(
     float speed,
     float pitchFactor) {
   if (stretcher_.isConfigured()) {
-    return stretcher_.render(reader_, output, startOffset, frames, speed, pitchFactor);
+    stretcher_.render(reader_, output, startOffset, frames, speed, pitchFactor);
+  } else {
+    reader_.render(output, startOffset, frames, speed);
   }
-  reader_.render(output, startOffset, frames, speed);
-  return reader_.hasEnded();
+  return reader_.hasEnded() && stretcher_.heldFrames() == 0.0;
 }
 
 } // namespace audioapi

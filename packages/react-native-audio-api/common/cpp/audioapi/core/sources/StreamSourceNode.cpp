@@ -11,7 +11,6 @@
 #include <cstddef>
 #include <limits>
 #include <memory>
-#include <optional>
 #include <utility>
 
 namespace audioapi {
@@ -32,26 +31,17 @@ StreamSourceNode::StreamSourceNode(
           context->getAudioEventProducer(),
           static_cast<int>(context->getSampleRate() * ON_BUFFERING_STATE_DEBOUNCE_INTERVAL)) {
   initDecoder(context, options);
-  // Not in the initializer list: the setter rejects rates the converter or a live source does not
+  // Not in the initializer list: the setter rejects rates the stretcher or a live source does not
   // support, and only the opened decoder knows whether the source is live.
   setPlaybackRate(options.playbackRate);
 }
 
-void StreamSourceNode::advancePosition(int framesPlayed) {
-  double position = currentTime_.load();
-  auto framesToAdd = static_cast<size_t>(framesPlayed);
-  if (framesUntilLoopStart_.has_value()) {
-    if (framesToAdd < *framesUntilLoopStart_) {
-      *framesUntilLoopStart_ -= framesToAdd;
-    } else {
-      position = 0.0;
-      framesToAdd -= *framesUntilLoopStart_;
-      framesUntilLoopStart_.reset();
-      positionChanged_.requestFlush();
-    }
+void StreamSourceNode::updatePosition(double position, int framesPlayed) {
+  if (position < currentTime_.load()) {
+    // A loop restart.
+    positionChanged_.requestFlush();
   }
-  position += static_cast<double>(framesToAdd) / sampleRate_;
-  currentTime_.store(position);
+  currentTime_.store(position, std::memory_order_release);
   positionChanged_.advance(framesPlayed, position);
 }
 
@@ -83,13 +73,11 @@ void StreamSourceNode::initDecoder(
 
   audioBuffer_ = std::make_shared<DSPAudioBuffer>(
       static_cast<size_t>(RENDER_QUANTUM_SIZE), outputChannelNumber_, context->getSampleRate());
-  rateConverter_.configure(
-      static_cast<size_t>(outputChannelNumber_), static_cast<float>(sampleRate_));
+  stretcher_.configure(static_cast<size_t>(outputChannelNumber_), static_cast<float>(sampleRate_));
 }
 
 void StreamSourceNode::setPlaybackRate(float v) {
-  if (isLive_ || !std::isfinite(v) || v < 0.0f ||
-      v > dsp::PlaybackRateConverter::MAX_PLAYBACK_RATE) {
+  if (isLive_ || !std::isfinite(v) || v < 0.0f || v > dsp::Wsola::MAX_PLAYBACK_RATE) {
     return;
   }
 
@@ -115,44 +103,43 @@ void StreamSourceNode::finishQuantum() {
   declicker_.process(*audioBuffer_);
 }
 
-void StreamSourceNode::renderFrames(decoding::DecodedFrameReader &reader, int framesToProcess) {
-  if (rateConverter_.updateMode(playbackRate_, preservesPitch_)) {
-    dropReadAhead();
-    declicker_.requestRamp();
+void StreamSourceNode::renderFrames(
+    decoding::DecodedFrameReader &reader,
+    size_t startOffset,
+    size_t frames) {
+  size_t framesRendered = 0;
+  if (!reader.isAwaitingSeek()) {
+    const float pitchFactor = preservesPitch_ ? 1.0f : playbackRate_;
+    framesRendered =
+        stretcher_.render(reader, *audioBuffer_, startOffset, frames, playbackRate_, pitchFactor);
   }
-  const auto outputFrames = static_cast<size_t>(framesToProcess);
-  const size_t framesRead =
-      readFrames(reader, rateConverter_.getRequiredInputFrames(outputFrames, playbackRate_));
-  const size_t framesPlayed =
-      rateConverter_.process(framesRead, *audioBuffer_, outputFrames, playbackRate_);
-  framesReadAhead_ += framesRead - framesPlayed;
-  finishQuantum();
+  const bool hasEnded = reader.hasEnded() && stretcher_.heldFrames() == 0.0;
+  bufferingStateDispatcher_.advance(
+      /* hasData */ framesRendered > 0 || hasEnded, static_cast<int>(audioBuffer_->getSize()));
 
-  advancePosition(static_cast<int>(framesPlayed));
-}
-
-void StreamSourceNode::renderTail(int framesToProcess) {
-  framesUntilLoopStart_.reset();
-  currentTime_.store(duration_, std::memory_order_release);
-  advancePosition(0);
-
-  const auto frames = static_cast<size_t>(framesToProcess);
-  audioBuffer_->zero();
-
-  const size_t drained = rateConverter_.drainOutput(*audioBuffer_, frames, playbackRate_);
-  if (drained > 0) {
-    // Hold a partial tail's last sample, so the next quantum fades from where the audio stopped.
-    for (size_t ch = 0; ch < audioBuffer_->getNumberOfChannels(); ++ch) {
-      float *data = audioBuffer_->getChannel(ch)->begin();
-      std::fill(data + drained, data + frames, data[drained - 1]);
+  if (framesRendered > 0) {
+    if (!hasEnded) {
+      // Ran dry: hold the last sample, so the next quantum fades from where the audio stopped.
+      // Fading within the rest of this one is too abrupt and clicks.
+      for (size_t ch = 0; ch < audioBuffer_->getNumberOfChannels(); ++ch) {
+        float *data = audioBuffer_->getChannel(ch)->begin() + startOffset;
+        std::fill(data + framesRendered, data + frames, data[framesRendered - 1]);
+      }
     }
     finishQuantum();
+  } else {
+    renderSilence();
+  }
+
+  if (hasEnded) {
+    playbackState_ = PlaybackState::STOP_SCHEDULED;
+  } else if (framesRendered == 0) {
     return;
   }
 
-  // Over a whole quantum: fading within the rest of a partial tail is too abrupt and clicks.
-  declicker_.fadeOut(*audioBuffer_);
-  playbackState_ = PlaybackState::STOP_SCHEDULED;
+  updatePosition(
+      hasEnded ? duration_ : reader.getPosition(stretcher_.heldFrames(), sampleRate_),
+      static_cast<int>(std::lround(playbackRate_ * static_cast<float>(framesRendered))));
 }
 
 void StreamSourceNode::start(double when) {
@@ -196,35 +183,16 @@ void StreamSourceNode::advanceWithoutRender(const RenderQuantum &quantum) {
 
 void StreamSourceNode::releaseDecoder(Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   if (decodingDaemon_ != nullptr) {
-    // When the queue is full, advanceWithoutRender() tries again next quantum.
+    // When the queue is full, advanceWithoutRender() tries again.
     (void)disposer.tryDispose(decodingDaemon_);
   }
 }
 
-size_t StreamSourceNode::readFrames(decoding::DecodedFrameReader &reader, size_t frameCount) {
-  const decoding::ReadResult result = reader.read(rateConverter_.getInputBuffer(), 0, frameCount);
-  // Keep a restart not heard yet: a file shorter than the warm-up would put the wrap off forever.
-  if (result.framesBeforeLoopStart.has_value() && !framesUntilLoopStart_.has_value()) {
-    framesUntilLoopStart_ = framesReadAhead_ + *result.framesBeforeLoopStart;
-  }
-  return result.count;
-}
-
 void StreamSourceNode::continueFromSeek(decoding::DecodedFrameReader &reader) {
-  currentTime_.store(reader.acknowledgeSeek(), std::memory_order_release);
-  framesUntilLoopStart_.reset();
-  rateConverter_.reset();
-  dropReadAhead();
+  stretcher_.reset();
   declicker_.requestRamp();
   positionChanged_.requestFlush();
-}
-
-void StreamSourceNode::dropReadAhead() {
-  framesReadAhead_ = 0;
-  if (framesUntilLoopStart_.has_value()) {
-    // The frames up to the restart went with the converter's input.
-    framesUntilLoopStart_ = 0;
-  }
+  updatePosition(reader.acknowledgeSeek(), 0);
 }
 
 void StreamSourceNode::renderSilence() {
@@ -235,23 +203,7 @@ void StreamSourceNode::renderSilence() {
   }
 }
 
-void StreamSourceNode::renderHeldPlayhead() {
-  renderSilence();
-
-  if (isStopScheduled()) {
-    handleStopScheduled();
-  }
-}
-
 void StreamSourceNode::processNode(const RenderQuantum &quantum) {
-  render(quantum);
-  if (isFinished()) {
-    releaseDecoder(*quantum.disposer);
-  }
-}
-
-void StreamSourceNode::render(const RenderQuantum &quantum) {
-  const int framesToProcess = quantum.frames;
   decoding::DecodedFrameReader *reader =
       decodingDaemon_ != nullptr ? decodingDaemon_->tryGetReader() : nullptr;
   if (reader == nullptr) [[unlikely]] {
@@ -259,46 +211,31 @@ void StreamSourceNode::render(const RenderQuantum &quantum) {
     return;
   }
 
-  size_t startOffset, offsetLength = 0;
-  updatePlaybackInfo(quantum.startFrame, audioBuffer_, framesToProcess, startOffset, offsetLength);
+  size_t startOffset = 0;
+  size_t frames = 0;
+  updatePlaybackInfo(quantum.startFrame, audioBuffer_, quantum.frames, startOffset, frames);
 
-  if (!isPlaying() && !isStopScheduled()) {
+  // Not while waiting to start, paused or just stopped.
+  const bool isActive = isPlaying() || isStopScheduled();
+
+  // At rate 0 too: a seek moves the held playhead.
+  if (isActive && reader->peekChunkType() == decoding::ChunkType::SEEK_START) {
+    continueFromSeek(*reader);
+  }
+
+  if (!isActive || playbackRate_ == 0.0f) {
+    // Takes no frames, so they play later.
     renderSilence();
-    return;
-  }
-
-  if (playbackRate_ == 0.0f) {
-    // A seek moves the held playhead too; its frames wait for a nonzero rate.
-    if (reader->peekChunkType() == decoding::ChunkType::SEEK_START) {
-      continueFromSeek(*reader);
-      advancePosition(0);
-    }
-    renderHeldPlayhead();
-    return;
-  }
-
-  if (startOffset > 0) {
-    audioBuffer_->zero(0, startOffset);
-  }
-
-  const auto chunkType = reader->peekChunkType();
-  bufferingStateDispatcher_.advance(/* hasData */ chunkType.has_value(), framesToProcess);
-  if (!chunkType.has_value()) {
-    renderSilence();
-    return;
-  }
-
-  if (*chunkType == decoding::ChunkType::END_OF_STREAM) {
-    renderTail(framesToProcess);
+  } else if (frames > 0) {
+    renderFrames(*reader, startOffset, frames);
   } else {
-    if (*chunkType == decoding::ChunkType::SEEK_START) {
-      continueFromSeek(*reader);
-    }
-    renderFrames(*reader, framesToProcess);
+    // Stopped on the first frame.
+    audioBuffer_->zero();
   }
 
-  if (isStopScheduled()) {
-    handleStopScheduled();
+  handleStopScheduled();
+  if (isFinished()) {
+    releaseDecoder(*quantum.disposer);
   }
 }
 
