@@ -1,18 +1,13 @@
 // Runs the engine tests of buffer sources, and what only the web has, in Chrome on the built web
 // library (lib/module). Usage: node wpt_tests/web/run.mjs [part of a test's name]
-import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
+
+import { openInChrome } from './chrome.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const FILES = ['engine/buffer-source.test.mjs', 'web/buffer-source.test.mjs'];
-const CHROME =
-  process.env.CHROME ??
-  (process.platform === 'darwin'
-    ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-    : 'google-chrome');
 const TIMEOUT_MS = 55_000;
 
 const shims = '/wpt_tests/web/shims.mjs';
@@ -34,10 +29,9 @@ ${FILES.map((file) => `await import('/wpt_tests/${file}');`).join('\n')}
 (await import('${shims}')).run(report, ${JSON.stringify(process.argv[2] ?? '')});
 </script>`;
 
-const profile = mkdtempSync(path.join(tmpdir(), 'rnaa-web-tests-'));
 let failures = 0;
 let passes = 0;
-let chrome;
+let closeChrome;
 
 function finish(problem) {
   if (problem) {
@@ -48,10 +42,7 @@ function finish(problem) {
   server.close();
   server.closeAllConnections();
   clearTimeout(timer);
-  chrome.once('exit', () =>
-    rmSync(profile, { recursive: true, force: true, maxRetries: 5 })
-  );
-  chrome.kill();
+  closeChrome();
 }
 
 const server = createServer(async (request, response) => {
@@ -91,16 +82,5 @@ const server = createServer(async (request, response) => {
 });
 const timer = setTimeout(finish, TIMEOUT_MS, 'timed out');
 server.listen(0, '127.0.0.1', () => {
-  chrome = spawn(
-    CHROME,
-    [
-      '--headless=new',
-      '--autoplay-policy=no-user-gesture-required',
-      '--no-first-run',
-      `--user-data-dir=${profile}`,
-      `http://127.0.0.1:${server.address().port}/`,
-    ],
-    { stdio: 'ignore' }
-  );
+  closeChrome = openInChrome(`http://127.0.0.1:${server.address().port}/`);
 });
-process.on('exit', () => chrome?.kill());

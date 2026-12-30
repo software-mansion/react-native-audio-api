@@ -11,8 +11,8 @@ description: >
 # Web Audio API conformance
 
 - WPT in `packages/react-native-audio-api/wpt_tests` checks conformance of the native engine
-  (`pnpm wpt` in that package, through a Node binding of the built `lib/`). It never loads
-  `src/web-core`, so it says nothing about a web wrapper change.
+  (`pnpm wpt` in that package, through a Node binding of the built `lib/`) and, with
+  `pnpm wpt:web`, of `src/web-core` in Chrome. CI compares both with the base branch.
 - `src/web-core/*.web.ts` wraps the browser's own nodes. The browser is authoritative: wrappers
   may add validation for error parity with native, never business logic. `AudioBufferSourceNode` is
   the exception: it runs the C++ `BufferProcessor` as WebAssembly (`web/build.sh`, needs

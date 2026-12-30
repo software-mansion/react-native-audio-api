@@ -138,6 +138,7 @@
     "wpt:build": "pnpm build && pnpm node:build",
     "wpt:only": "node ./wpt_tests/wpt/wpt-harness.mjs",
     "wpt": "pnpm wpt:build && pnpm wpt:only",
+    "wpt:web": "node wpt_tests/web/wpt.mjs",
     "test:web": "node wpt_tests/web/run.mjs",
     "test:engine": "node --test --test-force-exit \"wpt_tests/engine/*.test.mjs\"",
     "wpt:list": "node ./wpt_tests/wpt/wpt-harness.mjs --list",

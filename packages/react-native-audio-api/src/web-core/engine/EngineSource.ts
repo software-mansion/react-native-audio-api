@@ -66,16 +66,16 @@ export default class EngineSource {
     options: AudioBufferSourceOptions
   ) {
     assertEngineSupported(context);
-    this.node = new ConstantSourceNode(context);
-    this.output = new GainNode(context);
+    this.node = new globalThis.ConstantSourceNode(context);
+    this.output = new globalThis.GainNode(context);
     Object.assign(this.node, {
       connect: this.output.connect.bind(this.output),
       disconnect: this.output.disconnect.bind(this.output),
     });
-    this.playbackRateSource = new ConstantSourceNode(context, {
+    this.playbackRateSource = new globalThis.ConstantSourceNode(context, {
       offset: options.playbackRate ?? 1,
     });
-    this.detuneSource = new ConstantSourceNode(context, {
+    this.detuneSource = new globalThis.ConstantSourceNode(context, {
       offset: options.detune ?? 0,
     });
     this.pitchCorrection = options.pitchCorrection ?? false;
@@ -165,7 +165,9 @@ export default class EngineSource {
    * tells when that was.
    */
   private endUnlessBufferComes(): void {
-    const probe = new ConstantSourceNode(this.context, { offset: 0 });
+    const probe = new globalThis.ConstantSourceNode(this.context, {
+      offset: 0,
+    });
     probe.onended = () => {
       if (!this.buffer && !this.hasEnded) {
         this.end();
@@ -206,7 +208,7 @@ export default class EngineSource {
       pitchCorrection: this.pitchCorrection,
       samples: isShort ? samples : null,
     };
-    const worklet = new AudioWorkletNode(context, PROCESSOR_NAME, {
+    const worklet = new globalThis.AudioWorkletNode(context, PROCESSOR_NAME, {
       numberOfInputs: 0,
       outputChannelCount: [numberOfChannels],
       processorOptions,

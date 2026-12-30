@@ -4,7 +4,8 @@ import path from 'node:path';
 function printUsageAndExit() {
   console.error(
     'Usage: node wpt-compare.mjs --baseline <base.json> --candidate <head.json> ' +
-      '[--markdown-out <report.md>] [--baseline-label <text>] [--candidate-label <text>]'
+      '[--markdown-out <report.md>] [--baseline-label <text>] [--candidate-label <text>] ' +
+      '[--title <text>]'
   );
   process.exit(1);
 }
@@ -16,6 +17,7 @@ function parseArgs(argv) {
     markdownOut: null,
     baselineLabel: null,
     candidateLabel: null,
+    title: 'WPT non-regression comparison',
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -29,6 +31,8 @@ function parseArgs(argv) {
       args.baselineLabel = argv[++i];
     } else if (arg === '--candidate-label') {
       args.candidateLabel = argv[++i];
+    } else if (arg === '--title') {
+      args.title = argv[++i];
     } else if (arg === '--help' || arg === '-h') {
       printUsageAndExit();
     } else {
@@ -293,7 +297,7 @@ const verdict = hasRegression
   : '**PASS** — no regressions';
 
 const lines = [
-  '## WPT non-regression comparison',
+  `## ${options.title}`,
   '',
   `${verdict} · ${improvements.length} improved section(s) · overall ${baselineSummaryPass} → ${candidateSummaryPass} (${signed(summaryDelta)})`,
   '',
