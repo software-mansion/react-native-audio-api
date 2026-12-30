@@ -6,4 +6,4 @@ packages/react-native-audio-api/common/cpp/audioapi/libs/** linguist-vendored
 apps/** linguist-vendored
 .github/** linguist-vendored
 packages/audiodocs/** linguist-documentation
-packages/react-native-audio-api/src/web-core/custom/wasm-audio-buffer-source-node-stretcher/signalsmithStretch/* linguist-vendored
+packages/react-native-audio-api/src/web-core/engine/bufferSourceWasm.ts linguist-generated

@@ -42,55 +42,48 @@ export default class AudioNode {
   }
 
   public connect(
-    destination: AudioNode | AudioParam,
-    output: number = 0,
-    input: number = 0
-  ): AudioNode | AudioParam {
-    if (this.context !== destination.context) {
-      throw new Error(
-        'Source and destination are from different BaseAudioContexts'
-      );
-    }
+    destination: AudioNode,
+    output?: number,
+    input?: number
+  ): AudioNode;
 
+  public connect(destination: AudioParam, output?: number): void;
+  public connect(
+    destination: AudioNode | AudioParam,
+    output?: number,
+    input?: number
+  ): AudioNode | void {
     if (destination instanceof AudioParam) {
       this.node.connect(destination.param, output);
-    } else {
-      this.node.connect(destination.node, output, input);
+      return;
     }
 
+    this.node.connect(destination.node, output, input);
     return destination;
   }
 
+  public disconnect(): void;
+  public disconnect(output: number): void;
   public disconnect(
-    destinationOrOutput?: AudioNode | AudioParam | number,
+    destination: AudioNode,
     output?: number,
     input?: number
+  ): void;
+
+  public disconnect(destination: AudioParam, output?: number): void;
+  public disconnect(
+    ...args: (AudioNode | AudioParam | number | undefined)[]
   ): void {
-    if (destinationOrOutput === undefined) {
-      this.node.disconnect();
-      return;
-    }
-
-    if (typeof destinationOrOutput === 'number') {
-      this.node.disconnect(destinationOrOutput);
-      return;
-    }
-
-    if (destinationOrOutput instanceof AudioParam) {
-      if (output === undefined) {
-        this.node.disconnect(destinationOrOutput.param);
-      } else {
-        this.node.disconnect(destinationOrOutput.param, output);
-      }
-      return;
-    }
-
-    if (output === undefined) {
-      this.node.disconnect(destinationOrOutput.node);
-    } else if (input === undefined) {
-      this.node.disconnect(destinationOrOutput.node, output);
-    } else {
-      this.node.disconnect(destinationOrOutput.node, output, input);
-    }
+    this.node.disconnect(
+      ...(args.map(unwrap) as Parameters<globalThis.AudioNode['disconnect']>)
+    );
   }
+}
+
+/** The browser only knows its own objects. */
+function unwrap<T>(arg: T | AudioNode | AudioParam) {
+  if (arg instanceof AudioNode) {
+    return arg.node;
+  }
+  return arg instanceof AudioParam ? arg.param : arg;
 }

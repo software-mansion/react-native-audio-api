@@ -1,115 +1,125 @@
-import AudioParam from '../param/AudioParam.web';
-import AudioBuffer from '../audiodata/AudioBuffer.web';
-import type BaseAudioContext from '../BaseAudioContext.web';
-import AudioNode from '../AudioNode.web';
-
+import type { EventEmptyType, EventTypeWithValue } from '../../events/types';
+import type { AudioBufferSourceOptions } from '../../types';
 import {
-  AudioBufferSourceOptions,
-  ChannelCountMode,
-  ChannelInterpretation,
-} from '../../types';
-import { AudioBufferSourceNodeStretcher } from '../custom';
-import { AudioBufferSourceNodeStandard } from '../utils';
+  assertCanSetBuffer,
+  assertCanStart,
+  assertCanStop,
+} from '../../utils/validation';
+import type BaseAudioContext from '../BaseAudioContext.web';
+import AudioBuffer from '../audiodata/AudioBuffer.web';
+import EngineSource from '../engine/EngineSource';
+import AudioParam from '../param/AudioParam.web';
+import AudioScheduledSourceNode from './AudioScheduledSourceNode.web';
 
-// Not an AudioNode subclass: the pitch-correction backend creates its browser node only
-// after its worklet loads, so the AudioNode members are provided here instead.
-export default class AudioBufferSourceNode {
-  readonly context: BaseAudioContext;
-  readonly numberOfInputs = 0;
-  readonly numberOfOutputs = 1;
+/**
+ * Plays with the native engine. Unlike the browser's own source, it can keep
+ * the pitch, and it sounds the same as on iOS and Android.
+ */
+export default class AudioBufferSourceNode extends AudioScheduledSourceNode {
+  readonly playbackRate: AudioParam;
+  readonly detune: AudioParam;
 
-  // A source has no inputs, so the spec makes these settable but without effect.
-  channelCount: number;
-  channelCountMode: ChannelCountMode;
-  channelInterpretation: ChannelInterpretation;
+  private readonly source: EngineSource;
+  private currentBuffer: AudioBuffer | null = null;
+  private bufferHasBeenSet = false;
+  private positionIntervalMs = 100;
 
-  private node: AudioBufferSourceNodeStretcher | AudioBufferSourceNodeStandard;
-
-  constructor(context: BaseAudioContext, options?: AudioBufferSourceOptions) {
-    this.context = context;
-    this.channelCount = options?.channelCount ?? 2;
-    this.channelCountMode = options?.channelCountMode ?? 'max';
-    this.channelInterpretation = options?.channelInterpretation ?? 'speakers';
-    this.node = options?.pitchCorrection
-      ? new AudioBufferSourceNodeStretcher(context, options)
-      : new AudioBufferSourceNodeStandard(context, options);
-  }
-
-  connect(destination: AudioNode | AudioParam): AudioNode | AudioParam {
-    if (this.context !== destination.context) {
-      throw new Error(
-        'Source and destination are from different BaseAudioContexts'
-      );
+  constructor(
+    context: BaseAudioContext,
+    options: AudioBufferSourceOptions = {}
+  ) {
+    const source = new EngineSource(context.context, options);
+    super(context, source.node);
+    this.source = source;
+    this.channelCount = options.channelCount ?? 2;
+    this.channelCountMode = options.channelCountMode ?? 'max';
+    this.channelInterpretation = options.channelInterpretation ?? 'speakers';
+    this.playbackRate = new AudioParam(source.playbackRate, context);
+    this.detune = new AudioParam(source.detune, context);
+    if (options.buffer) {
+      this.buffer = options.buffer as AudioBuffer;
     }
-
-    return this.node.connect(destination);
   }
 
-  disconnect(destination?: AudioNode | AudioParam): void {
-    this.node.disconnect(destination);
+  start(when: number = 0, offset: number = 0, duration?: number): void {
+    assertCanStart(this.hasBeenStarted, when, offset, duration);
+    this.hasBeenStarted = true;
+    this.source.start(when, offset, duration);
   }
 
-  start(when: number = 0, offset?: number, duration?: number): void {
-    this.node.start(when, offset, duration);
-  }
-
-  stop(when?: number): void {
-    this.node.stop(when);
-  }
-
-  get onended(): ((event: Event) => void) | null {
-    return this.node.onended;
-  }
-
-  set onended(callback: ((event: Event) => void) | null) {
-    this.node.onended = callback;
-  }
-
-  get detune(): AudioParam {
-    return this.node.detune;
-  }
-
-  get playbackRate(): AudioParam {
-    return this.node.playbackRate;
+  stop(when: number = 0): void {
+    assertCanStop(this.hasBeenStarted, when);
+    this.source.stop(when);
   }
 
   get buffer(): AudioBuffer | null {
-    return this.node.buffer;
+    return this.currentBuffer;
   }
 
   set buffer(buffer: AudioBuffer | null) {
-    this.node.buffer = buffer;
+    assertCanSetBuffer(buffer, AudioBuffer, this.bufferHasBeenSet);
+    this.currentBuffer = buffer;
+    this.bufferHasBeenSet ||= buffer !== null;
+    this.source.setBuffer(buffer && buffer.buffer);
   }
 
   get loop(): boolean {
-    return this.node.loop;
+    return this.source.state.loop;
   }
 
-  set loop(value: boolean) {
-    this.node.loop = value;
+  set loop(loop: boolean) {
+    this.source.update({ loop });
   }
 
   get loopStart(): number {
-    return this.node.loopStart;
+    return this.source.state.loopStart;
   }
 
-  set loopStart(value: number) {
-    this.node.loopStart = value;
+  set loopStart(loopStart: number) {
+    this.source.update({ loopStart });
   }
 
   get loopEnd(): number {
-    return this.node.loopEnd;
+    return this.source.state.loopEnd;
   }
 
-  set loopEnd(value: number) {
-    this.node.loopEnd = value;
+  set loopEnd(loopEnd: number) {
+    this.source.update({ loopEnd });
   }
 
-  get onloopended(): ((event: object) => void) | undefined {
-    return this.node.onloopended;
+  get onloopended(): ((event: EventEmptyType) => void) | null {
+    return this.source.onloopended;
   }
 
-  set onloopended(callback: ((event: object) => void) | null) {
-    this.node.onloopended = callback;
+  set onloopended(callback: ((event: EventEmptyType) => void) | null) {
+    this.source.onloopended = callback;
+  }
+
+  get onpositionchanged(): ((event: EventTypeWithValue) => void) | null {
+    return this.source.onpositionchanged;
+  }
+
+  set onpositionchanged(
+    callback: ((event: EventTypeWithValue) => void) | null
+  ) {
+    this.source.onpositionchanged = callback;
+    this.updatePositionInterval();
+  }
+
+  /** In milliseconds. */
+  get onpositionchangedInterval(): number {
+    return this.positionIntervalMs;
+  }
+
+  set onpositionchangedInterval(interval: number) {
+    this.positionIntervalMs = interval;
+    this.updatePositionInterval();
+  }
+
+  private updatePositionInterval(): void {
+    const frames = (this.positionIntervalMs / 1000) * this.context.sampleRate;
+    this.source.update({
+      positionInterval: this.onpositionchanged ? Math.max(1, frames) : 0,
+    });
   }
 }

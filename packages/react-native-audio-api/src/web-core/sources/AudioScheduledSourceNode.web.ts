@@ -1,38 +1,20 @@
 import AudioNode from '../AudioNode.web';
 import { EventEmptyType } from '../../events/types';
-import { RangeError, InvalidStateError } from '../../errors';
+import { assertCanStart, assertCanStop } from '../../utils/validation';
 
 export default class AudioScheduledSourceNode extends AudioNode {
   protected hasBeenStarted: boolean = false;
   private onendedCallback?: (event: EventEmptyType) => void;
 
   public start(when: number = 0): void {
-    if (when < 0) {
-      throw new RangeError(
-        `when must be a finite non-negative number: ${when}`
-      );
-    }
-
-    if (this.hasBeenStarted) {
-      throw new InvalidStateError('Cannot call start more than once');
-    }
+    assertCanStart(this.hasBeenStarted, when);
 
     this.hasBeenStarted = true;
     (this.node as globalThis.AudioScheduledSourceNode).start(when);
   }
 
   public stop(when: number = 0): void {
-    if (when < 0) {
-      throw new RangeError(
-        `when must be a finite non-negative number: ${when}`
-      );
-    }
-
-    if (!this.hasBeenStarted) {
-      throw new InvalidStateError(
-        'Cannot call stop without calling start first'
-      );
-    }
+    assertCanStop(this.hasBeenStarted, when);
 
     (this.node as globalThis.AudioScheduledSourceNode).stop(when);
   }
@@ -44,5 +26,15 @@ export default class AudioScheduledSourceNode extends AudioNode {
   public set onended(callback: (event: EventEmptyType) => void | null) {
     (this.node as globalThis.AudioScheduledSourceNode).onended = callback;
     this.onendedCallback = callback;
+  }
+
+  /** @internal As on native, for `ended`. */
+  public addEventListener(type: string, listener: EventListener): void {
+    this.node.addEventListener(type, listener);
+  }
+
+  /** @internal Counterpart of `addEventListener`. */
+  public removeEventListener(type: string, listener: EventListener): void {
+    this.node.removeEventListener(type, listener);
   }
 }

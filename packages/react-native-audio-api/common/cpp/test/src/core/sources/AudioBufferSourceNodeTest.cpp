@@ -1042,6 +1042,23 @@ TEST_F(AudioBufferSourceNodeTest, LoopChangedWhilePlayingTowardsItIsStillEntered
   }
 }
 
+/// Spec: a speed of 0 holds the sample. Pitch correction has no single one to hold, so it is silent.
+TEST_F(AudioBufferSourceNodeTest, SpeedZeroHoldsThePlace) {
+  for (const bool pitchCorrection : {false, true}) {
+    SCOPED_TRACE(pitchCorrection);
+    auto *node = addNode(startWithBuffer(
+        makeNodeWithOptions(pitchCorrection), makeRampBuffer(4 * QUANTUM), pitchCorrection));
+    const auto rendered = renderToEnd(*node, 3, [](size_t q) { return q == 1 ? 0.0f : 1.0f; });
+    const float held = pitchCorrection ? 0.0f : static_cast<float>(QUANTUM);
+    for (size_t i = 0; i < QUANTUM; ++i) {
+      ASSERT_EQ(rendered[QUANTUM + i], held);
+      ASSERT_NEAR(rendered[2 * QUANTUM + i], static_cast<float>(QUANTUM + i), 1e-2f);
+    }
+    node->stop(0.0);
+    processGraph();
+  }
+}
+
 /// Spec: a loop played backwards from before it starts at its start.
 TEST_F(AudioBufferSourceNodeTest, PlayingBackwardsFromBeforeTheLoopStartsAtLoopStart) {
   constexpr int LOOP_START_FRAME = 20;

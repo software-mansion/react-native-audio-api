@@ -86,7 +86,7 @@ void AudioBufferSourceNode::setBuffer(
     return;
   }
 
-  if (auto replacedBuffer = bufferProcessor_.exchangeBuffer(buffer)) {
+  if (auto replacedBuffer = bufferProcessor_.exchangeContent(buffer)) {
     disposer.dispose(std::move(replacedBuffer));
   }
 
@@ -114,8 +114,6 @@ void AudioBufferSourceNode::applyStartToBuffer() {
   }
   const auto [offset, duration] = *std::exchange(startAwaitingBuffer_, std::nullopt);
 
-  // Past the (effective) loop end, or past the buffer when not looping, playback starts
-  // at that boundary instead.
   bufferProcessor_.seek(offset);
 
   if (duration) {
@@ -126,7 +124,7 @@ void AudioBufferSourceNode::applyStartToBuffer() {
 
 void AudioBufferSourceNode::disposeSpentBuffer(Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
   if (isFinished() && !isEmpty()) {
-    disposer.dispose(bufferProcessor_.exchangeBuffer(nullptr));
+    disposer.dispose(bufferProcessor_.exchangeContent(nullptr));
   }
 }
 
@@ -192,7 +190,7 @@ void AudioBufferSourceNode::processBuffer(const RenderQuantum &quantum) {
   size_t offsetLength = 0;
   updatePlaybackInfo(quantum.startFrame, audioBuffer_, quantum.frames, startOffset, offsetLength);
 
-  if (speed == 0.0f || (!isPlaying() && !isStopScheduled())) {
+  if (!isPlaying() && !isStopScheduled()) {
     audioBuffer_->zero();
     return;
   }

@@ -8,18 +8,22 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <memory>
+#include <span>
 #include <utility>
 
 namespace audioapi {
 
-std::shared_ptr<AudioBuffer> BufferReader::exchangeBuffer(std::shared_ptr<AudioBuffer> buffer) {
-  return std::exchange(buffer_, std::move(buffer));
+std::shared_ptr<AudioContent> BufferReader::exchangeContent(std::shared_ptr<AudioContent> content) {
+  return std::exchange(content_, std::move(content));
 }
 
 void BufferReader::seek(double time) {
-  const float sampleRate = buffer_->getSampleRate();
-  position_ = dsp::timeToFractionalFrames(std::min(time, getRangeEnd() / sampleRate), sampleRate);
+  position_ = std::min(
+      dsp::timeToFractionalFrames(time, content_->getSampleRate()),
+      static_cast<double>(content_->getSize()));
+  hasJustSeeked_ = true;
 }
 
 void BufferReader::setFrameBudget(double frames) {
@@ -30,17 +34,17 @@ void BufferReader::setFrameBudget(double frames) {
 }
 
 void BufferReader::setDuration(double duration) {
-  setFrameBudget(dsp::timeToFractionalFrames(duration, buffer_->getSampleRate()));
+  setFrameBudget(dsp::timeToFractionalFrames(duration, content_->getSampleRate()));
 }
 
 double BufferReader::getRangeStart() const {
-  const double loopStartFrame = dsp::timeToFractionalFrames(loopStart_, buffer_->getSampleRate());
+  const double loopStartFrame = dsp::timeToFractionalFrames(loopStart_, content_->getSampleRate());
   return loop_ && loopStartFrame >= 0 && loopStart_ < loopEnd_ ? loopStartFrame : 0.0;
 }
 
 double BufferReader::getRangeEnd() const {
-  const auto bufferLength = static_cast<double>(buffer_->getSize());
-  const double loopEndFrame = dsp::timeToFractionalFrames(loopEnd_, buffer_->getSampleRate());
+  const auto bufferLength = static_cast<double>(content_->getSize());
+  const double loopEndFrame = dsp::timeToFractionalFrames(loopEnd_, content_->getSampleRate());
   return loop_ && loopEndFrame > 0 && loopStart_ < loopEnd_ ? std::min(loopEndFrame, bufferLength)
                                                             : bufferLength;
 }
@@ -50,7 +54,7 @@ BufferReader::PlaybackPoint BufferReader::pointBefore(double outputFrames) const
   if (outputFrames <= 0.0) {
     return {.position = position_, .loops = 0};
   }
-  const double position = position_ - outputFrames * buffer_->getSampleRate() / outputSampleRate_;
+  const double position = position_ - outputFrames * content_->getSampleRate() / outputSampleRate_;
   const double startFrame = std::floor(getRangeStart());
   const double loopLength = std::floor(getRangeEnd()) - startFrame;
   if (position >= startFrame || loopLength <= 0) {
@@ -66,12 +70,12 @@ void BufferReader::rewind(double outputFrames) {
   const auto [position, loops] = pointBefore(outputFrames);
   position_ = position;
   unheardLoops_ -= loops;
-  frameBudget_ += outputFrames * buffer_->getSampleRate() / outputSampleRate_;
+  frameBudget_ += outputFrames * content_->getSampleRate() / outputSampleRate_;
 }
 
 double BufferReader::getHeardTime(double unheardFrames) const {
   const double position = std::max(pointBefore(unheardFrames).position, 0.0);
-  return dsp::sampleFrameToTime(static_cast<int>(position), buffer_->getSampleRate());
+  return dsp::sampleFrameToTime(static_cast<int>(position), content_->getSampleRate());
 }
 
 int BufferReader::takeHeardLoops(double unheardFrames) {
@@ -82,7 +86,7 @@ int BufferReader::takeHeardLoops(double unheardFrames) {
 
 size_t
 BufferReader::render(DSPAudioBuffer &output, size_t startOffset, size_t frames, double rate) {
-  if (buffer_ == nullptr) {
+  if (content_ == nullptr) {
     output.zero(startOffset, frames);
     return 0;
   }
@@ -91,26 +95,33 @@ BufferReader::render(DSPAudioBuffer &output, size_t startOffset, size_t frames, 
   const double rangeEnd = getRangeEnd();
   startFrame_ = static_cast<size_t>(rangeStart);
   endFrame_ = static_cast<size_t>(rangeEnd);
-  isReverse_ = !(rate > 0.0);
-  // Playing backwards from the end starts with the last frame, not one past it.
-  if (rate < 0.0 && position_ >= rangeEnd && rangeEnd > rangeStart) {
-    position_ = rangeEnd - 1.0;
+  isReverse_ = rate < 0.0;
+  // Spec: playback that would never get to the loop starts at its near edge.
+  if (loop_ && isReverse_) {
+    position_ = std::max(position_, rangeStart);
+  } else if (loop_ && hasJustSeeked_) {
+    position_ = std::min(position_, rangeEnd);
   }
-  // Spec: backwards from before the loop starts at its start.
-  if (loop_ && rate < 0.0 && position_ < rangeStart) {
-    position_ = rangeStart;
-  }
+  hasJustSeeked_ = false;
 
-  const double resampleRatio = buffer_->getSampleRate() / outputSampleRate_;
+  const double resampleRatio = content_->getSampleRate() / outputSampleRate_;
   const bool isCopy = std::fabs(rate) == 1.0 && resampleRatio == 1.0;
 
   size_t writeIndex = startOffset;
   size_t framesLeft = frames;
+  // Spec: backwards from the very end, the first frame lies behind the content and is silent.
+  while (isReverse_ && framesLeft > 0 && frameBudget_ > 0.0 &&
+         position_ >= static_cast<double>(content_->getSize())) {
+    output.zero(writeIndex++, 1);
+    --framesLeft;
+    position_ += rate * resampleRatio;
+    frameBudget_ += rate * resampleRatio;
+  }
   while (framesLeft > 0) {
     // One step can cross a short loop several times.
     while (isAtBoundary()) {
       const double positionBefore = position_;
-      // A degenerate loop range (e.g. loopStart past the buffer end) cannot move the cursor back
+      // A degenerate loop range (e.g. loopStart past the end) cannot move the cursor back
       // inside; bail out instead of spinning on the audio thread.
       if (!crossBoundary() || (isAtBoundary() && position_ == positionBefore)) {
         output.zero(writeIndex, framesLeft);
@@ -130,10 +141,11 @@ BufferReader::render(DSPAudioBuffer &output, size_t startOffset, size_t frames, 
 }
 
 bool BufferReader::isAtBoundary() const {
-  // Forwards, what comes before the loop is played on the way in.
-  const double lowerEdge = isReverse_ ? static_cast<double>(startFrame_) : 0.0;
-  return frameBudget_ <= 0.0 || position_ < lowerEdge ||
-      position_ >= static_cast<double>(endFrame_);
+  // What lies on the way into the loop is played: before it forwards, behind it backwards.
+  const bool isPastEdge = isReverse_
+      ? position_ < static_cast<double>(startFrame_)
+      : position_ < 0.0 || position_ >= static_cast<double>(endFrame_);
+  return frameBudget_ <= 0.0 || isPastEdge;
 }
 
 bool BufferReader::crossBoundary() {
@@ -147,7 +159,7 @@ bool BufferReader::crossBoundary() {
   const auto loopLength = static_cast<double>(endFrame_ - startFrame_);
   if (position_ >= static_cast<double>(endFrame_)) {
     position_ -= loopLength;
-    unheardLoops_ += isReverse_ ? 0 : 1;
+    ++unheardLoops_;
   } else if (position_ < static_cast<double>(startFrame_)) {
     position_ += loopLength;
     unheardLoops_ += isReverse_ ? 1 : 0;
@@ -164,15 +176,15 @@ void BufferReader::renderBlock(DSPAudioBuffer &output, size_t &writeIndex, size_
       static_cast<size_t>(std::min(static_cast<double>(framesToEdge), std::ceil(frameBudget_)));
   const size_t frames = std::min(framesToPlay, framesLeft);
 
-  if (isReverse_) {
-    for (size_t ch = 0; ch < output.getNumberOfChannels(); ++ch) {
-      output.getChannel(ch)->copyReverse(*buffer_->getChannel(ch), readIndex, writeIndex, frames);
+  for (size_t ch = 0; ch < output.getNumberOfChannels(); ++ch) {
+    const auto out = output.getChannel(ch)->subSpan(frames, writeIndex);
+    if (isReverse_) {
+      content_->readReversed(ch, readIndex + 1 - frames, out);
+    } else {
+      content_->read(ch, readIndex, out);
     }
-    position_ -= static_cast<double>(frames);
-  } else {
-    output.copy(*buffer_, readIndex, writeIndex, frames);
-    position_ += static_cast<double>(frames);
   }
+  position_ += (isReverse_ ? -1.0 : 1.0) * static_cast<double>(frames);
   frameBudget_ -= static_cast<double>(frames);
   writeIndex += frames;
   framesLeft -= frames;
@@ -202,12 +214,20 @@ void BufferReader::renderInterpolated(
     const auto index = static_cast<size_t>(position_);
     const auto factor = static_cast<float>(position_ - static_cast<double>(index));
     size_t nextIndex = index + 1;
-    if (nextIndex >= endFrame_) {
-      nextIndex = loop_ ? startFrame_ : index;
+    if (nextIndex >= getEndFrameAhead()) {
+      nextIndex = loop_ && index < endFrame_ ? startFrame_ : index;
     }
     for (size_t ch = 0; ch < output.getNumberOfChannels(); ++ch) {
-      output.getChannel(ch)->span()[writeIndex] =
-          dsp::linearInterpolate(buffer_->getChannel(ch)->span(), index, nextIndex, factor);
+      const auto sampleAt = [&](size_t frame) {
+        float sample = 0.0f;
+        content_->read(ch, frame, {&sample, 1});
+        return sample;
+      };
+      const float current = sampleAt(index);
+      // Nothing comes after the last frame of a buffer that doesn't loop, so its line is extended.
+      const float next = nextIndex == index && index > 0 ? 2.0f * current - sampleAt(index - 1)
+                                                         : sampleAt(nextIndex);
+      output.getChannel(ch)->span()[writeIndex] = dsp::linearInterpolate(current, next, factor);
     }
     position_ += rate;
     frameBudget_ -= std::fabs(rate);
@@ -224,10 +244,14 @@ void BufferReader::renderInterpolated(
   }
 }
 
+size_t BufferReader::getEndFrameAhead() const {
+  return position_ < static_cast<double>(endFrame_) ? endFrame_ : content_->getSize();
+}
+
 size_t BufferReader::framesInBlock(double rate, size_t maxFrames) const {
   // In both directions a frame is interpolated with the one above it, so the last one can't start
   // a pair.
-  const double lastFrame = static_cast<double>(endFrame_) - 1.0;
+  const double lastFrame = static_cast<double>(getEndFrameAhead()) - 1.0;
   if (position_ >= lastFrame) {
     return 0;
   }
@@ -235,7 +259,11 @@ size_t BufferReader::framesInBlock(double rate, size_t maxFrames) const {
       rate < 0.0 ? position_ - static_cast<double>(startFrame_) : lastFrame - position_;
   // Without slack, rounding could carry the last position past the edge.
   constexpr double ROUNDING_SLACK = 1e-3;
-  const double frames = (std::min(framesToEdge, frameBudget_) - ROUNDING_SLACK) / std::fabs(rate);
+  // Two less: the last position also needs the frame after it, and rounding down the first one can
+  // add another.
+  constexpr double FRAMES_PER_READ = MAX_INPUT_FRAMES - 2;
+  const double frames =
+      (std::min({framesToEdge, frameBudget_, FRAMES_PER_READ}) - ROUNDING_SLACK) / std::fabs(rate);
   return frames > 0.0 ? static_cast<size_t>(std::min(frames, static_cast<double>(maxFrames))) : 0;
 }
 
@@ -246,21 +274,30 @@ void BufferReader::interpolateBlock(
     double rate) {
   std::array<uint32_t, RENDER_QUANTUM_SIZE> indices;
   std::array<float, RENDER_QUANTUM_SIZE> factors;
+  std::array<float, MAX_INPUT_FRAMES> in;
+  std::array<float, size_t{2} * RENDER_QUANTUM_SIZE> pairs;
 
+  const double lastPosition = position_ + static_cast<double>(frames - 1) * rate;
+  const auto first = static_cast<uint32_t>(std::min(position_, lastPosition));
+  const auto last = static_cast<uint32_t>(std::max(position_, lastPosition));
   for (uint32_t i = 0; i < static_cast<uint32_t>(frames); ++i) {
     const double position = position_ + static_cast<double>(i) * rate;
     const auto index = static_cast<uint32_t>(position);
-    indices[i] = index;
+    indices[i] = index - first;
     factors[i] = static_cast<float>(position - static_cast<double>(index));
   }
   position_ += static_cast<double>(frames) * rate;
   frameBudget_ -= static_cast<double>(frames) * std::fabs(rate);
 
   for (size_t ch = 0; ch < output.getNumberOfChannels(); ++ch) {
-    const float *in = buffer_->getChannel(ch)->span().data();
+    content_->read(ch, first, std::span(in).first(last + 2 - first));
+    // In two steps, because the compiler can vectorize the second one only without the lookup.
+    for (size_t i = 0; i < frames; ++i) {
+      std::memcpy(&pairs[2 * i], &in[indices[i]], 2 * sizeof(float));
+    }
     float *out = output.getChannel(ch)->span().data() + writeIndex;
     for (size_t i = 0; i < frames; ++i) {
-      out[i] = dsp::linearInterpolate(in[indices[i]], in[indices[i] + 1], factors[i]);
+      out[i] = dsp::linearInterpolate(pairs[2 * i], pairs[2 * i + 1], factors[i]);
     }
   }
 }

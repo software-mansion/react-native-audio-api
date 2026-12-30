@@ -99,7 +99,7 @@ It is useful when your application will not use audio for a while.
 
 ### `resume`
 
-Resumes a previously suspended audio context.
+Resumes a previously suspended audio context. On web, await it before you schedule sounds that have to start on time: it also waits until the engine of [`AudioBufferSourceNode`](../sources/audio-buffer-source-node.mdx) has loaded.
 
 #### Returns `Promise<undefined>`.
 

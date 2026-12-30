@@ -1,9 +1,9 @@
 import { IAudioBufferSourceNode } from '../../jsi-interfaces';
 import AudioBufferBaseSourceNode from './AudioBufferBaseSourceNode';
 import AudioBuffer from '../../audiodata/AudioBuffer';
-import { InvalidStateError, RangeError } from '../../errors';
 import { EventEmptyType } from '../../events/types';
 import { AudioBufferSourceOptions } from '../../types';
+import { assertCanSetBuffer, assertCanStart } from '../../utils/validation';
 import type BaseAudioContext from '../BaseAudioContext';
 import { AudioEventSubscription } from '../../events';
 
@@ -31,6 +31,7 @@ export default class AudioBufferSourceNode extends AudioBufferBaseSourceNode {
   }
 
   public set buffer(buffer: AudioBuffer | null) {
+    assertCanSetBuffer(buffer, AudioBuffer, this.bufferHasBeenSet);
     if (buffer === null) {
       if (this.buffer !== null) {
         (this.node as IAudioBufferSourceNode).setBuffer(null);
@@ -38,18 +39,6 @@ export default class AudioBufferSourceNode extends AudioBufferBaseSourceNode {
       }
 
       return;
-    }
-
-    if (!(buffer instanceof AudioBuffer)) {
-      throw new TypeError(
-        'Failed to set buffer: the provided value is not of type AudioBuffer.'
-      );
-    }
-
-    if (this.bufferHasBeenSet) {
-      throw new InvalidStateError(
-        'The buffer can only be set once and cannot be changed afterwards.'
-      );
     }
 
     (this.node as IAudioBufferSourceNode).setBuffer(buffer.buffer);
@@ -88,27 +77,7 @@ export default class AudioBufferSourceNode extends AudioBufferBaseSourceNode {
   }
 
   public start(when: number = 0, offset: number = 0, duration?: number): void {
-    if (when < 0) {
-      throw new RangeError(
-        `when must be a finite non-negative number: ${when}`
-      );
-    }
-
-    if (offset < 0) {
-      throw new RangeError(
-        `offset must be a finite non-negative number: ${offset}`
-      );
-    }
-
-    if (duration && duration < 0) {
-      throw new RangeError(
-        `duration must be a finite non-negative number: ${duration}`
-      );
-    }
-
-    if (this.hasBeenStarted) {
-      throw new InvalidStateError('Cannot call start more than once');
-    }
+    assertCanStart(this.hasBeenStarted, when, offset, duration);
 
     this.hasBeenStarted = true;
     (this.node as IAudioBufferSourceNode).start(when, offset, duration);

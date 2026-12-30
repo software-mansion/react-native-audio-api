@@ -2,9 +2,6 @@
   "name": "react-native-audio-api",
   "version": "1.1.0",
   "description": "react-native-audio-api provides system for controlling audio in React Native environment compatible with Web Audio API specification",
-  "bin": {
-    "setup-rn-audio-api-web": "./scripts/setup-rn-audio-api-web.js"
-  },
   "sideEffects": [
     "./src/index.ts",
     "./lib/*/index.js",
@@ -93,15 +90,15 @@
     "!common/cpp/audioapi/external/android",
     "ios/spm/include/.gitkeep",
     "ios/spm/dsp-include/.gitkeep",
-    "scripts/setup-rn-audio-api-web.js",
     "scripts/rnaa_utils.rb",
     "scripts/download-prebuilt-binaries.sh",
     "app.plugin.js"
   ],
   "scripts": {
-    "check": "bash ../../scripts/run-steps.sh format:check lint typecheck check:enums check:agent-docs",
+    "check": "bash ../../scripts/run-steps.sh format:check lint typecheck check:enums check:web-engine check:agent-docs",
     "check:agent-docs": "node ../../scripts/check-agent-docs.mjs",
     "check:enums": "bash scripts/check-enum-sync.sh",
+    "check:web-engine": "bash web/build.sh --check",
     "test": "bash ../../scripts/run-steps.sh test:js test:cpp:affected",
     "test:js": "jest --config tests/jest.config.json",
     "test:cpp": "bash common/cpp/test/run-tests.sh",
@@ -134,12 +131,14 @@
     "format:common": "find common/cpp -type f \\( -name '*.h' -o -name '*.cpp' -o -name '*.hpp' \\) -print0 | xargs -0 clang-format -i",
     "build": "./scripts/build.sh",
     "prepare": "./scripts/build.sh",
+    "build:web-engine": "bash web/build.sh",
     "node:build": "cmake-js compile -d wpt_tests --parallel 4",
     "bench": "pnpm wpt:build && pnpm bench:only",
     "bench:only": "node ./benchmarks/run.mjs",
     "wpt:build": "pnpm build && pnpm node:build",
     "wpt:only": "node ./wpt_tests/wpt/wpt-harness.mjs",
     "wpt": "pnpm wpt:build && pnpm wpt:only",
+    "test:web": "node wpt_tests/web/run.mjs",
     "test:engine": "node --test --test-force-exit \"wpt_tests/engine/*.test.mjs\"",
     "wpt:list": "node ./wpt_tests/wpt/wpt-harness.mjs --list",
     "wpt:filter": "node ./wpt_tests/wpt/wpt-harness.mjs --filter",

@@ -64,7 +64,7 @@ class AudioBufferSourceNode : public AudioScheduledSourceNode {
   [[nodiscard]] double getCurrentPosition() const;
 
   [[nodiscard]] bool isEmpty() const {
-    return !bufferProcessor_.hasBuffer();
+    return !bufferProcessor_.hasContent();
   }
 
  private:

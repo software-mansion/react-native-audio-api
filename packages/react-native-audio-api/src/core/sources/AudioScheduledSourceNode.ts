@@ -1,6 +1,6 @@
 import { IAudioScheduledSourceNode } from '../../jsi-interfaces';
 import AudioNode from '../AudioNode';
-import { InvalidStateError, RangeError } from '../../errors';
+import { assertCanStart, assertCanStop } from '../../utils/validation';
 import { EventEmptyType } from '../../events/types';
 import { AudioEventEmitter, AudioEventSubscription } from '../../events';
 
@@ -15,15 +15,7 @@ export default class AudioScheduledSourceNode extends AudioNode {
   private endedSubscription: AudioEventSubscription | null = null;
 
   public start(when: number = 0): void {
-    if (when < 0) {
-      throw new RangeError(
-        `when must be a finite non-negative number: ${when}`
-      );
-    }
-
-    if (this.hasBeenStarted) {
-      throw new InvalidStateError('Cannot call start more than once');
-    }
+    assertCanStart(this.hasBeenStarted, when);
 
     this.hasBeenStarted = true;
     (this.node as IAudioScheduledSourceNode).start(when);
@@ -31,17 +23,7 @@ export default class AudioScheduledSourceNode extends AudioNode {
   }
 
   public stop(when: number = 0): void {
-    if (when < 0) {
-      throw new RangeError(
-        `when must be a finite non-negative number: ${when}`
-      );
-    }
-
-    if (!this.hasBeenStarted) {
-      throw new InvalidStateError(
-        'Cannot call stop without calling start first'
-      );
-    }
+    assertCanStop(this.hasBeenStarted, when);
 
     (this.node as IAudioScheduledSourceNode).stop(when);
   }
@@ -57,7 +39,7 @@ export default class AudioScheduledSourceNode extends AudioNode {
 
   /**
    * @internal Exists only for the WPT harness (audiosource-onended.html registers
-   * `ended` this way); apps use `onended`, the only form web supports. Shares
+   * `ended` this way); apps use `onended`. Shares
    * one native subscription with `onended`; event types other than `ended` are
    * ignored.
    */
