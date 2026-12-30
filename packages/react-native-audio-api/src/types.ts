@@ -339,8 +339,6 @@ interface BaseAudioBufferSourceOptions extends AudioNodeOptions {
   pitchCorrection?: boolean;
 }
 
-export type AudioBufferQueueSourceOptions = BaseAudioBufferSourceOptions;
-
 export interface AudioBufferSourceOptions extends BaseAudioBufferSourceOptions {
   buffer?: AudioBufferLike;
   loop?: boolean;

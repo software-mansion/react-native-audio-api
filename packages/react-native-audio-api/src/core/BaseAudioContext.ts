@@ -1,15 +1,9 @@
 import { InvalidStateError, NotSupportedError } from '../errors';
 import { AudioEventEmitter } from '../events';
 import { IBaseAudioContext } from '../jsi-interfaces';
-import {
-  ContextState,
-  DecodeDataInput,
-  AudioBufferQueueSourceOptions,
-  PannerOptions,
-} from '../types';
+import { ContextState, DecodeDataInput, PannerOptions } from '../types';
 import AnalyserNode from './analysis/AnalyserNode';
 import AudioBuffer from '../audiodata/AudioBuffer';
-import AudioBufferQueueSourceNode from './sources/AudioBufferQueueSourceNode';
 import AudioBufferSourceNode from './sources/AudioBufferSourceNode';
 import { decodeAudioData, decodePCMInBase64 } from '../decoding/AudioDecoder';
 import AudioDestinationNode from './destinations/AudioDestinationNode';
@@ -198,16 +192,6 @@ export default class BaseAudioContext {
     }
 
     return new IIRFilterNode(this, { feedforward, feedback });
-  }
-
-  createBufferQueueSource(
-    options?: AudioBufferQueueSourceOptions
-  ): AudioBufferQueueSourceNode {
-    if (options !== undefined) {
-      return new AudioBufferQueueSourceNode(this, options);
-    } else {
-      return new AudioBufferQueueSourceNode(this);
-    }
   }
 
   createBuffer(

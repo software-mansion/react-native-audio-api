@@ -17,7 +17,6 @@
 #include <audioapi/jsi/core/effects/WaveShaperNodeHostObject.h>
 #include <audioapi/jsi/core/effects/channel_merger/ChannelMergerNodeHostObject.h>
 #include <audioapi/jsi/core/effects/channel_splitter/ChannelSplitterNodeHostObject.h>
-#include <audioapi/jsi/core/sources/AudioBufferQueueSourceNodeHostObject.h>
 #include <audioapi/jsi/core/sources/AudioBufferSourceNodeHostObject.h>
 #include <audioapi/jsi/core/sources/ConstantSourceNodeHostObject.h>
 #include <audioapi/jsi/core/sources/OscillatorNodeHostObject.h>
@@ -71,7 +70,6 @@ BaseAudioContextHostObject::BaseAudioContextHostObject(
       JSI_EXPORT_FUNCTION(BaseAudioContextHostObject, createIIRFilter),
       JSI_EXPORT_FUNCTION(BaseAudioContextHostObject, createBufferSource),
       JSI_EXPORT_FUNCTION(BaseAudioContextHostObject, createStreamSource),
-      JSI_EXPORT_FUNCTION(BaseAudioContextHostObject, createBufferQueueSource),
       JSI_EXPORT_FUNCTION(BaseAudioContextHostObject, createPeriodicWave),
       JSI_EXPORT_FUNCTION(BaseAudioContextHostObject, createConvolver),
       JSI_EXPORT_FUNCTION(BaseAudioContextHostObject, createAnalyser),
@@ -239,16 +237,6 @@ JSI_HOST_FUNCTION_IMPL(BaseAudioContextHostObject, createStreamSource) {
       std::make_shared<StreamSourceNodeHostObject>(context_, streamSourceOptions);
   return jsiutils::createHostObject(
       runtime, streamSourceHostObject, streamSourceHostObject->getMemoryPressure());
-}
-
-JSI_HOST_FUNCTION_IMPL(BaseAudioContextHostObject, createBufferQueueSource) {
-  const auto options = args[0].asObject(runtime);
-  const auto baseAudioBufferSourceOptions =
-      audioapi::option_parser::parseBaseAudioBufferSourceOptions(runtime, options);
-  auto bufferStreamSourceHostObject = std::make_shared<AudioBufferQueueSourceNodeHostObject>(
-      context_, baseAudioBufferSourceOptions);
-  return jsiutils::createHostObject(
-      runtime, bufferStreamSourceHostObject, bufferStreamSourceHostObject->getMemoryPressure());
 }
 
 JSI_HOST_FUNCTION_IMPL(BaseAudioContextHostObject, createPeriodicWave) {

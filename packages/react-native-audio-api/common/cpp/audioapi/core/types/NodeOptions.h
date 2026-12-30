@@ -209,7 +209,6 @@ struct AudioBufferSourceOptions : BaseAudioBufferSourceOptions {
   double loopStart = 0.0;
   double loopEnd = 0.0;
   bool loop = false;
-  bool loopSkip = false;
 
   explicit AudioBufferSourceOptions(BaseAudioBufferSourceOptions options)
       : BaseAudioBufferSourceOptions(options) {

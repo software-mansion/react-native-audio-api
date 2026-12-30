@@ -33,6 +33,12 @@ From `packages/react-native-audio-api`:
 4. Run filtered subset:
    - `node ./wpt_tests/wpt/wpt-harness.mjs --filter gain`
 
+### Engine tests
+
+`wpt_tests/engine/*.test.mjs` render audio through the TypeScript API and the native addon and check the
+samples, for behaviour that WPT does not cover: a source with pitch correction must have no latency
+and no clicks. After `pnpm wpt:build`, run them with `pnpm test:engine`.
+
 ### Testing the JS layer of a published npm version
 
 Set `RN_AUDIO_API_APP_ROOT` to an app directory to load the `react-native-audio-api` JS wrappers the way a `require()` from that app would resolve them (its `node_modules`, or a hoisted ancestor copy in a monorepo) instead of the workspace `lib/commonjs`:

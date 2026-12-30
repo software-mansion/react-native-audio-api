@@ -1,5 +1,6 @@
 import type {
-  AudioBufferQueueSourceNode,
+  AudioBuffer,
+  AudioBufferSourceNode,
   AudioContext,
 } from 'react-native-audio-api';
 import { SAMPLE_RATE } from './pcm';
@@ -10,45 +11,70 @@ type AssistantAudio = {
   renderedMs: number;
 };
 
+/**
+ * How far ahead a buffer starts when nothing is playing. Without it the start
+ * time has passed by the time it gets there, and the next buffer overlaps it.
+ */
+const START_DELAY_SECONDS = 0.05;
+
 export class AssistantPlayback {
-  private readonly queue: AudioBufferQueueSourceNode;
+  private readonly sources = new Set<AudioBufferSourceNode>();
+  /** When the last scheduled buffer ends. */
+  private endTime = 0;
   private speaking = false;
-  private started = false;
   private closed = false;
   private generation = 0;
   private decodeChain: Promise<void> = Promise.resolve();
   private activeAudio: AssistantAudio | null = null;
   private responseDone = true;
   private pendingBuffers = 0;
-  private queued = new Map<
-    string,
-    { audio: AssistantAudio | null; durationMs: number }
-  >();
 
   constructor(
     private readonly context: AudioContext,
     private readonly canPlay: () => boolean,
     private readonly onError: (message: string) => void,
     private readonly onSpeakingChange: (speaking: boolean) => void
-  ) {
-    this.queue = context.createBufferQueueSource();
-    this.queue.connect(context.destination);
-    this.queue.onbufferended = ({ bufferId }) => {
+  ) {}
+
+  /** Starts on the very frame the previous buffer ends, so that they join up. */
+  private schedule(buffer: AudioBuffer, audio: AssistantAudio | null): void {
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(this.context.destination);
+    source.onended = () => {
+      // A source with a handler is never freed, and its buffer with it.
+      source.onended = null;
+      this.sources.delete(source);
       if (this.closed || !this.canPlay()) {
         return;
       }
-      const queued = this.queued.get(bufferId);
-      if (queued) {
-        this.queued.delete(bufferId);
-        this.pendingBuffers -= 1;
-        if (queued.audio) {
-          queued.audio.renderedMs += queued.durationMs;
-        }
+      this.pendingBuffers -= 1;
+      if (audio) {
+        audio.renderedMs += buffer.duration * 1000;
       }
       if (this.pendingBuffers === 0) {
         this.setSpeaking(false);
       }
     };
+
+    const { currentTime } = this.context;
+    const startTime =
+      this.endTime > currentTime
+        ? this.endTime
+        : currentTime + START_DELAY_SECONDS;
+    source.start(startTime);
+    this.endTime = startTime + buffer.duration;
+    this.sources.add(source);
+  }
+
+  private stopSources(): void {
+    for (const source of this.sources) {
+      source.onended = null;
+      source.stop();
+      source.disconnect();
+    }
+    this.sources.clear();
+    this.endTime = 0;
   }
 
   private setSpeaking(speaking: boolean) {
@@ -93,16 +119,8 @@ export class AssistantPlayback {
         if (!isCurrent()) {
           return;
         }
-        const bufferId = this.queue.enqueueBuffer(buffer);
+        this.schedule(buffer, audio);
         this.setSpeaking(true);
-        this.queued.set(bufferId, {
-          audio,
-          durationMs: buffer.duration * 1000,
-        });
-        if (!this.started) {
-          this.queue.start(this.context.currentTime);
-          this.started = true;
-        }
       })
       .catch((error) => {
         if (isCurrent()) {
@@ -121,22 +139,18 @@ export class AssistantPlayback {
     this.activeAudio = null;
     this.responseDone = true;
     this.generation += 1;
-    this.queued.clear();
     this.pendingBuffers = 0;
-    this.queue.clearBuffers();
+    this.stopSources();
     this.setSpeaking(false);
     return audio;
   }
 
   close(): void {
     this.closed = true;
-    this.queue.onbufferended = null;
     try {
       this.interrupt();
-      this.queue.stop();
-      this.queue.disconnect();
     } catch {
-      // Queue shutdown can race with a native audio-context teardown.
+      // Stopping the sources can race with a native audio-context teardown.
     }
   }
 }

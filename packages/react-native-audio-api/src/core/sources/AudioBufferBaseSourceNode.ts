@@ -63,12 +63,4 @@ export default class AudioBufferBaseSourceNode extends AudioScheduledSourceNode 
   public set onpositionchangedInterval(value: number) {
     (this.node as IAudioBufferBaseSourceNode).onpositionchangedInterval = value;
   }
-
-  public getLatency(): number {
-    return (
-      (this.node as IAudioBufferBaseSourceNode).getOutputLatency() +
-      (this.node as IAudioBufferBaseSourceNode).getInputLatency() *
-        (this.node as IAudioBufferBaseSourceNode).playbackRate.value
-    );
-  }
 }

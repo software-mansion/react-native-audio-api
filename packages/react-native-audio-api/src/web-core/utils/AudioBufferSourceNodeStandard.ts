@@ -8,7 +8,6 @@ import { AudioBufferSourceNodeBackend } from '../types.web';
 export default class AudioBufferSourceNodeStandard implements AudioBufferSourceNodeBackend {
   private node: globalThis.AudioBufferSourceNode;
   private hasBeenStarted: boolean = false;
-  private _loopSkip: boolean = false;
   private _onloopended: ((event: object) => void) | undefined = undefined;
   readonly playbackRate: AudioParam;
   readonly detune: AudioParam;
@@ -130,14 +129,6 @@ export default class AudioBufferSourceNodeStandard implements AudioBufferSourceN
 
   public set loopEnd(value: number) {
     this.node.loopEnd = value;
-  }
-
-  public get loopSkip(): boolean {
-    return this._loopSkip;
-  }
-
-  public set loopSkip(value: boolean) {
-    this._loopSkip = value;
   }
 
   public get onended(): ((event: Event) => void) | null {

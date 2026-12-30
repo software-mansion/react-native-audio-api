@@ -167,42 +167,6 @@ describe('Mock Integration Tests', () => {
     });
   });
 
-  describe('Buffer Queue Management', () => {
-    it('should manage audio buffer queue for seamless playback', () => {
-      const context = new MockAPI.AudioContext();
-      const queueSource = context.createBufferQueueSource();
-
-      // Create multiple buffers
-      const buffer1 = context.createBuffer(2, 1024, 44100);
-      const buffer2 = context.createBuffer(2, 1024, 44100);
-      const buffer3 = context.createBuffer(2, 1024, 44100);
-
-      // Enqueue buffers
-      const id1 = queueSource.enqueueBuffer(buffer1);
-      const id2 = queueSource.enqueueBuffer(buffer2);
-      const id3 = queueSource.enqueueBuffer(buffer3);
-
-      expect(typeof id1).toBe('string');
-      expect(typeof id2).toBe('string');
-      expect(typeof id3).toBe('string');
-      expect(id1).not.toBe(id2);
-
-      // Set up buffer ended callback
-      const bufferEndedCallback = jest.fn();
-      queueSource.onbufferended = bufferEndedCallback;
-
-      // Dequeue specific buffer
-      queueSource.dequeueBuffer(id2);
-
-      // Clear all buffers
-      queueSource.clearBuffers();
-
-      // Connect and start playback
-      queueSource.connect(context.destination);
-      queueSource.start();
-    });
-  });
-
   describe('System Integration', () => {
     it('should integrate with system audio management', () => {
       // Get preferred sample rate

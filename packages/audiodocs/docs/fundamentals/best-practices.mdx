@@ -55,7 +55,7 @@ user experience, and maintainability. Here are some key best practices to consid
 
 - **Seeking**: since a started `AudioBufferSourceNode` can't be repositioned, seeking means stopping/disconnecting it and creating a fresh node with the same `AudioBuffer` at a new `start()` offset. Reassigning the same buffer this way is cheap. The underlying PCM data is copied once per `AudioBuffer`, not once per node, so recreating the source node on every seek doesn't re-copy it.
 
-- **Use [`AudioBufferQueueSourceNode`](../sources/audio-buffer-queue-source-node.mdx) for chunked playback**: When audio arrives in segments (streaming TTS, progressive download), enqueue buffers into a queue source node rather than recreating the entire graph per chunk.
+- **Chunked playback**: When audio arrives in segments (streaming TTS, progressive download), play each [`AudioBuffer`](../sources/audio-buffer.mdx) with its own [`AudioBufferSourceNode`](../sources/audio-buffer-source-node.mdx), started exactly when the previous one ends: add up `buffer.duration` instead of reading `currentTime` for every chunk.
 
 ## [**AudioParam**](../core/audio-param.mdx) changes
 
@@ -71,7 +71,7 @@ user experience, and maintainability. Here are some key best practices to consid
 
 ## Performance
 
-- **Throttle position callbacks**: Set [`onpositionchangedInterval`](../sources/audio-buffer-queue-source-node.mdx#properties) on queue source nodes to limit how often progress events fire. Avoid driving UI updates on every audio buffer.
+- **Throttle position callbacks**: Set [`onpositionchangedInterval`](../sources/audio-buffer-source-node.mdx#properties) on buffer source nodes to limit how often progress events fire. Avoid driving UI updates on every audio buffer.
 
 - **Avoid per-frame allocations in visualizations**: When passing analyser or recorder data into Reanimated shared values, mutate the existing `Float32Array` in place rather than allocating a new one each frame. See the [audio visualization guide](../guides/audio-visualization.mdx) for patterns.
 

@@ -7,11 +7,11 @@
 namespace audioapi::dsp {
 
 void PlaybackRateConverter::configure(size_t channels, float sampleRate) {
-  wsolaStretcher_.configure(channels, sampleRate);
+  wsola_.configure(channels, sampleRate);
   // Worst case: a block at the maximum rate plus a full WSOLA warm-up.
   inputBuffer_ = DSPAudioBuffer(
       static_cast<size_t>(std::ceil(MAX_PLAYBACK_RATE * RENDER_QUANTUM_SIZE)) +
-          wsolaStretcher_.getRequiredInputFrames(),
+          wsola_.getRequiredInputFrames(),
       static_cast<int>(channels),
       sampleRate);
 }
@@ -40,9 +40,9 @@ size_t PlaybackRateConverter::getRequiredInputFrames(size_t outputFrames, float 
     case Mode::Linear:
       return linearStretcher_.getRequiredInputFrames(outputFrames, playbackRate);
     case Mode::Wsola: {
-      const size_t warmupFrames = wsolaStretcher_.getRequiredInputFrames();
+      const size_t warmupFrames = wsola_.getRequiredInputFrames();
       return static_cast<size_t>(std::ceil(wsolaFramesDue(outputFrames, playbackRate))) +
-          warmupFrames - std::min(warmupFrames, wsolaStretcher_.getBufferedInputFrames());
+          warmupFrames - std::min(warmupFrames, wsola_.getBufferedInputFrames());
     }
   }
   return 0;
@@ -63,7 +63,7 @@ size_t PlaybackRateConverter::process(
       return inputFrames;
     case Mode::Wsola: {
       // Also without new input: it may still hold output from earlier blocks.
-      wsolaStretcher_.process(inputBuffer_, inputFrames, output, outputFrames, playbackRate);
+      wsola_.process(inputBuffer_, inputFrames, output, outputFrames, playbackRate);
       const double framesDue = wsolaFramesDue(outputFrames, playbackRate);
       const double wholeFrames = std::ceil(framesDue);
       wsolaFramesAhead_ = wholeFrames - framesDue;
@@ -83,14 +83,14 @@ size_t PlaybackRateConverter::drainOutput(
     case Mode::Linear:
       return linearStretcher_.drainOutput(output, outputFrames, playbackRate);
     case Mode::Wsola:
-      return wsolaStretcher_.drainOutput(output, outputFrames, playbackRate);
+      return wsola_.drainOutput(output, outputFrames, playbackRate);
   }
   return 0;
 }
 
 void PlaybackRateConverter::reset() {
   linearStretcher_.reset();
-  wsolaStretcher_.reset();
+  wsola_.reset();
   wsolaFramesAhead_ = 0.0;
 }
 

@@ -105,19 +105,6 @@ export default class AudioBufferSourceNode {
     this.node.loopEnd = value;
   }
 
-  /** Todo: compensate stretcher latency here if applied */
-  getLatency(): number {
-    return 0;
-  }
-
-  get loopSkip(): boolean {
-    return this.node.loopSkip;
-  }
-
-  set loopSkip(value: boolean) {
-    this.node.loopSkip = value;
-  }
-
   get onloopended(): ((event: object) => void) | undefined {
     return this.node.onloopended;
   }

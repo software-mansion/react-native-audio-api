@@ -21,7 +21,7 @@ Three interfaces have different jobs in this audio path:
 - [`AudioRecorder`](../inputs/audio-recorder.mdx) captures microphone audio and delivers it to the app.
 - [`AudioContext`](../core/audio-context.mdx) manages the playback graph—connected audio nodes carrying replies to the output.
 
-RNAA provides capture, decoding, and queued playback. The app coordinates audio formats, chunk timing, and cancelled replies; routing and echo behavior need device testing.
+RNAA provides capture, decoding, and scheduled playback. The app coordinates audio formats, chunk timing, and cancelled replies; routing and echo behavior need device testing.
 
 <div style={{ marginBottom: '2rem' }}>
   <Mermaid
@@ -30,7 +30,7 @@ flowchart TB
   accTitle: Full-duplex voice audio
   accDescr: Microphone capture continues while replies from the AI connection play through the audio context.
   microphone["Microphone · AudioRecorder"] --> connection["AI connection"]
-  connection --> playback["Speaker · AudioContext + queue"]
+  connection --> playback["Speaker · AudioContext"]
   classDef device fill:#e1f3fa,stroke:#38acdd,color:#001a72
   classDef service fill:#f5eeff,stroke:#782aeb,color:#001a72
   class microphone,playback device
@@ -153,34 +153,42 @@ Here, 2,400 frames at 24 kHz represent 100 ms. Smaller chunks reduce batching de
 
 ## Streamed playback
 
-[`AudioBufferQueueSourceNode`](../sources/audio-buffer-queue-source-node.mdx) plays a queue of decoded buffers in order, making it suitable for replies arriving in pieces.
-
-Use [`connect()`](../core/audio-node.mdx#connect) to send the queue to [`audioContext.destination`](../core/base-audio-context.mdx#properties), the device output:
-
-```tsx
-const playbackQueue = audioContext.createBufferQueueSource();
-playbackQueue.connect(audioContext.destination);
-```
-
-[`decodePCMInBase64()`](../core/base-audio-context.mdx#decodepcminbase64) converts base64 PCM16 into an `AudioBuffer`. This example receives mono PCM16 at 24 kHz:
+Replies arrive in pieces. [`decodePCMInBase64()`](../core/base-audio-context.mdx#decodepcminbase64) converts each base64 PCM16 chunk into an `AudioBuffer`. This example receives mono PCM16 at 24 kHz:
 
 ```tsx
 const replyBuffer = await audioContext.decodePCMInBase64(audioChunk, 24_000, 1);
-const bufferId = playbackQueue.enqueueBuffer(replyBuffer);
 ```
 
 The rate and channel count must describe the **incoming audio**; RNAA does not infer them. Incorrect values change playback speed or channel layout.
 
-Start after the first buffer is ready:
+An [`AudioBufferSourceNode`](../sources/audio-buffer-source-node.mdx) plays one buffer. Give every buffer its own, and start it exactly when the previous one ends. Use [`connect()`](../core/audio-node.mdx#connect) to send it to [`audioContext.destination`](../core/base-audio-context.mdx#properties), the device output:
 
 ```tsx
-playbackQueue.start();
+const START_DELAY = 0.05;
+const sources = new Set<AudioBufferSourceNode>();
+let endTime = 0;
+
+function playReplyBuffer(buffer: AudioBuffer) {
+  const source = audioContext.createBufferSource();
+  source.buffer = buffer;
+  source.connect(audioContext.destination);
+  source.onended = () => {
+    source.onended = null; // Lets the source and its buffer be freed.
+    sources.delete(source);
+  };
+
+  const { currentTime } = audioContext;
+  const startTime = endTime > currentTime ? endTime : currentTime + START_DELAY;
+  source.start(startTime);
+  endTime = startTime + buffer.duration;
+  sources.add(source);
+}
 ```
 
-Call [`start()`](../sources/audio-buffer-queue-source-node.mdx#start--start) once per source. The queue waits when empty and can be reused across replies.
+Adding up durations joins the buffers without gaps. Reading `currentTime` for every chunk would not: it only decides when to start after a silence, a little ahead so that the first buffer is scheduled in time.
 
 :::tip Keep chunks in order
-The queue preserves enqueue order. Chain asynchronous decoding to preserve arrival order. A gap may mean missing data, not a need to call `start()` again.
+Buffers play in the order they are scheduled. Chain asynchronous decoding to preserve arrival order. A gap means that a chunk arrived after the previous one had ended.
 :::
 
 For each arriving chunk:
@@ -191,7 +199,7 @@ let decoding = Promise.resolve();
 function enqueueReplyChunk(audioChunk: string) {
   decoding = decoding.then(async () => {
     const buffer = await audioContext.decodePCMInBase64(audioChunk, 24_000, 1);
-    playbackQueue.enqueueBuffer(buffer);
+    playReplyBuffer(buffer);
   });
   // Handle decode failures in your app.
 }
@@ -208,11 +216,16 @@ let activeReplyId: string | null = null; // Set when a new reply begins.
 
 function interruptReply() {
   activeReplyId = null;
-  playbackQueue.clearBuffers();
+  for (const source of sources) {
+    source.onended = null;
+    source.stop();
+  }
+  sources.clear();
+  endTime = 0;
 }
 ```
 
-Unlike `stop()`, [`clearBuffers()`](../sources/audio-buffer-queue-source-node.mdx#clearbuffers) leaves the source reusable and does not stop recording.
+[`stop()`](../sources/audio-scheduled-source-node.mdx#stop) also cancels the sources that have not started yet. It does not stop recording.
 
 **Audio returning after interruption?** Pending decodes or late chunks may restore it. Check the original reply ID before and after decoding:
 
@@ -220,7 +233,7 @@ Unlike `stop()`, [`clearBuffers()`](../sources/audio-buffer-queue-source-node.md
 async function decodeCurrentChunk(replyId: string, audioChunk: string) {
   if (replyId !== activeReplyId) return;
   const buffer = await audioContext.decodePCMInBase64(audioChunk, 24_000, 1);
-  if (replyId === activeReplyId) playbackQueue.enqueueBuffer(buffer);
+  if (replyId === activeReplyId) playReplyBuffer(buffer);
 }
 ```
 
@@ -236,25 +249,19 @@ Pass each chunk's original reply ID; set `activeReplyId` only when a new reply b
 
 ### What has finished playing?
 
-[`enqueueBuffer()`](../sources/audio-buffer-queue-source-node.mdx#enqueuebuffer) returns an ID reported by [`onbufferended`](../sources/audio-buffer-queue-source-node.mdx#onbufferended) on completion. To track one reply, install the handler before enqueueing:
+[`onended`](../sources/audio-scheduled-source-node.mdx#onended) fires when a source has played its buffer. To track one reply, add up the durations in the handler of `playReplyBuffer`:
 
 ```tsx
-const durations = new Map<string, number>();
 let completedSeconds = 0;
-playbackQueue.onbufferended = ({ bufferId }) => {
-  completedSeconds += durations.get(bufferId) ?? 0;
-  durations.delete(bufferId);
+
+source.onended = () => {
+  source.onended = null;
+  sources.delete(source);
+  completedSeconds += buffer.duration;
 };
 ```
 
-Replace the existing enqueue call to record each buffer's duration:
-
-```tsx
-const bufferId = playbackQueue.enqueueBuffer(replyBuffer);
-durations.set(bufferId, replyBuffer.duration);
-```
-
-Reset tracking per reply and discard cleared buffers: they emit no completion event. Completed buffers give a conservative playback boundary, not exact listening time; partial playback and device latency are excluded.
+Reset tracking per reply. `interruptReply` removes the handlers first, because a stopped source emits `ended` too. Completed buffers give a conservative playback boundary, not exact listening time; partial playback and device latency are excluded.
 
 ### When the system interrupts audio
 
@@ -262,7 +269,7 @@ Phone calls and competing apps differ from barge-in. [`AudioManager` system even
 
 ### When the conversation ends
 
-Reuse one context and recorder across chunks. When finished, stop recording, release the source and callbacks, and deactivate the session. Suspend a reusable context or close it permanently to release audio resources.
+Reuse one context and recorder across chunks. When finished, stop recording, release the sources and callbacks, and deactivate the session. Suspend a reusable context or close it permanently to release audio resources.
 
 ## Summary
 
@@ -270,5 +277,5 @@ Full-duplex voice chat combines a few Audio API responsibilities:
 
 - [`AudioManager`](../system/audio-manager.mdx) configures the communication session and route.
 - [`AudioRecorder`](../inputs/audio-recorder.mdx) supplies microphone samples through callbacks.
-- [`AudioContext`](../core/audio-context.mdx) and [`AudioBufferQueueSourceNode`](../sources/audio-buffer-queue-source-node.mdx) decode and play streamed replies.
+- [`AudioContext`](../core/audio-context.mdx) and [`AudioBufferSourceNode`](../sources/audio-buffer-source-node.mdx) decode and play streamed replies.
 - The app coordinates audio formats, decode ordering, and interruption decisions.

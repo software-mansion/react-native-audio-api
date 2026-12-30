@@ -34,11 +34,6 @@ struct StringPayload {
   std::string reason;
 };
 
-struct BufferEndedPayload {
-  size_t bufferId;
-  bool isLastBufferInQueue;
-};
-
 struct AudioReadyPayload {
   std::shared_ptr<AudioBuffer> buffer;
   int numFrames;
@@ -51,7 +46,6 @@ using AudioEventPayload = std::variant<
     BoolValuePayload,
     InterruptionPayload,
     StringPayload,
-    BufferEndedPayload,
     AudioReadyPayload>;
 
 } // namespace audioapi

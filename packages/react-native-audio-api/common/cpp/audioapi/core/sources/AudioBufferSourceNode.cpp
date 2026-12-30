@@ -1,17 +1,17 @@
-#include <audioapi/audiodata/AudioArray.hpp>
 #include <audioapi/core/BaseAudioContext.h>
 #include <audioapi/core/param/AudioParam.h>
 #include <audioapi/core/sources/AudioBufferSourceNode.h>
 #include <audioapi/core/types/NodeOptions.h>
-#include <audioapi/dsp/AudioUtils.h>
+#include <audioapi/core/utils/Constants.h>
+#include <audioapi/dsp/Wsola.h>
 #include <audioapi/events/EventDispatcher.h>
+#include <audioapi/utils/Constants.h>
 #include <audioapi/utils/concurrency/Disposer.hpp>
 
-#include <audioapi/core/sources/buffer/SingleBufferProcessor.h>
-#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <utility>
 
 namespace audioapi {
@@ -19,39 +19,63 @@ namespace audioapi {
 AudioBufferSourceNode::AudioBufferSourceNode(
     const std::shared_ptr<BaseAudioContext> &context,
     const AudioBufferSourceOptions &options)
-    : AudioBufferBaseSourceNode(context, options),
-      loop_(options.loop),
-      loopSkip_(options.loopSkip),
-      loopStart_(options.loopStart),
-      loopEnd_(options.loopEnd),
+    : AudioScheduledSourceNode(context, options),
+      pitchCorrection_(options.pitchCorrection),
+      bufferProcessor_(context->getSampleRate()),
+      detuneParam_(
+          std::make_shared<AudioParam>(
+              BaseAudioBufferSourceOptions::kDefaultDetune,
+              MOST_NEGATIVE_SINGLE_FLOAT,
+              MOST_POSITIVE_SINGLE_FLOAT,
+              context->getSampleRate(),
+              options.detune)),
+      playbackRateParam_(
+          std::make_shared<AudioParam>(
+              BaseAudioBufferSourceOptions::kDefaultPlaybackRate,
+              options.pitchCorrection ? 0.0f : MOST_NEGATIVE_SINGLE_FLOAT,
+              options.pitchCorrection ? dsp::Wsola::MAX_PLAYBACK_RATE : MOST_POSITIVE_SINGLE_FLOAT,
+              context->getSampleRate(),
+              options.playbackRate)),
+      computedPlaybackRateParam_(
+          std::make_shared<CompositeAudioParam<applyDetune>>(
+              MOST_NEGATIVE_SINGLE_FLOAT,
+              MOST_POSITIVE_SINGLE_FLOAT,
+              context->getSampleRate(),
+              playbackRateParam_,
+              detuneParam_)),
+      positionChanged_(
+          context->getEventDispatcher(),
+          context->getAudioEventProducer(),
+          static_cast<int>(context->getSampleRate())),
       onLoopEndedEvent_(context->getEventDispatcher(), context->getAudioEventProducer()) {
-  auto onLoopEnded = [this] {
-    sendOnLoopEndedEvent();
-  };
+  setOnPositionChangedInterval(options.onpositionchangedInterval);
+  bufferProcessor_.setLoop(options.loop);
+  bufferProcessor_.setLoopStart(options.loopStart);
+  bufferProcessor_.setLoopEnd(options.loopEnd);
+}
 
-  processor_ = std::make_unique<SingleBufferProcessor>(onLoopEnded);
-  processor_->setLoop(loop_);
+void AudioBufferSourceNode::enablePitchCorrection(size_t channelCount) {
+  bufferProcessor_.enablePitchCorrection(channelCount);
+}
+
+std::shared_ptr<AudioParam> AudioBufferSourceNode::getDetuneParam() const {
+  return detuneParam_;
+}
+
+std::shared_ptr<AudioParam> AudioBufferSourceNode::getPlaybackRateParam() const {
+  return playbackRateParam_;
 }
 
 void AudioBufferSourceNode::setLoop(bool loop) {
-  loop_ = loop;
-  processor_->setLoop(loop_);
-}
-
-void AudioBufferSourceNode::setLoopSkip(bool loopSkip) {
-  loopSkip_ = loopSkip;
+  bufferProcessor_.setLoop(loop);
 }
 
 void AudioBufferSourceNode::setLoopStart(double loopStart) {
-  if (loopSkip_) {
-    vReadIndex_ = dsp::timeToFractionalFrames(
-        loopStart, buffer_ != nullptr ? buffer_->getSampleRate() : getSampleRate());
-  }
-  loopStart_ = loopStart;
+  bufferProcessor_.setLoopStart(loopStart);
 }
 
 void AudioBufferSourceNode::setLoopEnd(double loopEnd) {
-  loopEnd_ = loopEnd;
+  bufferProcessor_.setLoopEnd(loopEnd);
 }
 
 void AudioBufferSourceNode::setBuffer(
@@ -62,17 +86,13 @@ void AudioBufferSourceNode::setBuffer(
     return;
   }
 
-  processor_->setBuffer(buffer);
-
-  if (buffer_ != nullptr) {
-    disposer.dispose(std::move(buffer_));
+  if (auto replacedBuffer = bufferProcessor_.exchangeBuffer(buffer)) {
+    disposer.dispose(std::move(replacedBuffer));
   }
 
   if (audioBuffer_ != nullptr) {
     disposer.dispose(std::move(audioBuffer_));
   }
-
-  buffer_ = buffer;
   audioBuffer_ = audioBuffer;
   applyStartToBuffer();
 }
@@ -89,30 +109,33 @@ void AudioBufferSourceNode::start(double when, double offset, double duration) {
 }
 
 void AudioBufferSourceNode::applyStartToBuffer() {
-  if (buffer_ == nullptr || !startAwaitingBuffer_) {
+  if (isEmpty() || !startAwaitingBuffer_) {
     return;
   }
   const auto [offset, duration] = *std::exchange(startAwaitingBuffer_, std::nullopt);
-  const auto sampleRate = buffer_->getSampleRate();
 
   // Past the (effective) loop end, or past the buffer when not looping, playback starts
   // at that boundary instead.
-  const double startOffset = std::min(offset, getVirtualEndFrame(sampleRate) / sampleRate);
-  vReadIndex_ = dsp::timeToFractionalFrames(startOffset, sampleRate);
+  bufferProcessor_.seek(offset);
 
   if (duration) {
     // Spec: `duration` counts buffer content, not context time.
-    processor_->setFrameBudget(dsp::timeToFractionalFrames(*duration, sampleRate));
+    bufferProcessor_.setDuration(*duration);
   }
 }
 
-void AudioBufferSourceNode::disposeSpentBuffers(Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
-  if (!isFinished() || buffer_ == nullptr) {
-    return;
+void AudioBufferSourceNode::disposeSpentBuffer(Disposer<DISPOSER_PAYLOAD_SIZE> &disposer) {
+  if (isFinished() && !isEmpty()) {
+    disposer.dispose(bufferProcessor_.exchangeBuffer(nullptr));
   }
+}
 
-  processor_->setBuffer(nullptr);
-  disposer.dispose(std::move(buffer_));
+void AudioBufferSourceNode::setOnPositionChangedInterval(int interval) {
+  positionChanged_.setIntervalMs(interval, getSampleRate());
+}
+
+void AudioBufferSourceNode::assignOnPositionChangedCallbackId(uint64_t callbackId) {
+  positionChanged_.assignCallbackId(callbackId);
 }
 
 void AudioBufferSourceNode::assignOnLoopEndedCallbackId(uint64_t callbackId) {
@@ -120,54 +143,74 @@ void AudioBufferSourceNode::assignOnLoopEndedCallbackId(uint64_t callbackId) {
 }
 
 double AudioBufferSourceNode::getCurrentPosition() const {
-  return dsp::sampleFrameToTime(static_cast<int>(vReadIndex_), buffer_->getSampleRate());
+  return bufferProcessor_.getTime();
 }
 
-void AudioBufferSourceNode::sendOnLoopEndedEvent() {
-  onLoopEndedEvent_.dispatchEmptyFromAudioThread();
+void AudioBufferSourceNode::sendLoopEndedEvents() {
+  for (int loops = bufferProcessor_.takeLoops(); loops > 0; --loops) {
+    onLoopEndedEvent_.dispatchEmptyFromAudioThread();
+  }
 }
 
-/**
- * Helper functions
- */
-
-bool AudioBufferSourceNode::isEmpty() const {
-  return buffer_ == nullptr;
+void AudioBufferSourceNode::advanceWithoutRender(const RenderQuantum &quantum) {
+  AudioScheduledSourceNode::advanceWithoutRender(quantum);
+  disposeSpentBuffer(*quantum.disposer);
 }
 
-BufferProcessorBase &AudioBufferSourceNode::prepareBufferProcessor(float playbackRate) {
-  const float bufferSampleRate = buffer_->getSampleRate();
-  const double startFrame = getVirtualStartFrame(bufferSampleRate);
-  const double endFrame = getVirtualEndFrame(bufferSampleRate);
+bool AudioBufferSourceNode::processParamsOnly(const RenderQuantum &quantum) {
+  computedPlaybackRateParam_->processKRateParam(quantum);
+  // An empty node may have to end now, whatever its start time.
+  return !isEmpty();
+}
 
-  // start(when, offset=duration) sets vReadIndex_ to endFrame, so clamp it
-  if (playbackRate < 0 && vReadIndex_ >= endFrame && endFrame > startFrame) {
-    vReadIndex_ = endFrame - 1.0;
+void AudioBufferSourceNode::processNode(const RenderQuantum &quantum) {
+  if (isEmpty()) {
+    audioBuffer_->zero();
+    if (isScheduled()) {
+      // An empty node holds no buffers, so there is nothing to dispose.
+      playbackState_ = PlaybackState::FINISHED;
+      disable();
+      return;
+    }
+    // Nothing to render, but a stop time can still come due.
+    advanceWithoutRender(quantum);
+    return;
   }
 
-  processor_->setEndFrame(static_cast<size_t>(endFrame));
-  processor_->setStartFrame(static_cast<size_t>(startFrame));
-  return *processor_;
+  processBuffer(quantum);
+
+  sendLoopEndedEvents();
+  handleStopScheduled();
+  disposeSpentBuffer(*quantum.disposer);
 }
 
-void AudioBufferSourceNode::onBufferProcessed() {
-  if (processor_->atBoundary() && processor_->shouldStop()) {
+void AudioBufferSourceNode::processBuffer(const RenderQuantum &quantum) {
+  const float speed = pitchCorrection_ ? playbackRateParam_->processKRateParam(quantum)
+                                       : computedPlaybackRateParam_->processKRateParam(quantum);
+
+  size_t startOffset = 0;
+  size_t offsetLength = 0;
+  updatePlaybackInfo(quantum.startFrame, audioBuffer_, quantum.frames, startOffset, offsetLength);
+
+  if (speed == 0.0f || (!isPlaying() && !isStopScheduled())) {
+    audioBuffer_->zero();
+    return;
+  }
+
+  float pitchFactor = 1.0f;
+  if (pitchCorrection_) {
+    const float semitones = detuneParam_->processKRateParam(quantum) / 100.0f;
+    pitchFactor = std::pow(
+        2.0f, // NOLINT(cppcoreguidelines-avoid-magic-numbers, readability-magic-numbers)
+        semitones / static_cast<float>(SEMITONES_PER_OCTAVE));
+  }
+
+  if (bufferProcessor_.process(*audioBuffer_, startOffset, offsetLength, speed, pitchFactor)) {
     playbackState_ = PlaybackState::STOP_SCHEDULED;
   }
-}
-
-double AudioBufferSourceNode::getVirtualStartFrame(float sampleRate) const {
-  auto loopStartFrame = dsp::timeToFractionalFrames(loopStart_, sampleRate);
-  return loop_ && loopStartFrame >= 0 && loopStart_ < loopEnd_ ? loopStartFrame : 0.0;
-}
-
-double AudioBufferSourceNode::getVirtualEndFrame(float sampleRate) {
-  auto inputBufferLength = static_cast<double>(buffer_->getSize());
-  auto loopEndFrame = dsp::timeToFractionalFrames(loopEnd_, sampleRate);
-
-  return loop_ && loopEndFrame > 0 && loopStart_ < loopEnd_
-      ? std::min(loopEndFrame, inputBufferLength)
-      : inputBufferLength;
+  if (isPlaying()) {
+    positionChanged_.advance(RENDER_QUANTUM_SIZE, getCurrentPosition());
+  }
 }
 
 } // namespace audioapi

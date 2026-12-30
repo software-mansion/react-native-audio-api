@@ -9,6 +9,7 @@
 #include <audioapi/jsi/core/param/AudioParamHostObject.h>
 
 #include <memory>
+#include <string>
 #include <utility>
 
 namespace audioapi {
@@ -16,24 +17,38 @@ namespace audioapi {
 AudioBufferSourceNodeHostObject::AudioBufferSourceNodeHostObject(
     const std::shared_ptr<BaseAudioContext> &context,
     const AudioBufferSourceOptions &options)
-    : AudioBufferBaseSourceNodeHostObject(
+    : AudioScheduledSourceNodeHostObject(
           context,
           std::make_unique<AudioBufferSourceNode>(context, options),
           options),
       audioBufferSourceNode_(typedAudioNode<AudioBufferSourceNode>(node_)),
+      detuneParam_(
+          std::make_shared<AudioParamHostObject>(
+              context_,
+              node_,
+              audioBufferSourceNode_->getDetuneParam())),
+      playbackRateParam_(
+          std::make_shared<AudioParamHostObject>(
+              context_,
+              node_,
+              audioBufferSourceNode_->getPlaybackRateParam())),
+      onpositionchangedInterval_(options.onpositionchangedInterval),
+      pitchCorrection_(options.pitchCorrection),
       loop_(options.loop),
-      loopSkip_(options.loopSkip),
       loopStart_(options.loopStart),
       loopEnd_(options.loopEnd) {
   addGetters(
+      JSI_EXPORT_PROPERTY_GETTER(AudioBufferSourceNodeHostObject, detune),
+      JSI_EXPORT_PROPERTY_GETTER(AudioBufferSourceNodeHostObject, playbackRate),
+      JSI_EXPORT_PROPERTY_GETTER(AudioBufferSourceNodeHostObject, onpositionchangedInterval),
       JSI_EXPORT_PROPERTY_GETTER(AudioBufferSourceNodeHostObject, loop),
-      JSI_EXPORT_PROPERTY_GETTER(AudioBufferSourceNodeHostObject, loopSkip),
       JSI_EXPORT_PROPERTY_GETTER(AudioBufferSourceNodeHostObject, loopStart),
       JSI_EXPORT_PROPERTY_GETTER(AudioBufferSourceNodeHostObject, loopEnd));
 
   addSetters(
+      JSI_EXPORT_PROPERTY_SETTER(AudioBufferSourceNodeHostObject, onpositionchanged),
+      JSI_EXPORT_PROPERTY_SETTER(AudioBufferSourceNodeHostObject, onpositionchangedInterval),
       JSI_EXPORT_PROPERTY_SETTER(AudioBufferSourceNodeHostObject, loop),
-      JSI_EXPORT_PROPERTY_SETTER(AudioBufferSourceNodeHostObject, loopSkip),
       JSI_EXPORT_PROPERTY_SETTER(AudioBufferSourceNodeHostObject, loopStart),
       JSI_EXPORT_PROPERTY_SETTER(AudioBufferSourceNodeHostObject, loopEnd),
       JSI_EXPORT_PROPERTY_SETTER(AudioBufferSourceNodeHostObject, onloopended));
@@ -51,14 +66,40 @@ AudioBufferSourceNodeHostObject::~AudioBufferSourceNodeHostObject() {
   // underlying source node might still be active and try to call the
   // non-existing callback.
   audioBufferSourceNode_->assignOnLoopEndedCallbackId(0);
+  audioBufferSourceNode_->assignOnPositionChangedCallbackId(0);
+}
+
+JSI_PROPERTY_GETTER_IMPL(AudioBufferSourceNodeHostObject, detune) {
+  return jsi::Object::createFromHostObject(runtime, detuneParam_);
+}
+
+JSI_PROPERTY_GETTER_IMPL(AudioBufferSourceNodeHostObject, playbackRate) {
+  return jsi::Object::createFromHostObject(runtime, playbackRateParam_);
+}
+
+JSI_PROPERTY_GETTER_IMPL(AudioBufferSourceNodeHostObject, onpositionchangedInterval) {
+  return {onpositionchangedInterval_};
+}
+
+JSI_PROPERTY_SETTER_IMPL(AudioBufferSourceNodeHostObject, onpositionchanged) {
+  audioBufferSourceNode_->assignOnPositionChangedCallbackId(
+      std::stoull(value.getString(runtime).utf8(runtime)));
+}
+
+JSI_PROPERTY_SETTER_IMPL(AudioBufferSourceNodeHostObject, onpositionchangedInterval) {
+  auto handle = node_->handle;
+  auto interval = static_cast<int>(value.getNumber());
+
+  auto event = [handle, node = audioBufferSourceNode_, interval](BaseAudioContext &) {
+    node->setOnPositionChangedInterval(interval);
+  };
+
+  context_->scheduleAudioEvent(std::move(event));
+  onpositionchangedInterval_ = interval;
 }
 
 JSI_PROPERTY_GETTER_IMPL(AudioBufferSourceNodeHostObject, loop) {
   return {loop_};
-}
-
-JSI_PROPERTY_GETTER_IMPL(AudioBufferSourceNodeHostObject, loopSkip) {
-  return {loopSkip_};
 }
 
 JSI_PROPERTY_GETTER_IMPL(AudioBufferSourceNodeHostObject, loopStart) {
@@ -79,18 +120,6 @@ JSI_PROPERTY_SETTER_IMPL(AudioBufferSourceNodeHostObject, loop) {
 
   context_->scheduleAudioEvent(std::move(event));
   loop_ = loop;
-}
-
-JSI_PROPERTY_SETTER_IMPL(AudioBufferSourceNodeHostObject, loopSkip) {
-  auto handle = node_->handle;
-  auto loopSkip = value.getBool();
-
-  auto event = [handle, node = audioBufferSourceNode_, loopSkip](BaseAudioContext &) {
-    node->setLoopSkip(loopSkip);
-  };
-
-  context_->scheduleAudioEvent(std::move(event));
-  loopSkip_ = loopSkip;
 }
 
 JSI_PROPERTY_SETTER_IMPL(AudioBufferSourceNodeHostObject, loopStart) {
@@ -173,9 +202,9 @@ AudioBufferSourceNodeHostObject::NodeBuffers AudioBufferSourceNodeHostObject::pr
     return buffers;
   }
 
-  if (pitchCorrection_) {
-    initStretch(
-        static_cast<int>(acquiredContent->getNumberOfChannels()), context_->getSampleRate());
+  if (pitchCorrection_ && !pitchCorrectionEnabled_) {
+    audioBufferSourceNode_->enablePitchCorrection(acquiredContent->getNumberOfChannels());
+    pitchCorrectionEnabled_ = true;
   }
 
   buffers.nodeBuffer = acquiredContent;

@@ -59,12 +59,8 @@ await LoadCustomWasm('/assets/audio'); // loads /assets/audio/signalsmithStretch
 `LoadCustomWasm` rejects when the file cannot be loaded.
 :::
 
-:::caution
-The pitch correction algorithm introduces processing latency.
-As a result, when scheduling precise playback times, you should start input samples slightly ahead of the intended playback time.
-Use [`getLatency()`](#getlatency) to obtain the compensation value for the current `playbackRate`.
-
-If you plan to play multiple buffers one after another, consider using [AudioBufferQueueSourceNode](./audio-buffer-queue-source-node.mdx).
+:::note
+To play multiple buffers one after another without gaps, create a source for each of them and start it when the previous one ends, at its start time plus `buffer.duration / Math.abs(playbackRate)`. That holds for a whole buffer that does not loop, at a speed that does not change.
 :::
 
 ## Example
@@ -107,45 +103,12 @@ Inherits all properties from [`AudioScheduledSourceNode`](./audio-scheduled-sour
 | `playbackRate` | [`AudioParam`](../core/audio-param.mdx) | [`k-rate`](../core/audio-param.mdx#a-rate-vs-k-rate) `AudioParam` defining speed factor at which the audio will be played.          |
 |    `buffer`    |   [`AudioBuffer`](./audio-buffer.mdx)   | Associated `AudioBuffer`.                                                                                                           |
 |     `loop`     |                `boolean`                | Boolean indicating if audio data must be replayed after when end of the associated `AudioBuffer` is reached.                        |
-|   `loopSkip`   |                `boolean`                | Boolean indicating if upon setting up `loopStart` we want to skip immediately to the loop start.                                    |
-|  `loopStart`   |                `number`                 | Float value indicating the time, in seconds, at which playback of the audio must begin, if loop is true.                            |
+|  `loopStart`   |                `number`                 | Float value indicating the time, in seconds, to which playback loops back from `loopEnd`, if loop is true.                          |
 |   `loopEnd`    |                `number`                 | Float value indicating the time, in seconds, at which playback of the audio must end and loop back to `loopStart`, if loop is true. |
 
 ## Methods
 
 Inherits all methods from [`AudioScheduledSourceNode`](./audio-scheduled-source-node.mdx#methods).
-
-### `getLatency`
-
-Returns an estimated scheduling compensation for the WSOLA pitch-correction path, in seconds. Use this value when calling [`start()`](./audio-scheduled-source-node.mdx#start) — do not hardcode a fixed delay.
-
-|        Condition         | Returned value                         |
-| :----------------------: | :------------------------------------- |
-| `pitchCorrection: false` | `0.0`                                  |
-| `pitchCorrection: true`  | `0.01 + 0.02 × playbackRate` (seconds) |
-
-At `playbackRate = 1.0`, that is `0.03s`. At `playbackRate = 1.5`, that is `0.04s`. Read [`playbackRate`](#properties) and call `getLatency()` immediately before scheduling — the estimate scales with the current rate.
-
-Returns `0.0` when pitch correction is disabled.
-
-**Returns:** `number`.
-
-<details>
-<summary>Example usage</summary>
-
-```tsx
-const source = audioContext.createBufferSource({ pitchCorrection: true });
-source.buffer = buffer;
-source.connect(audioContext.destination);
-
-const latency = source.getLatency();
-
-// Schedule playback slightly earlier to compensate for latency
-const startTime = audioContext.currentTime + 1.0; // play in 1 second
-source.start(startTime - latency);
-```
-
-</details>
 
 <Heading as="h3" id="start">
   <code>start</code> <Overridden />
@@ -204,7 +167,7 @@ function App() {
 }
 ```
 
-### `onloopended`
+### `onloopended` <MobileOnly /> {#onloopended}
 
 Sets (or removes) a callback that will be fired when buffer source node reached the end of the loop and is looping back to `loopStart`.
 You can remove the callback either by passing `null` or calling `remove` on the returned subscription.
@@ -231,7 +194,7 @@ subscription.remove(); // removal of the subscription
 - Default value is `1.0`.
 - Nominal range is -∞ to ∞.
 - For example value of `1.0` plays audio at normal speed, whereas value of `2.0` plays audio twice as fast as normal speed.
-- When created with `pitchCorrection` it is clamped to range `-4` to `4` and uses the WSOLA pitch-correction algorithm when the rate is not `1.0`.
+- When created with `pitchCorrection` its nominal range is `0` to `4`: a negative value holds the playback, because the WSOLA pitch-correction algorithm can't play backwards.
 
 #### `buffer`
 

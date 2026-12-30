@@ -72,6 +72,12 @@ jobs:
 
           test -f "$REPORT_PATH"
 
+      # Uses the addon and JS build of the step above.
+      - name: Run engine tests
+        if: matrix.side == 'head'
+        working-directory: packages/react-native-audio-api
+        run: pnpm test:engine
+
       - name: Upload WPT report
         uses: actions/upload-artifact@v7
         with:

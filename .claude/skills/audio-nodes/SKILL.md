@@ -49,7 +49,7 @@ description: >
 ## Scheduled sources
 
 - JS wrappers track the transitions they request themselves; only the end comes from native
-  (`hasEnded`).
+  (the `ended` event).
 - A paused source must still reach `updatePlaybackInfo` every quantum, because its stop time
   still applies: no early return.
 - `StreamSourceNode` resumes through `start()`, so its override must keep `stopTime_`.

@@ -84,14 +84,6 @@ bool AudioScheduledSourceNode::isStopScheduled() const {
   return playbackState_ == PlaybackState::STOP_SCHEDULED;
 }
 
-bool AudioScheduledSourceNode::hasEnded() const {
-  return hasEnded_.load(std::memory_order_acquire);
-}
-
-void AudioScheduledSourceNode::markEnded() {
-  hasEnded_.store(true, std::memory_order_release);
-}
-
 bool AudioScheduledSourceNode::canBeDestructed() const {
   // A paused node can only be resumed through its JS handle, so once nothing
   // holds it, it will never play again.
@@ -214,7 +206,6 @@ void AudioScheduledSourceNode::updatePlaybackInfo(
 }
 
 void AudioScheduledSourceNode::disable() {
-  markEnded();
   onEndedEvent_.dispatchEmptyFromAudioThread();
   AudioNode::disable();
 }

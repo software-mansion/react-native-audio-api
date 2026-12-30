@@ -27,25 +27,11 @@ import {
   audioBufferSourceOffsetDurationTest,
   audioBufferSourceScheduledStartTest,
   audioBufferSourceLoopTest,
-  audioBufferSourceLoopSkipTest,
   audioBufferSourcePlaybackRateTest,
   audioBufferSourceDetuneTest,
   audioBufferSourceNegativePlaybackRateTest,
   audioBufferSourceNegativePlaybackRateLoopTest,
 } from './AudioBufferSourceTest';
-import {
-  queueSourceBasicTest,
-  queueSourceMultipleBuffersTest,
-  queueSourceEnqueueWhilePlayingTest,
-  queueSourceDequeueTest,
-  queueSourceClearBuffersTest,
-  queueSourcePauseResumeTest,
-  queueSourceScheduledStartTest,
-  queueSourceStartOffsetTest,
-  queueSourcePlaybackRateTest,
-  queueSourceDetuneTest,
-  queueSourceLastFlagTest,
-} from './AudioBufferQueueSourceTest';
 import {
   loadAudioTagSource,
   audioTagBasicTest,
@@ -184,7 +170,6 @@ const Test: FC = () => {
       await audioBufferSourceOffsetDurationTest(ctx, buffer, setTestingInfo);
       await audioBufferSourceScheduledStartTest(ctx, buffer, setTestingInfo);
       await audioBufferSourceLoopTest(ctx, buffer, setTestingInfo);
-      await audioBufferSourceLoopSkipTest(ctx, buffer, setTestingInfo);
       await audioBufferSourcePlaybackRateTest(ctx, buffer, setTestingInfo);
       await audioBufferSourceDetuneTest(ctx, buffer, setTestingInfo);
       await audioBufferSourceNegativePlaybackRateTest(
@@ -198,23 +183,6 @@ const Test: FC = () => {
         setTestingInfo
       );
       setTestingInfo('AudioBufferSourceNode test completed.');
-    });
-
-  const audioBufferQueueSourceTest = () =>
-    runTest(async (ctx) => {
-      const buffer = await loadAudioBuffer(ctx);
-      await queueSourceBasicTest(ctx, buffer, setTestingInfo);
-      await queueSourceMultipleBuffersTest(ctx, buffer, setTestingInfo);
-      await queueSourceEnqueueWhilePlayingTest(ctx, buffer, setTestingInfo);
-      await queueSourceDequeueTest(ctx, buffer, setTestingInfo);
-      await queueSourceClearBuffersTest(ctx, buffer, setTestingInfo);
-      await queueSourcePauseResumeTest(ctx, buffer, setTestingInfo);
-      await queueSourceScheduledStartTest(ctx, buffer, setTestingInfo);
-      await queueSourceStartOffsetTest(ctx, buffer, setTestingInfo);
-      await queueSourcePlaybackRateTest(ctx, buffer, setTestingInfo);
-      await queueSourceDetuneTest(ctx, buffer, setTestingInfo);
-      await queueSourceLastFlagTest(ctx, buffer, setTestingInfo);
-      setTestingInfo('AudioBufferQueueSourceNode test completed.');
     });
 
   const encoderTest = () =>
@@ -264,11 +232,6 @@ const Test: FC = () => {
         <Button
           title="audio buffer source"
           onPress={audioBufferSourceTest}
-          disabled={isTesting}
-        />
-        <Button
-          title="audio buffer queue source"
-          onPress={audioBufferQueueSourceTest}
           disabled={isTesting}
         />
         <Button title="audio tag" onPress={audioTagTest} disabled={isTesting} />

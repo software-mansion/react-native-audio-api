@@ -2,7 +2,7 @@
 
 #include <audioapi/audiodata/AudioBuffer.hpp>
 #include <audioapi/jsi/core/param/AudioParamHostObject.h>
-#include <audioapi/jsi/core/sources/AudioBufferBaseSourceNodeHostObject.h>
+#include <audioapi/jsi/core/sources/AudioScheduledSourceNodeHostObject.h>
 
 #include <memory>
 
@@ -14,21 +14,25 @@ class BaseAudioContext;
 class SharedAudioBuffer;
 class AudioBufferSourceNode;
 
-class AudioBufferSourceNodeHostObject : public AudioBufferBaseSourceNodeHostObject {
+class AudioBufferSourceNodeHostObject : public AudioScheduledSourceNodeHostObject {
  public:
   explicit AudioBufferSourceNodeHostObject(
       const std::shared_ptr<BaseAudioContext> &context,
       const AudioBufferSourceOptions &options);
 
   ~AudioBufferSourceNodeHostObject() override;
+  DELETE_COPY_AND_MOVE(AudioBufferSourceNodeHostObject);
 
+  JSI_PROPERTY_GETTER_DECL(detune);
+  JSI_PROPERTY_GETTER_DECL(playbackRate);
+  JSI_PROPERTY_GETTER_DECL(onpositionchangedInterval);
   JSI_PROPERTY_GETTER_DECL(loop);
-  JSI_PROPERTY_GETTER_DECL(loopSkip);
   JSI_PROPERTY_GETTER_DECL(loopStart);
   JSI_PROPERTY_GETTER_DECL(loopEnd);
 
+  JSI_PROPERTY_SETTER_DECL(onpositionchanged);
+  JSI_PROPERTY_SETTER_DECL(onpositionchangedInterval);
   JSI_PROPERTY_SETTER_DECL(loop);
-  JSI_PROPERTY_SETTER_DECL(loopSkip);
   JSI_PROPERTY_SETTER_DECL(loopStart);
   JSI_PROPERTY_SETTER_DECL(loopEnd);
   JSI_PROPERTY_SETTER_DECL(onloopended);
@@ -37,8 +41,7 @@ class AudioBufferSourceNodeHostObject : public AudioBufferBaseSourceNodeHostObje
   JSI_HOST_FUNCTION_DECL(setBuffer);
 
   [[nodiscard]] size_t getMemoryPressure() const override {
-    // playbackRate + detune params (owned by the base source). The samples are reported
-    // once, by the AudioBuffer's own JS object; a node sharing them must not report them
+    // playbackRate + detune params. The samples are reported once, by the AudioBuffer's own JS object; a node sharing them must not report them
     // again (see AudioBufferHostObject::createJsObject).
     return AudioNodeHostObject::getMemoryPressure() + 2 * kAudioParamBytes;
   }
@@ -46,8 +49,14 @@ class AudioBufferSourceNodeHostObject : public AudioBufferBaseSourceNodeHostObje
  protected:
   AudioBufferSourceNode *const audioBufferSourceNode_;
 
+  std::shared_ptr<AudioParamHostObject> detuneParam_;
+  std::shared_ptr<AudioParamHostObject> playbackRateParam_;
+
+  int onpositionchangedInterval_;
+  bool pitchCorrection_;
+  bool pitchCorrectionEnabled_ = false;
+
   bool loop_;
-  bool loopSkip_;
   double loopStart_;
   double loopEnd_;
 

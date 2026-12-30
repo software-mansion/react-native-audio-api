@@ -63,14 +63,6 @@ export default class AudioBufferSourceNode extends AudioBufferBaseSourceNode {
     }
   }
 
-  public get loopSkip(): boolean {
-    return (this.node as IAudioBufferSourceNode).loopSkip;
-  }
-
-  public set loopSkip(value: boolean) {
-    (this.node as IAudioBufferSourceNode).loopSkip = value;
-  }
-
   public get loop(): boolean {
     return (this.node as IAudioBufferSourceNode).loop;
   }
