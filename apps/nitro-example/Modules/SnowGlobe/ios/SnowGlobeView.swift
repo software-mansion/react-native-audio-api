@@ -7,9 +7,9 @@ internal import simd
 /// Draws the snow globe shader. Everything the app and the sensors report is eased or decayed
 /// here, per frame.
 final class SnowGlobeView: MTKView, MTKViewDelegate {
-  /// Pixels per point: the knob for GPU load. The cost grows with its square. At 1.5 an
-  /// iPhone 15 can't keep up 60 frames a second in the village.
-  private static let renderScale: CGFloat = 1.25
+  /// Pixels per point: the knob for GPU load. The cost grows with its square. At 1.25 an iPhone 15
+  /// has 60 frames a second, but not while it also records its screen.
+  private static let renderScale: CGFloat = 1.15
   /// Seconds for the whirl to fall to a third. The snow has settled after about three of them.
   private static let settleTime: Float = 2
   /// Movement in g, without gravity, where a shake starts and where it is at full strength.

@@ -210,13 +210,14 @@ let snowGlobeShaderSource = villageShaderSource + roomShaderSource + """
   static float churchSnow(float3 p, constant Uniforms &u) {
     p = toBuilding(p, 0);
     float d = 1.0;
+    float reach = buildingDepth(0) * 1.12;
+    float len = roofLength(0);
+    float2 q = onRoof(p, 0);
+    // It is a thin sheet on the roof: above, below and past its ends there is no need to know its shape.
+    float beyond = max(max(q.y - 0.058, 0.004 - q.y), max(abs(p.z) - reach, q.x - len) - 0.006);
+    if (beyond > 0.016) return beyond * 0.75;
     if (u.isSliding > 0.5) {
-      float reach = buildingDepth(0) * 1.12;
-      float len = roofLength(0);
       float side = p.x < 0.0 ? -1.0 : 1.0;
-      float2 q = onRoof(p, 0);
-      // Well above the snow there is no need to know its pieces.
-      if (q.y > 0.085) return (q.y - 0.060) * 0.75;
       float wander = noise(float3(q.x * 24.0, p.z * 21.0, side * 4.0));
       for (int row = 0; row < 3; row++) {
         // The cracks between the pieces wander, and those of two rows don't meet.
@@ -225,6 +226,12 @@ let snowGlobeShaderSource = villageShaderSource + roomShaderSource + """
         float2 one = piece(row, column, side, u);
         float slide = slideOf(one, u.dust);
         float moved = smoothstep(0.0, 0.010, slide);
+        // Clearly out of this row's reach, whatever its edges look like.
+        float apart = max(len * (1.0 - float(row + 1) / 3.0) + slide - q.x, q.x - len * (1.0 - float(row) / 3.0) - slide) - (row == 0 ? 0.1 : 0.025);
+        if (apart > 0.05) {
+          d = min(d, apart - 0.02);
+          continue;
+        }
         // Its upper and lower edges are ragged. While it lies still it holds on to its neighbours.
         float lower = len * (1.0 - float(row) / 3.0) + (row == 0 ? 0.1 : 0.050 * (noise(float3(p.z * 38.0, float(row) * 5.0, side * 3.0)) - 0.5));
         float upper = row == 2 ? 0.0 : len * (1.0 - float(row + 1) / 3.0) + 0.050 * (noise(float3(p.z * 38.0, float(row + 1) * 5.0, side * 3.0)) - 0.5);
@@ -872,6 +879,7 @@ let snowGlobeShaderSource = villageShaderSource + roomShaderSource + """
     float reach = buildingDepth(0) * 1.10;
     float3 snow = float3(0.60, 0.68, 0.80);
     float facing = smoothstep(0.10, 0.45, abs(d.x));
+    float narrow = max(0.45, abs(d.x) / length(d.xz));
     for (int plane = 0; plane < 8; plane++) {
       float side = plane < 4 ? -1.0 : 1.0;
       float layer = float(plane % 4);
@@ -885,14 +893,15 @@ let snowGlobeShaderSource = villageShaderSource + roomShaderSource + """
       float column = floor(p.z / width + 0.37 * layer);
       for (int k = 0; k < 12; k++) {
         float seed = hash(float2(column, float(plane) * 7.0 + float(k)));
-        float other = hash(float2(seed * 91.0, float(k) + 3.0));
         float place = (column - 0.37 * layer + 0.36 + 0.28 * fract(seed * 37.0)) * width;
-        if (abs(place) > reach) continue;
+        // Further away than the biggest lump reaches: most of them are.
+        if (abs(place) > reach || abs(p.z - place) * narrow > 0.0132) continue;
         // It lies this far up the roof, so it gets to the edge when the slide is this long.
         float away = len * (float(k) + seed) / 12.0;
         float2 one = piece(int(away / len * 3.0), int((place + reach) / (2.0 * reach) * 5.0 + 0.7 * (seed - 0.5)), side, u);
         float fallen = u.dust - (one.x + 0.55 + sqrt(away / one.y));
         if (fallen < 0.0 || fallen > 3.2) continue;
+        float other = hash(float2(seed * 91.0, float(k) + 3.0));
         float big = other * other * other;
         float drag = mix(5.5, 1.3, big) * (0.8 + 0.4 * seed);
         float speed = 0.42 / drag;
@@ -901,7 +910,8 @@ let snowGlobeShaderSource = villageShaderSource + roomShaderSource + """
         float size = 0.0012 + 0.0058 * big;
         float2 to = p.zy - float2(place + sway, top - drop);
         // As round from the side as from the front.
-        to.x *= max(0.45, abs(d.x) / length(d.xz));
+        to.x *= narrow;
+        if (dot(to, to) > 1.7 * size * size) continue;
         size *= 0.70 + 0.6 * noise(float3(to * 300.0, seed * 50.0));
         // Gone into the snow on the ground.
         float left = smoothstep(-0.035, -0.015, top - drop);
@@ -919,6 +929,7 @@ let snowGlobeShaderSource = villageShaderSource + roomShaderSource + """
         float middle = ((float(i) + 0.5) / 5.0 * 2.0 - 1.0) * reach;
         float wide = 0.034 + 0.012 * min(since, 3.0);
         float near = exp(-(p.z - middle) * (p.z - middle) / (wide * wide));
+        if (near < 0.004) continue;
         float pouring = smoothstep(0.0, 0.5, since) * smoothstep(pours + 1.6, pours, since);
         float falling = top - 0.13 * since * since;
         powder += near * pouring * 0.55 * smoothstep(falling - 0.03, falling + 0.05, p.y) * smoothstep(top + 0.012, top - 0.02, p.y);
