@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "snowglobe"
+  ],
+  "apple": {
+    "moduleName": "SnowGlobe"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "snowglobe"
+    ],
+    "cxxLibName": "SnowGlobe"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}

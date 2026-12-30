@@ -39,8 +39,8 @@ final class BackdropView: MTKView, MTKViewDelegate {
     colorPixelFormat = .bgra8Unorm
     preferredFramesPerSecond = 60
     isUserInteractionEnabled = false
-    // The image is all soft gradients: one pixel per point looks the same and costs a ninth.
-    contentScaleFactor = 1
+    // Joining a window resets contentScaleFactor to the screen's, so layoutSubviews sizes the drawable.
+    autoResizeDrawable = false
     delegate = self
   }
 
@@ -52,6 +52,8 @@ final class BackdropView: MTKView, MTKViewDelegate {
   /// Shows the first frame together with the app's first screen, not a few frames later.
   override func layoutSubviews() {
     super.layoutSubviews()
+    // The image is all soft gradients: one pixel per point looks the same and costs a ninth.
+    drawableSize = bounds.size
     guard mood == nil else { return }
     presentsWithTransaction = true
     draw()

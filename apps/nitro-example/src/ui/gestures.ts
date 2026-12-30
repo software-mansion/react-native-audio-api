@@ -57,3 +57,33 @@ export function usePress(onPress: () => void) {
   );
   return gestures;
 }
+
+/**
+ * Holding a view for a moment, and letting go. A gesture that is taken away
+ * counts as letting go.
+ */
+export function useHold(onHold: () => void, onRelease: () => void) {
+  const latest = useLatest({ onHold, onRelease });
+  const gestures = useMemo(() => {
+    const gesture = new LongPressGestureRecognizer();
+    gesture.minimumPressDuration = 0.35;
+    // A hand that holds a phone and sings is not still.
+    gesture.allowableMovement = 40;
+    gesture.onLongPress = ({ state }) => {
+      if (state === GestureRecognizerState.Began) {
+        latest.current.onHold();
+      } else if (
+        state === GestureRecognizerState.Ended ||
+        state === GestureRecognizerState.Cancelled
+      ) {
+        latest.current.onRelease();
+      }
+    };
+    return [gesture];
+  }, [latest]);
+  useEffect(
+    () => () => gestures.forEach((gesture) => gesture.dispose()),
+    [gestures]
+  );
+  return gestures;
+}
