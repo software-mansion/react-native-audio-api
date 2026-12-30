@@ -972,6 +972,95 @@ TEST_F(AudioBufferSourceNodeTest, LoopPointsOnWholeFramesAreNotTruncated) {
   }
 }
 
+/// Spec: playback only loops once it has entered the loop, so what comes before it is heard first.
+TEST_F(AudioBufferSourceNodeTest, WhatComesBeforeTheLoopIsPlayedOnce) {
+  static constexpr int LOOP_START_FRAME = 200;
+  static constexpr int LOOP_END_FRAME = 300;
+  for (const bool pitchCorrection : {false, true}) {
+    for (const float rate : {0.5f, 1.0f, 2.0f}) {
+      if (pitchCorrection && rate != 1.0f) {
+        continue; // Splices move the samples; the positions below cover it.
+      }
+      SCOPED_TRACE(::testing::Message() << rate << (pitchCorrection ? ", pitch corrected" : ""));
+      auto *node = addNode(startWithBuffer(
+          makeNodeWithOptions(pitchCorrection), makeRampBuffer(500), pitchCorrection));
+      node->setLoopStart(static_cast<double>(LOOP_START_FRAME) / SAMPLE_RATE);
+      node->setLoopEnd(static_cast<double>(LOOP_END_FRAME) / SAMPLE_RATE);
+      node->setLoop(true);
+
+      const auto rendered = renderToEnd(*node, 10, [&](size_t) { return rate; });
+      node->stop(0.0);
+      processGraph();
+
+      double expected = 0.0;
+      for (size_t i = 0; i < rendered.size(); ++i) {
+        // Between the last frame of the loop and its first one, the ramp is interpolated down.
+        if (expected <= LOOP_END_FRAME - 1) {
+          ASSERT_NEAR(rendered[i], expected, 1e-3) << "frame " << i;
+        }
+        expected += rate;
+        if (expected >= LOOP_END_FRAME) {
+          expected -= LOOP_END_FRAME - LOOP_START_FRAME;
+        }
+      }
+    }
+  }
+}
+
+/// With pitch correction the loop is read ahead of what is heard, so a loop change goes back to before
+/// it.
+TEST_F(AudioBufferSourceNodeTest, LoopChangedWhilePlayingTowardsItIsStillEnteredFromTheFront) {
+  static constexpr double LOOP_START_FRAME = 60.0 * QUANTUM;
+  static constexpr float RATE = 1.5f;
+  // Loops longer and shorter than what is read ahead: a short one has wrapped several times by then.
+  for (const double loopLength : {30.0 * QUANTUM, 4.0 * QUANTUM}) {
+    for (const size_t changeAt : {16, 20, 24, 28, 32, 36, 39}) { // it is entered at 40
+      SCOPED_TRACE(::testing::Message() << loopLength << " frames, changed at " << changeAt);
+      auto *node = addLevelNode(200 * QUANTUM);
+      node->setLoopStart(LOOP_START_FRAME / SAMPLE_RATE);
+      node->setLoopEnd((LOOP_START_FRAME + loopLength / 2.0) / SAMPLE_RATE);
+      node->setLoop(true);
+
+      double expectedFrame = 0.0;
+      for (size_t q = 0; q < 100; ++q) {
+        if (q == changeAt) {
+          node->setLoopEnd((LOOP_START_FRAME + loopLength) / SAMPLE_RATE);
+        }
+        renderQuantumWithModulation(*node, RATE - 1.0f);
+        expectedFrame += RATE * QUANTUM;
+        if (expectedFrame >= LOOP_START_FRAME + loopLength) {
+          expectedFrame -= loopLength;
+        }
+        // At the wrap itself either end of the loop is right.
+        const double difference =
+            std::abs(node->getCurrentPosition() * SAMPLE_RATE - expectedFrame);
+        ASSERT_LE(std::min(difference, std::abs(loopLength - difference)), 2.0) << "quantum " << q;
+      }
+      node->stop(0.0);
+      processGraph();
+    }
+  }
+}
+
+/// Spec: a loop played backwards from before it starts at its start.
+TEST_F(AudioBufferSourceNodeTest, PlayingBackwardsFromBeforeTheLoopStartsAtLoopStart) {
+  constexpr int LOOP_START_FRAME = 20;
+  constexpr int LOOP_END_FRAME = 50;
+  auto *node = addNode(startWithBuffer(
+      makeNodeWithOptions(/*pitchCorrection=*/false),
+      makeRampBuffer(QUANTUM),
+      /*pitchCorrection=*/false));
+  node->setLoopStart(static_cast<double>(LOOP_START_FRAME) / SAMPLE_RATE);
+  node->setLoopEnd(static_cast<double>(LOOP_END_FRAME) / SAMPLE_RATE);
+  node->setLoop(true);
+
+  int expected = LOOP_START_FRAME;
+  for (const float sample : renderToEnd(*node, 2, [](size_t) { return -1.0f; })) {
+    ASSERT_EQ(sample, static_cast<float>(expected));
+    expected = expected == LOOP_START_FRAME ? LOOP_END_FRAME - 1 : expected - 1;
+  }
+}
+
 /// A loop range outside the buffer (loopStart past its end) must not hang the render thread.
 TEST_F(AudioBufferSourceNodeTest, LoopWithLoopStartPastBufferEndRendersWithoutHanging) {
   auto *node = addNode(makeNodeWithoutBuffer());

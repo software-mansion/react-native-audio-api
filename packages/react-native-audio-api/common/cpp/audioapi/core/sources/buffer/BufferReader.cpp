@@ -92,6 +92,10 @@ BufferReader::render(DSPAudioBuffer &output, size_t startOffset, size_t frames, 
   if (rate < 0.0 && position_ >= rangeEnd && rangeEnd > rangeStart) {
     position_ = rangeEnd - 1.0;
   }
+  // Spec: backwards from before the loop starts at its start.
+  if (loop_ && rate < 0.0 && position_ < rangeStart) {
+    position_ = rangeStart;
+  }
 
   const double resampleRatio = buffer_->getSampleRate() / outputSampleRate_;
   const bool isCopy = std::fabs(rate) == 1.0 && resampleRatio == 1.0;
@@ -122,7 +126,9 @@ BufferReader::render(DSPAudioBuffer &output, size_t startOffset, size_t frames, 
 }
 
 bool BufferReader::isAtBoundary() const {
-  return frameBudget_ <= 0.0 || position_ < static_cast<double>(startFrame_) ||
+  // Forwards, what comes before the loop is played on the way in.
+  const double lowerEdge = isReverse_ ? static_cast<double>(startFrame_) : 0.0;
+  return frameBudget_ <= 0.0 || position_ < lowerEdge ||
       position_ >= static_cast<double>(endFrame_);
 }
 

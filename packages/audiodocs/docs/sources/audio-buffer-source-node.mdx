@@ -103,7 +103,7 @@ Inherits all properties from [`AudioScheduledSourceNode`](./audio-scheduled-sour
 | `playbackRate` | [`AudioParam`](../core/audio-param.mdx) | [`k-rate`](../core/audio-param.mdx#a-rate-vs-k-rate) `AudioParam` defining speed factor at which the audio will be played.          |
 |    `buffer`    |   [`AudioBuffer`](./audio-buffer.mdx)   | Associated `AudioBuffer`.                                                                                                           |
 |     `loop`     |                `boolean`                | Boolean indicating if audio data must be replayed after when end of the associated `AudioBuffer` is reached.                        |
-|  `loopStart`   |                `number`                 | Float value indicating the time, in seconds, at which playback of the audio must begin, if loop is true.                            |
+|  `loopStart`   |                `number`                 | Float value indicating the time, in seconds, to which playback loops back from `loopEnd`, if loop is true.                          |
 |   `loopEnd`    |                `number`                 | Float value indicating the time, in seconds, at which playback of the audio must end and loop back to `loopStart`, if loop is true. |
 
 ## Methods
