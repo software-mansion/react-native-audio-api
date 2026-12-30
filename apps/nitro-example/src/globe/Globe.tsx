@@ -15,6 +15,7 @@ import { globe } from './renderer';
 import { Microphone } from './Microphone';
 import { flightSeconds, MusicBox, walkSeconds } from './MusicBox';
 import { Readout } from './Readout';
+import { planTour, tourSeconds } from './tour';
 import { arrivalAngle } from './village';
 import { tuneVoice } from './voice';
 
@@ -91,6 +92,9 @@ export default function Globe({ onQuit }: { onQuit: () => void }) {
   const dragStart = useRef(0);
   /** Where the finger was when its slip became a drag. */
   const dragFrom = useRef<number | null>(null);
+  const [isTouring, setIsTouring] = useState(false);
+  const tour = useRef(0);
+  useEffect(() => () => clearInterval(tour.current), []);
 
   useEffect(() => {
     const musicBox = new MusicBox({
@@ -101,7 +105,7 @@ export default function Globe({ onQuit }: { onQuit: () => void }) {
         globe?.setSpeed(speed);
         setIsPlaying(speed > 0);
       },
-      onLaunch: (delay) => globe?.launch(delay),
+      onLaunch: (delay, target) => globe?.launch(delay, target),
     });
     box.current = musicBox;
     globe?.setOnShake((strength) => musicBox.wind(strength));
@@ -182,8 +186,7 @@ export default function Globe({ onQuit }: { onQuit: () => void }) {
     if (part === 'door') {
       setIndoors(true);
     } else if (part === 'church') {
-      box.current?.ring();
-      box.current?.dropSnow(globe?.shakeRoof() ?? []);
+      ringChurch();
     } else {
       shake();
     }
@@ -194,7 +197,7 @@ export default function Globe({ onQuit }: { onQuit: () => void }) {
    * carollers.
    */
   const listen = async () => {
-    if (place !== 'outside' || release.current) return;
+    if (place !== 'outside' || release.current || isTouring) return;
     const released = new Promise<void>((resolve) => {
       release.current = resolve;
     });
@@ -234,13 +237,51 @@ export default function Globe({ onQuit }: { onQuit: () => void }) {
     () => release.current?.()
   );
 
+  const ringChurch = () => {
+    box.current?.ring();
+    box.current?.dropSnow(globe?.shakeRoof() ?? []);
+  };
+
   const touch = () => {
+    if (isTouring) return;
     if (place === 'outside') shake();
     else if (place === 'village') touchVillage();
   };
   const touchGestures = useTap(touch);
 
+  const stopTour = () => {
+    clearInterval(tour.current);
+    setIsTouring(false);
+  };
+
+  const startTour = () => {
+    setIsTouring(true);
+    const play = planTour({
+      shake,
+      stepInside: () => setInside(true),
+      playFor: (seconds) => box.current?.playFor(seconds),
+      look,
+      enterHouse: () => setIndoors(true),
+      turnHead,
+      leaveHouse: (to) => {
+        angle.current = to;
+        setIndoors(false);
+      },
+      ringBell: ringChurch,
+      untilBeat: (seconds) => box.current?.untilBeat(seconds) ?? seconds,
+      launch: (burstsIn, target) => box.current?.launch(burstsIn, target),
+    });
+    const start = performance.now();
+    clearInterval(tour.current);
+    tour.current = setInterval(() => {
+      const at = (performance.now() - start) / 1000;
+      play(at);
+      if (at > tourSeconds + 1) stopTour();
+    }, 8);
+  };
+
   const goOn = () => {
+    stopTour();
     if (place === 'house') setIndoors(false);
     else setInside(place === 'outside');
   };
@@ -250,6 +291,7 @@ export default function Globe({ onQuit }: { onQuit: () => void }) {
 
   const latestDrag = useLatest(
     ({ state }: PanGestureRecognizer, { x, y }: Point) => {
+      if (isTouring) return;
       if (state === GestureRecognizerState.Began) dragFrom.current = null;
       if (dragFrom.current === null) {
         if (Math.hypot(x, y) < tapSlop) {
@@ -292,7 +334,7 @@ export default function Globe({ onQuit }: { onQuit: () => void }) {
     village: villageHint,
     house: '',
   };
-  const hint = hints[place];
+  const hint = isTouring ? '' : hints[place];
 
   return (
     <View layout={{ flex: 1 }}>
@@ -311,7 +353,12 @@ export default function Globe({ onQuit }: { onQuit: () => void }) {
         <Fly key={hint} from={{ opacity: 0 }} duration={0.6}>
           <Label fontSize={18}>{hint || ' '}</Label>
         </Fly>
-        <Button title={wayOut[place]} onPress={goOn} />
+        <View layout={{ flexDirection: 'row', gap: 10 }}>
+          <Button title={wayOut[place]} onPress={goOn} />
+          {place === 'outside' && !isTouring && (
+            <Button title="Auto tour" onPress={startTour} />
+          )}
+        </View>
         <View
           gestureRecognizers={countGestures}
           layout={{ paddingHorizontal: 20, paddingVertical: 6 }}

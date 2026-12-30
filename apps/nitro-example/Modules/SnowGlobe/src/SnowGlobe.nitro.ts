@@ -13,6 +13,12 @@ export interface Burst {
   z: number;
 }
 
+/** A place in the view: 0–1 from the top left. */
+export interface SkyPlace {
+  x: number;
+  y: number;
+}
+
 /**
  * A full-screen 3D snow globe with a music box in its base, drawn behind the
  * app's root view. The snow follows the phone's motion by itself; the app
@@ -77,9 +83,9 @@ export declare class SnowGlobe extends HybridObject {
   shakeRoof(): number[];
   /**
    * Sends up a rocket that bursts `delay` seconds from now, after a climb of
-   * 1.2. It bursts where the last touch was.
+   * 1.2. It bursts at this place, or where the last touch was.
    */
-  launch(delay: number): Burst;
+  launch(delay: number, place?: SkyPlace): Burst;
   /** Frames the GPU finished in the last second: at most 60. */
   framesPerSecond(): number;
   /**

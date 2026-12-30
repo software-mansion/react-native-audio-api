@@ -50,6 +50,14 @@ check(
   'it resumes from the next note, past a rest'
 );
 
+box.playFor(30);
 box.wind(1);
-const [late] = box.turn(60, 60.5);
-check(late.time >= 60, 'a stalled timer never schedules in the past');
+const long = run(box, 100, 40);
+check(
+  Math.abs(long[long.length - 1].time - 130) < 1,
+  'it plays for as long as asked, and a shake does not shorten that'
+);
+
+box.wind(1);
+const [late] = box.turn(160, 160.5);
+check(late.time >= 160, 'a stalled timer never schedules in the past');

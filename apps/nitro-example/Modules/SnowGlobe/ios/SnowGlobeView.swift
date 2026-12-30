@@ -166,9 +166,11 @@ final class SnowGlobeView: MTKView, MTKViewDelegate {
     return camera.part(at: point, in: bounds.size)
   }
 
-  /// A rocket that bursts at this time, where the screen was last touched.
-  func launch(at time: Double) -> Fireworks.Firework? {
-    guard let point = touches.location(in: self) else { return nil }
+  /// A rocket that bursts at this time, at a place in the view (0–1) or where the screen was last
+  /// touched.
+  func launch(at time: Double, to place: CGPoint?) -> Fireworks.Firework? {
+    let target = place.map { CGPoint(x: $0.x * bounds.width, y: $0.y * bounds.height) }
+    guard let point = target ?? touches.location(in: self) else { return nil }
     return fireworks.launch(at: camera.skyPlace(at: point, in: bounds.size), burstTime: time)
   }
 
@@ -185,8 +187,10 @@ final class SnowGlobeView: MTKView, MTKViewDelegate {
     lastFrameTime = now
     followMotion(now: now, frameTime: frameTime)
 
-    camera.tilt = tilt
     camera.move(frameTime)
+    // Not inside: every tap on the sky tilts a phone held in one hand, and would swing the village.
+    let lean = tilt * (1 - camera.inside)
+    camera.tilt = lean
     stirred *= exp(-frameTime / Self.settleTime)
     swirl += (stirred - swirl) * (1 - exp(-frameTime * 9))
     spin += (0.07 + 3.4 * swirl) * frameTime
@@ -215,7 +219,7 @@ final class SnowGlobeView: MTKView, MTKViewDelegate {
     let yaw = camera.yaw
     var uniforms = [
       SIMD4(Float(drawableSize.width), Float(drawableSize.height), Float(now - startTime), swirl),
-      SIMD4(tilt.x, tilt.y, keyAngle, turn),
+      SIMD4(lean.x, lean.y, keyAngle, turn),
       SIMD4(spin, fall, windows.max() ?? 0, inside),
       SIMD4(windows[0], windows[1], windows[2], windows[3]),
       SIMD4(windows[4], windows[5], windows[6], windows[7]),

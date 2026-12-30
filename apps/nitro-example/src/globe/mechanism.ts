@@ -53,12 +53,22 @@ export class Mechanism {
       while (this.isRest(this.step)) this.step += 1;
       this.progress = 1;
     }
-    this.energy = Math.min(springCapacity, this.energy + added);
+    // More than a full spring is only left after `playFor`.
+    this.energy = Math.max(
+      this.energy,
+      Math.min(springCapacity, this.energy + added)
+    );
   }
 
   windFully() {
     this.wind(1);
     this.energy = springCapacity;
+  }
+
+  /** Winds it to stop after this long, even if no spring could hold that. */
+  playFor(seconds: number) {
+    this.windFully();
+    this.energy = seconds;
   }
 
   /**

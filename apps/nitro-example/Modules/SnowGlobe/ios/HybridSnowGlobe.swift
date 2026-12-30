@@ -77,10 +77,11 @@ final class HybridSnowGlobe: HybridSnowGlobeSpec {
     return DispatchQueue.main.sync { self.view?.shakeRoof() ?? [] }
   }
 
-  func launch(delay: Double) throws -> Burst {
+  func launch(delay: Double, place: SkyPlace?) throws -> Burst {
     let time = CACurrentMediaTime() + delay
+    let target = place.map { CGPoint(x: $0.x, y: $0.y) }
     let launch = { () -> Burst in
-      guard let firework = self.view?.launch(at: time) else {
+      guard let firework = self.view?.launch(at: time, to: target) else {
         return Burst(x: 0, y: 1, z: 0)
       }
       let place = firework.place

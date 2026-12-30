@@ -7,7 +7,7 @@ import type {
   GainNode,
 } from 'nitro-audio-api';
 
-import type { Burst } from 'app-snowglobe';
+import type { Burst, SkyPlace } from 'app-snowglobe';
 
 import { Mechanism } from './mechanism';
 import {
@@ -112,8 +112,7 @@ const stepsPerToll = 16;
 
 /** How long a rocket climbs, as SnowGlobeShader.swift draws it. */
 const climbSeconds = 1.2;
-/** Light is faster than sound. */
-const boomLag = 0.3;
+/** The boom lands on the flash; only its echo off the houses comes later. */
 const echoLag = 0.31;
 const skyLevel = 0.9;
 
@@ -137,10 +136,10 @@ export interface MusicBoxEvents {
   /** The speed changed: 0 is stopped, 1 is the tune's tempo. */
   onSpeed: (speed: number) => void;
   /**
-   * A rocket goes up to where the sky was touched, and bursts `delay` seconds
-   * from now. Answers with the place.
+   * A rocket goes up to this place, or where the sky was touched, and bursts
+   * `delay` seconds from now. Answers with where that is in the village.
    */
-  onLaunch: (delay: number) => Burst | undefined;
+  onLaunch: (delay: number, place?: SkyPlace) => Burst | undefined;
 }
 
 /**
@@ -197,6 +196,8 @@ export class MusicBox {
   private readonly voices = new Map<AudioBufferSourceNode, number>();
   private timer = 0;
   private reportedSpeed = 0;
+  /** The last step of the tune that was scheduled, and when it is heard. */
+  private lastStep = { step: 0, time: 0 };
   private isClosed = false;
 
   constructor(private readonly events: MusicBoxEvents) {
@@ -397,17 +398,36 @@ export class MusicBox {
     }
   }
 
+  /** Winds the music box to play for this long. */
+  playFor(seconds: number): void {
+    this.mechanism.playFor(seconds);
+  }
+
+  /**
+   * Seconds from now until the first quarter note that is at least this far
+   * away, as long as the tune keeps its tempo.
+   */
+  untilBeat(seconds: number): number {
+    const now = this.context.currentTime;
+    const { step, time } = this.lastStep;
+    const steps = Math.ceil((now + seconds - time) / stepSeconds);
+    return time + (steps + ((step + steps) % 2)) * stepSeconds - now;
+  }
+
   /** Rings the church's bell, whatever the tune does. */
   ring(): void {
     this.toll(this.mechanism.currentStep, this.context.currentTime + 0.22);
   }
 
-  /** Sends up a rocket to where the sky was touched. */
-  launch(): void {
+  /**
+   * Sends up a rocket to where the sky was touched, or to a place in the view.
+   * It can't burst before it has climbed.
+   */
+  launch(burstsIn = climbSeconds, at?: SkyPlace): void {
     const now = this.context.currentTime;
-    const time = now + climbSeconds;
+    const time = now + Math.max(climbSeconds, burstsIn);
     const heardNow = this.context.getOutputTimestamp().contextTime;
-    const burst = this.events.onLaunch(time - heardNow);
+    const burst = this.events.onLaunch(time - heardNow, at);
     if (!burst) return;
     const { x, y, z } = burst;
     const spot = (level: number, side: 1 | -1) => {
@@ -421,17 +441,16 @@ export class MusicBox {
       return { gain, panner };
     };
     const vary = (amount: number) => 1 + amount * (Math.random() - 0.5);
-    const boomAt = time + boomLag * vary(0.6);
     const pitch = vary(0.5);
     const sky = spot(vary(0.4), 1);
     // The houses throw it back from the other side.
     const houses = spot(0.22, -1);
-    this.play(this.rocket, sky.gain, now);
-    this.play(this.boom, sky.gain, boomAt, pitch);
+    this.play(this.rocket, sky.gain, time - climbSeconds);
+    this.play(this.boom, sky.gain, time, pitch);
     const echo = this.play(
       this.boom,
       houses.gain,
-      boomAt + echoLag,
+      time + echoLag,
       pitch * 0.92
     );
     // It ends last. Nodes left connected would add up, and be heard as dropouts.
@@ -495,6 +514,7 @@ export class MusicBox {
     const heardNow = this.context.getOutputTimestamp().contextTime;
     const steps = this.mechanism.turn(now, now + scheduleAheadSeconds);
     for (const { step, time, speed } of steps) {
+      this.lastStep = { step, time };
       const droop = Math.max(0, 1 - speed / droopSpeed) * droopCents;
       for (const { midi, isMelody } of notesAt(step)) {
         this.play(
