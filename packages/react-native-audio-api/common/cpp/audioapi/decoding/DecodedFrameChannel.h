@@ -1,9 +1,9 @@
 #pragma once
 
-#include <audioapi/utils/Constants.h>
+#include <audioapi/audiodata/AudioBufferPool.hpp>
 #include <audioapi/utils/concurrency/SpscChannel.hpp>
 
-#include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 
@@ -19,22 +19,26 @@ enum class ChunkType : std::uint8_t {
 };
 
 struct DecodedChunk {
-  /// Fixed inline storage — no heap alloc/free when chunks cross the SPSC channel to the audio
-  /// thread. Sized for one decode pull (independent of playback rate; WSOLA consumes at rate).
-  static constexpr size_t MAX_FRAMES = RENDER_QUANTUM_SIZE;
-  static constexpr size_t INTERLEAVED_BUFFER_CAPACITY =
-      MAX_FRAMES * static_cast<size_t>(MAX_CHANNEL_COUNT);
-
-  std::array<float, INTERLEAVED_BUFFER_CAPACITY> interleavedBuffer{};
+  /// From the daemon's pool, so nothing is copied, allocated or freed when a chunk crosses to the
+  /// audio thread, and dropping it there gives the buffer back.
+  AudioBufferLease buffer;
+  /// In frames.
   size_t size{};
   /// Stream position, in seconds, of the first frame. Only meaningful on a SEEK_START chunk.
   double seekPosition{0.0};
   ChunkType state{ChunkType::CONTINUOUS};
 };
 
+/// Decoding in larger pieces costs less, and lets the daemon sleep longer.
+inline constexpr size_t FRAMES_PER_CHUNK = 4096;
+
 inline constexpr auto FRAME_OVERFLOW_STRATEGY = spsc::OverflowStrategy::WAIT_ON_FULL;
 inline constexpr auto FRAME_WAIT_STRATEGY = spsc::WaitStrategy::ATOMIC_WAIT;
-inline constexpr auto FRAME_CHANNEL_CAPACITY = 64;
+/// A chunk ends with the file, so a looping one that is shorter fits only 7 times. That has to last
+/// for an I/O buffer, or the loop gets gaps: at rate 1 the file must be longer than 12 ms for the
+/// largest buffer (4096 frames), and longer in proportion at higher rates.
+inline constexpr size_t FRAME_CHANNEL_CAPACITY = 8;
+static_assert(std::has_single_bit(FRAME_CHANNEL_CAPACITY));
 
 using FrameSender = spsc::Sender<DecodedChunk, FRAME_OVERFLOW_STRATEGY, FRAME_WAIT_STRATEGY>;
 using FrameReceiver = spsc::Receiver<DecodedChunk, FRAME_OVERFLOW_STRATEGY, FRAME_WAIT_STRATEGY>;

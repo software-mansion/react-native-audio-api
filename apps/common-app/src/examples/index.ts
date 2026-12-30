@@ -15,6 +15,7 @@ import AudioStream from './AudioTag/AudioTag';
 import ConvolverIR from './ConvolverIR';
 import ChannelMergerSplitter from './ChannelMergerSplitter';
 import EchoCancellation from './EchoCancellation';
+import TimeStretching from './TimeStretching';
 
 type ExampleRoutes = {
   Oscillator: undefined;
@@ -36,6 +37,7 @@ type ExampleRoutes = {
   TestScreen: undefined;
   LatencyValidation: undefined;
   EchoCancellation: undefined;
+  TimeStretching: undefined;
 };
 
 export type ExampleKey = keyof ExampleRoutes;
@@ -143,6 +145,13 @@ export const Examples: CategorizedExample[] = [
     title: 'Audio Tag',
     icon: 'tag',
     screen: AudioStream,
+  },
+  {
+    key: 'TimeStretching',
+    category: 'sources',
+    title: 'Time Stretching',
+    icon: 'chevrons-up-down',
+    screen: TimeStretching,
   },
   {
     key: 'ConvolverIR',

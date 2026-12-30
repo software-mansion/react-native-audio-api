@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
+#include <cstddef>
 #include <optional>
 #include <utility>
 
@@ -20,44 +22,63 @@ std::optional<ChunkType> DecodedFrameReader::peekChunkType() {
 double DecodedFrameReader::acknowledgeSeek() {
   assert(currentChunk_.state == ChunkType::SEEK_START);
   currentChunk_.state = ChunkType::CONTINUOUS;
+  isAwaitingSeek_ = false;
+  position_ = currentChunk_.seekPosition;
   return currentChunk_.seekPosition;
 }
 
-ReadResult
-DecodedFrameReader::read(DSPAudioBuffer &destination, size_t destinationOffset, size_t frameCount) {
-  assert(destinationOffset + frameCount <= destination.getSize());
-  const size_t channelCount = destination.getNumberOfChannels();
+size_t DecodedFrameReader::read(DSPAudioBuffer &output, size_t frames) {
+  assert(frames <= output.getSize());
 
-  ReadResult result;
-  while (result.count < frameCount && ensureCurrentChunk()) {
+  size_t copied = 0;
+  while (copied < frames && ensureCurrentChunk()) {
     if (currentChunk_.state == ChunkType::LOOP_START) {
-      result.framesBeforeLoopStart = result.count;
+      // Everything before this chunk has been read, so the position is at the end of the file.
+      fileDuration_ = position_;
+      position_ = 0.0;
       currentChunk_.state = ChunkType::CONTINUOUS;
     }
     if (currentChunk_.state != ChunkType::CONTINUOUS) {
       break;
     }
-    const size_t frames = std::min(frameCount - result.count, currentChunk_.size - framesRead_);
-    destination.deinterleaveFrom(
-        currentChunk_.interleavedBuffer.data() + framesRead_ * channelCount,
-        destinationOffset + result.count,
-        frames);
-    framesRead_ += frames;
-    result.count += frames;
+    const size_t count = std::min(frames - copied, currentChunk_.size - framesRead_);
+    output.copy(*currentChunk_.buffer, framesRead_, copied, count);
+    framesRead_ += count;
+    position_ += static_cast<double>(count) / output.getSampleRate();
+    copied += count;
   }
 
-  return result;
+  return copied;
+}
+
+double DecodedFrameReader::getPosition(double framesBack, double sampleRate) const {
+  const double position = position_ - framesBack / sampleRate;
+  if (position >= 0.0) {
+    return position;
+  }
+  // More than one restart back when the file is very short.
+  return fileDuration_ > 0.0 ? position + std::ceil(-position / fileDuration_) * fileDuration_
+                             : 0.0;
 }
 
 void DecodedFrameReader::dropCurrentChunk() {
   currentChunk_.state = ChunkType::CONTINUOUS;
   currentChunk_.size = 0;
   framesRead_ = 0;
+  isAwaitingSeek_ = true;
 }
 
 void DecodedFrameReader::dropQueuedChunks() {
   DecodedChunk dropped;
   while (frameReceiver_.try_receive(dropped) == spsc::ResponseStatus::SUCCESS) {}
+}
+
+bool DecodedFrameReader::takeRefillDue() {
+  if (chunksTaken_ < FRAME_CHANNEL_CAPACITY / 2) {
+    return false;
+  }
+  chunksTaken_ = 0;
+  return true;
 }
 
 bool DecodedFrameReader::isCurrentChunkConsumed() const {
@@ -74,6 +95,7 @@ bool DecodedFrameReader::ensureCurrentChunk() {
     return false;
   }
   framesRead_ = 0;
+  ++chunksTaken_;
   return true;
 }
 

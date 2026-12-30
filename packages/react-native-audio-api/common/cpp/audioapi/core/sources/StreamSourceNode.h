@@ -9,14 +9,13 @@
 #include <audioapi/decoding/DecodingDaemon.h>
 #include <audioapi/decoding/backends/AudioDecoderBackend.h>
 #include <audioapi/dsp/Declicker.h>
-#include <audioapi/dsp/PlaybackRateConverter.h>
+#include <audioapi/dsp/TimeStretcher.h>
 #include <audioapi/utils/concurrency/Disposer.hpp>
 
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <optional>
 
 namespace audioapi {
 
@@ -53,7 +52,7 @@ class StreamSourceNode : public AudioScheduledSourceNode {
     volume_ = v;
   }
 
-  /// Ignores rates outside [0, dsp::PlaybackRateConverter::MAX_PLAYBACK_RATE]. 0 holds the playhead.
+  /// Ignores rates outside [0, dsp::Wsola::MAX_PLAYBACK_RATE]. 0 holds the playhead.
   /// Ignores every rate on a live source, which always plays at 1.
   /// @note Audio thread only.
   void setPlaybackRate(float v);
@@ -114,47 +113,28 @@ class StreamSourceNode : public AudioScheduledSourceNode {
   /// @note JS thread only.
   void initDecoder(const std::shared_ptr<BaseAudioContext> &context, StreamSourceOptions &options);
 
-  /// Hands the daemon to the disposer once the node has finished: its frame channel holds about 4 MB
-  /// that would otherwise stay until JS garbage-collects the node. Does nothing when the disposer is
+  /// Hands the daemon to the disposer once the node has finished: its decoded audio would otherwise
+  /// stay in memory until JS garbage-collects the node. Does nothing when the disposer is
   /// full, so call it again in the next quantum.
   void releaseDecoder(Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
-
-  void render(const RenderQuantum &quantum);
-
-  void updateDecoderIdle();
 
   /// For gaps in playback: fades out, and back in once there is audio again.
   void renderSilence();
 
-  /// Playback rate 0: fades out and takes no frames, so they play once the rate is nonzero.
-  void renderHeldPlayhead();
-
   void continueFromSeek(decoding::DecodedFrameReader &reader);
 
-  /// For when the rate converter dropped the audio it held.
-  void dropReadAhead();
+  /// Renders @p frames to @p startOffset. The last frame of the stream schedules the stop.
+  void renderFrames(decoding::DecodedFrameReader &reader, size_t startOffset, size_t frames);
 
-  void renderFrames(decoding::DecodedFrameReader &reader, int framesToProcess);
-
-  /// Renders a quantum of the end of the stream: what the rate converter still holds, then a fade,
-  /// which schedules the stop. The end stays at the head of the reader, so pausing, rate 0 and
-  /// seeking need no special case.
-  void renderTail(int framesToProcess);
-
-  /// Applies the volume after rate conversion, so a change is not delayed by buffered audio, then a
+  /// Applies the volume after stretching, so a change is not delayed by buffered audio, then a
   /// pending transition ramp.
   void finishQuantum();
 
-  /// Fills the rate converter's input. Also arms @ref framesUntilLoopStart_ when the read runs
-  /// through a loop restart.
-  /// @return Frames read; fewer than requested at a seek, at the end or when the decoder runs dry.
-  size_t readFrames(decoding::DecodedFrameReader &reader, size_t frameCount);
-
-  /// @param framesPlayed source frames, not output frames.
-  void advancePosition(int framesPlayed);
+  /// @param framesRendered output frames: updates are spaced in real time, whatever the rate.
+  void updatePosition(double position, int framesRendered);
 
   float volume_;
-  dsp::PlaybackRateConverter rateConverter_;
+  dsp::TimeStretcher stretcher_;
   dsp::Declicker declicker_;
 
   double duration_{0};
@@ -162,10 +142,6 @@ class StreamSourceNode : public AudioScheduledSourceNode {
   /// Copied from the daemon: JS reads it after releaseDecoder().
   bool isLive_{false};
   std::atomic<double> currentTime_{0};
-  /// Source frames read but not yet played: the rate converter's warm-up.
-  size_t framesReadAhead_{0};
-  /// Set once a loop restart is read: the position wraps only when the restart is heard.
-  std::optional<size_t> framesUntilLoopStart_;
 
   float playbackRate_{1.0f};
   bool preservesPitch_{true};

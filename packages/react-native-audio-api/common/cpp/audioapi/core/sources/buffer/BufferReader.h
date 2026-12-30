@@ -65,7 +65,7 @@ class BufferReader final : public dsp::FrameReader {
   }
 
   /// @brief Whether the last render() got to the end.
-  [[nodiscard]] bool hasEnded() const {
+  [[nodiscard]] bool hasEnded() const override {
     return isAtBoundary() && !continuesPastBoundary();
   }
 
