@@ -97,6 +97,17 @@ test('creating a source throws where the browser has no AudioWorklet', () => {
   assert.equal(error?.name, 'NotSupportedError');
 });
 
+test('the engine loads where blob: addresses are refused, as in a file', async () => {
+  const context = new OfflineAudioContext(1, 128, SAMPLE_RATE);
+  const { audioWorklet } = context.context;
+  const addModule = audioWorklet.addModule.bind(audioWorklet);
+  audioWorklet.addModule = (url) =>
+    url.startsWith('blob:') ? Promise.reject(new Error()) : addModule(url);
+  createSource(context, new Float32Array(128).fill(0.5)).start();
+  const output = (await context.startRendering()).getChannelData(0);
+  assert.equal(output[0], 0.5);
+});
+
 test('hundreds of offline contexts can render one after another', async () => {
   const samples = chirp(0.01);
   for (let i = 0; i < 300; i++) {

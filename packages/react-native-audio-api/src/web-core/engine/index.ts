@@ -50,15 +50,22 @@ export function loadEngine(context: Context): Promise<void> {
 }
 
 async function addEngineModule(context: Context): Promise<void> {
+  const source = processorSource(wasmBase64);
   const url = URL.createObjectURL(
-    new Blob([processorSource(wasmBase64)], { type: 'text/javascript' })
+    new Blob([source], { type: 'text/javascript' })
   );
   try {
     await context.audioWorklet.addModule(url);
-    loaded.add(context);
+  } catch {
+    // Pages without an origin, like a file, can't load a blob. Not the first
+    // choice, because security policies allow data: less often.
+    await context.audioWorklet.addModule(
+      `data:text/javascript,${encodeURIComponent(source)}`
+    );
   } finally {
     URL.revokeObjectURL(url);
   }
+  loaded.add(context);
 }
 
 export function trackDelivery(context: Context, arrival: Promise<void>): void {
