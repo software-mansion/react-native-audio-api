@@ -61,14 +61,14 @@ struct DaemonHarness {
 
   /// Reads the chunks waiting in the frame channel: at most twice what it holds, so a daemon
   /// decoding as fast as they are taken never keeps this going. Nothing while a seek is pending.
-  std::vector<ReadChunk> drain() {
+  std::vector<ReadChunk> drain(size_t atMost = 2 * FRAME_CHANNEL_CAPACITY) {
     std::vector<ReadChunk> taken;
     DecodedFrameReader *reader = daemon->tryGetReader();
     if (reader == nullptr) {
       return taken;
     }
-    DSPAudioBuffer destination(DecodedChunk::MAX_FRAMES, 1, sampleRate);
-    while (taken.size() < 2 * static_cast<size_t>(FRAME_CHANNEL_CAPACITY)) {
+    DSPAudioBuffer destination(FRAMES_PER_CHUNK, 1, sampleRate);
+    while (taken.size() < atMost) {
       const auto state = reader->peekChunkType();
       if (!state.has_value() || *state == ChunkType::END_OF_STREAM) {
         break;
@@ -78,54 +78,82 @@ struct DaemonHarness {
         chunk.seekTimestamp = reader->acknowledgeSeek();
       }
       // Every chunk but the file's last is full, so this reads one.
-      reader->read(destination, DecodedChunk::MAX_FRAMES);
+      reader->read(destination, FRAMES_PER_CHUNK);
       taken.push_back(chunk);
     }
     return taken;
   }
 
-  /// Waits for a paused daemon to fill the frame channel, then empties it. A daemon that kept
+  /// Waits for the daemon to fill the frame channel, then empties it. A daemon that kept
   /// decoding would refill it as it drains, so more would come out than it holds.
   void fillThenDrain() {
     std::this_thread::sleep_for(200ms);
     const auto drained = drain().size();
     ASSERT_GT(drained, 0U);
-    ASSERT_LE(drained, static_cast<size_t>(FRAME_CHANNEL_CAPACITY));
+    ASSERT_LE(drained, FRAME_CHANNEL_CAPACITY);
   }
 
   /// What StreamSourceNode::seekToTime does for the daemon.
   void seek(double seconds) {
     daemon->requestSeek(seconds);
   }
-
-  /// What StreamSourceNode::start does for the daemon.
-  void start() {
-    daemon->setIdle(false);
-  }
 };
 
 } // namespace
 
-TEST(DecodingDaemonTest, PausedDaemonFillsTheChannelThenWaitsInsteadOfPolling) {
+TEST(DecodingDaemonTest, FullChannelIsRefilledOnceHalfOfItWasRead) {
+  constexpr size_t half = FRAME_CHANNEL_CAPACITY / 2;
   DaemonHarness harness;
   ASSERT_TRUE(harness.daemon->isOpen());
-  harness.fillThenDrain();
+  std::this_thread::sleep_for(200ms);
 
-  // A polling daemon would refill the channel within one sleep (10 ms); a waiting one sends
-  // nothing until it is woken.
-  std::this_thread::sleep_for(100ms);
-  EXPECT_TRUE(harness.drain().empty());
-}
+  ASSERT_EQ(harness.drain(half - 1).size(), half - 1);
+  std::this_thread::sleep_for(50ms);
+  // Nothing was added meanwhile. This reads past the half, which the next call notices.
+  ASSERT_EQ(harness.drain().size(), half);
 
-TEST(DecodingDaemonTest, StartWakesAPausedDaemon) {
-  DaemonHarness harness;
-  harness.fillThenDrain();
-
-  harness.start();
   EXPECT_TRUE(eventually([&] { return !harness.drain().empty(); }));
 }
 
-TEST(DecodingDaemonTest, SeekWakesAPausedDaemon) {
+/// The daemon reuses the memory of chunks that were read, never of one that still is.
+TEST(DecodingDaemonTest, ReadsEveryFrameInOrderWhileTheMemoryIsReused) {
+  constexpr size_t frameCount = 5 * FRAME_CHANNEL_CAPACITY * FRAMES_PER_CHUNK + 100;
+  constexpr uint16_t channelCount = 2;
+  const std::string path = test::testFilePath("numbered-stereo.wav");
+  std::vector<float> samples(frameCount * channelCount);
+  for (size_t frame = 0; frame < frameCount; ++frame) {
+    samples[2 * frame] = static_cast<float>(frame);
+    samples[2 * frame + 1] = -static_cast<float>(frame);
+  }
+  test::writeFloatWavFile(path, samples, sampleRate, channelCount);
+  DecodingDaemon daemon(
+      DecodingDaemonOptions{
+          .source = LocalFileSource{.path = path, .sampleRate = 0},
+          .contextSampleRate = static_cast<float>(sampleRate),
+          .loop = false});
+  ASSERT_TRUE(daemon.isOpen());
+
+  DSPAudioBuffer destination(100, channelCount, sampleRate);
+  size_t frame = 0;
+  ASSERT_TRUE(eventually([&] {
+    DecodedFrameReader *reader = daemon.tryGetReader();
+    while (const size_t count = reader->read(destination, 100)) {
+      for (size_t i = 0; i < count; ++i, ++frame) {
+        if ((*destination.getChannel(0))[i] != static_cast<float>(frame) ||
+            (*destination.getChannel(1))[i] != -static_cast<float>(frame)) {
+          ADD_FAILURE() << "wrong frame at " << frame;
+          return true;
+        }
+      }
+      reader = daemon.tryGetReader();
+    }
+    return reader->hasEnded();
+  }));
+  std::remove(path.c_str());
+  EXPECT_EQ(frame, frameCount);
+}
+
+TEST(DecodingDaemonTest, SeekWakesTheDaemon) {
   DaemonHarness harness;
   harness.fillThenDrain();
 
@@ -158,7 +186,7 @@ TEST(DecodingDaemonTest, SeekBurstReleasesTheGateAndLandsOnTheLastTarget) {
 
 TEST(DecodingDaemonTest, SeekDropsTheFramesLeftOfAPartlyReadChunk) {
   DaemonHarness harness;
-  DSPAudioBuffer destination(DecodedChunk::MAX_FRAMES, 1, sampleRate);
+  DSPAudioBuffer destination(FRAMES_PER_CHUNK, 1, sampleRate);
   DecodedFrameReader *reader = harness.daemon->tryGetReader();
   ASSERT_NE(reader, nullptr);
   ASSERT_TRUE(eventually([&] { return reader->peekChunkType().has_value(); }));
@@ -177,7 +205,6 @@ TEST(DecodingDaemonTest, SeekDropsTheFramesLeftOfAPartlyReadChunk) {
 TEST(DecodingDaemonTest, LoopRestartIsMarkedAsALoopNotASeek) {
   DaemonHarness harness;
   harness.daemon->setLoop(true);
-  harness.start();
 
   std::vector<ReadChunk> chunks;
   ASSERT_TRUE(eventually([&] {

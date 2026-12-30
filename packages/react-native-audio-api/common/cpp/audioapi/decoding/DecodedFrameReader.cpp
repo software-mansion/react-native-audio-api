@@ -29,7 +29,6 @@ double DecodedFrameReader::acknowledgeSeek() {
 
 size_t DecodedFrameReader::read(DSPAudioBuffer &output, size_t frames) {
   assert(frames <= output.getSize());
-  const size_t channelCount = output.getNumberOfChannels();
 
   size_t copied = 0;
   while (copied < frames && ensureCurrentChunk()) {
@@ -43,8 +42,7 @@ size_t DecodedFrameReader::read(DSPAudioBuffer &output, size_t frames) {
       break;
     }
     const size_t count = std::min(frames - copied, currentChunk_.size - framesRead_);
-    output.deinterleaveFrom(
-        currentChunk_.interleavedBuffer.data() + framesRead_ * channelCount, copied, count);
+    output.copy(*currentChunk_.buffer, framesRead_, copied, count);
     framesRead_ += count;
     position_ += static_cast<double>(count) / output.getSampleRate();
     copied += count;
@@ -75,6 +73,14 @@ void DecodedFrameReader::dropQueuedChunks() {
   while (frameReceiver_.try_receive(dropped) == spsc::ResponseStatus::SUCCESS) {}
 }
 
+bool DecodedFrameReader::takeRefillDue() {
+  if (chunksTaken_ < FRAME_CHANNEL_CAPACITY / 2) {
+    return false;
+  }
+  chunksTaken_ = 0;
+  return true;
+}
+
 bool DecodedFrameReader::isCurrentChunkConsumed() const {
   // A seek, loop start or end of stream stays at the head until it has been dealt with, even when
   // it carries no frames.
@@ -89,6 +95,7 @@ bool DecodedFrameReader::ensureCurrentChunk() {
     return false;
   }
   framesRead_ = 0;
+  ++chunksTaken_;
   return true;
 }
 

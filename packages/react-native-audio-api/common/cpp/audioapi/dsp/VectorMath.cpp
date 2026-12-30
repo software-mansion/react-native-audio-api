@@ -819,10 +819,19 @@ float dotProduct(
   sum = lanes[0] + lanes[1] + lanes[2] + lanes[3];
 #elif defined(HAVE_ARM_NEON_INTRINSICS)
   float32x4_t acc = vdupq_n_f32(0.0f);
+  // Every addition waits for the one before it, so four sums at once are several times faster.
+  float32x4_t acc1 = acc;
+  float32x4_t acc2 = acc;
+  float32x4_t acc3 = acc;
+  for (; i + 16 <= n; i += 16) {
+    acc = vmlaq_f32(acc, vld1q_f32(inputVector1 + i), vld1q_f32(inputVector2 + i));
+    acc1 = vmlaq_f32(acc1, vld1q_f32(inputVector1 + i + 4), vld1q_f32(inputVector2 + i + 4));
+    acc2 = vmlaq_f32(acc2, vld1q_f32(inputVector1 + i + 8), vld1q_f32(inputVector2 + i + 8));
+    acc3 = vmlaq_f32(acc3, vld1q_f32(inputVector1 + i + 12), vld1q_f32(inputVector2 + i + 12));
+  }
+  acc = vaddq_f32(vaddq_f32(acc, acc1), vaddq_f32(acc2, acc3));
   for (; i + 4 <= n; i += 4) {
-    float32x4_t v1 = vld1q_f32(inputVector1 + i);
-    float32x4_t v2 = vld1q_f32(inputVector2 + i);
-    acc = vmlaq_f32(acc, v1, v2);
+    acc = vmlaq_f32(acc, vld1q_f32(inputVector1 + i), vld1q_f32(inputVector2 + i));
   }
   float32x2_t pair = vadd_f32(vget_low_f32(acc), vget_high_f32(acc));
   sum = vget_lane_f32(vpadd_f32(pair, pair), 0);

@@ -34,8 +34,6 @@ DecodingDaemon::DecodingDaemon(
   }
 
   decoder_ = std::move(decoderResult).unwrap();
-  // DecodedChunk holds at most MAX_CHANNEL_COUNT channels, and the decoder writes as many as the
-  // file has.
   const int channelCount = decoder_->outputChannels();
   if (channelCount <= 0 || channelCount > MAX_CHANNEL_COUNT) {
     decoder_->close();
@@ -48,6 +46,13 @@ DecodingDaemon::DecodingDaemon(
       .sampleRate = static_cast<float>(decoder_->outputSampleRate()),
       .duration = decoder_->getDurationInSeconds(),
       .isLive = decoder_->isLive()};
+
+  interleaved_.resize(FRAMES_PER_CHUNK * static_cast<size_t>(channelCount));
+  if (!pool_.allocate(FRAMES_PER_CHUNK, channelCount, info_.sampleRate)) {
+    decoder_->close();
+    decoder_.reset();
+    return;
+  }
 
   daemonThread_ = std::thread(&DecodingDaemon::threadFunction, this);
 }
@@ -85,16 +90,14 @@ DecodedFrameReader *DecodingDaemon::tryGetReader() {
   if (seekSucceeded_.exchange(false)) {
     frameReader_.dropCurrentChunk();
   }
+  if (frameReader_.takeRefillDue()) {
+    wake();
+  }
   return &frameReader_;
 }
 
 void DecodingDaemon::setLoop(bool loop) {
   loop_.store(loop);
-}
-
-void DecodingDaemon::setIdle(bool idle) {
-  idle_.store(idle);
-  wake();
 }
 
 void DecodingDaemon::requestStop() {
@@ -140,8 +143,7 @@ bool DecodingDaemon::decodeNextChunk(DecodedChunk &data) {
 
   // Decode at a fixed rate into the pipeline. Playback speed is applied later by WSOLA/resampling
   // on the audio thread (same model as Chromium's AudioRendererAlgorithm buffer + FillBuffer).
-  size_t framesRead =
-      decoder_->readPcmFrames(data.interleavedBuffer.data(), DecodedChunk::MAX_FRAMES);
+  size_t framesRead = decoder_->readPcmFrames(interleaved_.data(), FRAMES_PER_CHUNK);
 
   if (framesRead == 0) {
     // Live streams have no true EOF — wait for the next segment instead of stopping.
@@ -167,12 +169,14 @@ bool DecodingDaemon::decodeNextChunk(DecodedChunk &data) {
     } else {
       nextChunkType_ = ChunkType::LOOP_START;
     }
-    framesRead = decoder_->readPcmFrames(data.interleavedBuffer.data(), DecodedChunk::MAX_FRAMES);
+    framesRead = decoder_->readPcmFrames(interleaved_.data(), FRAMES_PER_CHUNK);
     if (framesRead == 0) {
       return false;
     }
   }
 
+  data.buffer = pool_.tryAcquire();
+  data.buffer->deinterleaveFrom(interleaved_.data(), 0, framesRead);
   data.size = framesRead;
   data.state = std::exchange(nextChunkType_, ChunkType::CONTINUOUS);
   data.seekPosition = nextSeekPosition_;
@@ -184,8 +188,8 @@ void DecodingDaemon::threadFunction() {
   bool hasPendingChunk = false;
 
   while (true) {
-    // Read before the running check and the seek check, so a stop, seek or start whose wake
-    // lands anywhere in this pass ends the paused wait below at once instead of being missed.
+    // Read before the running check and the seek check, so a stop, seek or read whose wake
+    // lands anywhere in this pass ends the wait below at once instead of being missed.
     const auto wakeSeen = wakeSequence_.load();
     if (!daemonRunning_.load()) {
       break;
@@ -199,17 +203,17 @@ void DecodingDaemon::threadFunction() {
     }
 
     if (!hasPendingChunk) {
-      std::this_thread::sleep_for(SLEEP_DURATION_ON_FULL);
+      std::this_thread::sleep_for(SLEEP_DURATION_ON_EMPTY);
       continue;
     }
 
-    if (frameSender_.try_send(localData) == spsc::ResponseStatus::SUCCESS) {
+    // A full channel leaves the chunk as it is, for the next try.
+    // NOLINTNEXTLINE(bugprone-use-after-move)
+    if (frameSender_.try_send(std::move(localData)) == spsc::ResponseStatus::SUCCESS) {
       hasPendingChunk = false;
-    } else if (idle_.load()) {
-      // Nothing will consume frames: wait for start, a seek or stop.
-      wakeSequence_.wait(wakeSeen);
     } else {
-      std::this_thread::sleep_for(SLEEP_DURATION_ON_FULL);
+      // Full: wait until the audio thread has read half of it, a seek or stop.
+      wakeSequence_.wait(wakeSeen);
     }
   }
 

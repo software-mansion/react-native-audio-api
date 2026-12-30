@@ -100,8 +100,8 @@ class StreamSourceNodeTest : public ::testing::Test {
     return samples;
   }
 
-  /// Waits until the decoder has performed the latest seek and filled the frame channel, so that
-  /// many chunks play without a gap.
+  /// Waits until the decoder has performed the latest seek and filled at least half the frame
+  /// channel, where it may leave it, so that many quanta play without a gap.
   static void waitForDecoder(const StreamSourceNode &streamSource) {
     const auto &daemon = *streamSource.decodingDaemon_;
     const auto isReady = [&] {
@@ -111,13 +111,24 @@ class StreamSourceNodeTest : public ::testing::Test {
       }
       const auto queuedChunks =
           daemon.frameSender_.sendCursor() - daemon.frameReader_.frameReceiver_.rcvCursor();
-      return queuedChunks >= decoding::FRAME_CHANNEL_CAPACITY - 1;
+      return queuedChunks >= decoding::FRAME_CHANNEL_CAPACITY / 2 - 1;
     };
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (!isReady() && std::chrono::steady_clock::now() < deadline) {
       std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     ASSERT_TRUE(isReady()) << "the decoder did not fill the frame channel";
+  }
+
+  /// Renders a quantum without waking the decoder to refill the channel, so that it runs dry.
+  std::vector<float> renderQuantumWithoutRefill(StreamSourceNode &streamSource) {
+    streamSource.decodingDaemon_->frameReader_.chunksTaken_ = 0;
+    return renderQuanta(1);
+  }
+
+  static void refill(StreamSourceNode &streamSource) {
+    streamSource.decodingDaemon_->wake();
+    waitForDecoder(streamSource);
   }
 
   /// Renders until @p condition holds for the frame numbers heard so far.
@@ -188,7 +199,13 @@ TEST_F(StreamSourceNodeTest, LoopRestartFollowsTheLastFrameWithoutAGap) {
     waitForDecoder(*streamSource);
     streamSource->start(0);
 
-    const auto samples = renderQuanta(QUANTA);
+    // The channel holds only a few rounds of so short a file, and this renders faster than real time.
+    std::vector<float> samples;
+    for (size_t quantum = 0; quantum < QUANTA; ++quantum) {
+      const auto rendered = renderQuanta(1);
+      samples.insert(samples.end(), rendered.begin(), rendered.end());
+      refill(*streamSource);
+    }
 
     for (size_t frame = 0; frame < samples.size(); ++frame) {
       ASSERT_EQ(
@@ -301,8 +318,6 @@ TEST_F(StreamSourceNodeTest, FirstQuantumAtAnotherRateIsNotSilent) {
 
 /// The frame that is heard has to be the one the position tells, whatever the rate was before.
 TEST_F(StreamSourceNodeTest, RateChangesSkipNothingAndKeepThePosition) {
-  // How far WSOLA can be from the exact position: half a search window and a crossfade.
-  constexpr double TOLERANCE = 0.03 * SAMPLE_RATE;
   struct Change {
     float rate;
     bool preservesPitch;
@@ -327,10 +342,12 @@ TEST_F(StreamSourceNodeTest, RateChangesSkipNothingAndKeepThePosition) {
     SCOPED_TRACE(::testing::Message() << "rate " << rate << ", pitch kept " << preservesPitch);
     streamSource->setPlaybackRate(rate);
     streamSource->setPreservesPitch(preservesPitch);
+    // Half a search window, a crossfade, and what a hop at the original speed is behind.
+    const double tolerance = (0.02 + 0.01 * std::max(rate, 1.0F)) * SAMPLE_RATE;
     for (int quantum = 0; quantum < 60; ++quantum) {
       waitForDecoder(*streamSource);
       const float heard = renderQuanta(1).back() * FRAME_NUMBER_SCALE;
-      ASSERT_NEAR(heard, streamSource->getCurrentTime() * SAMPLE_RATE, TOLERANCE)
+      ASSERT_NEAR(heard, streamSource->getCurrentTime() * SAMPLE_RATE, tolerance)
           << "after quantum " << quantum;
     }
   }
@@ -416,23 +433,25 @@ TEST_F(StreamSourceNodeTest, StartsAndStopsOnTheExactFrame) {
   }
 }
 
-/// Rendering faster than the decoder delivers: playback goes on where it stopped.
+/// Playback goes on where it stopped.
 TEST_F(StreamSourceNodeTest, RunningDrySkipsNothing) {
-  constexpr size_t FILE_FRAMES = 60000;
+  constexpr size_t FILE_FRAMES = 200000;
   auto *streamSource = addNumberedStreamSource(FILE_FRAMES, {});
+  waitForDecoder(*streamSource);
   streamSource->start(0);
 
   long lastFrame = 0;
   size_t gaps = 0;
-  while (!streamSource->isFinished()) {
+  while (true) {
     // The last sample is past any fade.
-    const long frame = std::lround(renderQuanta(1).back() * FRAME_NUMBER_SCALE);
+    const long frame =
+        std::lround(renderQuantumWithoutRefill(*streamSource).back() * FRAME_NUMBER_SCALE);
     if (streamSource->isFinished()) {
       break;
     }
     if (frame == 0) {
       ++gaps;
-      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      refill(*streamSource);
       continue;
     }
     ASSERT_GT(frame, lastFrame);
@@ -441,7 +460,7 @@ TEST_F(StreamSourceNodeTest, RunningDrySkipsNothing) {
     lastFrame = frame;
   }
 
-  EXPECT_GT(gaps, 0U);
+  EXPECT_GT(gaps, 1U);
   EXPECT_GE(lastFrame, static_cast<long>(FILE_FRAMES - RENDER_QUANTUM_SIZE));
 }
 
@@ -584,10 +603,17 @@ TEST_F(StreamSourceNodeTest, GapsInPlaybackDoNotClick) {
   expectNoClick("waiting to resume", 12);
   ASSERT_TRUE(streamSource->isPlaying());
 
-  // More than the frame channel holds, faster than the decoder refills it.
-  expectNoClick("decoder running dry", 3 * static_cast<size_t>(decoding::FRAME_CHANNEL_CAPACITY));
-  waitForDecoder(*streamSource);
+  size_t quanta = 0;
+  while (previous != 0.0F) {
+    ASSERT_LT(++quanta, 10000U);
+    for (const float sample : renderQuantumWithoutRefill(*streamSource)) {
+      ASSERT_LE(std::abs(sample - previous), 1.01F * FADE_STEP) << "decoder running dry";
+      previous = sample;
+    }
+  }
+  refill(*streamSource);
   expectNoClick("decoder back", 8);
+  EXPECT_EQ(previous, LEVEL);
 }
 
 /// The first quantum already reads the whole file.

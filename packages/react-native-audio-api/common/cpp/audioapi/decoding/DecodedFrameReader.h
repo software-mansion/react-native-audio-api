@@ -62,6 +62,10 @@ class DecodedFrameReader : public dsp::FrameReader {
   /// @brief Drops the chunks still queued by the daemon, keeping the current one.
   void dropQueuedChunks();
 
+  /// @brief Whether half the channel was read since this last returned true, so that the daemon,
+  /// which sleeps when the channel is full, has to be woken.
+  [[nodiscard]] bool takeRefillDue();
+
  private:
   [[nodiscard]] bool isCurrentChunkConsumed() const;
 
@@ -72,6 +76,7 @@ class DecodedFrameReader : public dsp::FrameReader {
   FrameReceiver frameReceiver_;
   DecodedChunk currentChunk_;
   size_t framesRead_ = 0;
+  size_t chunksTaken_ = 0;
   bool isAwaitingSeek_ = false;
 
   /// In seconds, of the next frame to read.

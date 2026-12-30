@@ -12,7 +12,7 @@ namespace audioapi::decoding {
 namespace {
 
 constexpr float sampleRate = 48000.0F;
-constexpr size_t bufferFrames = 4 * DecodedChunk::MAX_FRAMES;
+constexpr size_t bufferFrames = 512;
 
 /// A reader fed by hand-written chunks in place of a decoding daemon. Every sample carries its
 /// frame's index in the stream (negated on the second channel), so a read shows which frames
@@ -22,6 +22,7 @@ class DecodedFrameReaderTest : public ::testing::Test {
   explicit DecodedFrameReaderTest(int channelCount = 1)
       : channelCount(static_cast<size_t>(channelCount)),
         destination(bufferFrames, channelCount, sampleRate) {
+    pool.allocate(128, channelCount, sampleRate);
     auto [sender, receiver] =
         spsc::channel<DecodedChunk, FRAME_OVERFLOW_STRATEGY, FRAME_WAIT_STRATEGY>(
             FRAME_CHANNEL_CAPACITY);
@@ -38,14 +39,15 @@ class DecodedFrameReaderTest : public ::testing::Test {
     chunk.size = frameCount;
     chunk.state = state;
     chunk.seekPosition = seekPosition;
+    chunk.buffer = pool.tryAcquire();
     for (size_t frame = 0; frame < frameCount; ++frame) {
       const auto value = static_cast<float>(firstFrame + frame);
-      chunk.interleavedBuffer[frame * channelCount] = value;
+      (*chunk.buffer->getChannel(0))[frame] = value;
       if (channelCount > 1) {
-        chunk.interleavedBuffer[frame * channelCount + 1] = -value;
+        (*chunk.buffer->getChannel(1))[frame] = -value;
       }
     }
-    ASSERT_EQ(frameSender->try_send(chunk), spsc::ResponseStatus::SUCCESS);
+    ASSERT_EQ(frameSender->try_send(std::move(chunk)), spsc::ResponseStatus::SUCCESS);
   }
 
   void sendEndOfStream() {
@@ -68,6 +70,7 @@ class DecodedFrameReaderTest : public ::testing::Test {
 
   size_t channelCount;
   DSPAudioBuffer destination;
+  AudioBufferPool<FRAME_CHANNEL_CAPACITY + 1> pool;
   std::unique_ptr<FrameSender> frameSender;
   std::unique_ptr<DecodedFrameReader> reader;
 };
@@ -229,6 +232,19 @@ TEST_F(DecodedFrameReaderTest, DropCurrentChunkClearsAnEndOfStreamSoASeekCanFoll
   EXPECT_TRUE(reader->isAwaitingSeek());
   reader->acknowledgeSeek();
   EXPECT_FALSE(reader->isAwaitingSeek());
+}
+
+TEST_F(DecodedFrameReaderTest, RefillIsDueOnceHalfTheChannelIsTaken) {
+  constexpr size_t half = FRAME_CHANNEL_CAPACITY / 2;
+  for (size_t chunk = 0; chunk < FRAME_CHANNEL_CAPACITY - 1; ++chunk) {
+    sendChunk(0, 10);
+  }
+
+  reader->read(destination, (half - 1) * 10);
+  EXPECT_FALSE(reader->takeRefillDue());
+  reader->read(destination, 1);
+  EXPECT_TRUE(reader->takeRefillDue());
+  EXPECT_FALSE(reader->takeRefillDue()) << "reported twice";
 }
 
 TEST_F(StereoDecodedFrameReaderTest, DeinterleavesAcrossChunkBoundaries) {

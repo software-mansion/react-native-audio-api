@@ -94,12 +94,14 @@ class Wsola {
   std::vector<std::vector<float>> pendingOverlap_;
   std::vector<std::vector<float>> targetBlock_;
   std::vector<std::vector<float>> optimalBlock_;
-  std::vector<float> targetEnergy_;
   // Contiguous, pitch-resampled copy of the current search region per channel.
   // Materialized once per findOptimalBlockIndex() so every candidate window is a
   // contiguous slice, enabling SIMD cross-correlation instead of per-sample
   // interpolation inside the search loop.
   std::vector<std::vector<float>> searchSpan_;
+  /// targetBlock_ and searchSpan_ with every few frames summed up into one, for a first, cheap search.
+  std::vector<std::vector<float>> coarseTarget_;
+  std::vector<std::vector<float>> coarseSpan_;
 
   /// @brief Block indices count frames at the shifted pitch, so another one gives them new values.
   void setPitchFactor(float pitchFactor);
@@ -135,11 +137,12 @@ class Wsola {
   bool targetIsWithinSearchRegion() const;
   int findOptimalBlockIndex();
   void fillSearchSpan();
-  float similarityAt(int candidateIndex) const;
   [[nodiscard]] int maxSourceIndexForBlock(int blockStartFrame) const;
   float sampleAt(size_t channel, int frameIndex) const;
+  /// @brief sampleAt() for @p frames in a row: silence before the first input frame, and the last one
+  /// held after it.
+  void readInput(size_t channel, int frameIndex, float *output, size_t frames) const;
   void fillBlock(std::vector<std::vector<float>> &block, int frameIndex) const;
-  void computeTargetEnergy();
   void updateOutputTime(float playbackRate, double timeChange);
   void removeOldInputFrames(float playbackRate);
   void compactInputQueue(size_t synthesisFramesToRemove, float playbackRate);

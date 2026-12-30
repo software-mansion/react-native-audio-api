@@ -82,18 +82,10 @@ void StreamSourceNode::setPlaybackRate(float v) {
   }
 
   playbackRate_ = v;
-  updateDecoderIdle();
   if (v == 0.0f) {
     // Held on purpose, so not a stall.
     bufferingStateDispatcher_.reset();
   }
-}
-
-void StreamSourceNode::updateDecoderIdle() {
-  if (decodingDaemon_ == nullptr) {
-    return;
-  }
-  decodingDaemon_->setIdle(isUnscheduled() || isPaused() || playbackRate_ == 0.0f);
 }
 
 void StreamSourceNode::finishQuantum() {
@@ -145,12 +137,10 @@ void StreamSourceNode::renderFrames(
 void StreamSourceNode::start(double when) {
   AudioScheduledSourceNode::start(when);
   positionChanged_.requestFlush();
-  updateDecoderIdle();
 }
 
 void StreamSourceNode::pause() {
   AudioScheduledSourceNode::pause();
-  updateDecoderIdle();
   // A deliberate pause is not a stall.
   bufferingStateDispatcher_.reset();
 }

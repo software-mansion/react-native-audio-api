@@ -113,12 +113,10 @@ class StreamSourceNode : public AudioScheduledSourceNode {
   /// @note JS thread only.
   void initDecoder(const std::shared_ptr<BaseAudioContext> &context, StreamSourceOptions &options);
 
-  /// Hands the daemon to the disposer once the node has finished: its frame channel holds about 4 MB
-  /// that would otherwise stay until JS garbage-collects the node. Does nothing when the disposer is
+  /// Hands the daemon to the disposer once the node has finished: its decoded audio would otherwise
+  /// stay in memory until JS garbage-collects the node. Does nothing when the disposer is
   /// full, so call it again in the next quantum.
   void releaseDecoder(Disposer<DISPOSER_PAYLOAD_SIZE> &disposer);
-
-  void updateDecoderIdle();
 
   /// For gaps in playback: fades out, and back in once there is audio again.
   void renderSilence();

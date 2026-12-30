@@ -1,5 +1,6 @@
 #pragma once
 
+#include <audioapi/audiodata/AudioBufferPool.hpp>
 #include <audioapi/decoding/DecodedFrameChannel.h>
 #include <audioapi/decoding/DecodedFrameReader.h>
 #include <audioapi/decoding/DecoderSource.h>
@@ -12,6 +13,7 @@
 #include <memory>
 #include <thread>
 #include <utility>
+#include <vector>
 
 namespace audioapi {
 class StreamSourceNodeTest;
@@ -34,7 +36,8 @@ struct DecodedStreamInfo {
   bool isLive = false;
 };
 
-inline constexpr auto SLEEP_DURATION_ON_FULL = std::chrono::milliseconds(10);
+/// How long to wait for a live source that has nothing to decode yet.
+inline constexpr auto SLEEP_DURATION_ON_EMPTY = std::chrono::milliseconds(10);
 
 /// @brief DecodingDaemon is a dedicated thread worker that manages an incremental
 /// audio decoder. It takes seek requests from the audio thread, performs seeks on the
@@ -72,10 +75,6 @@ class DecodingDaemon final {
   /// @brief Whether to loop back to the start at end of file.
   void setLoop(bool loop);
 
-  /// @brief While idle (paused, or at playback rate 0) nothing consumes frames, so once the
-  /// frame channel is full the daemon waits for a wake instead of polling.
-  void setIdle(bool idle);
-
   /// @brief Asks the decoding loop to finish its current iteration and exit.
   /// Returns immediately without joining, so it is safe on the audio thread.
   /// Idempotent; the destructor repeats it before joining.
@@ -91,11 +90,18 @@ class DecodingDaemon final {
   /// and sends them to the audio thread.
   void threadFunction();
 
-  /// @brief Ends a wait in threadFunction (seek, start or stop).
+  /// @brief Ends a wait in threadFunction (seek, stop, or room in the channel).
   void wake();
 
   std::unique_ptr<AudioDecoderBackend> decoder_;
   DecodedStreamInfo info_;
+
+  /// @brief Decoders write interleaved audio. Split into channels here, not on the audio thread.
+  /// Daemon thread only.
+  std::vector<float> interleaved_;
+  /// @brief For the chunks in the channel, the one the audio thread is reading and the next one to
+  /// decode, so the daemon always finds a free buffer. Declared before what holds its leases.
+  AudioBufferPool<FRAME_CHANNEL_CAPACITY + 1> pool_;
 
   FrameSender frameSender_;
   /// @brief The audio thread's, except while a seek is pending: the daemon thread then drains it.
@@ -118,8 +124,7 @@ class DecodingDaemon final {
   double nextSeekPosition_{0.0};
 
   std::atomic<bool> loop_;
-  std::atomic<bool> idle_{true};
-  /// @brief Bumped by wake(); an idle daemon waits for it to change.
+  /// @brief Bumped by wake(); the daemon waits for it to change while the channel is full.
   std::atomic<uint32_t> wakeSequence_{0};
 
   /// @brief Cleared by requestStop to end the decoding loop.

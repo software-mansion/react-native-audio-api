@@ -4,7 +4,9 @@
 #include <audioapi/utils/Constants.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <optional>
 #include <vector>
@@ -18,6 +20,84 @@ size_t framesFromMs(float sampleRate, float ms) {
 
 float periodicHann(size_t n, size_t size) {
   return 0.5f * (1.0f - std::cos(2.0f * PI * static_cast<float>(n) / static_cast<float>(size)));
+}
+
+/// The search first compares copies of the audio that are this many times shorter. That is so much
+/// cheaper that it can try candidates closer together than a first pass over the full audio could,
+/// and so finds better ones.
+constexpr int COARSE_FRAMES = 4;
+/// Between two candidates of the first pass, in its shorter frames.
+constexpr int COARSE_STEP = 2;
+
+void sumUpFrames(const std::vector<float> &input, std::vector<float> &output) {
+  for (size_t i = 0; i < output.size(); ++i) {
+    const float *frames = input.data() + i * COARSE_FRAMES;
+    float sum = 0.0f;
+    for (int frame = 0; frame < COARSE_FRAMES; ++frame) {
+      sum += frames[frame];
+    }
+    output[i] = sum;
+  }
+}
+
+/// In frames of the audio that is searched.
+struct Candidates {
+  int first;
+  int last;
+  int step;
+  /// Those from skipFrom to skipTo are left out.
+  int skipFrom;
+  int skipTo;
+};
+
+/// @brief Finds where in @p span the next frames are the most like @p target.
+/// @return Nothing when no candidate is left.
+std::optional<int> findMostSimilar(
+    const std::vector<std::vector<float>> &target,
+    const std::vector<std::vector<float>> &span,
+    const Candidates &candidates) {
+  static constexpr float EPSILON = 1e-12f;
+  const size_t channels = target.size();
+  const size_t frames = target[0].size();
+
+  std::array<float, MAX_CHANNEL_COUNT> targetEnergies{};
+  // Of the candidate's frames. Updated from one candidate to the next, in double, so that a quiet
+  // one after a loud one keeps its precision.
+  std::array<double, MAX_CHANNEL_COUNT> energies{};
+  for (size_t channel = 0; channel < channels; ++channel) {
+    targetEnergies[channel] = dsp::sumOfSquares(target[channel].data(), frames);
+    const float *first = span[channel].data() + candidates.first;
+    for (size_t frame = 0; frame < frames; ++frame) {
+      energies[channel] += static_cast<double>(first[frame]) * static_cast<double>(first[frame]);
+    }
+  }
+
+  float bestScore = -std::numeric_limits<float>::infinity();
+  std::optional<int> best;
+  for (int offset = candidates.first; offset <= candidates.last; offset += candidates.step) {
+    const bool isSkipped = offset >= candidates.skipFrom && offset <= candidates.skipTo;
+    float score = 0.0f;
+    for (size_t channel = 0; channel < channels; ++channel) {
+      const float *candidate = span[channel].data() + offset;
+      if (!isSkipped) {
+        const auto energy = static_cast<float>(std::max(0.0, energies[channel]));
+        score += dsp::dotProduct(target[channel].data(), candidate, frames) /
+            std::sqrt(targetEnergies[channel] * energy + EPSILON);
+      }
+      if (offset + candidates.step <= candidates.last) {
+        for (int frame = 0; frame < candidates.step; ++frame) {
+          const auto removed = static_cast<double>(candidate[frame]);
+          const auto added = static_cast<double>(candidate[frame + static_cast<int>(frames)]);
+          energies[channel] += added * added - removed * removed;
+        }
+      }
+    }
+    if (!isSkipped && score > bestScore) {
+      bestScore = score;
+      best = offset;
+    }
+  }
+  return best;
 }
 
 } // namespace
@@ -57,12 +137,14 @@ void Wsola::configure(size_t channels, float sampleRate) {
   pendingOverlap_.assign(channels_, std::vector<float>(hopSize_, 0.0f));
   targetBlock_.assign(channels_, std::vector<float>(windowSize_, 0.0f));
   optimalBlock_.assign(channels_, std::vector<float>(windowSize_, 0.0f));
-  targetEnergy_.assign(channels_, 0.0f);
   // Search span covers every candidate offset [0, searchIntervalFrames_) plus a
   // full trailing window, so any candidate slice stays in bounds.
   // A hop more for the landing search, which also compares what follows each candidate.
   searchSpan_.assign(
       channels_, std::vector<float>(searchIntervalFrames_ + windowSize_ + hopSize_, 0.0f));
+  coarseTarget_.assign(channels_, std::vector<float>(windowSize_ / COARSE_FRAMES, 0.0f));
+  coarseSpan_.assign(
+      channels_, std::vector<float>((searchIntervalFrames_ + windowSize_) / COARSE_FRAMES, 0.0f));
 
   reset();
 }
@@ -491,9 +573,7 @@ int Wsola::findBlockTowardsLanding(int landingIndex, size_t hop) {
   fillBlock(optimalBlock_, std::max(0, nextLandingIndex));
   for (size_t channel = 0; channel < channels_; ++channel) {
     auto &span = searchSpan_[channel];
-    for (size_t frame = 0; frame < span.size(); ++frame) {
-      span[frame] = sampleAt(channel, firstCandidate + static_cast<int>(frame));
-    }
+    readInput(channel, firstCandidate, span.data(), span.size());
   }
 
   // Two splices are scored together: onto the candidate, and a hop later from it to the landing.
@@ -557,85 +637,51 @@ bool Wsola::targetIsWithinSearchRegion() const {
 void Wsola::fillSearchSpan() {
   const size_t spanLength = searchIntervalFrames_ + windowSize_;
   for (size_t channel = 0; channel < channels_; ++channel) {
-    auto &span = searchSpan_[channel];
-    for (size_t j = 0; j < spanLength; ++j) {
-      span[j] = sampleAt(channel, searchBlockIndex_ + static_cast<int>(j));
-    }
+    readInput(channel, searchBlockIndex_, searchSpan_[channel].data(), spanLength);
+    sumUpFrames(searchSpan_[channel], coarseSpan_[channel]);
+    sumUpFrames(targetBlock_[channel], coarseTarget_[channel]);
   }
 }
 
 int Wsola::findOptimalBlockIndex() {
   fillBlock(targetBlock_, targetBlockIndex_);
-  computeTargetEnergy();
   fillSearchSpan();
 
-  const int candidateCount = static_cast<int>(searchIntervalFrames_);
-  if (candidateCount <= 1) {
-    return searchBlockIndex_;
-  }
-
-  const int previousOptimal = targetBlockIndex_ - static_cast<int>(hopSize_);
+  // There is only silence before the first input frame.
+  const int first = std::max(0, -searchBlockIndex_);
+  const int last = static_cast<int>(searchIntervalFrames_) - 1;
+  const int previousOptimal = targetBlockIndex_ - static_cast<int>(hopSize_) - searchBlockIndex_;
   const int excludeHalf = static_cast<int>(excludeIntervalFrames_ / 2);
-  const int excludeStart = previousOptimal - excludeHalf;
-  const int excludeEnd = previousOptimal + excludeHalf;
+  const int skipFrom = previousOptimal - excludeHalf;
+  const int skipTo = previousOptimal + excludeHalf;
 
-  auto isExcluded = [&](int index) {
-    // There is only silence before the first input frame.
-    return index < 0 || (index >= excludeStart && index <= excludeEnd);
+  const auto inCoarseFrames = [](int frames) {
+    return static_cast<double>(frames) / static_cast<double>(COARSE_FRAMES);
   };
-
-  float bestScore = -std::numeric_limits<float>::infinity();
-  int bestIndex = std::max(0, searchBlockIndex_);
-
-  for (int offset = 0; offset < candidateCount; offset += static_cast<int>(SEARCH_DECIMATION)) {
-    const int index = searchBlockIndex_ + offset;
-    if (isExcluded(index)) {
-      continue;
-    }
-
-    const float score = similarityAt(index);
-    if (score > bestScore) {
-      bestScore = score;
-      bestIndex = index;
-    }
+  const auto coarse = findMostSimilar(
+      coarseTarget_,
+      coarseSpan_,
+      {.first = static_cast<int>(std::ceil(inCoarseFrames(first))),
+       .last = last / COARSE_FRAMES,
+       .step = COARSE_STEP,
+       .skipFrom = static_cast<int>(std::ceil(inCoarseFrames(skipFrom))),
+       .skipTo = static_cast<int>(std::floor(inCoarseFrames(skipTo)))});
+  if (!coarse) {
+    return searchBlockIndex_ + first;
   }
 
-  const int refineStart =
-      std::max(searchBlockIndex_, bestIndex - static_cast<int>(SEARCH_DECIMATION));
-  const int refineEnd = std::min(
-      searchBlockIndex_ + candidateCount - 1, bestIndex + static_cast<int>(SEARCH_DECIMATION));
-
-  for (int index = refineStart; index <= refineEnd; ++index) {
-    if (isExcluded(index)) {
-      continue;
-    }
-
-    const float score = similarityAt(index);
-    if (score > bestScore) {
-      bestScore = score;
-      bestIndex = index;
-    }
-  }
-
-  return bestIndex;
-}
-
-float Wsola::similarityAt(int candidateIndex) const {
-  static constexpr float EPSILON = 1e-12f;
-  const int offset = candidateIndex - searchBlockIndex_;
-  float score = 0.0f;
-
-  for (size_t channel = 0; channel < channels_; ++channel) {
-    const float *target = targetBlock_[channel].data();
-    const float *candidate = searchSpan_[channel].data() + offset;
-
-    const float dot = dsp::dotProduct(target, candidate, windowSize_);
-    const float candidateEnergy = dsp::sumOfSquares(candidate, windowSize_);
-
-    score += dot / std::sqrt(targetEnergy_[channel] * candidateEnergy + EPSILON);
-  }
-
-  return score;
+  // Up to the neighbors of the candidate that won.
+  const int center = *coarse * COARSE_FRAMES;
+  constexpr int REACH = COARSE_FRAMES * COARSE_STEP;
+  const auto best = findMostSimilar(
+      targetBlock_,
+      searchSpan_,
+      {.first = std::max(first, center - REACH),
+       .last = std::min(last, center + REACH),
+       .step = 1,
+       .skipFrom = skipFrom,
+       .skipTo = skipTo});
+  return searchBlockIndex_ + best.value_or(center);
 }
 
 int Wsola::maxSourceIndexForBlock(int blockStartFrame) const {
@@ -669,17 +715,31 @@ float Wsola::sampleAt(size_t channel, int frameIndex) const {
   return queue[i0] * (1.0f - frac) + queue[i1] * frac;
 }
 
-void Wsola::fillBlock(std::vector<std::vector<float>> &block, int frameIndex) const {
-  for (size_t channel = 0; channel < channels_; ++channel) {
-    for (size_t frame = 0; frame < block[channel].size(); ++frame) {
-      block[channel][frame] = sampleAt(channel, frameIndex + static_cast<int>(frame));
+void Wsola::readInput(size_t channel, int frameIndex, float *output, size_t frames) const {
+  const auto &queue = inputQueue_[channel];
+  if (pitchFactor_ != 1.0f || inputOffset_ != 0.0 || queue.empty()) {
+    for (size_t frame = 0; frame < frames; ++frame) {
+      output[frame] = sampleAt(channel, frameIndex + static_cast<int>(frame));
     }
+    return;
   }
+
+  // Unshifted audio needs no interpolation. This is all that playback at rate 1 does.
+  const auto start = static_cast<std::ptrdiff_t>(frameIndex);
+  const auto end = start + static_cast<std::ptrdiff_t>(frames);
+  const auto size = static_cast<std::ptrdiff_t>(queue.size());
+  const auto from = std::clamp<std::ptrdiff_t>(start, 0, std::max<std::ptrdiff_t>(end, 0));
+  const auto to = std::clamp(end, std::min(from, size), size);
+  float *next = std::fill_n(output, std::min(from, end) - start, 0.0f);
+  if (to > from) {
+    next = std::copy(queue.begin() + from, queue.begin() + to, next);
+  }
+  std::fill(next, output + frames, queue.back());
 }
 
-void Wsola::computeTargetEnergy() {
+void Wsola::fillBlock(std::vector<std::vector<float>> &block, int frameIndex) const {
   for (size_t channel = 0; channel < channels_; ++channel) {
-    targetEnergy_[channel] = dsp::sumOfSquares(targetBlock_[channel].data(), windowSize_);
+    readInput(channel, frameIndex, block[channel].data(), block[channel].size());
   }
 }
 
