@@ -123,6 +123,7 @@ Scheduled sources additionally support `addEventListener('ended', ...)` / `remov
 | `BaseAudioBufferSourceOptions` type                                                                        | `AudioBufferSourceOptions`                                                                                                     |
 | `AudioBufferQueueSourceNode`, `createBufferQueueSource()`                                                  | One [`AudioBufferSourceNode`](#audiobufferqueuesourcenode) per buffer                                                          |
 | `loopSkip`                                                                                                 | [`stop()`](../sources/audio-scheduled-source-node.mdx#stop) the source and `start(when, loopStart)` a new one at the same time |
+| `LoadCustomWasm()`, `setup-rn-audio-api-web`                                                               | Nothing: pitch correction on web is part of the library. Also delete the copied `signalsmithStretch.mjs`                       |
 
 ### `AudioRecorder`
 

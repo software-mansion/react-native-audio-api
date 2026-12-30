@@ -3,7 +3,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <span>
 
 namespace audioapi::dsp {
 
@@ -37,20 +36,6 @@ namespace audioapi::dsp {
 
 [[nodiscard]] inline float linearInterpolate(float current, float next, float factor) {
   return (1.0f - factor) * current + factor * next;
-}
-
-// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables) -- function, not variable
-[[nodiscard]] inline float linearInterpolate(
-    std::span<const float> source,
-    size_t firstIndex,
-    size_t secondIndex,
-    float factor) {
-
-  if (firstIndex == secondIndex && firstIndex >= 1) {
-    return source[firstIndex] + factor * (source[firstIndex] - source[firstIndex - 1]);
-  }
-
-  return std::lerp(source[firstIndex], source[secondIndex], factor);
 }
 
 [[nodiscard]] inline float linearToDecibels(float value) {

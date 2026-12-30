@@ -85,6 +85,24 @@ jobs:
           path: packages/react-native-audio-api/wpt_tests/results/latest.json
           if-no-files-found: error
 
+      # Uses the JS build of the native run and the runner's Chrome. Base revisions from before
+      # the script existed upload nothing, and the comparison is skipped.
+      - name: Run WPT on web
+        working-directory: packages/react-native-audio-api
+        shell: bash
+        run: |
+          set -euo pipefail
+          if node -e "const p=require('./package.json'); process.exit(p.scripts?.['wpt:web'] ? 0 : 1)"; then
+            pnpm wpt:web --allow-failures --report-json ./wpt_tests/results/web.json
+          fi
+
+      - name: Upload WPT report for web
+        uses: actions/upload-artifact@v7
+        with:
+          name: wpt-web-${{ matrix.side }}
+          path: packages/react-native-audio-api/wpt_tests/results/web.json
+          if-no-files-found: ${{ matrix.side == 'head' && 'error' || 'ignore' }}
+
   wpt-compare:
     name: Compare
     # Runs even when wpt-run failed, so the report can say why.
@@ -114,6 +132,20 @@ jobs:
           name: wpt-head
           path: wpt-reports/head
 
+      - name: Download base report for web
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: wpt-web-base
+          path: wpt-reports/web-base
+
+      - name: Download head report for web
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: wpt-web-head
+          path: wpt-reports/web-head
+
       - name: Compare WPT results
         id: compare
         # A regression still uploads the report; the last step fails the job.
@@ -124,6 +156,20 @@ jobs:
           --baseline ../../wpt-reports/base/latest.json
           --candidate ../../wpt-reports/head/latest.json
           --markdown-out ../../pr-report/wpt/report.md
+          --baseline-label "${{ github.event.pull_request.base.sha || 'main' }}"
+          --candidate-label "${{ github.event.pull_request.head.sha || github.sha }}"
+
+      - name: Compare WPT results for web
+        id: compare-web
+        if: hashFiles('wpt-reports/web-base/web.json') != ''
+        continue-on-error: true
+        working-directory: packages/react-native-audio-api
+        run: >
+          node ./wpt_tests/wpt/wpt-compare.mjs
+          --title "WPT non-regression comparison on web"
+          --baseline ../../wpt-reports/web-base/web.json
+          --candidate ../../wpt-reports/web-head/web.json
+          --markdown-out ../../pr-report/wpt-web/report.md
           --baseline-label "${{ github.event.pull_request.base.sha || 'main' }}"
           --candidate-label "${{ github.event.pull_request.head.sha || github.sha }}"
 
@@ -150,5 +196,8 @@ jobs:
           path: pr-report
 
       - name: Fail on WPT regression
-        if: steps.compare.outcome != 'success' || needs.wpt-run.result != 'success'
+        if: >-
+          steps.compare.outcome != 'success' ||
+          steps.compare-web.outcome == 'failure' ||
+          needs.wpt-run.result != 'success'
         run: exit 1

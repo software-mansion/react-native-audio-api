@@ -3,7 +3,7 @@ sidebar_position: 3
 ---
 
 import AudioNodePropsTable from '@site/src/components/AudioNodePropsTable';
-import { Optional, Overridden, MobileOnly } from '@site/src/components/Badges';
+import { Optional, Overridden } from '@site/src/components/Badges';
 
 import InteractivePlayground from '@site/src/components/InteractivePlayground';
 import { useAudioBufferSourcePlayground } from '@site/src/components/InteractivePlayground/AudioBufferSourceExample/useAudioBufferSourcePlayground';
@@ -46,17 +46,7 @@ You can also create an `AudioBufferSourceNode` via [`BaseAudioContext.createBuff
 :::
 
 :::info
-To use the `pitchCorrection` option on web, the app has to serve `signalsmithStretch.mjs` as a static file. Copy it into your bundler's public directory with `npx setup-rn-audio-api-web public/react-native-audio-api`; it is then loaded from `/react-native-audio-api/signalsmithStretch.mjs`.
-
-To serve it from another path, or to load it before the first node needs it, call `LoadCustomWasm` with that path before creating any node with `pitchCorrection: true`:
-
-```tsx
-import { LoadCustomWasm } from 'react-native-audio-api';
-
-await LoadCustomWasm('/assets/audio'); // loads /assets/audio/signalsmithStretch.mjs
-```
-
-`LoadCustomWasm` rejects when the file cannot be loaded.
+On web, the node runs the same engine as on iOS and Android, in an `AudioWorklet`. Browsers offer that only on pages served over HTTPS or from `localhost`; elsewhere, creating the node throws `NotSupportedError`. If your site has a Content Security Policy, it has to allow `blob:` in `script-src` and `'wasm-unsafe-eval'`.
 :::
 
 :::note
@@ -137,13 +127,13 @@ Schedules the `AudioBufferSourceNode` to start playback of audio data contained 
 
 Inherits all events from [`AudioScheduledSourceNode`](./audio-scheduled-source-node.mdx#events).
 
-### `onpositionchanged` <MobileOnly />
+### `onpositionchanged`
 
 Sets (or removes) a callback that will be fired after processing a certain part of the audio.
 Frequency is defined by `onpositionchangedInterval`. By setting this callback you can achieve pause functionality.
 You can remove the callback by passing `null`.
 
-### `onpositionchangedInterval` <MobileOnly />
+### `onpositionchangedInterval`
 
 Allows to set frequency for `onpositionchanged` event. Value that can be set is around `1000/x` Hz.
 
@@ -167,7 +157,7 @@ function App() {
 }
 ```
 
-### `onloopended` <MobileOnly /> {#onloopended}
+### `onloopended` {#onloopended}
 
 Sets (or removes) a callback that will be fired when buffer source node reached the end of the loop and is looping back to `loopStart`.
 You can remove the callback either by passing `null` or calling `remove` on the returned subscription.

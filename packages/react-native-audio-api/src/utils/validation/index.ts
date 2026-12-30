@@ -49,3 +49,9 @@ export {
   assertValidDecodeStreamPosition,
   assertValidDecodeStreamSampleRate,
 } from './decodeStream';
+
+export {
+  assertCanSetBuffer,
+  assertCanStart,
+  assertCanStop,
+} from './scheduledSource';

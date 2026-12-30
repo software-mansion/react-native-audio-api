@@ -6,8 +6,9 @@
 
 namespace audioapi {
 
-std::shared_ptr<AudioBuffer> BufferProcessor::exchangeBuffer(std::shared_ptr<AudioBuffer> buffer) {
-  return reader_.exchangeBuffer(std::move(buffer));
+std::shared_ptr<AudioContent> BufferProcessor::exchangeContent(
+    std::shared_ptr<AudioContent> content) {
+  return reader_.exchangeContent(std::move(content));
 }
 
 void BufferProcessor::setLoop(bool loop) {
@@ -26,7 +27,7 @@ void BufferProcessor::setLoopEnd(double loopEnd) {
 }
 
 void BufferProcessor::rereadAhead() {
-  if (hasBuffer()) {
+  if (hasContent()) {
     reader_.rewind(static_cast<double>(stretcher_.giveBack()));
   }
 }
@@ -38,6 +39,10 @@ bool BufferProcessor::process(
     float speed,
     float pitchFactor) {
   if (stretcher_.isConfigured()) {
+    if (speed == 0.0f) {
+      output.zero(startOffset, frames);
+      return false;
+    }
     stretcher_.render(reader_, output, startOffset, frames, speed, pitchFactor);
   } else {
     reader_.render(output, startOffset, frames, speed);

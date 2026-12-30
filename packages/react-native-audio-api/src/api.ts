@@ -64,7 +64,3 @@ export type {
   PlaybackNotificationEventName,
   PlaybackNotificationInfo,
 } from './system/notification';
-
-// Web loads its pitch-correction worklet at runtime; native pitch correction runs in the
-// C++ engine, so there is nothing to load.
-export async function LoadCustomWasm(_pathPrefix?: string): Promise<void> {}

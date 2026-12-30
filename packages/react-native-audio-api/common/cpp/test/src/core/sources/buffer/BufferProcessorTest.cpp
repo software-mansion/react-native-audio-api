@@ -34,7 +34,7 @@ TEST(BufferProcessorTest, ReadingAheadCannotBeNoticed) {
   BufferProcessor corrected(SAMPLE_RATE);
   corrected.enablePitchCorrection(1);
   for (auto *processor : {&plain, &corrected}) {
-    (void)processor->exchangeBuffer(makeRisingBuffer());
+    (void)processor->exchangeContent(makeRisingBuffer());
     processor->setLoopStart(20.0 * QUANTUM / SAMPLE_RATE);
     processor->setLoopEnd(90.5 * QUANTUM / SAMPLE_RATE);
     processor->setLoop(true);

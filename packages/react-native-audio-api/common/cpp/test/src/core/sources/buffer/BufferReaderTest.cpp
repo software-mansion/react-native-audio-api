@@ -7,7 +7,9 @@
 #include <cstddef>
 #include <memory>
 #include <random>
+#include <span>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 using namespace audioapi;
@@ -36,6 +38,27 @@ std::shared_ptr<AudioBuffer> makeBuffer(size_t frames) {
   return buffer;
 }
 
+/// Not an AudioBuffer, and strict about what it is asked for.
+class FetchedContent final : public AudioContent {
+ public:
+  explicit FetchedContent(std::shared_ptr<AudioBuffer> buffer) : buffer_(std::move(buffer)) {}
+
+  size_t getSize() const noexcept override {
+    return buffer_->getSize();
+  }
+  float getSampleRate() const noexcept override {
+    return buffer_->getSampleRate();
+  }
+  void read(size_t channel, size_t offset, std::span<float> output) const override {
+    EXPECT_FALSE(output.empty());
+    ASSERT_LE(offset + output.size(), getSize());
+    buffer_->read(channel, offset, output);
+  }
+
+ private:
+  std::shared_ptr<AudioBuffer> buffer_;
+};
+
 } // namespace
 
 /// Params: playback rate, loop, buffer length. The rate is a float, as in the engine: a double -0.9
@@ -49,7 +72,7 @@ TEST_P(BufferReaderRateTest, MatchesFrameByFrameInterpolation) {
   auto buffer = makeBuffer(length);
 
   BufferReader reader(SAMPLE_RATE);
-  (void)reader.exchangeBuffer(buffer);
+  (void)reader.exchangeContent(buffer);
   reader.setLoopStart(static_cast<double>(start) / SAMPLE_RATE);
   reader.setLoopEnd(static_cast<double>(end) / SAMPLE_RATE);
   reader.setLoop(loop);
@@ -96,13 +119,41 @@ TEST_P(BufferReaderRateTest, MatchesFrameByFrameInterpolation) {
   }
 }
 
+TEST_P(BufferReaderRateTest, FetchedContentSoundsLikeItsBuffer) {
+  const auto [rate, loop, length] = GetParam();
+  auto buffer = makeBuffer(length);
+  BufferReader whole(SAMPLE_RATE);
+  BufferReader fetched(SAMPLE_RATE);
+  (void)whole.exchangeContent(buffer);
+  (void)fetched.exchangeContent(std::make_shared<FetchedContent>(buffer));
+  for (auto *reader : {&whole, &fetched}) {
+    reader->setLoopStart(static_cast<double>(length / 5) / SAMPLE_RATE);
+    reader->setLoopEnd(static_cast<double>(length - length / 5) / SAMPLE_RATE);
+    reader->setLoop(loop);
+    reader->setPosition(rate > 0.0 ? 0.0 : static_cast<double>(length - 1));
+  }
+
+  DSPAudioBuffer expected(QUANTUM, 2, SAMPLE_RATE);
+  DSPAudioBuffer output(QUANTUM, 2, SAMPLE_RATE);
+  for (size_t q = 0; q < QUANTA; ++q) {
+    whole.render(expected, 0, QUANTUM, rate);
+    fetched.render(output, 0, QUANTUM, rate);
+    for (size_t ch = 0; ch < 2; ++ch) {
+      ASSERT_TRUE(
+          std::ranges::equal(output.getChannel(ch)->span(), expected.getChannel(ch)->span()))
+          << "channel " << ch << " quantum " << q;
+    }
+  }
+}
+
 INSTANTIATE_TEST_SUITE_P(
     RatesLoopsLengths,
     BufferReaderRateTest,
     ::testing::Combine(
-        ::testing::Values(0.013, 0.5, 0.9, 1.7, 7.3, -0.013, -0.5, -0.9, -1.0, -1.7, -7.3),
+        ::testing::
+            Values(0.013, 0.5, 0.9, 1.0, 1.7, 7.3, 8.5, -0.013, -0.5, -0.9, -1.0, -1.7, -7.3, -8.5),
         ::testing::Bool(),
-        ::testing::Values(size_t{15}, size_t{128}, size_t{1000})));
+        ::testing::Values(size_t{15}, size_t{128}, size_t{1000}, size_t{9000})));
 
 /// Param: playback rate.
 class BufferReaderBudgetTest : public ::testing::TestWithParam<double> {};
@@ -114,7 +165,7 @@ TEST_P(BufferReaderBudgetTest, PlaysExactlyTheFrameBudgetAcrossLoops) {
   BufferReader limited(SAMPLE_RATE);
   BufferReader endless(SAMPLE_RATE);
   for (auto *reader : {&limited, &endless}) {
-    (void)reader->exchangeBuffer(makeBuffer(length));
+    (void)reader->exchangeContent(makeBuffer(length));
     reader->setLoop(true);
     reader->setPosition(rate > 0.0 ? 0.0 : static_cast<double>(length - 1));
   }
@@ -142,7 +193,7 @@ size_t countPlayedFrames(double budget, double rate, size_t framesToRender) {
   auto ones = std::make_shared<AudioBuffer>(length, 1, SAMPLE_RATE);
   std::ranges::fill(ones->getChannel(0)->span(), 1.0f);
   BufferReader reader(SAMPLE_RATE);
-  (void)reader.exchangeBuffer(ones);
+  (void)reader.exchangeContent(ones);
   reader.setLoop(true);
   reader.setPosition(rate > 0.0 ? 0.0 : static_cast<double>(length - 1));
   reader.setFrameBudget(budget);
@@ -188,7 +239,7 @@ INSTANTIATE_TEST_SUITE_P(
 TEST(BufferReaderTest, ReverseReadsEveryOtherFrameDownToTheStart) {
   constexpr size_t length = 200;
   BufferReader reader(SAMPLE_RATE);
-  (void)reader.exchangeBuffer(makeBuffer(length));
+  (void)reader.exchangeContent(makeBuffer(length));
   reader.setPosition(static_cast<double>(length - 1));
 
   DSPAudioBuffer output(QUANTUM, 2, SAMPLE_RATE);
@@ -207,10 +258,54 @@ TEST(BufferReaderTest, SeekToAWholeFrameHasNoFractionalPosition) {
   constexpr float sampleRate = 24000.0f;
   constexpr size_t length = 8 * QUANTUM;
   BufferReader reader(sampleRate);
-  (void)reader.exchangeBuffer(std::make_shared<AudioBuffer>(length, 1, sampleRate));
+  (void)reader.exchangeContent(std::make_shared<AudioBuffer>(length, 1, sampleRate));
   for (size_t frame = 0; frame < length; ++frame) {
     reader.seek(static_cast<double>(frame) / sampleRate);
     ASSERT_EQ(reader.getPosition(), static_cast<double>(frame));
+  }
+}
+
+/// The playback algorithm of the spec: https://webaudio.github.io/web-audio-api/#playback-AudioBufferSourceNode
+TEST(BufferReaderTest, StartsWhereTheSpecSays) {
+  struct Case {
+    const char *name;
+    double rate;
+    double offset;
+    /// No loop if both are 0.
+    double loopStart, loopEnd;
+    /// Every sample is its frame plus one, so 0 is silence.
+    std::vector<float> expected;
+  };
+  for (const auto &[name, rate, offset, loopStart, loopEnd, expected] : std::vector<Case>{
+           {"backwards from the end", -1.0, 8, 0, 0, {0, 8, 7, 6}},
+           {"backwards from beyond the end", -1.0, 20, 0, 0, {0, 8, 7, 6}},
+           {"backwards from the end of a loop of everything", -1.0, 8, 0, 8, {0, 8, 7, 6}},
+           {"backwards into the loop", -1.0, 6, 2, 4, {7, 6, 5, 4, 3, 4, 3}},
+           {"backwards into the loop between frames", -0.5, 5, 2, 4, {6, 5.5, 5, 4.5, 4, 3.5, 3}},
+           {"backwards over the loop at once", -5.0, 7, 2, 4, {8, 3, 4, 3}},
+           {"backwards from before the loop", -1.0, 1, 2, 4, {3, 4, 3}},
+           {"forwards from behind the loop", 1.0, 7, 2, 5, {3, 4, 5, 3}},
+           {"held", 0.0, 3, 0, 0, {4, 4, 4, 4}},
+           {"held between frames", 0.0, 3.5, 0, 0, {4.5, 4.5, 4.5}},
+           {"held on the last frame", 0.0, 7, 0, 0, {8, 8, 8}},
+       }) {
+    SCOPED_TRACE(name);
+    auto buffer = std::make_shared<AudioBuffer>(8, 1, SAMPLE_RATE);
+    for (size_t i = 0; i < 8; ++i) {
+      buffer->getChannel(0)->span()[i] = static_cast<float>(i + 1);
+    }
+    BufferReader reader(SAMPLE_RATE);
+    (void)reader.exchangeContent(std::make_shared<FetchedContent>(buffer));
+    reader.setLoop(loopEnd > 0);
+    reader.setLoopStart(loopStart / SAMPLE_RATE);
+    reader.setLoopEnd(loopEnd / SAMPLE_RATE);
+    reader.seek(offset / SAMPLE_RATE);
+
+    DSPAudioBuffer output(QUANTUM, 1, SAMPLE_RATE);
+    reader.render(output, 0, QUANTUM, rate);
+    for (size_t i = 0; i < expected.size(); ++i) {
+      EXPECT_NEAR(output.getChannel(0)->span()[i], expected[i], 1e-5f) << "frame " << i;
+    }
   }
 }
 
@@ -219,7 +314,7 @@ TEST(BufferReaderTest, LoopsBeforeTheEndAreHeardInBothDirections) {
   constexpr size_t length = 40;
   for (const double rate : {1.0, -1.0}) {
     BufferReader reader(SAMPLE_RATE);
-    (void)reader.exchangeBuffer(makeBuffer(length));
+    (void)reader.exchangeContent(makeBuffer(length));
     reader.setLoop(true);
     reader.setPosition(rate > 0.0 ? 0.0 : static_cast<double>(length - 1));
     reader.setFrameBudget(3 * length);
@@ -246,7 +341,7 @@ TEST(BufferReaderTest, KnowsWhatIsHeardAcrossLoopChanges) {
 
   for (size_t run = 0; run < 200; ++run) {
     BufferReader reader(SAMPLE_RATE);
-    (void)reader.exchangeBuffer(buffer);
+    (void)reader.exchangeContent(buffer);
     reader.setLoop(true);
     reader.setLoopStart(100 / SAMPLE_RATE);
     reader.setLoopEnd(static_cast<double>(pick(150, 900)) / SAMPLE_RATE);
@@ -305,7 +400,7 @@ TEST(BufferReaderTest, TinyRateNearTheEndStaysInsideTheBuffer) {
   // Each step rounds up to a whole ulp, so the cursor runs ahead of `frames * rate`.
   const double rate = 0.6 * ulp;
   BufferReader reader(SAMPLE_RATE);
-  (void)reader.exchangeBuffer(makeBuffer(length));
+  (void)reader.exchangeContent(makeBuffer(length));
   reader.setPosition(last - 100 * ulp);
 
   DSPAudioBuffer output(QUANTUM, 2, SAMPLE_RATE);
@@ -326,7 +421,7 @@ TEST(BufferReaderTest, LargeSamplesOfOppositeSignsDoNotOverflow) {
     source[i] = i % 2 == 0 ? peak : -peak;
   }
   BufferReader reader(SAMPLE_RATE);
-  (void)reader.exchangeBuffer(buffer);
+  (void)reader.exchangeContent(buffer);
 
   DSPAudioBuffer output(QUANTUM, 1, SAMPLE_RATE);
   reader.render(output, 0, QUANTUM, 0.5);

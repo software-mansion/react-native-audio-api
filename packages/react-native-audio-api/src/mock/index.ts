@@ -1541,8 +1541,6 @@ const AudioControls = (_props: Record<string, unknown>): null => null;
 const isPlaybackActive = (state: AudioTagPlaybackState): boolean =>
   state === 'playing' || state === 'buffering';
 
-const LoadCustomWasm = (_pathPrefix?: string): Promise<void> =>
-  Promise.resolve();
 const setMockSystemVolume = (volume: number): void => {
   mockSystemVolumeValue = volume;
 };
@@ -1642,7 +1640,6 @@ export {
   isPlaybackActive,
   Audio,
   AudioControls,
-  LoadCustomWasm,
   AutomationEventType,
   BitDepth,
   FlacCompressionLevel,
@@ -1755,7 +1752,6 @@ export default {
   useAudioInput,
   useAudioTagContext,
   isPlaybackActive,
-  LoadCustomWasm,
 
   // Components
   Audio,

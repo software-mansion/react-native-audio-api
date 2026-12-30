@@ -1,6 +1,7 @@
 #pragma once
 
 #include <audioapi/audiodata/AudioArray.hpp>
+#include <audioapi/audiodata/AudioContent.h>
 #include <audioapi/core/types/ChannelInterpretation.h>
 #include <audioapi/dsp/VectorMath.h>
 #include <audioapi/utils/Constants.h>
@@ -9,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -28,7 +30,7 @@ enum class ChannelType : uint8_t {
 /// @brief AlignedAudioBuffer is a multi-channel audio buffer backed by AlignedAudioArray channels.
 /// @tparam Alignment The memory alignment in bytes for the underlying channel arrays.
 template <size_t Alignment>
-class AlignedAudioBuffer {
+class AlignedAudioBuffer final : public AudioContent {
  public:
   template <size_t A>
   friend class AlignedAudioBuffer;
@@ -44,7 +46,8 @@ class AlignedAudioBuffer {
   }
 
   AlignedAudioBuffer(const AlignedAudioBuffer &other)
-      : numberOfChannels_(other.numberOfChannels_),
+      : AudioContent(other),
+        numberOfChannels_(other.numberOfChannels_),
         sampleRate_(other.sampleRate_),
         size_(other.size_) {
     channels_.reserve(numberOfChannels_);
@@ -98,16 +101,23 @@ class AlignedAudioBuffer {
     return *this;
   }
 
-  ~AlignedAudioBuffer() = default;
+  ~AlignedAudioBuffer() override = default;
 
   [[nodiscard]] size_t getNumberOfChannels() const noexcept {
     return numberOfChannels_;
   }
-  [[nodiscard]] float getSampleRate() const noexcept {
+  [[nodiscard]] float getSampleRate() const noexcept override {
     return sampleRate_;
   }
-  [[nodiscard]] size_t getSize() const noexcept {
+  [[nodiscard]] size_t getSize() const noexcept override {
     return size_;
+  }
+  void read(size_t channel, size_t offset, std::span<float> output) const override {
+    channels_[channel]->copyTo(output.data(), offset, 0, output.size());
+  }
+  void readReversed(size_t channel, size_t offset, std::span<float> output) const override {
+    const float *samples = channels_[channel]->begin() + offset;
+    std::reverse_copy(samples, samples + output.size(), output.begin());
   }
 
   /// @brief Changes the frame count of every channel in place (see AlignedAudioArray::resize).

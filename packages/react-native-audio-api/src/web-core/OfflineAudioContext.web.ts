@@ -3,6 +3,7 @@ import { NotSupportedError } from '../errors';
 import { assertSupportedSampleRate } from '../utils/validation';
 import BaseAudioContext from './BaseAudioContext.web';
 import AudioBuffer from './audiodata/AudioBuffer.web';
+import { releaseSources, whenSourcesHaveArrived } from './engine';
 
 function createBrowserOfflineContext(
   arg0: OfflineAudioContextOptions | number,
@@ -43,7 +44,9 @@ export default class OfflineAudioContext extends BaseAudioContext<globalThis.Off
   }
 
   async startRendering(): Promise<AudioBuffer> {
+    await whenSourcesHaveArrived(this.context);
     const renderedBuffer = new AudioBuffer(await this.context.startRendering());
+    releaseSources(this.context, false);
     // A separate task, as the spec orders it: the caller's `await` resumes
     // before `complete` fires, and a throwing handler is reported instead of
     // rejecting a finished render.
@@ -54,6 +57,7 @@ export default class OfflineAudioContext extends BaseAudioContext<globalThis.Off
   }
 
   async resume(): Promise<void> {
+    await whenSourcesHaveArrived(this.context);
     await this.context.resume();
   }
 

@@ -1,6 +1,7 @@
 import { assertSupportedSampleRate } from '../utils/validation';
 import { AudioContextOptions, AudioTimestamp } from '../types';
 import BaseAudioContext from './BaseAudioContext.web';
+import { loadEngine, releaseSources } from './engine';
 import MediaElementAudioSourceNode from './sources/MediaElementAudioSourceNode.web';
 
 export default class AudioContext extends BaseAudioContext<globalThis.AudioContext> {
@@ -19,6 +20,8 @@ export default class AudioContext extends BaseAudioContext<globalThis.AudioConte
     );
 
     this.context.addEventListener('error', () => this.onerror?.());
+    // Early, because a source started before it has loaded starts late. The sources report a failure.
+    loadEngine(this.context);
   }
 
   public get baseLatency(): number {
@@ -47,10 +50,15 @@ export default class AudioContext extends BaseAudioContext<globalThis.AudioConte
 
   async close(): Promise<void> {
     await this.context.close();
+    releaseSources(this.context, true);
   }
 
   async resume(): Promise<void> {
-    await this.context.resume();
+    await Promise.all([
+      this.context.resume(),
+      // So that sources started from now on are on time. All other nodes work without it.
+      loadEngine(this.context).catch(() => {}),
+    ]);
   }
 
   async suspend(): Promise<void> {

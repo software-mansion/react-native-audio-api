@@ -39,6 +39,15 @@ From `packages/react-native-audio-api`:
 samples, for behaviour that WPT does not cover: a source with pitch correction must have no latency
 and no clicks. After `pnpm wpt:build`, run them with `pnpm test:engine`.
 
+### Web build
+
+`pnpm wpt:web` runs the same files against the web build (`lib/module`) in Chrome, with the classes of
+the library in the place of the browser's. It needs `pnpm build` before, but not the native addon.
+`--filter`, `--report-json` and `--allow-failures` work as for the native run. Chrome is looked up in its
+usual place; set `CHROME` to use another one.
+
+`pnpm test:web` runs the engine tests and those in `wpt_tests/web/*.test.mjs` the same way.
+
 ### Testing the JS layer of a published npm version
 
 Set `RN_AUDIO_API_APP_ROOT` to an app directory to load the `react-native-audio-api` JS wrappers the way a `require()` from that app would resolve them (its `node_modules`, or a hoisted ancestor copy in a monorepo) instead of the workspace `lib/commonjs`:
@@ -76,6 +85,8 @@ run always produces identical, complete numbers.
 
 CI helpers:
 
+- `pnpm wpt:web --allow-failures --report-json <path>`: the web report; CI compares it with the base
+  branch like the native one
 - `pnpm wpt:ci-report`: build + smoke run with `--allow-failures` (always writes JSON)
 - `pnpm wpt:compare --baseline <base.json> --candidate <head.json>`: non-regression gate.
   When both reports carry per-file data (`files` array, including failing subtest

@@ -34,8 +34,6 @@ export {
 } from './web-core/decoding/AudioDecoder.web';
 export { default as AudioDecodeStream } from './web-core/decoding/AudioDecodeStream.web';
 
-export { LoadCustomWasm } from './web-core/custom';
-
 export function concatAudioFiles(
   _inputPaths: string[],
   _outputPath: string
