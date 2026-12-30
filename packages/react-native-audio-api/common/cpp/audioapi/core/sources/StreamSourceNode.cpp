@@ -36,13 +36,13 @@ StreamSourceNode::StreamSourceNode(
   setPlaybackRate(options.playbackRate);
 }
 
-void StreamSourceNode::updatePosition(double position, int framesPlayed) {
+void StreamSourceNode::updatePosition(double position, int framesRendered) {
   if (position < currentTime_.load()) {
     // A loop restart.
     positionChanged_.requestFlush();
   }
   currentTime_.store(position, std::memory_order_release);
-  positionChanged_.advance(framesPlayed, position);
+  positionChanged_.advance(framesRendered, position);
 }
 
 void StreamSourceNode::assignOnPositionChangedCallbackId(uint64_t callbackId) {
@@ -131,7 +131,7 @@ void StreamSourceNode::renderFrames(
 
   updatePosition(
       hasEnded ? duration_ : reader.getPosition(stretcher_.heldFrames(), sampleRate_),
-      static_cast<int>(std::lround(playbackRate_ * static_cast<float>(framesRendered))));
+      static_cast<int>(framesRendered));
 }
 
 void StreamSourceNode::start(double when) {

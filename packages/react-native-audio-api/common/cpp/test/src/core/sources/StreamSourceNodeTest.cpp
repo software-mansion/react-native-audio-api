@@ -316,6 +316,36 @@ TEST_F(StreamSourceNodeTest, FirstQuantumAtAnotherRateIsNotSilent) {
   }
 }
 
+/// Every update costs a JS call and usually a render.
+TEST_F(StreamSourceNodeTest, PositionUpdatesAreAsFrequentAtAnyRate) {
+  constexpr size_t QUANTA = 2 * SAMPLE_RATE / RENDER_QUANTUM_SIZE;
+  for (const float rate : {0.5F, 1.0F, 4.0F}) {
+    int updates = 0;
+    ON_CALL(
+        *eventDispatcher,
+        dispatchEventFromAudioThread(::testing::_, AudioEvent::POSITION_CHANGED, 1, ::testing::_))
+        .WillByDefault([&updates](auto &&...) {
+          ++updates;
+          return true;
+        });
+    StreamSourceOptions options;
+    options.playbackRate = rate;
+    auto *streamSource = addStreamSource(std::vector<float>(9 * SAMPLE_RATE, 0.5F), options);
+    streamSource->assignOnPositionChangedCallbackId(1);
+    streamSource->start(0);
+
+    // Two seconds, in pieces the decoder can keep up with.
+    for (size_t quantum = 0; quantum < QUANTA; quantum += 8) {
+      waitForDecoder(*streamSource);
+      renderQuanta(8);
+    }
+
+    EXPECT_NEAR(updates, 2.0 / ON_POSITION_CHANGED_INTERVAL, 1.0) << "at rate " << rate;
+    streamSource->stop(0);
+    renderUntilFinished(*streamSource);
+  }
+}
+
 /// The frame that is heard has to be the one the position tells, whatever the rate was before.
 TEST_F(StreamSourceNodeTest, RateChangesSkipNothingAndKeepThePosition) {
   struct Change {

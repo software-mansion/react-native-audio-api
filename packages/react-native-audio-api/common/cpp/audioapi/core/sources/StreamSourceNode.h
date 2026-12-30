@@ -130,8 +130,8 @@ class StreamSourceNode : public AudioScheduledSourceNode {
   /// pending transition ramp.
   void finishQuantum();
 
-  /// @param framesPlayed source frames, not output frames.
-  void updatePosition(double position, int framesPlayed);
+  /// @param framesRendered output frames: updates are spaced in real time, whatever the rate.
+  void updatePosition(double position, int framesRendered);
 
   float volume_;
   dsp::TimeStretcher stretcher_;
