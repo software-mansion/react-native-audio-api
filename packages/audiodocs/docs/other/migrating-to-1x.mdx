@@ -239,9 +239,12 @@ function playNext(buffer: AudioBuffer) {
   source.start(startTime);
   endTime = startTime + buffer.duration;
 }
+
+playNext(buffer);
 // diff-add-end
 ```
 
+- Define `endTime` and `playNext` once, and call `playNext` for every buffer you used to enqueue.
 - Use [`onended`](../sources/audio-scheduled-source-node.mdx#onended) of each source instead of `onbufferended`.
 - To clear the queue, call `stop()` on the sources that have not ended and set `endTime` back to `0`.
 

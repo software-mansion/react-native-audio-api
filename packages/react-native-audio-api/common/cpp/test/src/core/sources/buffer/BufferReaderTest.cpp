@@ -214,6 +214,22 @@ TEST(BufferReaderTest, SeekToAWholeFrameHasNoFractionalPosition) {
   }
 }
 
+/// Backwards, playback ends in front of the range, where the wrap before it must not count as unheard.
+TEST(BufferReaderTest, LoopsBeforeTheEndAreHeardInBothDirections) {
+  constexpr size_t length = 40;
+  for (const double rate : {1.0, -1.0}) {
+    BufferReader reader(SAMPLE_RATE);
+    (void)reader.exchangeBuffer(makeBuffer(length));
+    reader.setLoop(true);
+    reader.setPosition(rate > 0.0 ? 0.0 : static_cast<double>(length - 1));
+    reader.setFrameBudget(3 * length);
+
+    DSPAudioBuffer output(QUANTUM, 2, SAMPLE_RATE);
+    EXPECT_EQ(reader.render(output, 0, QUANTUM, rate), 3 * length);
+    EXPECT_EQ(reader.takeHeardLoops(0.0), 2) << "rate " << rate;
+  }
+}
+
 /// What was read ahead can span a change of the loop. Loops in there count as heard right away, and
 /// only until they really are, the position can be off.
 TEST(BufferReaderTest, KnowsWhatIsHeardAcrossLoopChanges) {
@@ -261,7 +277,7 @@ TEST(BufferReaderTest, KnowsWhatIsHeardAcrossLoopChanges) {
         ASSERT_EQ(heardLoops, loops) << "run " << run << " change " << change;
       }
       // As much as a stretcher keeps, because it has made output from it already.
-      const size_t givenBack = path.size() - heard - pick(0, 480);
+      const size_t givenBack = path.size() - heard - pick(1, 480);
       reader.rewind(static_cast<double>(givenBack));
       path.resize(path.size() - givenBack);
       // Around the position, so that reading simply goes on.

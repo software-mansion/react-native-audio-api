@@ -46,6 +46,10 @@ double BufferReader::getRangeEnd() const {
 }
 
 BufferReader::PlaybackPoint BufferReader::pointBefore(double outputFrames) const {
+  // Playback that ended backwards is in front of the range, but has not wrapped.
+  if (outputFrames <= 0.0) {
+    return {.position = position_, .loops = 0};
+  }
   const double position = position_ - outputFrames * buffer_->getSampleRate() / outputSampleRate_;
   const double startFrame = std::floor(getRangeStart());
   const double loopLength = std::floor(getRangeEnd()) - startFrame;
