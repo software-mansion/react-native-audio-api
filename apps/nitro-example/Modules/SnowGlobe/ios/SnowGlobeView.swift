@@ -7,8 +7,9 @@ internal import simd
 /// Draws the snow globe shader. Everything the app and the sensors report is eased or decayed
 /// here, per frame.
 final class SnowGlobeView: MTKView, MTKViewDelegate {
-  /// Pixels per point: the knob for GPU load. The cost grows with its square.
-  private static let renderScale: CGFloat = 1.5
+  /// Pixels per point: the knob for GPU load. The cost grows with its square. At 1.5 an
+  /// iPhone 15 can't keep up 60 frames a second in the village.
+  private static let renderScale: CGFloat = 1.25
   /// Seconds for the whirl to fall to a third. The snow has settled after about three of them.
   private static let settleTime: Float = 2
   /// Movement in g, without gravity, where a shake starts and where it is at full strength.
@@ -81,7 +82,8 @@ final class SnowGlobeView: MTKView, MTKViewDelegate {
     colorPixelFormat = SnowGlobeRenderer.pixelFormat
     preferredFramesPerSecond = 60
     isUserInteractionEnabled = false
-    contentScaleFactor = Self.renderScale
+    // Joining a window resets contentScaleFactor to the screen's, so layoutSubviews sizes the drawable.
+    autoResizeDrawable = false
     delegate = self
     // Read once per frame. Without the sensors (the simulator) there is never a reading.
     motion.deviceMotionUpdateInterval = 1 / 60
@@ -100,6 +102,8 @@ final class SnowGlobeView: MTKView, MTKViewDelegate {
   /// Shows the first frame together with the app's screen, not a few frames later.
   override func layoutSubviews() {
     super.layoutSubviews()
+    let scale = Self.renderScale
+    drawableSize = CGSize(width: (bounds.width * scale).rounded(), height: (bounds.height * scale).rounded())
     guard !hasDrawn else { return }
     hasDrawn = true
     presentsWithTransaction = true

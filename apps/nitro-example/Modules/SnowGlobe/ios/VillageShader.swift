@@ -289,7 +289,8 @@ let villageShaderSource = """
       float d = shapeAt(shape, p + direction * t);
       open = min(open, 0.5 + 0.5 * d * softness / t);
       if (open <= 0.0) return 0.0;
-      t += max(abs(d), 0.012);
+      // Further away the shadow is softer, and needs no such small steps.
+      t += max(abs(d), 0.012 + 0.06 * t);
     }
     return smoothstep(0.0, 1.0, open);
   }

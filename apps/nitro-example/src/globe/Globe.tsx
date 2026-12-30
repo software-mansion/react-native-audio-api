@@ -5,6 +5,7 @@ import {
   useSafeAreaInsets,
   View,
 } from 'nitro-ui-renderer';
+import type { Point } from 'nitro-ui-renderer';
 
 import { CloseButton } from '../ui/CloseButton';
 import { useHold, useLatest, useTap } from '../ui/gestures';
@@ -20,7 +21,9 @@ import { tuneVoice } from './voice';
 /** How hard a tap shakes the globe, 0–1. */
 const tapStrength = 0.6;
 /** Radians walked around the village per point dragged. */
-const dragSpeed = 0.006;
+const dragSpeed = 0.004;
+/** iOS calls it a drag after 10 points; a tap on a phone held in one hand slips further. */
+const tapSlop = 24;
 const fullTurn = 2 * Math.PI;
 /** How far the head turns in the house: almost to the door behind it. */
 const maxHeadTurn = 2.6;
@@ -86,6 +89,8 @@ export default function Globe({ onQuit }: { onQuit: () => void }) {
   const head = useRef(0);
   const arrivesAt = useRef(0);
   const dragStart = useRef(0);
+  /** Where the finger was when its slip became a drag. */
+  const dragFrom = useRef<number | null>(null);
 
   useEffect(() => {
     const musicBox = new MusicBox({
@@ -229,10 +234,11 @@ export default function Globe({ onQuit }: { onQuit: () => void }) {
     () => release.current?.()
   );
 
-  const touchGestures = useTap(() => {
+  const touch = () => {
     if (place === 'outside') shake();
     else if (place === 'village') touchVillage();
-  });
+  };
+  const touchGestures = useTap(touch);
 
   const goOn = () => {
     if (place === 'house') setIndoors(false);
@@ -243,21 +249,26 @@ export default function Globe({ onQuit }: { onQuit: () => void }) {
   const countVoices = useCallback(() => box.current?.voicesPlaying ?? 0, []);
 
   const latestDrag = useLatest(
-    (recognizer: PanGestureRecognizer, x: number) => {
-      if (place === 'outside') return;
-      const isIndoors = place === 'house';
-      if (recognizer.state === GestureRecognizerState.Began) {
-        dragStart.current = isIndoors ? head.current : angle.current;
-        setHasLooked(true);
+    ({ state }: PanGestureRecognizer, { x, y }: Point) => {
+      if (state === GestureRecognizerState.Began) dragFrom.current = null;
+      if (dragFrom.current === null) {
+        if (Math.hypot(x, y) < tapSlop) {
+          if (state === GestureRecognizerState.Ended) touch();
+          return;
+        }
+        dragFrom.current = x;
+        dragStart.current = place === 'house' ? head.current : angle.current;
+        if (place !== 'outside') setHasLooked(true);
       }
-      if (isIndoors) turnHead(dragStart.current - x * dragSpeed);
-      else look(dragStart.current + x * dragSpeed);
+      const turned = (x - dragFrom.current) * dragSpeed;
+      if (place === 'house') turnHead(dragStart.current - turned);
+      else if (place === 'village') look(dragStart.current + turned);
     }
   );
   const dragGestures = useMemo(() => {
     const gesture = new PanGestureRecognizer();
     gesture.onPan = (recognizer, view) =>
-      latestDrag.current(recognizer, recognizer.translation(view).x);
+      latestDrag.current(recognizer, recognizer.translation(view));
     return [gesture];
   }, [latestDrag]);
   useEffect(

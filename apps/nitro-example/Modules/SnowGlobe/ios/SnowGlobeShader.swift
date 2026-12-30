@@ -10,12 +10,14 @@ let snowGlobeShaderSource = villageShaderSource + roomShaderSource + """
   constant float3 moon = float3(-0.55, 0.62, 0.56);
   /// The bell's place in the village.
   constant float3 belfryPlace = float3(0.0625, groundY + belfryY + 0.005, 0.6247);
+  constant float3 navePlace = float3(0.05, groundY + 0.26, 0.50);
   constant float3 warmLight = float3(1.0, 0.56, 0.22);
 
   /// The carollers: x, z, height. `singers` in village.ts has the same places, for their voices.
   constant float3 carollers[3] = {
     float3(0.525, 0.235, 0.100), float3(0.575, 0.185, 0.084), float3(0.600, 0.255, 0.092),
   };
+  constant float3 carollersPlace = float3(0.565, groundY + 0.03, 0.225);
   /// The parts of a caroller.
   constant float coatId = 20.0;
   constant float skinId = 21.0;
@@ -246,42 +248,49 @@ let snowGlobeShaderSource = villageShaderSource + roomShaderSource + """
     return max(d, -box(p - float3(0, 0.19, buildingDepth(0) * 0.95), float3(0.052, 0.20, 0.052)));
   }
 
-  /// What a ray can hit. The id is only known for what isn't in the textures.
-  static float2 scene(float3 p, Village village, constant Uniforms &u) {
+  /// What a ray can hit. The id is only known for what isn't in the textures. `passes` tells which of
+  /// the fine things the ray comes near: the carollers, the star, the church's snow and the bell.
+  static float2 scene(float3 p, bool4 passes, Village village, constant Uniforms &u) {
     float2 hit = float2(shapeAt(village.shape, p), -1.0);
-    float group = length(p - float3(0.565, groundY + 0.03, 0.225)) - 0.125;
-    if (group > 0.02) {
-      hit.x = min(hit.x, group);
-    } else {
-      float2 people = carollerGroup(p, u);
-      if (people.x < hit.x) hit = people;
+    if (passes.x) {
+      float group = length(p - carollersPlace) - 0.125;
+      hit = nearer(hit, group > 0.02 ? float2(group, -1.0) : carollerGroup(p, u));
     }
-    float top = length(p - starPosition) - 0.055;
-    if (top > 0.02) {
-      hit.x = min(hit.x, top);
-    } else {
-      float d = starShape(p);
-      if (d < hit.x) hit = float2(d, starId);
+    if (passes.y) {
+      float top = length(p - starPosition) - 0.055;
+      hit = nearer(hit, top > 0.02 ? float2(top, -1.0) : float2(starShape(p), starId));
     }
-    float nave = box(p - float3(buildings[0].x, groundY + 0.26, buildings[0].y), float3(0.15, 0.12, 0.19));
-    if (nave > 0.02) {
-      hit.x = min(hit.x, nave);
-    } else {
-      float d = churchSnow(p, u);
-      if (d < hit.x) hit = float2(d, loadId);
+    if (passes.z) {
+      float nave = box(p - navePlace, float3(0.15, 0.12, 0.19));
+      hit = nearer(hit, nave > 0.02 ? float2(nave, -1.0) : float2(churchSnow(p, u), loadId));
     }
-    float belfry = length(p - belfryPlace) - 0.045;
-    if (belfry > 0.015) {
-      hit.x = min(hit.x, max(belfry, 0.0));
-    } else {
-      float d = bellShape(p, u);
-      if (d < hit.x) hit = float2(d, bellId);
+    if (passes.w) {
+      float belfry = length(p - belfryPlace) - 0.045;
+      hit = nearer(hit, belfry > 0.015 ? float2(belfry, -1.0) : float2(bellShape(p, u), bellId));
     }
     return hit;
   }
 
+  static bool passesBy(float3 origin, float3 ray, float3 place, float radius) {
+    float3 to = place - origin;
+    float3 away = to - ray * max(dot(to, ray), 0.0);
+    return dot(away, away) < radius * radius;
+  }
+
+  /// The distance to what has this id, without the rest of the village.
+  static float partMap(float3 p, float id) {
+    if (id == treeId) return fir(p - float3(0, groundY, 0), treeHeight, 14.0, 1.0);
+    if (id == baubleId) return (length(p - baubleCenter(p)) - 0.0145) * 0.8;
+    float d = id == snowId ? ground(p) : 1.0;
+    for (int i = 0; i < 4; i++) {
+      d = min(d, id == pineId ? fir(p - float3(pines[i].x, groundY - 0.03, pines[i].y), pines[i].z, 7.0, float(i) + 5.0)
+                              : building(toBuilding(p, i), i).x);
+    }
+    return d;
+  }
+
   static float detailed(float3 p, float id, constant Uniforms &u) {
-    return id == starId ? starShape(p) : id == bellId ? bellShape(p, u) : id == loadId ? churchSnow(p, u) : id >= coatId ? carollerGroup(p, u).x : villageMap(p).x;
+    return id == starId ? starShape(p) : id == bellId ? bellShape(p, u) : id == loadId ? churchSnow(p, u) : id >= coatId ? carollerGroup(p, u).x : partMap(p, id);
   }
 
   static float3 normalAt(float3 p, float id, float size, constant Uniforms &u) {
@@ -365,7 +374,7 @@ let snowGlobeShaderSource = villageShaderSource + roomShaderSource + """
   }
 
   static float roomDetailed(float3 p, float id, constant Uniforms &u) {
-    return id == leafId ? leaf(p, u.door) : id == catId ? cat(p, u.time) : roomMap(p).x;
+    return id == leafId ? leaf(p, u.door) : id == catId ? cat(p, u.time) : id == floorId ? p.y : id == plankId ? roomWalls(p) : roomMap(p).x;
   }
 
   static float flicker(float time) { return 0.80 + 0.28 * noise(float3(time * 6.0, 1.0, 1.0)) - 0.10 * noise(float3(time * 17.0, 5.0, 1.0)); }
@@ -1219,8 +1228,12 @@ let snowGlobeShaderSource = villageShaderSource + roomShaderSource + """
     float2 hit = float2(1.0, -1.0);
     bool found = false;
     int steps = u.inside > 0.5 ? 110 : 76;
-    for (int step = 0; step < steps && t < end; step++) {
-      hit = scene(villageOrigin + villageRay * t, village, u);
+    // Nothing stands above the textures.
+    float top = villageRay.y > 0.0 ? min(end, (0.545 - villageOrigin.y) / villageRay.y) : end;
+    bool4 passes = bool4(passesBy(villageOrigin, villageRay, carollersPlace, 0.150), passesBy(villageOrigin, villageRay, starPosition, 0.080),
+                         passesBy(villageOrigin, villageRay, navePlace, 0.290), passesBy(villageOrigin, villageRay, belfryPlace, 0.065));
+    for (int step = 0; step < steps && t < top; step++) {
+      hit = scene(villageOrigin + villageRay * t, passes, village, u);
       if (hit.x < 0.0010 + 0.4 * pixelSlope * (before + t)) {
         found = true;
         break;

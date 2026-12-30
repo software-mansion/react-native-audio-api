@@ -43,17 +43,20 @@ let roomShaderSource = """
   constant float3 roomTree = float3(-0.078, 0.0, -0.084);
   constant float roomTreeHeight = 0.135;
 
-  /// Everything that stands still, distance and id.
-  static float2 roomMap(float3 p) {
+  static float roomWalls(float3 p) {
     float steep = 0.66;
     float flat = sqrt(1.0 - steep * steep);
     float ridge = 0.17 + 0.13 * 1.2 * steep / flat;
-    float2 hit = float2(p.y, floorId);
     float side = roomX - abs(p.x);
     float roof = -(abs(p.x) * steep + (p.y - ridge) * flat) - 0.012;
     float back = p.z + roomZ;
     float front = max(roomZ - p.z, -box(p.xy - float2(0, doorSize.y - 0.002), doorSize));
-    hit = nearer(hit, float2(min(min(side, roof), min(back, front)), plankId));
+    return min(min(side, roof), min(back, front));
+  }
+
+  /// Everything that stands still, distance and id.
+  static float2 roomMap(float3 p) {
+    float2 hit = nearer(float2(p.y, floorId), float2(roomWalls(p), plankId));
 
     // Beams under the roof, and the door's frame.
     float3 q = p;
